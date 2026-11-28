@@ -101,7 +101,8 @@
     };
 
     const naPocetak = (payload: PocetakPartije) => {
-      idiNaStol(payload.partijaId, payload.pocetakIso);
+      // Client Ready: pocetakIso može biti null u fazi pripreme — navigacija tek s ISO rokom.
+      idiNaStol(payload.partijaId, payload.pocetakIso ?? undefined);
     };
 
     const naVlasnikNapustio = () => {

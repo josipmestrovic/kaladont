@@ -104,6 +104,18 @@ let htmlFallbackGeneracija = 0;
 let webAudioKonfiguriran = false;
 let pretplataPomaka: (() => void) | null = null;
 
+/** Samo za unit testove — resetira WA konfiguracijski latch. */
+export function resetirajAudioManagerWaLatchZaTestove(): void {
+  webAudioKonfiguriran = false;
+  htmlFallbackGeneracija = 0;
+  pretplataPomaka?.();
+  pretplataPomaka = null;
+  gameplayZvukoviPokrenuti = false;
+  krajZvukoviPokrenuti = false;
+  audioUnlockOdraden = false;
+  aktiviran = false;
+}
+
 interface AudioPostavke {
   volumen: number;
   utišano: boolean;
@@ -178,17 +190,20 @@ function pustiHtmlFallback(dogadaj: WebAudioDogadaj, stale: () => boolean): void
 }
 
 function osigurajWebAudioKonfiguraciju(): void {
-  if (webAudioKonfiguriran || typeof window === 'undefined') return;
+  // U node/vitest window može nedostajati — i dalje dopusti testni createContext override.
+  if (typeof window === 'undefined' && webAudioKonfiguriran) return;
+  if (webAudioKonfiguriran) return;
   webAudioKonfiguriran = true;
   konfigurirajAudioWeb({
     urlovi: WEB_AUDIO_URLOVI,
     hooks: {
       smijeSvirati: () => aktiviran && !postavke.utišano && postavke.volumen > 0,
-      pojacanjeZa: (dogadaj) => postavke.volumen * POJACANJE_PO_DOGADAJU[dogadaj],
+      // Relativno pojačanje efekta; korisnički volumen/mute ide na master Gain.
+      pojacanjeZa: (dogadaj) => POJACANJE_PO_DOGADAJU[dogadaj],
       htmlFallback: pustiHtmlFallback,
     },
   });
-  if (!pretplataPomaka) {
+  if (typeof window !== 'undefined' && !pretplataPomaka) {
     pretplataPomaka = pretplatiNaPromjenuPomakaSata(({ noviPomakMs }) => {
       osvjeziRasporedeNakonPomakaSata(noviPomakMs);
     });
@@ -222,6 +237,7 @@ function odkljucajAudioPipeline(): void {
 export function aktivirajAudio(): void {
   aktiviran = true;
   odkljucajAudioPipeline();
+  sinkronizirajGain();
 }
 
 /** Zakazi 3→2→1 (i ostale prijelazne tickove) preko Web Audio; vizual ostaje na pollu. */
@@ -511,25 +527,40 @@ function pustiAudioHtml(dogadaj: AudioDogadaj, josValjan?: () => boolean): void 
   }
 }
 
-export function pustiAudio(dogadaj: AudioDogadaj): void {
+export type PustiAudioOpcije = {
+  /** Ponovna provjera nakon decode/resume — npr. turnToken / faza. */
+  stale?: () => boolean;
+  partijaId?: string;
+  faza?: string;
+  deadlineIso?: string;
+  broj?: number | null;
+};
+
+export function pustiAudio(dogadaj: AudioDogadaj, opcije?: PustiAudioOpcije): void {
   if (typeof window === 'undefined' || !aktiviran || postavke.utišano || postavke.volumen <= 0) {
     return;
   }
+  const vanjskiStale = opcije?.stale;
   if (WEB_AUDIO_DOGADAJI.has(dogadaj) && webAudioDostupan()) {
     osigurajWebAudioKonfiguraciju();
     const audioCtx = dohvatiKontekstAudioOdbrojavanja();
     const webDogadaj = dogadaj as WebAudioDogadaj;
     const gen = ++htmlFallbackGeneracija;
     void pustiWebAudioImmediate(webDogadaj, {
-      partijaId: audioCtx?.partijaId,
-      faza: audioCtx?.faza,
-      deadlineIso: audioCtx?.deadlineIso,
-      broj: audioCtx?.broj,
-      stale: () => htmlFallbackGeneracija === gen && aktiviran && !postavke.utišano,
+      partijaId: opcije?.partijaId ?? audioCtx?.partijaId,
+      faza: opcije?.faza ?? audioCtx?.faza,
+      deadlineIso: opcije?.deadlineIso ?? audioCtx?.deadlineIso,
+      broj: opcije?.broj ?? audioCtx?.broj,
+      stale: () =>
+        htmlFallbackGeneracija === gen &&
+        aktiviran &&
+        !postavke.utišano &&
+        (!vanjskiStale || vanjskiStale()),
     });
     return;
   }
-  pustiAudioHtml(dogadaj);
+  if (vanjskiStale && !vanjskiStale()) return;
+  pustiAudioHtml(dogadaj, vanjskiStale);
 }
 
 /** Prekida sve trenutno svirajuće SFX (npr. izlazak iz partije). */
@@ -552,6 +583,7 @@ export function zaustaviSveZvukove(): void {
 }
 
 function sinkronizirajGain(): void {
+  osigurajWebAudioKonfiguraciju();
   osvjeziMasterGain(postavke.utišano, postavke.volumen);
 }
 

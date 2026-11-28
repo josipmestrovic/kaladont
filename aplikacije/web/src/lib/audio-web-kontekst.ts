@@ -1,6 +1,6 @@
 /**
  * Web Audio jezgra za vremenski osjetljive SFX (#177 Commit 6).
- * Bez vlastitih mute/volume postavki — Gain upravlja audio-manager.
+ * Mute/volumen: master Gain = korisnički volumen; per-event Gain = relativno pojačanje.
  */
 import {
   dijagnostikaAktivna,
@@ -38,22 +38,19 @@ export const WEB_AUDIO_DOGADAJI: ReadonlySet<string> = new Set([
 export const PRAG_RESCHEDULE_POMAKA_MS = 100;
 
 export type AudioWebUrlovi = Record<WebAudioDogadaj, string>;
-
 export type StaleProvjera = () => boolean;
 
 type ZakazaniTick = {
   kljuc: string;
-  partijaId: string;
-  faza: string;
-  deadlineKljuc: string;
   sekunda: number;
-  deadlineMs: number;
-  koristiPomakSata: boolean;
   generacija: number;
   source: AudioBufferSourceNode | null;
+  gain: GainNode | null;
   planiraniCtxTime: number;
-  /** boundary − sada u trenutku zakazivanja */
   planiraniDelayMs: number;
+  boundaryMs: number;
+  potvrdaTimeout: ReturnType<typeof setTimeout> | null;
+  htmlTimeout: ReturnType<typeof setTimeout> | null;
 };
 
 type AktivniRaspored = {
@@ -65,15 +62,20 @@ type AktivniRaspored = {
   maxSek: number;
   koristiPomakSata: boolean;
   generacija: number;
+  /** Pomak prema kojem je ovaj raspored stvarno zakazan. */
+  pomakPriZakazivanjuMs: number;
   tickovi: Map<string, ZakazaniTick>;
 };
 
+type AktivniWebSource = {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+};
+
 export type AudioWebHooks = {
-  /** Je li audio aktiviran + nije mute + volumen > 0 */
   smijeSvirati: () => boolean;
-  /** Pojačanje 0…1 za događaj (volumen × per-event). */
+  /** Relativno pojačanje efekta (0…1), bez korisničkog volumena. */
   pojacanjeZa: (dogadaj: WebAudioDogadaj) => number;
-  /** HTML fallback — samo jednom po pokušaju. */
   htmlFallback: (dogadaj: WebAudioDogadaj, stale: StaleProvjera) => void;
 };
 
@@ -83,15 +85,16 @@ let ctx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
 const bufferi = new Map<WebAudioDogadaj, AudioBuffer>();
 const decodePromises = new Map<WebAudioDogadaj, Promise<AudioBuffer | null>>();
-const aktivniSourcei = new Set<AudioBufferSourceNode>();
+const aktivniSourcei = new Set<AktivniWebSource>();
 const rasporedi = new Map<string, AktivniRaspored>();
 let generacijaRasporeda = 0;
-let zadnjiPoznatiPomakMs: number | null = null;
 let visibilitySlusa = false;
+let statechangeSlusa = false;
 let urlovi: AudioWebUrlovi | null = null;
 let hooks: AudioWebHooks | null = null;
 let fetchBuffer: FetchBuffer = zadaniFetch;
 let createContext: () => AudioContext = zadaniCreateContext;
+let createContextOverride = false;
 
 function zadaniFetch(url: string): Promise<ArrayBuffer> {
   return fetch(url).then((r) => {
@@ -161,8 +164,6 @@ export function konfigurirajAudioWeb(ulaz: {
   }
 }
 
-let createContextOverride = false;
-
 export function webAudioDostupan(): boolean {
   if (createContextOverride) return true;
   if (typeof window === 'undefined') return false;
@@ -179,8 +180,9 @@ function osigurajKontekst(): AudioContext | null {
     ctx = createContext();
     masterGain = ctx.createGain();
     masterGain.connect(ctx.destination);
-    masterGain.gain.value = hooks?.smijeSvirati() ? 1 : 0;
+    masterGain.gain.value = 0;
     pokreniVisibilitySlusanje();
+    pokreniStatechangeSlusanje(ctx);
     return ctx;
   } catch {
     ctx = null;
@@ -193,11 +195,11 @@ export function dohvatiAudioContextZaTestove(): AudioContext | null {
   return ctx;
 }
 
+/** Master = korisnički volumen (0 ako mute). */
 export function osvjeziMasterGain(utišano: boolean, volumen: number): void {
   if (!masterGain) return;
-  const v = utišano || volumen <= 0 ? 0 : 1;
   try {
-    masterGain.gain.value = v;
+    masterGain.gain.value = utišano || volumen <= 0 ? 0 : Math.min(1, Math.max(0, volumen));
   } catch {
     /* ignore */
   }
@@ -207,7 +209,8 @@ export async function resumeAudioContext(): Promise<boolean> {
   const c = osigurajKontekst();
   if (!c) return false;
   try {
-    if (c.state === 'suspended') await c.resume();
+    const stanje = c.state as string;
+    if (stanje === 'suspended' || stanje === 'interrupted') await c.resume();
     return c.state === 'running';
   } catch {
     return false;
@@ -220,28 +223,44 @@ function pokreniVisibilitySlusanje(): void {
   document.addEventListener('visibilitychange', naVisibility);
 }
 
-function naVisibility(): void {
-  if (typeof document === 'undefined') return;
-  if (document.visibilityState === 'visible') {
-    void (async () => {
-      await resumeAudioContext();
-      validirajRasporedeNakonPovratka();
-    })();
-  }
+function pokreniStatechangeSlusanje(c: AudioContext): void {
+  if (statechangeSlusa) return;
+  statechangeSlusa = true;
+  c.addEventListener('statechange', () => {
+    if (c.state === 'suspended' || c.state === 'interrupted') {
+      // Ne resume ovdje — čekaj user gesture / visibility.
+      return;
+    }
+    if (c.state === 'running' && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      // Već running nakon vanjskog resumea — ne diraj.
+    }
+  });
 }
 
-function sadaZaRaspored(koristiPomakSata: boolean): number {
+function naVisibility(): void {
+  if (typeof document === 'undefined') return;
+  if (document.visibilityState !== 'visible') return;
+  void (async () => {
+    // Zastarjele poništi PRIJE resumea — inače stari source može zasvirati.
+    const zaReschedule = validirajRasporedePrijeResume();
+    await resumeAudioContext();
+    for (const k of zaReschedule) {
+      zakaziOdbrojavanjeTickove(k);
+    }
+  })();
+}
+
+function sadaZaRaspored(koristiPomakSata: boolean, pomakOverrideMs?: number): number {
   if (!koristiPomakSata) return Date.now();
   const sidro = osigurajSidroSesije();
   return procijenjenoServerSadaMs({
     sadaMonotonicMs: performance.now(),
     bazaMonotonicMs: sidro.bazaMonotonicMs,
     bazaWallMs: sidro.bazaWallMs,
-    pomakSataMs: dohvatiPomakSataMs(),
+    pomakSataMs: pomakOverrideMs ?? dohvatiPomakSataMs(),
   });
 }
 
-/** Granica ulaska u sekundu n: deadline − n·1000. */
 export function granicaSekundeMs(deadlineMs: number, sekunda: number): number {
   return deadlineMs - sekunda * 1000;
 }
@@ -271,7 +290,6 @@ async function decodeDogadaj(dogadaj: WebAudioDogadaj): Promise<AudioBuffer | nu
   return promise;
 }
 
-/** Prioritet: odbrojavanje, zatim ostala tri. Ne blokira caller. */
 export function zagrijWebAudioBuffere(): void {
   if (!urlovi || !webAudioDostupan()) return;
   osigurajKontekst();
@@ -288,36 +306,100 @@ export function zagrijWebAudioBuffere(): void {
   })();
 }
 
-function ocistiSource(source: AudioBufferSourceNode): void {
-  aktivniSourcei.delete(source);
+function ocistiAktivni(a: AktivniWebSource): void {
+  aktivniSourcei.delete(a);
   try {
-    source.disconnect();
+    a.source.disconnect();
+  } catch {
+    /* ignore */
+  }
+  try {
+    a.gain.disconnect();
   } catch {
     /* ignore */
   }
 }
 
-function zaustaviSource(source: AudioBufferSourceNode | null): void {
-  if (!source) return;
+function zaustaviSource(tick: ZakazaniTick | null): void {
+  if (!tick?.source) return;
+  const source = tick.source;
+  const gain = tick.gain;
+  tick.source = null;
+  tick.gain = null;
   try {
     source.onended = null;
     source.stop();
   } catch {
     /* već zaustavljen */
   }
-  ocistiSource(source);
+  const found = [...aktivniSourcei].find((a) => a.source === source);
+  if (found) ocistiAktivni(found);
+  else {
+    try {
+      source.disconnect();
+    } catch {
+      /* ignore */
+    }
+    if (gain) {
+      try {
+        gain.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+function ocistiTickTimeoutove(tick: ZakazaniTick): void {
+  if (tick.potvrdaTimeout !== null) {
+    clearTimeout(tick.potvrdaTimeout);
+    tick.potvrdaTimeout = null;
+  }
+  if (tick.htmlTimeout !== null) {
+    clearTimeout(tick.htmlTimeout);
+    tick.htmlTimeout = null;
+  }
 }
 
 function idRasporeda(partijaId: string, faza: string, deadlineKljuc: string): string {
   return `${partijaId}|${faza}|${deadlineKljuc}`;
 }
 
-function makniTickIzRasporeda(raspored: AktivniRaspored, kljuc: string): void {
-  const t = raspored.tickovi.get(kljuc);
-  if (!t) return;
-  zaustaviSource(t.source);
-  t.source = null;
-  raspored.tickovi.delete(kljuc);
+function tickVecNastupioPoVremenu(tick: ZakazaniTick, raspored: AktivniRaspored): boolean {
+  const sada = sadaZaRaspored(raspored.koristiPomakSata);
+  if (tick.boundaryMs - sada <= 0) return true;
+  if (ctx && tick.planiraniCtxTime <= ctx.currentTime + 1e-4) return true;
+  return false;
+}
+
+function otkaziJedanTick(
+  raspored: AktivniRaspored,
+  kljuc: string,
+  tick: ZakazaniTick,
+  razlog: string,
+): void {
+  ocistiTickTimeoutove(tick);
+  const nastupio = tickVecNastupioPoVremenu(tick, raspored);
+  zaustaviSource(tick);
+  if (nastupio) {
+    potvrdiOdbrojavanjeTick(kljuc, raspored.generacija);
+    zabiljezi('audio_cancel', {
+      partijaId: raspored.partijaId,
+      faza: raspored.faza,
+      deadlineIso: raspored.deadlineKljuc,
+      broj: tick.sekunda,
+      detalj: `${razlog}:vec_nastupio`,
+    });
+  } else {
+    oslobodiOdbrojavanjeTick(kljuc, raspored.generacija);
+    zabiljezi('audio_cancel', {
+      partijaId: raspored.partijaId,
+      faza: raspored.faza,
+      deadlineIso: raspored.deadlineKljuc,
+      broj: tick.sekunda,
+      detalj: razlog,
+    });
+  }
 }
 
 export function otkaziOdbrojavanjeTickove(ulaz?: {
@@ -333,15 +415,7 @@ export function otkaziOdbrojavanjeTickove(ulaz?: {
   });
   for (const r of zaOtkazati) {
     for (const [kljuc, tick] of r.tickovi) {
-      zaustaviSource(tick.source);
-      oslobodiOdbrojavanjeTick(kljuc);
-      zabiljezi('audio_cancel', {
-        partijaId: r.partijaId,
-        faza: r.faza,
-        deadlineIso: r.deadlineKljuc,
-        broj: tick.sekunda,
-        detalj: 'otkazan',
-      });
+      otkaziJedanTick(r, kljuc, tick, 'otkazan');
     }
     r.tickovi.clear();
     rasporedi.delete(r.id);
@@ -361,7 +435,7 @@ function pokreniSource(
     stale: StaleProvjera;
     naStart?: () => void;
   },
-): AudioBufferSourceNode | null {
+): { source: AudioBufferSourceNode; gain: GainNode } | null {
   const c = osigurajKontekst();
   if (!c || !masterGain || !hooks) return null;
   if (!hooks.smijeSvirati()) return null;
@@ -382,9 +456,10 @@ function pokreniSource(
   pojacanje.gain.value = hooks.pojacanjeZa(dogadaj);
   source.connect(pojacanje);
   pojacanje.connect(masterGain);
-  aktivniSourcei.add(source);
+  const aktivni: AktivniWebSource = { source, gain: pojacanje };
+  aktivniSourcei.add(aktivni);
   source.onended = () => {
-    ocistiSource(source);
+    ocistiAktivni(aktivni);
     zabiljezi('audio_source_ended', {
       partijaId: meta.partijaId,
       faza: meta.faza,
@@ -406,30 +481,80 @@ function pokreniSource(
       planiraniCtxTime: startAt,
     });
     meta.naStart?.();
-    return source;
+    return { source, gain: pojacanje };
   } catch {
-    ocistiSource(source);
+    ocistiAktivni(aktivni);
     return null;
   }
 }
 
-async function osigurajBufferIliFallback(
-  dogadaj: WebAudioDogadaj,
+function htmlFallbackTick(
+  raspored: AktivniRaspored,
+  kljuc: string,
+  sekunda: number,
+  delayMs: number,
   stale: StaleProvjera,
-): Promise<AudioBuffer | null> {
-  const buf = await decodeDogadaj(dogadaj);
-  if (!stale()) {
-    zabiljezi('audio_stale_skip', { detalj: `${dogadaj}:decode` });
-    return null;
+  detalj: string,
+): void {
+  if (!hooks) {
+    oslobodiOdbrojavanjeTick(kljuc, raspored.generacija);
+    return;
   }
-  if (buf) return buf;
-  zabiljezi('audio_fallback', { detalj: `${dogadaj}:nema_buffer` });
-  hooks?.htmlFallback(dogadaj, stale);
-  return null;
+  const pokreni = () => {
+    if (!stale()) {
+      oslobodiOdbrojavanjeTick(kljuc, raspored.generacija);
+      return;
+    }
+    const sada = sadaZaRaspored(raspored.koristiPomakSata);
+    const delay = granicaSekundeMs(raspored.deadlineMs, sekunda) - sada;
+    const klasa = klasificirajKasnenjeTicka(delay);
+    if (klasa === 'propusteno') {
+      potvrdiOdbrojavanjeTick(kljuc, raspored.generacija);
+      zabiljezi('audio_stale_skip', {
+        partijaId: raspored.partijaId,
+        broj: sekunda,
+        detalj: `html_propusteno:${detalj}`,
+      });
+      return;
+    }
+    potvrdiOdbrojavanjeTick(kljuc, raspored.generacija);
+    zabiljezi('audio_fallback', {
+      partijaId: raspored.partijaId,
+      faza: raspored.faza,
+      deadlineIso: raspored.deadlineKljuc,
+      broj: sekunda,
+      detalj,
+    });
+    hooks!.htmlFallback('odbrojavanje-single-count-sound', stale);
+  };
+
+  if (delayMs <= TOLERANCIJA_KASNJENJA_TICKA_MS) {
+    pokreni();
+    return;
+  }
+
+  const tick = raspored.tickovi.get(kljuc);
+  const htmlTimeout = globalThis.setTimeout(pokreni, Math.max(0, delayMs));
+  if (tick) {
+    tick.htmlTimeout = htmlTimeout;
+  } else {
+    raspored.tickovi.set(kljuc, {
+      kljuc,
+      sekunda,
+      generacija: raspored.generacija,
+      source: null,
+      gain: null,
+      planiraniCtxTime: 0,
+      planiraniDelayMs: delayMs,
+      boundaryMs: granicaSekundeMs(raspored.deadlineMs, sekunda),
+      potvrdaTimeout: null,
+      htmlTimeout,
+    });
+  }
 }
 
 /**
- * Immediate Web Audio play s stale-guardom. False → caller smije HTML fallback.
+ * Immediate Web Audio play s stale-guardom.
  */
 export async function pustiWebAudioImmediate(
   dogadaj: WebAudioDogadaj,
@@ -453,11 +578,16 @@ export async function pustiWebAudioImmediate(
 
   const c = osigurajKontekst();
   if (!c) {
+    if (!stale()) return 'skip';
     zabiljezi('audio_fallback', { detalj: `${dogadaj}:nema_ctx` });
     hooks.htmlFallback(dogadaj, stale);
     return 'fallback';
   }
 
+  if (!stale()) {
+    zabiljezi('audio_stale_skip', { detalj: `${dogadaj}:prije_resume` });
+    return 'skip';
+  }
   const running = await resumeAudioContext();
   if (!stale()) {
     zabiljezi('audio_stale_skip', { detalj: `${dogadaj}:resume` });
@@ -469,14 +599,18 @@ export async function pustiWebAudioImmediate(
     return 'fallback';
   }
 
-  const buf = await osigurajBufferIliFallback(dogadaj, stale);
+  const buf = await decodeDogadaj(dogadaj);
   if (!stale()) {
-    zabiljezi('audio_stale_skip', { detalj: `${dogadaj}:prije_start` });
+    zabiljezi('audio_stale_skip', { detalj: `${dogadaj}:decode` });
     return 'skip';
   }
-  if (!buf) return 'fallback';
+  if (!buf) {
+    zabiljezi('audio_fallback', { detalj: `${dogadaj}:nema_buffer` });
+    hooks.htmlFallback(dogadaj, stale);
+    return 'fallback';
+  }
 
-  const source = pokreniSource(dogadaj, buf, c.currentTime, {
+  const pokrenut = pokreniSource(dogadaj, buf, c.currentTime, {
     partijaId: ulaz.partijaId,
     faza: ulaz.faza,
     deadlineIso: ulaz.deadlineIso,
@@ -484,29 +618,29 @@ export async function pustiWebAudioImmediate(
     generacija: generacijaRasporeda,
     stale,
   });
-  return source ? 'web' : 'fallback';
+  if (pokrenut) return 'web';
+  if (!stale()) return 'skip';
+  zabiljezi('audio_fallback', { detalj: `${dogadaj}:start_fail` });
+  hooks.htmlFallback(dogadaj, stale);
+  return 'fallback';
 }
 
-async function zakaziJedanTick(
-  raspored: AktivniRaspored,
-  sekunda: number,
-): Promise<void> {
+async function zakaziJedanTick(raspored: AktivniRaspored, sekunda: number): Promise<void> {
   const kljuc = kljucOdbrojavanjeTicka({
     partijaId: raspored.partijaId,
     faza: raspored.faza,
     deadlineIso: raspored.deadlineKljuc,
     sekunda,
   });
-  if (!rezervirajOdbrojavanjeTick(kljuc)) return;
+  if (!rezervirajOdbrojavanjeTick(kljuc, raspored.generacija)) return;
 
   const boundary = granicaSekundeMs(raspored.deadlineMs, sekunda);
-  const sada = sadaZaRaspored(raspored.koristiPomakSata);
+  const sada = sadaZaRaspored(raspored.koristiPomakSata, raspored.pomakPriZakazivanjuMs);
   const delayMs = boundary - sada;
   const klasa = klasificirajKasnenjeTicka(delayMs);
 
   if (klasa === 'propusteno') {
-    // Propušteno — potroši ključ bez zvuka (nema kasnijeg replaya).
-    potvrdiOdbrojavanjeTick(kljuc);
+    potvrdiOdbrojavanjeTick(kljuc, raspored.generacija);
     zabiljezi('audio_stale_skip', {
       partijaId: raspored.partijaId,
       faza: raspored.faza,
@@ -532,48 +666,30 @@ async function zakaziJedanTick(
   });
 
   const c = osigurajKontekst();
-  if (!c || !hooks?.smijeSvirati()) {
-    // Bez konteksta — late_ok immediate HTML; budućnost: oslobodi i HTML ne zakazuj unaprijed.
-    if (klasa === 'late_ok') {
-      potvrdiOdbrojavanjeTick(kljuc);
-      zabiljezi('audio_fallback', {
-        partijaId: raspored.partijaId,
-        faza: raspored.faza,
-        deadlineIso: raspored.deadlineKljuc,
-        broj: sekunda,
-        detalj: 'nema_ctx_late',
-      });
-      hooks?.htmlFallback('odbrojavanje-single-count-sound', stale);
-    } else {
-      oslobodiOdbrojavanjeTick(kljuc);
-    }
+  if (!c || !webAudioDostupan()) {
+    htmlFallbackTick(raspored, kljuc, sekunda, delayMs, stale, 'nema_ctx');
     return;
   }
 
-  await resumeAudioContext();
-  if (!stale()) {
-    oslobodiOdbrojavanjeTick(kljuc);
-    return;
-  }
-
+  // Ne resume ovdje prije stale validacije na povratku — decode može ići; start traži running.
   const buf = await decodeDogadaj('odbrojavanje-single-count-sound');
   if (!stale()) {
-    oslobodiOdbrojavanjeTick(kljuc);
+    // Stari decode — ne diraj novu rezervaciju.
+    oslobodiOdbrojavanjeTick(kljuc, raspored.generacija);
     zabiljezi('audio_stale_skip', {
       partijaId: raspored.partijaId,
       broj: sekunda,
-      detalj: 'decode_kasni',
+      detalj: 'decode_kasni_generacija',
     });
     return;
   }
 
-  // Ponovno izračunaj delay nakon decodea
   const sada2 = sadaZaRaspored(raspored.koristiPomakSata);
   const delay2 = boundary - sada2;
   const klasa2 = klasificirajKasnenjeTicka(delay2);
 
   if (klasa2 === 'propusteno') {
-    potvrdiOdbrojavanjeTick(kljuc);
+    potvrdiOdbrojavanjeTick(kljuc, raspored.generacija);
     zabiljezi('audio_stale_skip', {
       partijaId: raspored.partijaId,
       broj: sekunda,
@@ -583,67 +699,66 @@ async function zakaziJedanTick(
   }
 
   if (!buf) {
-    if (klasa2 === 'late_ok' || delay2 <= TOLERANCIJA_KASNJENJA_TICKA_MS) {
-      potvrdiOdbrojavanjeTick(kljuc);
-      zabiljezi('audio_fallback', {
-        partijaId: raspored.partijaId,
-        broj: sekunda,
-        detalj: 'nema_buffer_tick',
-      });
-      hooks.htmlFallback('odbrojavanje-single-count-sound', stale);
-    } else {
-      oslobodiOdbrojavanjeTick(kljuc);
-    }
+    htmlFallbackTick(raspored, kljuc, sekunda, delay2, stale, 'nema_buffer_tick');
     return;
+  }
+
+  if ((c.state as string) !== 'running') {
+    await resumeAudioContext();
+    if (!stale()) {
+      oslobodiOdbrojavanjeTick(kljuc, raspored.generacija);
+      return;
+    }
+    if ((c.state as string) !== 'running') {
+      htmlFallbackTick(raspored, kljuc, sekunda, delay2, stale, 'ctx_nije_running');
+      return;
+    }
   }
 
   const when = klasa2 === 'late_ok' ? c.currentTime : c.currentTime + delay2 / 1000;
   const tick: ZakazaniTick = {
     kljuc,
-    partijaId: raspored.partijaId,
-    faza: raspored.faza,
-    deadlineKljuc: raspored.deadlineKljuc,
     sekunda,
-    deadlineMs: raspored.deadlineMs,
-    koristiPomakSata: raspored.koristiPomakSata,
     generacija: raspored.generacija,
     source: null,
+    gain: null,
     planiraniCtxTime: when,
     planiraniDelayMs: delay2,
+    boundaryMs: boundary,
+    potvrdaTimeout: null,
+    htmlTimeout: null,
   };
 
-  // late_ok: potvrdi odmah. buducnost: ostavi zakazan do planiranog when (timer).
-  const source = pokreniSource('odbrojavanje-single-count-sound', buf, when, {
+  const pokrenut = pokreniSource('odbrojavanje-single-count-sound', buf, when, {
     partijaId: raspored.partijaId,
     faza: raspored.faza,
     deadlineIso: raspored.deadlineKljuc,
     broj: sekunda,
     generacija: raspored.generacija,
     stale,
-    naStart: klasa2 === 'late_ok' ? () => potvrdiOdbrojavanjeTick(kljuc) : undefined,
+    naStart:
+      klasa2 === 'late_ok'
+        ? () => potvrdiOdbrojavanjeTick(kljuc, raspored.generacija)
+        : undefined,
   });
 
-  if (!source) {
-    if (klasa2 === 'late_ok') {
-      potvrdiOdbrojavanjeTick(kljuc);
-      hooks.htmlFallback('odbrojavanje-single-count-sound', stale);
-    } else {
-      oslobodiOdbrojavanjeTick(kljuc);
-    }
+  if (!pokrenut) {
+    htmlFallbackTick(raspored, kljuc, sekunda, delay2, stale, 'start_fail');
     return;
   }
 
-  tick.source = source;
+  tick.source = pokrenut.source;
+  tick.gain = pokrenut.gain;
   raspored.tickovi.set(kljuc, tick);
 
   if (klasa2 === 'buducnost') {
-    const kasnjenjePotvrdeMs = Math.max(0, delay2);
-    globalThis.setTimeout(() => {
+    tick.potvrdaTimeout = globalThis.setTimeout(() => {
+      tick.potvrdaTimeout = null;
       const r = rasporedi.get(raspored.id);
       if (!r || r.generacija !== raspored.generacija) return;
       if (!r.tickovi.has(kljuc)) return;
-      potvrdiOdbrojavanjeTick(kljuc);
-    }, kasnjenjePotvrdeMs);
+      potvrdiOdbrojavanjeTick(kljuc, raspored.generacija);
+    }, Math.max(0, delay2));
   }
 }
 
@@ -659,14 +774,25 @@ export function zakaziOdbrojavanjeTickove(ulaz: {
   const koristiPomakSata = ulaz.koristiPomakSata !== false;
   const id = idRasporeda(ulaz.partijaId, ulaz.faza, ulaz.deadlineKljuc);
 
-  // Remount / lobby→partija: otkaži buduće iste faze, zadrži nastupio ključeve.
   otkaziOdbrojavanjeTickove({
     partijaId: ulaz.partijaId,
     faza: ulaz.faza,
     deadlineKljuc: ulaz.deadlineKljuc,
   });
 
+  // Bez Web Audio — poll HTML dijeli dedupe; ne rezerviraj unaprijed.
+  if (!webAudioDostupan()) {
+    zabiljezi('audio_fallback', {
+      partijaId: ulaz.partijaId,
+      faza: ulaz.faza,
+      deadlineIso: ulaz.deadlineKljuc,
+      detalj: 'poll_html_nema_wa',
+    });
+    return;
+  }
+
   generacijaRasporeda += 1;
+  const pomakPriZakazivanjuMs = dohvatiPomakSataMs();
   const raspored: AktivniRaspored = {
     id,
     partijaId: ulaz.partijaId,
@@ -676,10 +802,10 @@ export function zakaziOdbrojavanjeTickove(ulaz: {
     maxSek: ulaz.maxSek,
     koristiPomakSata,
     generacija: generacijaRasporeda,
+    pomakPriZakazivanjuMs,
     tickovi: new Map(),
   };
   rasporedi.set(id, raspored);
-  zadnjiPoznatiPomakMs = dohvatiPomakSataMs();
 
   void (async () => {
     for (let n = ulaz.maxSek; n >= 1; n -= 1) {
@@ -689,14 +815,7 @@ export function zakaziOdbrojavanjeTickove(ulaz: {
   })();
 }
 
-function snimiRasporedZaReschedule(r: AktivniRaspored): {
-  partijaId: string;
-  faza: string;
-  deadlineKljuc: string;
-  deadlineMs: number;
-  maxSek: number;
-  koristiPomakSata: boolean;
-} {
+function snimiRasporedZaReschedule(r: AktivniRaspored) {
   return {
     partijaId: r.partijaId,
     faza: r.faza,
@@ -707,22 +826,70 @@ function snimiRasporedZaReschedule(r: AktivniRaspored): {
   };
 }
 
-/** Nakon značajne korekcije sata — otkaži buduće i ponovno zakaži. */
-export function osvjeziRasporedeNakonPomakaSata(noviPomakMs: number): void {
-  const prethodni = zadnjiPoznatiPomakMs;
-  zadnjiPoznatiPomakMs = noviPomakMs;
-  if (prethodni == null) return;
-  if (Math.abs(noviPomakMs - prethodni) < PRAG_RESCHEDULE_POMAKA_MS) return;
-
-  const kopije = [...rasporedi.values()].map(snimiRasporedZaReschedule);
+/**
+ * Zastarjele tickove potroši; buduće oslobodi za re-schedule.
+ * Pozvati PRIJE AudioContext.resume().
+ */
+function validirajRasporedePrijeResume(): Array<ReturnType<typeof snimiRasporedZaReschedule>> {
+  const zaReschedule: Array<ReturnType<typeof snimiRasporedZaReschedule>> = [];
   for (const r of [...rasporedi.values()]) {
+    const sada = sadaZaRaspored(r.koristiPomakSata);
+    let imaBuducih = false;
+    for (const [kljuc, tick] of [...r.tickovi]) {
+      ocistiTickTimeoutove(tick);
+      const delay = tick.boundaryMs - sada;
+      const klasa = klasificirajKasnenjeTicka(delay);
+      if (klasa === 'propusteno') {
+        zaustaviSource(tick);
+        potvrdiOdbrojavanjeTick(kljuc, r.generacija);
+        r.tickovi.delete(kljuc);
+        zabiljezi('audio_stale_skip', {
+          partijaId: r.partijaId,
+          broj: tick.sekunda,
+          detalj: 'prije_resume_propusteno',
+        });
+      } else {
+        // Budući / late_ok — poništi zakazani source (ctx timeline može biti kriv), re-zakazi poslije.
+        zaustaviSource(tick);
+        oslobodiOdbrojavanjeTick(kljuc, r.generacija);
+        r.tickovi.delete(kljuc);
+        imaBuducih = true;
+        zabiljezi('audio_cancel', {
+          partijaId: r.partijaId,
+          broj: tick.sekunda,
+          detalj: 'prije_resume_reset',
+        });
+      }
+    }
+    if (imaBuducih) zaReschedule.push(snimiRasporedZaReschedule(r));
+    rasporedi.delete(r.id);
+  }
+  return zaReschedule;
+}
+
+/** Korekcija sata prema pomaku aktivnog rasporeda, ne zadnjem RTT uzorku. */
+export function osvjeziRasporedeNakonPomakaSata(noviPomakMs: number): void {
+  const zaReschedule: Array<ReturnType<typeof snimiRasporedZaReschedule>> = [];
+
+  for (const r of [...rasporedi.values()]) {
+    if (!r.koristiPomakSata) continue;
+    if (Math.abs(noviPomakMs - r.pomakPriZakazivanjuMs) < PRAG_RESCHEDULE_POMAKA_MS) continue;
+
+    zaReschedule.push(snimiRasporedZaReschedule(r));
     for (const [kljuc, tick] of r.tickovi) {
-      // Samo budući (još zakazani) — nastupio ne diraj.
-      const sada = sadaZaRaspored(r.koristiPomakSata);
-      const delay = granicaSekundeMs(r.deadlineMs, tick.sekunda) - sada;
-      if (delay > 0) {
-        zaustaviSource(tick.source);
-        oslobodiOdbrojavanjeTick(kljuc);
+      ocistiTickTimeoutove(tick);
+      if (tickVecNastupioPoVremenu(tick, r)) {
+        // Audio već započeo (ctx ili boundary) — potvrdi, ne dupliciraj.
+        zaustaviSource(tick);
+        potvrdiOdbrojavanjeTick(kljuc, r.generacija);
+        zabiljezi('audio_cancel', {
+          partijaId: r.partijaId,
+          broj: tick.sekunda,
+          detalj: 'reschedule_pomak_vec_nastupio',
+        });
+      } else {
+        zaustaviSource(tick);
+        oslobodiOdbrojavanjeTick(kljuc, r.generacija);
         zabiljezi('audio_cancel', {
           partijaId: r.partijaId,
           broj: tick.sekunda,
@@ -730,46 +897,34 @@ export function osvjeziRasporedeNakonPomakaSata(noviPomakMs: number): void {
         });
       }
     }
+    r.tickovi.clear();
     rasporedi.delete(r.id);
   }
-  for (const k of kopije) {
-    zakaziOdbrojavanjeTickove(k);
-  }
-}
 
-function validirajRasporedeNakonPovratka(): void {
-  for (const r of [...rasporedi.values()]) {
-    const sada = sadaZaRaspored(r.koristiPomakSata);
-    for (const [kljuc, tick] of [...r.tickovi]) {
-      const delay = granicaSekundeMs(r.deadlineMs, tick.sekunda) - sada;
-      const klasa = klasificirajKasnenjeTicka(delay);
-      if (klasa === 'propusteno') {
-        zaustaviSource(tick.source);
-        potvrdiOdbrojavanjeTick(kljuc);
-        r.tickovi.delete(kljuc);
-        zabiljezi('audio_stale_skip', {
-          partijaId: r.partijaId,
-          broj: tick.sekunda,
-          detalj: 'visibility_propusteno',
-        });
-      }
-    }
+  for (const k of zaReschedule) {
+    zakaziOdbrojavanjeTickove(k);
   }
 }
 
 export function zaustaviSveWebAudioSourcee(): void {
   for (const r of rasporedi.values()) {
     for (const [kljuc, tick] of r.tickovi) {
-      zaustaviSource(tick.source);
-      oslobodiOdbrojavanjeTick(kljuc);
+      ocistiTickTimeoutove(tick);
+      zaustaviSource(tick);
+      oslobodiOdbrojavanjeTick(kljuc, r.generacija);
     }
     r.tickovi.clear();
   }
   rasporedi.clear();
-  for (const s of [...aktivniSourcei]) {
-    zaustaviSource(s);
+  for (const a of [...aktivniSourcei]) {
+    try {
+      a.source.onended = null;
+      a.source.stop();
+    } catch {
+      /* ignore */
+    }
+    ocistiAktivni(a);
   }
-  aktivniSourcei.clear();
 }
 
 export function resetirajAudioWebZaTestove(): void {
@@ -777,7 +932,6 @@ export function resetirajAudioWebZaTestove(): void {
   bufferi.clear();
   decodePromises.clear();
   generacijaRasporeda = 0;
-  zadnjiPoznatiPomakMs = null;
   if (ctx) {
     try {
       void ctx.close();
@@ -792,6 +946,8 @@ export function resetirajAudioWebZaTestove(): void {
   createContextOverride = false;
   urlovi = null;
   hooks = null;
+  visibilitySlusa = false;
+  statechangeSlusa = false;
 }
 
 export function brojAktivnihRasporedaZaTestove(): number {
@@ -800,4 +956,11 @@ export function brojAktivnihRasporedaZaTestove(): number {
 
 export function brojAktivnihSourceaZaTestove(): number {
   return aktivniSourcei.size;
+}
+
+export function dohvatiPomakRasporedaZaTestove(idDio: string): number | null {
+  for (const r of rasporedi.values()) {
+    if (r.id.includes(idDio)) return r.pomakPriZakazivanjuMs;
+  }
+  return null;
 }

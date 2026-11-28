@@ -1,13 +1,23 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { otkaziZvukoveOdbrojavanja, zakaziZvukoveOdbrojavanja } from '$lib/audio-manager.js';
+  import {
+    otkaziZvukoveOdbrojavanja,
+    pustiAudio,
+    zakaziZvukoveOdbrojavanja,
+  } from '$lib/audio-manager.js';
   import {
     dijagnostikaAktivna,
+    postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
     zabiljeziPaintOdbrojavanja,
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
-  import { izracunajPrijelazniTick, novoSidroOdbrojavanja } from '$lib/odbrojavanje-prikaz.js';
+  import {
+    izracunajPrijelazniTick,
+    kljucOdbrojavanjeTicka,
+    novoSidroOdbrojavanja,
+    smijePustitiOdbrojavanjeTick,
+  } from '$lib/odbrojavanje-prikaz.js';
   import { ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
 
   /** Autoritativni rok prve runde (ISO). */
@@ -120,6 +130,35 @@
           });
         } catch {
           /* ignore */
+        }
+      }
+
+      // HTML poll fallback dijeli dedupe s Web schedule (zakazan/nastupio → skip).
+      if (brojPromijenjen) {
+        const kljuc = kljucOdbrojavanjeTicka({
+          partijaId: pid || 'nepoznata',
+          faza: 'pocetak',
+          deadlineIso: rok,
+          sekunda: preostaloSek,
+        });
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId: pid || undefined,
+            faza: 'pocetak',
+            deadlineIso: rok,
+            broj: preostaloSek,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound', {
+              partijaId: pid || undefined,
+              faza: 'pocetak',
+              deadlineIso: rok,
+              broj: preostaloSek,
+              stale: () => rokIso === rok && (partijaId || '') === pid,
+            });
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
         }
       }
     }

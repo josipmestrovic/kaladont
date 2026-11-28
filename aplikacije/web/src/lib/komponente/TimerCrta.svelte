@@ -62,8 +62,13 @@
 
   $effect(() => {
     if (!pulsira || !partijaId || !turnToken) return;
-    if (smijePustitiPredIstek({ partijaId, turnToken })) {
-      pustiAudio('pred-istek-vremena');
+    const tokenPriOkidanju = turnToken;
+    const partijaPriOkidanju = partijaId;
+    if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
+      pustiAudio('pred-istek-vremena', {
+        partijaId: partijaPriOkidanju,
+        stale: () => turnToken === tokenPriOkidanju && partijaId === partijaPriOkidanju && pulsira,
+      });
     }
   });
 </script>

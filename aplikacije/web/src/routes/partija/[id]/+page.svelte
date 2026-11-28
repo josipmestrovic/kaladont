@@ -41,13 +41,16 @@
   } from '$lib/audio-manager.js';
   import {
     dijagnostikaAktivna,
+    postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import {
     izracunajLokalniPrijelazniTick,
     izracunajPrijelazniTick,
+    kljucOdbrojavanjeTicka,
     novoSidroOdbrojavanja,
+    smijePustitiOdbrojavanjeTick,
   } from '$lib/odbrojavanje-prikaz.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import { glasUkljucen, izgovoriRijec, zaustaviGovor } from '$lib/glasovni-manager.js';
@@ -1685,6 +1688,32 @@
           detalj: 'broj_promjena',
         });
       }
+      if (tick.prikazana != null) {
+        const kljuc = kljucOdbrojavanjeTicka({
+          partijaId: partijaZaTrace,
+          faza: 'medurunda',
+          deadlineIso,
+          sekunda: tick.prikazana,
+        });
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId: stanje.partijaId ?? undefined,
+            faza: 'medurunda',
+            deadlineIso,
+            broj: tick.prikazana,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound', {
+              partijaId: stanje.partijaId ?? undefined,
+              faza: 'medurunda',
+              deadlineIso,
+              broj: tick.prikazana,
+            });
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
+        }
+      }
     };
     azurirajBrojac();
     sustavBrojacIntervalId = setInterval(azurirajBrojac, 250);
@@ -1803,6 +1832,32 @@
             detalj: 'broj_promjena',
           });
         }
+        if (tick.prikazana != null) {
+          const kljuc = kljucOdbrojavanjeTicka({
+            partijaId: kraj.partijaId,
+            faza: 'rezultati',
+            deadlineIso: serverskiDeadlineIso,
+            sekunda: tick.prikazana,
+          });
+          if (smijePustitiOdbrojavanjeTick(kljuc)) {
+            postaviKontekstAudioOdbrojavanja({
+              partijaId: kraj.partijaId,
+              faza: 'rezultati',
+              deadlineIso: serverskiDeadlineIso,
+              broj: tick.prikazana,
+            });
+            try {
+              pustiAudio('odbrojavanje-single-count-sound', {
+                partijaId: kraj.partijaId,
+                faza: 'rezultati',
+                deadlineIso: serverskiDeadlineIso,
+                broj: tick.prikazana,
+              });
+            } finally {
+              postaviKontekstAudioOdbrojavanja(null);
+            }
+          }
+        }
         if (tick.prikazana == null) otkrijRezultate();
       };
       azuriraj();
@@ -1847,6 +1902,22 @@
       });
       prikazaniBroj = tick.prikazana;
       sekundeDoRezultata = tick.prikazana ?? 0;
+      if (tick.prikazana != null) {
+        const kljuc = kljucOdbrojavanjeTicka({
+          partijaId: kraj.partijaId,
+          faza: 'rezultati',
+          deadlineIso: lokalniKljuc,
+          sekunda: tick.prikazana,
+        });
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          pustiAudio('odbrojavanje-single-count-sound', {
+            partijaId: kraj.partijaId,
+            faza: 'rezultati',
+            deadlineIso: lokalniKljuc,
+            broj: tick.prikazana,
+          });
+        }
+      }
       if (tick.prikazana == null) otkrijRezultate();
     };
     azurirajLokalni();

@@ -20,7 +20,13 @@ export type StanjeOdbrojavanjeTicka = 'zakazan' | 'nastupio' | 'otkazan';
 /** Dopušteno kašnjenje početka aktualne sekunde (ms) — ne replayaj prethodnu. */
 export const TOLERANCIJA_KASNJENJA_TICKA_MS = 150;
 
-const stanjaTickova = new Map<string, StanjeOdbrojavanjeTicka>();
+type EvidencijaTicka = {
+  stanje: 'zakazan' | 'nastupio';
+  /** Vlasnik rasporeda; null = immediate/poll potvrda. */
+  generacija: number | null;
+};
+
+const stanjaTickova = new Map<string, EvidencijaTicka>();
 const odsviranaUpozorenja = new Set<string>();
 
 export function kljucOdbrojavanjeTicka(ulaz: {
@@ -37,48 +43,73 @@ export function kljucPredIstek(ulaz: { partijaId: string; turnToken: string }): 
 }
 
 export function stanjeOdbrojavanjeTicka(kljuc: string): StanjeOdbrojavanjeTicka | null {
-  return stanjaTickova.get(kljuc) ?? null;
+  return stanjaTickova.get(kljuc)?.stanje ?? null;
+}
+
+export function generacijaOdbrojavanjeTicka(kljuc: string): number | null {
+  return stanjaTickova.get(kljuc)?.generacija ?? null;
 }
 
 /**
- * Rezerviraj tick za zakazivanje. False ako je već zakazan ili nastupio.
- * Otkazan / nepostojeći → true i stanje `zakazan`.
+ * Rezerviraj tick za zakazivanje uz generaciju vlasnika.
+ * False ako je već zakazan ili nastupio.
  */
-export function rezervirajOdbrojavanjeTick(kljuc: string): boolean {
+export function rezervirajOdbrojavanjeTick(kljuc: string, generacija: number): boolean {
   if (!kljuc) return false;
   const s = stanjaTickova.get(kljuc);
-  if (s === 'zakazan' || s === 'nastupio') return false;
-  stanjaTickova.set(kljuc, 'zakazan');
+  if (s?.stanje === 'zakazan' || s?.stanje === 'nastupio') return false;
+  stanjaTickova.set(kljuc, { stanje: 'zakazan', generacija });
   return true;
 }
 
-/** Planirani trenutak nastupio / validan late play — ključ potrošen. */
-export function potvrdiOdbrojavanjeTick(kljuc: string): void {
+/**
+ * Potroši ključ kao nastupio.
+ * Ako je `generacija` dana, stari callback ne smije potvrditi tuđi raspored.
+ */
+export function potvrdiOdbrojavanjeTick(kljuc: string, generacija?: number): void {
   if (!kljuc) return;
-  stanjaTickova.set(kljuc, 'nastupio');
+  const s = stanjaTickova.get(kljuc);
+  if (s) {
+    if (
+      generacija !== undefined &&
+      s.generacija !== null &&
+      s.generacija !== generacija
+    ) {
+      return;
+    }
+    stanjaTickova.set(kljuc, { stanje: 'nastupio', generacija: s.generacija });
+    return;
+  }
+  stanjaTickova.set(kljuc, { stanje: 'nastupio', generacija: generacija ?? null });
 }
 
 /**
  * Otkazi zakazani tick (stop prije when). Briše ključ da se smije ponovno zakazati.
- * Ne dira `nastupio`.
+ * Stari asinkroni callback s drugom generacijom ne diraj.
  */
-export function oslobodiOdbrojavanjeTick(kljuc: string): void {
+export function oslobodiOdbrojavanjeTick(kljuc: string, generacija?: number): void {
   if (!kljuc) return;
-  if (stanjaTickova.get(kljuc) === 'zakazan') {
-    stanjaTickova.set(kljuc, 'otkazan');
-    stanjaTickova.delete(kljuc);
+  const s = stanjaTickova.get(kljuc);
+  if (!s || s.stanje !== 'zakazan') return;
+  if (
+    generacija !== undefined &&
+    s.generacija !== null &&
+    s.generacija !== generacija
+  ) {
+    return;
   }
+  stanjaTickova.delete(kljuc);
 }
 
 /**
- * Immediate put (bez unaprijed zakazivanja): potroši ključ kao `nastupio`.
- * Propuštene sekunde se ne nadoknađuju (zasebni ključ po sekundi).
+ * Immediate/poll put: potroši ključ kao `nastupio` ako nije već zakazan/odsviran.
+ * Dijeli dedupe s Web Audio rezervacijom.
  */
 export function smijePustitiOdbrojavanjeTick(kljuc: string): boolean {
   if (!kljuc) return false;
   const s = stanjaTickova.get(kljuc);
-  if (s === 'zakazan' || s === 'nastupio') return false;
-  stanjaTickova.set(kljuc, 'nastupio');
+  if (s?.stanje === 'zakazan' || s?.stanje === 'nastupio') return false;
+  stanjaTickova.set(kljuc, { stanje: 'nastupio', generacija: null });
   return true;
 }
 

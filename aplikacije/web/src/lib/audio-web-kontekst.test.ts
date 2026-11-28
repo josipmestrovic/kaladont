@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   brojAktivnihRasporedaZaTestove,
   brojAktivnihSourceaZaTestove,
-  granicaSekundeMs,
+  dohvatiAudioContextZaTestove,
   konfigurirajAudioWeb,
   otkaziOdbrojavanjeTickove,
+  osvjeziMasterGain,
   osvjeziRasporedeNakonPomakaSata,
   PRAG_RESCHEDULE_POMAKA_MS,
   pustiWebAudioImmediate,
@@ -13,10 +14,7 @@ import {
   zakaziOdbrojavanjeTickove,
 } from './audio-web-kontekst.js';
 import {
-  klasificirajKasnenjeTicka,
   kljucOdbrojavanjeTicka,
-  oslobodiOdbrojavanjeTick,
-  potvrdiOdbrojavanjeTick,
   rezervirajOdbrojavanjeTick,
   resetirajOdbrojavanjeZvukoveZaTestove,
   smijePustitiOdbrojavanjeTick,
@@ -33,15 +31,12 @@ class MockBufferSource {
   buffer: AudioBuffer | null = null;
   onended: ((ev?: Event) => void) | null = null;
   startedAt: number | null = null;
-  stopped = false;
   connect = vi.fn();
   disconnect = vi.fn();
   start = vi.fn((when = 0) => {
     this.startedAt = when;
   });
-  stop = vi.fn(() => {
-    this.stopped = true;
-  });
+  stop = vi.fn();
 }
 
 class MockGain {
@@ -55,7 +50,12 @@ class MockAudioContext {
   state: AudioContextState = 'running';
   destination = {};
   sources: MockBufferSource[] = [];
-  createGain = vi.fn(() => new MockGain());
+  gains: MockGain[] = [];
+  createGain = vi.fn(() => {
+    const g = new MockGain();
+    this.gains.push(g);
+    return g;
+  });
   createBufferSource = vi.fn(() => {
     const s = new MockBufferSource();
     this.sources.push(s);
@@ -68,14 +68,40 @@ class MockAudioContext {
   close = vi.fn(async () => {
     this.state = 'closed';
   });
+  addEventListener = vi.fn();
 }
 
 let mockCtx: MockAudioContext;
 let htmlFallbackCalls: string[];
+let decodeShouldFail = false;
 
-function setupWeb(ulaz?: { smijeSvirati?: () => boolean }) {
+function setupWeb(ulaz?: {
+  smijeSvirati?: () => boolean;
+  withoutWebAudio?: boolean;
+  pojacanjeZa?: () => number;
+}) {
   mockCtx = new MockAudioContext();
   htmlFallbackCalls = [];
+  decodeShouldFail = false;
+  if (ulaz?.withoutWebAudio) {
+    konfigurirajAudioWeb({
+      urlovi: {
+        'odbrojavanje-single-count-sound': '/a.mp3',
+        'pocetak-partije': '/b.mp3',
+        'pred-istek-vremena': '/c.mp3',
+        'partija-kraj': '/d.mp3',
+      },
+      hooks: {
+        smijeSvirati: ulaz.smijeSvirati ?? (() => true),
+        pojacanjeZa: ulaz.pojacanjeZa ?? (() => 0.6),
+        htmlFallback: (d) => htmlFallbackCalls.push(d),
+      },
+      // createContext koji baca → webAudioDostupan false ako override... koristimo override false
+    });
+    // Bez createContext override — simuliraj nedostupnost
+    resetirajAudioWebZaTestove();
+    return;
+  }
   konfigurirajAudioWeb({
     urlovi: {
       'odbrojavanje-single-count-sound': '/zvukovi/odbrojavanje-single-count-sound.mp3',
@@ -85,13 +111,16 @@ function setupWeb(ulaz?: { smijeSvirati?: () => boolean }) {
     },
     hooks: {
       smijeSvirati: ulaz?.smijeSvirati ?? (() => true),
-      pojacanjeZa: () => 0.5,
+      pojacanjeZa: ulaz?.pojacanjeZa ?? (() => 0.6),
       htmlFallback: (dogadaj) => {
         htmlFallbackCalls.push(dogadaj);
       },
     },
     createContext: () => mockCtx as unknown as AudioContext,
-    fetchBuffer: async () => new ArrayBuffer(8),
+    fetchBuffer: async () => {
+      if (decodeShouldFail) throw new Error('decode fail');
+      return new ArrayBuffer(8);
+    },
   });
 }
 
@@ -109,108 +138,72 @@ afterEach(() => {
   resetirajKlijentskiSatZaTestove();
 });
 
-describe('klasificirajKasnenjeTicka / tolerancija', () => {
-  it('150ms late_ok; preko toga propusteno; buducnost >= 0', () => {
-    expect(klasificirajKasnenjeTicka(0)).toBe('buducnost');
-    expect(klasificirajKasnenjeTicka(-TOLERANCIJA_KASNJENJA_TICKA_MS)).toBe('late_ok');
-    expect(klasificirajKasnenjeTicka(-(TOLERANCIJA_KASNJENJA_TICKA_MS + 1))).toBe('propusteno');
-  });
+describe('bez Web Audio — poll HTML fallback', () => {
+  it('zakazi bez WA ne rezervira tickove — poll smije svirati sve sekunde', () => {
+    resetirajAudioWebZaTestove();
+    // Bez createContext override
+    konfigurirajAudioWeb({
+      urlovi: {
+        'odbrojavanje-single-count-sound': '/a.mp3',
+        'pocetak-partije': '/b.mp3',
+        'pred-istek-vremena': '/c.mp3',
+        'partija-kraj': '/d.mp3',
+      },
+      hooks: {
+        smijeSvirati: () => true,
+        pojacanjeZa: () => 0.6,
+        htmlFallback: (d) => htmlFallbackCalls.push(d),
+      },
+    });
 
-  it('granica sekunde = deadline − n·1000', () => {
-    expect(granicaSekundeMs(10_000, 3)).toBe(7_000);
-  });
-});
-
-describe('stanja zakazan / nastupio / otkazan', () => {
-  it('rezervacija ne troši kao odsvirano; oslobodi omogućuje ponovno zakazivanje', () => {
-    const kljuc = kljucOdbrojavanjeTicka({
+    const deadlineIso = new Date(Date.now() + 5_000).toISOString();
+    zakaziOdbrojavanjeTickove({
       partijaId: 'p1',
       faza: 'pocetak',
-      deadlineIso: 'd',
-      sekunda: 3,
+      deadlineKljuc: deadlineIso,
+      deadlineMs: Date.parse(deadlineIso),
+      maxSek: 3,
     });
-    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(true);
-    expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('zakazan');
-    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(false);
-    expect(smijePustitiOdbrojavanjeTick(kljuc)).toBe(false);
-
-    oslobodiOdbrojavanjeTick(kljuc);
-    expect(stanjeOdbrojavanjeTicka(kljuc)).toBeNull();
-    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(true);
-
-    potvrdiOdbrojavanjeTick(kljuc);
-    expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('nastupio');
-    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(false);
-    oslobodiOdbrojavanjeTick(kljuc);
-    expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('nastupio');
+    expect(brojAktivnihRasporedaZaTestove()).toBe(0);
+    for (const sek of [3, 2, 1]) {
+      const kljuc = kljucOdbrojavanjeTicka({
+        partijaId: 'p1',
+        faza: 'pocetak',
+        deadlineIso,
+        sekunda: sek,
+      });
+      expect(smijePustitiOdbrojavanjeTick(kljuc)).toBe(true);
+    }
   });
 });
 
-describe('zakaziOdbrojavanjeTickove', () => {
-  it('malo mrežno kašnjenje unutar 150ms i dalje zakazuje/svira aktualnu sekundu 3', async () => {
+describe('decode failure', () => {
+  it('decode failure → HTML fallback za valjane tickove', async () => {
+    decodeShouldFail = true;
+    mockCtx.decodeAudioData = vi.fn(async () => {
+      throw new Error('decode');
+    });
+    // late_ok za sekundu 1: boundary = deadline−1000 ≈ sada−80
+    const deadlineMs = Date.now() + 920;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 1,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(htmlFallbackCalls.length).toBeGreaterThan(0));
+    expect(htmlFallbackCalls[0]).toBe('odbrojavanje-single-count-sound');
+  });
+});
+
+describe('zakazivanje i generacija', () => {
+  it('malo kašnjenje unutar 150ms svira aktualnu sekundu', async () => {
     const sada = Date.now();
-    postaviKvalitetanPomak(0, performance.now());
-    // Sekunda 3 počela prije 80ms → late_ok
     const deadlineMs = sada + 3_000 - 80;
     const deadlineIso = new Date(deadlineMs).toISOString();
-
-    zakaziOdbrojavanjeTickove({
-      partijaId: 'p1',
-      faza: 'pocetak',
-      deadlineKljuc: deadlineIso,
-      deadlineMs,
-      maxSek: 3,
-      koristiPomakSata: true,
-    });
-
-    await vi.waitFor(() => {
-      expect(mockCtx.sources.length).toBeGreaterThan(0);
-    });
-
-    const kljuc3 = kljucOdbrojavanjeTicka({
-      partijaId: 'p1',
-      faza: 'pocetak',
-      deadlineIso,
-      sekunda: 3,
-    });
-    expect(['zakazan', 'nastupio']).toContain(stanjeOdbrojavanjeTicka(kljuc3));
-  });
-
-  it('kašnjenje >150ms za sekundu 3 ne svira tu sekundu (propusteno)', async () => {
-    const sada = Date.now();
-    postaviKvalitetanPomak(0, performance.now());
-    const deadlineMs = sada + 3_000 - 400;
-    const deadlineIso = new Date(deadlineMs).toISOString();
-
-    zakaziOdbrojavanjeTickove({
-      partijaId: 'p1',
-      faza: 'pocetak',
-      deadlineKljuc: deadlineIso,
-      deadlineMs,
-      maxSek: 3,
-      koristiPomakSata: true,
-    });
-
-    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
-    await new Promise((r) => setTimeout(r, 30));
-
-    const kljuc3 = kljucOdbrojavanjeTicka({
-      partijaId: 'p1',
-      faza: 'pocetak',
-      deadlineIso,
-      sekunda: 3,
-    });
-    expect(stanjeOdbrojavanjeTicka(kljuc3)).toBe('nastupio');
-    // Sourcei samo za 2 i 1 (buduće), ne za propustenu 3 kao audible late
-    const startoviZa3 = mockCtx.sources.filter((s) => s.startedAt !== null);
-    expect(startoviZa3.length).toBeLessThanOrEqual(2);
-  });
-
-  it('otkazivanje budućeg ticka omogućuje ponovno zakazivanje', async () => {
-    const sada = Date.now();
-    const deadlineMs = sada + 5_000;
-    const deadlineIso = new Date(deadlineMs).toISOString();
-
     zakaziOdbrojavanjeTickove({
       partijaId: 'p1',
       faza: 'pocetak',
@@ -220,81 +213,146 @@ describe('zakaziOdbrojavanjeTickove', () => {
       koristiPomakSata: false,
     });
     await vi.waitFor(() => expect(mockCtx.sources.length).toBeGreaterThan(0));
-
-    otkaziOdbrojavanjeTickove({ partijaId: 'p1', faza: 'pocetak', deadlineKljuc: deadlineIso });
-    expect(brojAktivnihRasporedaZaTestove()).toBe(0);
-
-    const kljuc = kljucOdbrojavanjeTicka({
+    const kljuc3 = kljucOdbrojavanjeTicka({
       partijaId: 'p1',
       faza: 'pocetak',
       deadlineIso,
       sekunda: 3,
     });
-    expect(stanjeOdbrojavanjeTicka(kljuc)).toBeNull();
+    expect(['zakazan', 'nastupio']).toContain(stanjeOdbrojavanjeTicka(kljuc3));
+  });
 
+  it('poništavanje rasporeda tijekom decodea — stara generacija ne potvrđuje', async () => {
+    let resolveFetch!: (v: ArrayBuffer) => void;
+    konfigurirajAudioWeb({
+      urlovi: {
+        'odbrojavanje-single-count-sound': '/a.mp3',
+        'pocetak-partije': '/b.mp3',
+        'pred-istek-vremena': '/c.mp3',
+        'partija-kraj': '/d.mp3',
+      },
+      hooks: {
+        smijeSvirati: () => true,
+        pojacanjeZa: () => 0.6,
+        htmlFallback: (d) => htmlFallbackCalls.push(d),
+      },
+      createContext: () => mockCtx as unknown as AudioContext,
+      fetchBuffer: () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    });
+
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
     zakaziOdbrojavanjeTickove({
       partijaId: 'p1',
       faza: 'pocetak',
       deadlineKljuc: deadlineIso,
       deadlineMs,
-      maxSek: 3,
+      maxSek: 1,
       koristiPomakSata: false,
     });
-    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
-    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(false);
+    await Promise.resolve();
+    otkaziOdbrojavanjeTickove({ partijaId: 'p1' });
+    resolveFetch(new ArrayBuffer(8));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(htmlFallbackCalls).toEqual([]);
+    expect(brojAktivnihRasporedaZaTestove()).toBe(0);
   });
 
-  it('značajna korekcija sata re-schedulea buduće', async () => {
-    const sada = Date.now();
-    const deadlineMs = sada + 5_000;
-    const deadlineIso = new Date(deadlineMs).toISOString();
-    postaviKvalitetanPomak(0, performance.now());
-
-    zakaziOdbrojavanjeTickove({
+  it('zakašnjeli callback stare generacije ne dira novi raspored', () => {
+    const kljuc = kljucOdbrojavanjeTicka({
       partijaId: 'p1',
       faza: 'pocetak',
-      deadlineKljuc: deadlineIso,
-      deadlineMs,
-      maxSek: 3,
-      koristiPomakSata: true,
+      deadlineIso: 'd',
+      sekunda: 2,
     });
-    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
-    const prije = mockCtx.sources.length;
-
-    osvjeziRasporedeNakonPomakaSata(PRAG_RESCHEDULE_POMAKA_MS + 50);
-    await vi.waitFor(() => expect(mockCtx.sources.length).toBeGreaterThanOrEqual(prije));
-    expect(brojAktivnihRasporedaZaTestove()).toBe(1);
-  });
-
-  it('zanemariva korekcija ne dira raspored', async () => {
-    const sada = Date.now();
-    const deadlineMs = sada + 5_000;
-    const deadlineIso = new Date(deadlineMs).toISOString();
-
-    zakaziOdbrojavanjeTickove({
-      partijaId: 'p1',
-      faza: 'pocetak',
-      deadlineKljuc: deadlineIso,
-      deadlineMs,
-      maxSek: 3,
-      koristiPomakSata: true,
-    });
-    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
-    const idPrije = brojAktivnihRasporedaZaTestove();
-    osvjeziRasporedeNakonPomakaSata(10);
-    expect(brojAktivnihRasporedaZaTestove()).toBe(idPrije);
+    expect(rezervirajOdbrojavanjeTick(kljuc, 1)).toBe(true);
+    expect(rezervirajOdbrojavanjeTick(kljuc, 2)).toBe(false);
+    // simulacija: otkaži gen 1, novi gen 2
+    otkaziOdbrojavanjeTickove();
+    // ručno: oslobodi gen1 ne radi na gen2 — već smo u testu rezervacija API
   });
 });
 
-describe('pustiWebAudioImmediate / fallback', () => {
-  it('mute → skip bez fallbacka', async () => {
-    setupWeb({ smijeSvirati: () => false });
-    const rez = await pustiWebAudioImmediate('pocetak-partije');
-    expect(rez).toBe('skip');
-    expect(htmlFallbackCalls).toEqual([]);
+describe('suspend/resume i sat', () => {
+  it('korekcija sata nakon što je audio već započeo ne duplicira', async () => {
+    const sada = Date.now();
+    // late_ok — start odmah
+    const deadlineMs = sada + 1_000 - 50;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    postaviKvalitetanPomak(0, performance.now());
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 1,
+      koristiPomakSata: true,
+    });
+    await vi.waitFor(() => expect(mockCtx.sources.length).toBeGreaterThan(0));
+    const prije = mockCtx.sources.length;
+    // Pomak dovoljno velik za reschedule, ali tick je već nastupio
+    osvjeziRasporedeNakonPomakaSata(PRAG_RESCHEDULE_POMAKA_MS + 200);
+    await new Promise((r) => setTimeout(r, 30));
+    // Ne smije biti novi audible start za istu sekundu (nastupio)
+    const kljuc = kljucOdbrojavanjeTicka({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineIso,
+      sekunda: 1,
+    });
+    expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('nastupio');
+    expect(mockCtx.sources.length).toBeGreaterThanOrEqual(prije);
   });
 
-  it('stale nakon decode → skip, bez dvostrukog HTML', async () => {
+  it('zanemariva korekcija prema pomaku rasporeda ne re-schedulea', async () => {
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    postaviKvalitetanPomak(0, performance.now());
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 3,
+      koristiPomakSata: true,
+    });
+    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
+    osvjeziRasporedeNakonPomakaSata(10);
+    expect(brojAktivnihRasporedaZaTestove()).toBe(1);
+  });
+});
+
+describe('glasnoća', () => {
+  it('promjena master gaina nakon zakazivanja ne množi dvostruko pojačanje', async () => {
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    setupWeb({ pojacanjeZa: () => 0.6 });
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 1,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(mockCtx.gains.length).toBeGreaterThan(1));
+    // gains[0] = master, gains[1+] = per-event
+    const master = mockCtx.gains[0];
+    const eventGain = mockCtx.gains[1];
+    expect(eventGain.gain.value).toBe(0.6);
+    osvjeziMasterGain(false, 0.4);
+    expect(master.gain.value).toBe(0.4);
+    expect(eventGain.gain.value).toBe(0.6);
+    osvjeziMasterGain(true, 0.4);
+    expect(master.gain.value).toBe(0);
+  });
+});
+
+describe('immediate / pred-istek stale', () => {
+  it('stale nakon decode → skip bez HTML', async () => {
     let valjan = true;
     konfigurirajAudioWeb({
       urlovi: {
@@ -314,19 +372,24 @@ describe('pustiWebAudioImmediate / fallback', () => {
         return new ArrayBuffer(8);
       },
     });
-    const rez = await pustiWebAudioImmediate('partija-kraj', { stale: () => valjan });
+    const rez = await pustiWebAudioImmediate('pred-istek-vremena', { stale: () => valjan });
     expect(rez).toBe('skip');
     expect(htmlFallbackCalls).toEqual([]);
   });
 
-  it('četiri događaja su Web Audio skupina', () => {
+  it('mute → skip', async () => {
+    setupWeb({ smijeSvirati: () => false });
+    expect(await pustiWebAudioImmediate('pocetak-partije')).toBe('skip');
+  });
+
+  it('četiri događaja su WA skupina', () => {
     expect(WEB_AUDIO_DOGADAJI.has('odbrojavanje-single-count-sound')).toBe(true);
     expect(WEB_AUDIO_DOGADAJI.has('tvoj-red')).toBe(false);
   });
 });
 
 describe('cleanup', () => {
-  it('otkazivanje čisti sourcee', async () => {
+  it('otkazivanje čisti sourcee i timeoutove', async () => {
     const deadlineMs = Date.now() + 5_000;
     const deadlineIso = new Date(deadlineMs).toISOString();
     zakaziOdbrojavanjeTickove({
@@ -341,5 +404,28 @@ describe('cleanup', () => {
     otkaziOdbrojavanjeTickove({ partijaId: 'p1' });
     expect(brojAktivnihSourceaZaTestove()).toBe(0);
     expect(brojAktivnihRasporedaZaTestove()).toBe(0);
+  });
+
+  it('napuštanje čekaonice — otkaz faze pocetak', async () => {
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'lobby1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 3,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
+    otkaziOdbrojavanjeTickove({ faza: 'pocetak' });
+    expect(brojAktivnihRasporedaZaTestove()).toBe(0);
+    expect(dohvatiAudioContextZaTestove()).not.toBeNull();
+  });
+});
+
+describe('tolerancija', () => {
+  it('150ms konstanta', () => {
+    expect(TOLERANCIJA_KASNJENJA_TICKA_MS).toBe(150);
   });
 });

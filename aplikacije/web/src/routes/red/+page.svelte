@@ -13,11 +13,17 @@
   } from '$lib/audio-manager.js';
   import {
     dijagnostikaAktivna,
+    postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { deltaDoIsoSesije, dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
-  import { izracunajPrijelazniTick, novoSidroOdbrojavanja } from '$lib/odbrojavanje-prikaz.js';
+  import {
+    izracunajPrijelazniTick,
+    kljucOdbrojavanjeTicka,
+    novoSidroOdbrojavanja,
+    smijePustitiOdbrojavanjeTick,
+  } from '$lib/odbrojavanje-prikaz.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
@@ -114,6 +120,33 @@
           pomakSataMs: dohvatiPomakSataMs(),
           detalj: 'broj_promjena',
         });
+      }
+      // HTML poll fallback: dijeli dedupe s Web schedule (zakazan/nastupio → skip).
+      if (tick.prikazana != null) {
+        const kljuc = kljucOdbrojavanjeTicka({
+          partijaId,
+          faza: 'pocetak',
+          deadlineIso: pocetakIso,
+          sekunda: tick.prikazana,
+        });
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId,
+            faza: 'pocetak',
+            deadlineIso: pocetakIso,
+            broj: tick.prikazana,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound', {
+              partijaId,
+              faza: 'pocetak',
+              deadlineIso: pocetakIso,
+              broj: tick.prikazana,
+            });
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
+        }
       }
       if (tick.prikazana == null) {
         if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
@@ -275,7 +308,11 @@
   });
 
   onDestroy(() => {
-    if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
+    if (odbrojavanjePartije) {
+      clearInterval(odbrojavanjePartije);
+      odbrojavanjePartije = null;
+    }
+    otkaziZvukoveOdbrojavanja({ faza: 'pocetak' });
     dohvatiSocket().emit('red:izadji');
   });
 

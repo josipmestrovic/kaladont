@@ -35,12 +35,15 @@ describe('SFX gate', () => {
       deadlineIso: 'd',
       sekunda: 2,
     });
-    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(true);
+    expect(rezervirajOdbrojavanjeTick(kljuc, 1)).toBe(true);
     expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('zakazan');
     expect(smijePustitiOdbrojavanjeTick(kljuc)).toBe(false);
-    oslobodiOdbrojavanjeTick(kljuc);
-    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(true);
-    potvrdiOdbrojavanjeTick(kljuc);
+    oslobodiOdbrojavanjeTick(kljuc, 1);
+    expect(rezervirajOdbrojavanjeTick(kljuc, 2)).toBe(true);
+    // Stari callback ne oslobađa novu generaciju
+    oslobodiOdbrojavanjeTick(kljuc, 1);
+    expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('zakazan');
+    potvrdiOdbrojavanjeTick(kljuc, 2);
     expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('nastupio');
     expect(klasificirajKasnenjeTicka(-TOLERANCIJA_KASNJENJA_TICKA_MS)).toBe('late_ok');
   });
