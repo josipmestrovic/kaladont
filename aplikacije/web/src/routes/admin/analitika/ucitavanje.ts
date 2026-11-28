@@ -131,7 +131,10 @@ export function trebaUcitatiTab(opcije: {
   snimkaUTijeku: string | null;
   aktualnaSnimka: string;
 }): boolean {
-  if (opcije.ucitava && opcije.snimkaUTijeku === opcije.aktualnaSnimka) return false;
+  // In-flight za iste filtere: čekaj. Za drugačije: novo učitavanje invalidira token.
+  if (opcije.ucitava) {
+    return opcije.snimkaUTijeku !== opcije.aktualnaSnimka;
+  }
   if (opcije.ucitano && opcije.snimkaUcitanog === opcije.aktualnaSnimka) return false;
   return true;
 }

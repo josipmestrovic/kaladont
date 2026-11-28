@@ -127,6 +127,14 @@ describe('ucitavanje analitike', () => {
       snimkaUTijeku: a,
       aktualnaSnimka: b,
     })).toBe(true);
+    // Usavršeni tab + in-flight za drugačije filtere (npr. Osvježi pa vraćeni datumi).
+    expect(trebaUcitatiTab({
+      ucitano: true,
+      ucitava: true,
+      snimkaUcitanog: a,
+      snimkaUTijeku: b,
+      aktualnaSnimka: a,
+    })).toBe(true);
   });
 
   it('ignorira kontekst u snimci za čekaonicu i izazove', () => {
