@@ -512,13 +512,9 @@ export function pokreniSlusateljeIgre(): void {
     vidjeniDogadajiEfekata.clear();
     stanje.naPotezuId = null;
     stanje.istekPotezaIso = null;
-    // Ne upisuj lokalni Date kao server vrijeme — čekaj payload.serverVrijemeIso / RTT.
-    const serverIso =
-      'serverVrijemeIso' in p && typeof (p as { serverVrijemeIso?: string }).serverVrijemeIso === 'string'
-        ? (p as { serverVrijemeIso: string }).serverVrijemeIso
-        : '';
-    stanje.serverVrijemeIso = serverIso;
-    if (serverIso) biljeziPasivniServerVrijeme(serverIso);
+    // Ne upisuj lokalni Date kao server vrijeme — koristi payload / RTT.
+    stanje.serverVrijemeIso = p.serverVrijemeIso ?? '';
+    if (p.serverVrijemeIso) biljeziPasivniServerVrijeme(p.serverVrijemeIso);
     stanje.pocetakPartijeIso = p.pocetakIso;
     stanje.runda = 0;
     stanje.trazenaSlova = null;
@@ -785,8 +781,9 @@ export function pokreniSlusateljeIgre(): void {
     if (napustioPartiju) return;
     stanje.zadnjaNagrada = null;
     stanje.istekIzboraIso = p.istekIzboraIso;
-    if ('serverVrijemeIso' in p && typeof (p as { serverVrijemeIso?: string }).serverVrijemeIso === 'string') {
-      biljeziPasivniServerVrijeme((p as { serverVrijemeIso: string }).serverVrijemeIso);
+    if (p.serverVrijemeIso) {
+      stanje.serverVrijemeIso = p.serverVrijemeIso;
+      biljeziPasivniServerVrijeme(p.serverVrijemeIso);
     }
     if (dokazPrikazanOdMs !== null && stanje.dokaz) {
       // Ne skidaj dokaz-zonu dok traje hold; faza/sustav se primijene nakon holda.
@@ -872,6 +869,10 @@ export function pokreniSlusateljeIgre(): void {
     stanje.dokaz = null;
     stanje.ishodDokazaPoruka = null;
     stanje.kraj = p;
+    if (p.serverVrijemeIso) {
+      stanje.serverVrijemeIso = p.serverVrijemeIso;
+      biljeziPasivniServerVrijeme(p.serverVrijemeIso);
+    }
     stanje.treningNeaktivnost = null;
     stanje.ponistenaPoruka = null;
     stanje.statusSpremanja = 'rezultati_spremljeni';

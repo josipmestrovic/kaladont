@@ -1617,6 +1617,7 @@ export function stvoriUpraviteljPartija(
       const poruka: Omit<PocetakPartije, 'mojIgracId'> = {
         partijaId,
         pocetakIso,
+        serverVrijemeIso: new Date(sat.sada()).toISOString(),
         sjedala: sudionici.map((s) => ({
           igracId: s.igracId,
           nadimak: s.nadimak,
@@ -1665,6 +1666,7 @@ export function stvoriUpraviteljPartija(
         serverNowMs: sadaPocetkaMs,
         odgodaMs: odgodaPocetka,
       });
+      const delayMs = Math.max(0, Date.parse(pocetakIso) - sat.sada());
       zabiljeziServerskoOdbrojavanje({
         dogadaj: 'schedule',
         partijaId,
@@ -1673,10 +1675,10 @@ export function stvoriUpraviteljPartija(
         deadlineIso: pocetakIso,
         serverNowMs: sat.sada(),
         odgodaMs: odgodaPocetka,
-        delayMs: odgodaPocetka,
+        delayMs,
       });
       const zakazanoUMs = sat.sada();
-      const ocekivaniFireMs = zakazanoUMs + odgodaPocetka;
+      const ocekivaniFireMs = zakazanoUMs + delayMs;
       stanje.izborHandle = sat.zakazi(() => {
         const fireMs = sat.sada();
         zabiljeziServerskoOdbrojavanje({
@@ -1690,7 +1692,7 @@ export function stvoriUpraviteljPartija(
           kasnjenjeVsScheduleMs: fireMs - ocekivaniFireMs,
         });
         objaviRijecSustava(stanje, null);
-      }, odgodaPocetka);
+      }, delayMs);
       return { ishod: 'pokrenuta' as const, partijaId };
     }).catch((greska) => {
       console.error(`Neuspjelo pokretanje partije ${partijaId}:`, greska);
@@ -1827,6 +1829,7 @@ export function stvoriUpraviteljPartija(
             const poruka: KrajPartije = {
               partijaId: stanje.partijaId,
               prikazRezultataOdIso,
+              serverVrijemeIso: new Date(sat.sada()).toISOString(),
               plasmani,
               mojNoviProsjek: 0,
               mojRang: null,
@@ -1918,6 +1921,7 @@ export function stvoriUpraviteljPartija(
             const poruka: KrajPartije = {
               partijaId: stanje.partijaId,
               prikazRezultataOdIso,
+              serverVrijemeIso: new Date(sat.sada()).toISOString(),
               plasmani,
               mojNoviProsjek: 0,
               mojRang: null,
@@ -1995,6 +1999,7 @@ export function stvoriUpraviteljPartija(
             const poruka: KrajPartije = {
               partijaId: stanje.partijaId,
               prikazRezultataOdIso,
+              serverVrijemeIso: new Date(sat.sada()).toISOString(),
               plasmani,
               mojNoviProsjek: 0,
               mojRang: null,
@@ -2091,6 +2096,7 @@ export function stvoriUpraviteljPartija(
           const poruka: KrajPartije = {
             partijaId: stanje.partijaId,
             prikazRezultataOdIso,
+            serverVrijemeIso: new Date(sat.sada()).toISOString(),
             plasmani: plasmaniSOcjenama,
             mojNoviProsjek: prosjek,
             mojRang: null,
@@ -2342,6 +2348,7 @@ export function stvoriUpraviteljPartija(
     povecajVerzijuStanja(stanje);
     const poruka: SustavBiraRijec = {
       istekIzboraIso: stanje.istekIzboraIso,
+      serverVrijemeIso: new Date(sat.sada()).toISOString(),
       ...metaDogadaja(stanje),
     };
     io.to(SOBA_PARTIJE(stanje.partijaId)).emit('partija:sustav-bira-rijec', poruka);
@@ -4290,6 +4297,7 @@ export function stvoriUpraviteljPartija(
       const poruka: Omit<PocetakPartije, 'mojIgracId'> = {
         partijaId,
         pocetakIso,
+        serverVrijemeIso: new Date(sat.sada()).toISOString(),
         sjedala: sudionici.map((s) => ({
           igracId: s.igracId,
           nadimak: s.nadimak,
@@ -4331,6 +4339,7 @@ export function stvoriUpraviteljPartija(
         serverNowMs: sadaPocetkaMs,
         odgodaMs,
       });
+      const delayMs = Math.max(0, Date.parse(pocetakIso) - sat.sada());
       zabiljeziServerskoOdbrojavanje({
         dogadaj: 'schedule',
         partijaId,
@@ -4339,10 +4348,10 @@ export function stvoriUpraviteljPartija(
         deadlineIso: pocetakIso,
         serverNowMs: sat.sada(),
         odgodaMs,
-        delayMs: odgodaMs,
+        delayMs,
       });
       const zakazanoUMs = sat.sada();
-      const ocekivaniFireMs = zakazanoUMs + odgodaMs;
+      const ocekivaniFireMs = zakazanoUMs + delayMs;
       stanje.izborHandle = sat.zakazi(() => {
         const fireMs = sat.sada();
         zabiljeziServerskoOdbrojavanje({
@@ -4356,7 +4365,7 @@ export function stvoriUpraviteljPartija(
           kasnjenjeVsScheduleMs: fireMs - ocekivaniFireMs,
         });
         objaviRijecSustava(stanje, null);
-      }, odgodaMs);
+      }, delayMs);
       return partijaId;
     } catch (greska) {
       console.error(`Neuspjelo pokretanje privatne partije ${partijaId}:`, greska);

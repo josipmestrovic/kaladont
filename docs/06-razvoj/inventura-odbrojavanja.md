@@ -2,13 +2,15 @@
 
 Statička inventura prijelaznih odbrojavanja i upute za staging dijagnostiku (Commit 1). Funkcionalni rokovi (potez 30/15 s, dokaz, matchmaking, reconnect, bot tempo…) **nisu** predmet skraćivanja.
 
+**Commit 3:** prijelazni prikazi koriste zajednički klijentski sat (`klijentski-sat` + `odbrojavanje-prikaz`) nad apsolutnim ISO rokovima i RTT/pasivnim `serverVrijemeIso`. Trajanja u tablici još nisu skraćena (Commit 4).
+
 ## Prijelazna odbrojavanja (aktualni kod)
 
 | Prijelaz | Trajanje u kodu | Server izvor | Klijentski prikaz | Zvuk |
 | --- | ---: | --- | --- | --- |
-| Početak partije (svi konteksti) | 3000 ms | `ODGODA_POCETKA_PARTIJE_MS` → `pocetakIso` | Lobby `/red` ili `PocetnoOdbrojavanje` na stolu | `odbrojavanje-single-count-sound` po sekundi |
-| Nova runda / izbor sistemske riječi | 5000 ms | `TRAJANJE_IZBORA_SUSTAVA_MS` → `istekIzboraIso` | „Nova runda za…” na `/partija` | isto |
-| Rezultati javna / privatna / izazov | 8000 ms | `ODGODA_PRIKAZA_REZULTATA_MS` / izazov terminal | „Rezultati za…” | isto |
+| Početak partije (svi konteksti) | 3000 ms | `ODGODA_POCETKA_PARTIJE_MS` → `pocetakIso` (+ `serverVrijemeIso`) | Lobby `/red` ili `PocetnoOdbrojavanje` na stolu | `odbrojavanje-single-count-sound` po sekundi (SFX gate) |
+| Nova runda / izbor sistemske riječi | 5000 ms | `TRAJANJE_IZBORA_SUSTAVA_MS` → `istekIzboraIso` (+ `serverVrijemeIso`) | „Nova runda za…” na `/partija` | isto |
+| Rezultati javna / privatna / izazov | 8000 ms | `ODGODA_PRIKAZA_REZULTATA_MS` / izazov terminal (+ `serverVrijemeIso` na `partija:kraj`) | „Rezultati za…” | isto |
 | Rezultati Treninga | 3000 ms | `ODGODA_PRIKAZA_REZULTATA_TRENING_MS` | isto | isto |
 
 **Napomene o usklađenosti dokumenata:** `docs/05-ux-ui/ekrani.md` još spominje 6 s za privatni start; staging/prod Compose koristi 3000 ms. `protokol-poruka.md` ponegdje spominje 8 s za sustav-bira; motor koristi 5 s.

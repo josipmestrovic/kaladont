@@ -187,6 +187,8 @@ export interface PocetakPartije {
   mojIgracId: string;
   /** Autoritativni rok prve runde (sat poslužitelja). Javna: odbrojavanje u čekaonici; privatna/trening/izazov: na stolu. */
   pocetakIso: string;
+  /** Serverski wall-clock u trenutku emitiranja (#177). */
+  serverVrijemeIso: string;
   sjedala: {
     igracId: string;
     nadimak: string;
@@ -443,6 +445,8 @@ export interface Eliminacija {
 export interface KrajPartije {
   partijaId: string;
   prikazRezultataOdIso?: string;
+  /** Serverski wall-clock u trenutku emitiranja (#177). */
+  serverVrijemeIso: string;
   plasmani: PlasmanPartije[];
   mojNoviProsjek: number;
   mojRang: string | null;
@@ -525,6 +529,8 @@ export interface PonistenaPartija {
 /** Sustav je pocelo birati rijec za otvaranje runde (1. runda, nakon eliminacije ili kaladont-efekta). */
 export interface SustavBiraRijec {
   istekIzboraIso: string;
+  /** Serverski wall-clock u trenutku emitiranja (#177). */
+  serverVrijemeIso: string;
   partijaId?: string;
   dogadajId?: string;
   verzijaStanja?: number;
