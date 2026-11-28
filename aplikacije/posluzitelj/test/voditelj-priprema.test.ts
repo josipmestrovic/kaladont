@@ -78,6 +78,7 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
     const attemptId = randomUUID();
     const partijaId = randomUUID();
     let aktivna = true;
+    let statusPokusaja: RedakPokusajaIzazova['status'] = 'rezerviran';
     let resolveCas!: (v: RedakPokusajaIzazova) => void;
     const casBarrier = new Promise<RedakPokusajaIzazova>((resolve) => {
       resolveCas = resolve;
@@ -102,9 +103,15 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
         avatarConfig: null,
         avatarRevision: 0,
       }),
-      dohvatiPokusajPoIdFn: async () => fakeRedak({ id: attemptId, igracId }),
+      dohvatiPokusajPoIdFn: async () => fakeRedak({
+        id: attemptId,
+        igracId,
+        status: statusPokusaja,
+        partijaId: statusPokusaja === 'u_tijeku' ? partijaId : null,
+      }),
       oznaciPokusajUTijekuFn: async () => casBarrier,
       oznaciTehnickiPrekinutoFn: async (id) => {
+        statusPokusaja = 'tehnicki_prekinuto';
         tehnickiPozivi.push(id);
         return fakeRedak({ id, igracId, status: 'tehnicki_prekinuto' });
       },
@@ -135,14 +142,16 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
     expect(unlockPozvan).toBe(false);
     expect(tehnickiPozivi).toContain(attemptId);
 
-    // Ponovni pokušaj istog attempta odbijen bez restarta servera.
+    // Isti attempt nakon tehničkog upisa: DB status blokira (set se čisti nakon sigurnog upisa).
     const ponovo = await voditelj.pokreniPartiju({
       attemptId,
       igracId,
       challengeId: 'IZ-L1-DV-01',
     });
     expect(ponovo.ok).toBe(false);
-    if (!ponovo.ok) expect(ponovo.razlog).toBe('priprema_prekinuta');
+    if (!ponovo.ok) {
+      expect(['priprema_prekinuta', 'status_tehnicki_prekinuto']).toContain(ponovo.razlog);
+    }
   });
 
   it('novi attempt nakon tehnickog prekida može uspjeti u istom procesu', async () => {
@@ -190,5 +199,40 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
       expect(ishod.partijaId).toBe(partijaId);
       expect(voditelj.sesijaZaPartiju(partijaId)?.attemptId).toBe(noviAttempt);
     }
+  });
+
+  it('zaustavi otkazuje zakazane DB retryje tehnickog prekida', async () => {
+    const attemptId = randomUUID();
+    const zakazani: Array<{ fn: () => void; otkazan: boolean }> = [];
+    let pozivi = 0;
+    const voditelj = stvoriVoditeljIzazova({
+      zapocniPartiju: async () => ({ ishod: 'pokrenuta', partijaId: randomUUID() }),
+      ponistiPartiju: () => undefined,
+      otkljucajClientReady: () => undefined,
+      jePartijaAktivna: () => true,
+      dohvatiIgracaZaStol: () => null,
+      oznaciTehnickiPrekinutoFn: async () => {
+        pozivi += 1;
+        if (pozivi === 1) throw new Error('db down');
+        return fakeRedak({ id: attemptId, igracId: 'x', status: 'tehnicki_prekinuto' });
+      },
+      zakaziRetry: (fn) => {
+        const stavka = { fn, otkazan: false };
+        zakazani.push(stavka);
+        return {
+          otkazi: () => {
+            stavka.otkazan = true;
+          },
+        };
+      },
+    });
+
+    await voditelj.prekiniPripremu('p-stop', attemptId);
+    expect(zakazani).toHaveLength(1);
+    expect(pozivi).toBe(1);
+    voditelj.zaustavi();
+    expect(zakazani[0]!.otkazan).toBe(true);
+    // clearTimeout (otkazi) sprječava zakazani callback; ručni poziv nije produkcijski put.
+    expect(pozivi).toBe(1);
   });
 });

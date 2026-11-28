@@ -404,6 +404,60 @@ for (const svijetla of [false, true]) {
   });
 }
 
+test('početno odbrojavanje prikazuje 3 s pri stvarnom roku 3000 ms', async ({ page }) => {
+  const mod = 'tri_igraca' as const;
+  await page.goto('/red?mod=tri_igraca&pravila=klasicni');
+  await expect(page.locator('.mjesta li.moje-sjedalo')).toHaveCount(1);
+  await page.evaluate(async (nacin) => {
+    const modul = await import('/src/lib/socket.ts');
+    const socket = modul.dohvatiSocket();
+    const stanje = await new Promise<{ mojIgracId: string }>((resolve) => {
+      socket.once('red:stanje', resolve);
+      socket.emit('red:stanje', { mod: nacin });
+    });
+    const brojMjesta = 3;
+    const lobbyMjesta = Array.from({ length: brojMjesta }, (_, indeks) => ({
+      igracId: indeks === 0 ? stanje.mojIgracId : `lobby-bot-${indeks}`,
+      nadimak: indeks === 0 ? 'Igrac' : `LobbyBot${indeks}`,
+      jeGost: indeks === 0,
+      avatarId: 0,
+      avatarConfig: null,
+      avatarRevision: 0,
+      rang: null,
+      razina: 1,
+      odigrane: 0,
+      prosjekBodova: 0,
+      postotakPobjeda: 0,
+      trenutniNiz: 0,
+      razinaVatre: 0 as const,
+    }));
+    socket.emitEvent([
+      'red:stanje',
+      {
+        mojIgracId: stanje.mojIgracId,
+        mod: nacin,
+        prosjekCekanjaSek: 12,
+        mjesta: lobbyMjesta,
+      },
+    ]);
+    // Stvarni produkcijski rok (3000 ms) — CI server ima ODGODA=0, ovdje injektiramo rok.
+    socket.emitEvent([
+      'partija:pocetak',
+      {
+        partijaId: 'test-odbrojavanje-3000',
+        mojIgracId: stanje.mojIgracId,
+        mod: nacin,
+        kontekst: 'javna',
+        pocetakIso: new Date(Date.now() + 3_000).toISOString(),
+        sjedala: lobbyMjesta,
+      },
+    ]);
+  }, mod);
+  await expect(page.getByRole('heading', { name: /Igra kreće za 3/ })).toBeVisible({
+    timeout: 2_000,
+  });
+});
+
 test('odbrojavanje zadržava lobby red i ne prikazuje shuffle u Brzoj igri', async ({ page }) => {
   const mod = 'tri_igraca' as const;
   await page.goto('/red?mod=tri_igraca&pravila=klasicni');

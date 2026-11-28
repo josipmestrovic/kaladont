@@ -23,6 +23,13 @@ Komponente ne stvaraju vlastite `Audio` / `AudioContext` objekte. Audio manager 
 
 **Web Audio (samo):** `odbrojavanje-single-count-sound`, `pocetak-partije`, `pred-istek-vremena`, `partija-kraj`. Asseti ostaju MP3 u `static/zvukovi/`.
 
+### Web Audio vs HTML fallback (#177)
+
+- Tickovi odbrojavanja zakazuju se unaprijed (`AudioContext.currentTime`) prema klijentskom satu; tolerancija kašnjenja **150 ms** samo za aktualnu sekundu.
+- HTML fallback za tick ponovno provjerava vremensku valjanost i nakon asinkronog `canplay` / retry / `play` — propušteni tick se ne svira.
+- `suspended` / `interrupted` ne radi auto-resume; po povratku u `running` (i vidljiv tab) raspored se revalidira. Soft timeout resumea: 2 s. Napuštanje partije tijekom awaita poništava re-zakazivanje.
+- Mute/volumen: master Gain = korisnički volumen; per-event Gain = relativno pojačanje. Obični HTML SFX (chat, klik…) koriste per-element generaciju i **ne** dijele invalidaciju s WA zahtjevima.
+
 Predloženi javni API:
 
 ```text

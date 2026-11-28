@@ -10,6 +10,7 @@ import {
   PRAG_RESCHEDULE_POMAKA_MS,
   pustiWebAudioImmediate,
   resetirajAudioWebZaTestove,
+  revalidirajRasporedeNakonPovratkaZaTestove,
   WEB_AUDIO_DOGADAJI,
   zakaziOdbrojavanjeTickove,
 } from './audio-web-kontekst.js';
@@ -410,6 +411,78 @@ describe('immediate / pred-istek stale', () => {
   it('četiri događaja su WA skupina', () => {
     expect(WEB_AUDIO_DOGADAJI.has('odbrojavanje-single-count-sound')).toBe(true);
     expect(WEB_AUDIO_DOGADAJI.has('tvoj-red')).toBe(false);
+  });
+});
+
+describe('HTML tick valjanost i resume sesija', () => {
+  it('HTML fallback ne svira ako je tick istekao prije pokretanja', async () => {
+    decodeShouldFail = true;
+    const htmlCalls: string[] = [];
+    konfigurirajAudioWeb({
+      urlovi: {
+        'odbrojavanje-single-count-sound': '/a.mp3',
+        'pocetak-partije': '/b.mp3',
+        'pred-istek-vremena': '/c.mp3',
+        'partija-kraj': '/d.mp3',
+      },
+      hooks: {
+        smijeSvirati: () => true,
+        pojacanjeZa: () => 0.6,
+        htmlFallback: (d) => htmlCalls.push(d),
+      },
+      createContext: () => mockCtx as unknown as AudioContext,
+      fetchBuffer: async () => {
+        await new Promise((r) => setTimeout(r, 200));
+        throw new Error('decode fail');
+      },
+    });
+    // Boundary sekunde 1 ≈ sada+40ms — do kraja decodea (>150ms kasni) propusteno.
+    const deadlineMs = Date.now() + 1_040;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 1,
+      koristiPomakSata: false,
+    });
+    await new Promise((r) => setTimeout(r, 280));
+    expect(htmlCalls.length).toBe(0);
+  });
+
+  it('otkaz tijekom resume awaita ne re-zakazuje stari raspored', async () => {
+    mockCtx.state = 'suspended';
+    let resolveResume!: () => void;
+    mockCtx.resume = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveResume = () => {
+            mockCtx.state = 'running';
+            resolve();
+          };
+        }),
+    );
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 2,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
+
+    const revalP = revalidirajRasporedeNakonPovratkaZaTestove();
+    await vi.waitFor(() => expect(mockCtx.resume).toHaveBeenCalled());
+    // Napuštanje partije dok resume još visi.
+    otkaziOdbrojavanjeTickove({ partijaId: 'p1' });
+    resolveResume();
+    await revalP;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(brojAktivnihRasporedaZaTestove()).toBe(0);
   });
 });
 

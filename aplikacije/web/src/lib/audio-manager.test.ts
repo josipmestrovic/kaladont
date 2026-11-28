@@ -156,6 +156,25 @@ describe('audio-manager produkcijski put', () => {
     });
   });
 
+  it('WA HTML fallback ne gasi nepovezani HTML SFX (chat)', async () => {
+    aktivirajAudio();
+    MockHtmlAudio.instances = [];
+    pustiAudio('chat-poruka');
+    await vi.waitFor(() => {
+      expect(MockHtmlAudio.instances.some((a) => a.src?.includes('chat-poruka'))).toBe(true);
+    });
+    const chat = MockHtmlAudio.instances.find((a) => a.src?.includes('chat-poruka'))!;
+    expect(chat.play).toHaveBeenCalled();
+    const pausePrije = chat.pause.mock.calls.length;
+    postaviAudioWebFetchZaTestove(async () => {
+      throw new Error('fetch fail');
+    });
+    pustiAudio('pocetak-partije');
+    await new Promise((r) => setTimeout(r, 80));
+    // Fallback smije stvoriti vlastiti Audio; ne smije pauzirati chat element.
+    expect(chat.pause.mock.calls.length).toBe(pausePrije);
+  });
+
   it('zakazivanje + poll dedupe — smijePustiti false dok je zakazan', async () => {
     aktivirajAudio();
     const deadlineMs = Date.now() + 4_000;

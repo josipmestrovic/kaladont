@@ -10,6 +10,8 @@ Statička inventura prijelaznih odbrojavanja i upute za staging dijagnostiku (Co
 
 **Commit 6:** vremenski osjetljivi SFX (`odbrojavanje-single-count-sound`, `pocetak-partije`, `pred-istek-vremena`, `partija-kraj`) preko Web Audio API-ja (`audio-web-kontekst` + `audio-manager`). Tickovi se unaprijed zakazuju prema zajedničkom satu (`AudioContext.currentTime`), s tolerancijom kašnjenja 150 ms samo za aktualnu sekundu; stanja `zakazan` / `nastupio` / `otkazan`. Ostali SFX ostaju na HTML Audio. Client Ready i dalje ne čeka audio preload. Staging dijagnostika: `audio_schedule`, `audio_source_start` (nije fizički audible), `audio_cancel`, `audio_fallback`, `audio_stale_skip`.
 
+**Završna stabilizacija:** HTML fallback ponovno provjerava valjanost ticka i nakon `canplay`/retry; `AudioContext` suspend/interrupted → revalidacija tek kad je `running` i tab vidljiv; napuštanje partije tijekom `resume` awaita ne re-zakazuje staru fazu; soft timeout `RESUME_TIMEOUT_MS` (2 s); obični HTML SFX ne dijele generaciju s WA fallbackom. Client Ready: `prekinutiAttempti` se čisti nakon uspješnog starta / uspješnog tehnicki upisa; DB retry se otkazuje pri `voditelj.zaustavi()` (gašenje servera); post-CAS status sprečava dupliciranje sesije.
+
 ## Prijelazna odbrojavanja (aktualni kod)
 
 | Prijelaz | Trajanje u kodu | Server izvor | Klijentski prikaz | Zvuk |
@@ -75,3 +77,50 @@ Na produkciji API nije izložen; pozivi s queryjem nemaju učinka.
 | Main thread / render | `longtask.startTimeMs`+`durationMs` se poklapaju s `preload`; `paint` kasni iza `tick` |
 | Preload | `zavrsni_chunk_idle_scheduled` ≠ `zavrsni_chunk_load_start` (idle zakazan vs stvarni load) |
 | Audio | `audio_play_promise` ≠ `audio_playing` (Promise vs HTMLMediaElement `playing`); kontekst nosi partija/faza/deadline/broj |
+
+## Staging QA checklista (#177)
+
+Deploy ovog SHA-a na staging. Za svaki uređaj zabilježi: browser, cold/warm, `traceId`, rezultat.
+
+### Uređaji
+
+- [ ] Desktop Chrome (ili Edge)
+- [ ] Android Chrome
+- [ ] iOS Safari
+
+### Timers (sva tri pravilnika gdje ima smisla)
+
+| Tok | Brza | Trening | Izazov | Privatna |
+| --- | --- | --- | --- | --- |
+| Početno odbrojavanje (~3 s) | [ ] | [ ] | [ ] | [ ] |
+| Izbor sistemske riječi (~5 s) | [ ] | [ ] | [ ] | [ ] |
+| Timer poteza | [ ] | [ ] | [ ] | [ ] |
+| Dokazivanje nastavka | [ ] | — | — | [ ] |
+| Prikaz rezultata | [ ] | [ ] | [ ] | [ ] |
+| Terminalni status Izazova | — | — | [ ] | — |
+
+### Client Ready (Trening / Izazov)
+
+- [ ] Cold start: „Igra počinje…” → spreman → 3→2→1
+- [ ] Timeout bez spremanosti → čist retry (Izazov: `tehnicki_prekinuto`, bez kazne)
+- [ ] Napuštanje tijekom pripreme → isti čist retry
+- [ ] Reconnect / refresh tijekom pripreme i tijekom odbrojavanja
+- [ ] Uzastopne partije / novi pokušaj Izazova bez dupliciranja
+
+### Audio
+
+- [ ] Web Audio tickovi sinkronizirani s brojkama (bez kasnog „3” nakon „2”)
+- [ ] HTML fallback (npr. nakon background taba) ne svira propuštene tickove
+- [ ] Mute / volumen; ostali SFX (chat, klik) ne nestaju zbog countdown fallbacka
+- [ ] Izlazak iz čekaonice / partije gasi zakazane zvukove
+
+### Navigacija / preload
+
+- [ ] Goto na stol ne „pojede” countdown
+- [ ] Odgođeni konfeti / završni chunkovi ne blokiraju start; stale-guard sprječava primjenu nakon napuštanja
+
+### Dijagnostika
+
+1. `?dijagnostika=odbrojavanje` → cold/warm Trening + Izazov
+2. `__kaladontDijagnostika.izvezi()` + server `[odbrojavanje]` po `traceId`
+3. Usporedi Brzu (lobby) vs stolni countdown
