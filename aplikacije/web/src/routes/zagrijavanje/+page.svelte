@@ -84,7 +84,7 @@
     savjet = savjeti[Math.floor(Math.random() * savjeti.length)] ?? '';
     const socket = dohvatiSocket();
     const naPocetak = (pocetak: PocetakPartije) => {
-      idiNaStol(pocetak.partijaId, pocetak.pocetakIso);
+      idiNaStol(pocetak.partijaId, pocetak.pocetakIso ?? undefined);
     };
     const naStanje = (stanje: StanjePartije) => {
       if (!stanje.zavrsena) idiNaStol(stanje.partijaId, igra.pocetakPartijeIso ?? undefined);

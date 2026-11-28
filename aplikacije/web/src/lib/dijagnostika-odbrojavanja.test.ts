@@ -184,9 +184,10 @@ describe('dijagnostika-odbrojavanja (klijent)', () => {
     expect(dohvatiRingDijagnostike()).toHaveLength(3);
   });
 
-  it('inventura je usklađena sa shared konstantama (#177 Commit 4)', () => {
+  it('inventura je usklađena sa shared konstantama (#177 Commit 4–5)', () => {
     expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA).toEqual({
       pocetakPartijeMs: 3_000,
+      maxCekanjeSpremnostiPocetkaMs: 5_000,
       medurundaIzborSustavaMs: 5_000,
       rezultatiJavnaPrivatnaMs: 5_000,
       rezultatiTreningMs: 3_000,

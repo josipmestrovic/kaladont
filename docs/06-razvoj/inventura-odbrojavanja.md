@@ -6,11 +6,13 @@ Statička inventura prijelaznih odbrojavanja i upute za staging dijagnostiku (Co
 
 **Commit 4:** trajanja ujednačena u `zajednicko` (`odgodaPrikazaRezultataMs`).
 
+**Commit 5:** Trening/Izazov — Client Ready: `partija:pocetak` s `fazaPocetka: 'priprema'` (bez `pocetakIso`), klijent šalje `partija:spreman`, zatim server objavljuje `pocetakIso` (+ 3000 ms). Maksimalno čekanje `MAX_CEKANJE_SPREMNOSTI_POCETKA_MS` (5000 ms); timeout prekida pripremu (Izazov → `tehnicki_prekinuto`). Brza igra i privatne sobe bez Client Ready.
+
 ## Prijelazna odbrojavanja (aktualni kod)
 
 | Prijelaz | Trajanje u kodu | Server izvor | Klijentski prikaz | Zvuk |
 | --- | ---: | --- | --- | --- |
-| Početak partije (svi konteksti) | 3000 ms | `ODGODA_POCETKA_PARTIJE_MS` → `pocetakIso` (+ `serverVrijemeIso`) | Lobby `/red` ili `PocetnoOdbrojavanje` na stolu | `odbrojavanje-single-count-sound` po sekundi (SFX gate) |
+| Početak partije (svi konteksti) | 3000 ms | `ODGODA_POCETKA_PARTIJE_MS` → `pocetakIso` (+ `serverVrijemeIso`); Trening/Izazov tek nakon `partija:spreman` | Lobby `/red` ili `PocetnoOdbrojavanje` na stolu (prije toga „Igra počinje…”) | `odbrojavanje-single-count-sound` po sekundi (SFX gate) |
 | Nova runda / izbor sistemske riječi | 5000 ms | `TRAJANJE_IZBORA_SUSTAVA_MS` → `istekIzboraIso` (+ `serverVrijemeIso`) | „Nova runda za…” na `/partija` | isto |
 | Rezultati javna / privatna | 5000 ms | `ODGODA_PRIKAZA_REZULTATA_MS` → `prikazRezultataOdIso` | „Rezultati za…” | isto |
 | Rezultati Treninga | 3000 ms | `ODGODA_PRIKAZA_REZULTATA_TRENING_MS` | isto | isto |
@@ -29,7 +31,7 @@ Statička inventura prijelaznih odbrojavanja i upute za staging dijagnostiku (Co
 
 - Env: `DIJAGNOSTIKA_ODBROJAVANJA=true` (u `docker-compose.staging.yml`).
 - Produkcija: flag **mora** biti `false`; boot baca grešku ako je `true`.
-- Logovi: `console.info('[odbrojavanje]', <json>)` — događaji `announce`, `schedule`, `fire`, `izbor_rijeci`, `runda_emit`.
+- Logovi: `console.info('[odbrojavanje]', <json>)` — događaji `prep_start`, `client_ready`, `ready_timeout`, `announce`, `schedule`, `fire`, `izbor_rijeci`, `runda_emit`.
 
 ### Klijent (staging / lokalni development)
 

@@ -9,6 +9,7 @@
  *   __kaladontDijagnostika.status()
  */
 import {
+  MAX_CEKANJE_SPREMNOSTI_POCETKA_MS,
   ODGODA_POCETKA_PARTIJE_MS,
   ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
   ODGODA_PRIKAZA_REZULTATA_MS,
@@ -25,6 +26,7 @@ export type KlijentskiDogadajOdbrojavanja =
   | 'goto_end'
   | 'route_mount'
   | 'countdown_mount'
+  | 'client_ready'
   | 'tick'
   | 'paint'
   | 'longtask'
@@ -82,6 +84,7 @@ const DOGADJAJI_KONZOLE: ReadonlySet<KlijentskiDogadajOdbrojavanja> = new Set([
   'goto_end',
   'route_mount',
   'countdown_mount',
+  'client_ready',
   'longtask',
   'audio_request',
   'audio_play_promise',
@@ -101,9 +104,10 @@ let visibilitySlusa = false;
 let apiIzlozen = false;
 let kontekstAudio: KontekstAudioOdbrojavanja | null = null;
 
-/** Statička inventura (dokumentacija) — usklađena sa shared konstantama (#177 Commit 4). */
+/** Statička inventura (dokumentacija) — usklađena sa shared konstantama (#177 Commit 4–5). */
 export const INVENTURA_PRIJELAZNIH_ODBROJAVANJA = {
   pocetakPartijeMs: ODGODA_POCETKA_PARTIJE_MS,
+  maxCekanjeSpremnostiPocetkaMs: MAX_CEKANJE_SPREMNOSTI_POCETKA_MS,
   medurundaIzborSustavaMs: TRAJANJE_IZBORA_SUSTAVA_MS,
   rezultatiJavnaPrivatnaMs: ODGODA_PRIKAZA_REZULTATA_MS,
   rezultatiTreningMs: ODGODA_PRIKAZA_REZULTATA_TRENING_MS,

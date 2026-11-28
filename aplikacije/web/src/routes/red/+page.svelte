@@ -221,6 +221,8 @@
     };
     const naPocetakPartije = (pocetak: PocetakPartije) => {
       const mod = pocetak.mod ?? trazeneMod;
+      // Brza igra uvijek šalje string rok; null je samo Client Ready priprema (trenutno nije u redu).
+      if (!pocetak.pocetakIso) return;
       if (mod !== trazeneMod || najavaPocetkaZastarjela(pocetak.pocetakIso)) return;
       // Lobby zadržava red ulaska iz red:stanje; shuffled sjedala vidi se tek na /partija.
       pokreniOdbrojavanje(pocetak.pocetakIso, pocetak.partijaId);

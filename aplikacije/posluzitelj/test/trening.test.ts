@@ -51,7 +51,10 @@ async function snimkaNapretka(): Promise<Record<string, unknown>> {
 function spoji(token: string): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const socket = ioClient(adresa, { auth: { token }, forceNew: true });
-    socket.once('connect', () => resolve(socket));
+    socket.once('connect', () => {
+      pretplatiClientReady(socket);
+      resolve(socket);
+    });
     socket.once('connect_error', reject);
   });
 }
@@ -69,19 +72,45 @@ function cekaj<T>(socket: ClientSocket, dogadaj: string, filter: (p: T) => boole
   });
 }
 
+/** Client Ready (#177): na pripremu odmah potvrdi spremnost da CI krene s odbrojavanjem. */
+function potvrdiSpremanostPocetka(socket: ClientSocket, pocetak: PocetakPartije): void {
+  if (pocetak.fazaPocetka === 'priprema' || pocetak.pocetakIso == null) {
+    socket.emit('partija:spreman', { partijaId: pocetak.partijaId });
+  }
+}
+
+/** Trajna pretplata — pozvati odmah nakon spoji(). */
+function pretplatiClientReady(socket: ClientSocket): void {
+  socket.on('partija:pocetak', (pocetak: PocetakPartije) => {
+    potvrdiSpremanostPocetka(socket, pocetak);
+  });
+}
+
+function cekajOdbrojavanjePocetka(socket: ClientSocket, timeoutMs = 10_000): Promise<PocetakPartije> {
+  return cekaj<PocetakPartije>(
+    socket,
+    'partija:pocetak',
+    (p) => p.pocetakIso != null && (p.fazaPocetka === 'odbrojavanje' || p.fazaPocetka == null),
+    timeoutMs,
+  );
+}
+
 async function odigrajTreningDoKraja(
   socket: ClientSocket,
   zahtijevajPotezBota = false,
   pravila?: PravilnikPartije,
 ): Promise<{ pocetak: PocetakPartije; kraj: KrajPartije; botIgrao: boolean }> {
-  const pocetakPromise = cekaj<PocetakPartije>(socket, 'partija:pocetak');
+  const pocetakPromise = cekajOdbrojavanjePocetka(socket);
   const rundaPromise = cekaj<RundaOtvorena>(socket, 'partija:runda-otvorena');
   const krajPromise = cekaj<KrajPartije>(socket, 'partija:kraj', () => true, 30_000);
   const brojRijeciPrije = posluzitelj.brojaciBota.odigranihRijeci;
   let mojId: string | null = null;
   let odbijPrviPotez: (greska: unknown) => void = () => undefined;
   const greskaPrvogPoteza = new Promise<never>((_resolve, reject) => { odbijPrviPotez = reject; });
-  const naPocetak = (poruka: PocetakPartije) => { mojId = poruka.mojIgracId; };
+  const naPocetak = (poruka: PocetakPartije) => {
+    mojId = poruka.mojIgracId;
+    potvrdiSpremanostPocetka(socket, poruka);
+  };
   const naRundu = (poruka: RundaOtvorena) => {
     if (poruka.naPotezuId !== mojId) return;
     if (!zahtijevajPotezBota || posluzitelj.brojaciBota.odigranihRijeci > brojRijeciPrije) {
@@ -147,9 +176,12 @@ describe('Zagrijavanje', () => {
     const socket = await spoji(sesija.token);
     let odigraoRijec = false;
     let mojId = '';
-    const pocetakPromise = cekaj<PocetakPartije>(socket, 'partija:pocetak');
+    const pocetakPromise = cekajOdbrojavanjePocetka(socket);
     const krajPromise = cekaj<KrajPartije>(socket, 'partija:kraj', () => true, 20_000);
-    const naPocetak = (pocetak: PocetakPartije) => { mojId = pocetak.mojIgracId; };
+    const naPocetak = (pocetak: PocetakPartije) => {
+      mojId = pocetak.mojIgracId;
+      potvrdiSpremanostPocetka(socket, pocetak);
+    };
     const naRunda = (runda: RundaOtvorena) => {
       if (runda.naPotezuId === igracId && odigraoRijec) socket.emit('potez:ne-znam', { turnToken: runda.turnToken });
     };

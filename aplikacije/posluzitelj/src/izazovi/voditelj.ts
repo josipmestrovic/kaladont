@@ -33,6 +33,7 @@ import {
 } from './evaluacija.js';
 import {
   oznaciPokusajUTijeku,
+  oznaciTehnickiPrekinuto,
   type SnapshotPokusajaIzazova,
   dohvatiPokusajPoId,
 } from './pohrana.js';
@@ -395,6 +396,19 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     return sesija.zavrsavanjePromise;
   }
 
+  /**
+   * Client Ready timeout / napuštanje prije odbrojavanja — tehnicki_prekinuto
+   * bez kazne i bez dupliciranja aktivnog pokušaja (#177 Commit 5).
+   */
+  async function prekiniPripremu(partijaId: string): Promise<void> {
+    const sesija = sesijePoPartiji.get(partijaId);
+    if (!sesija || sesija.zavrseno) return;
+    await oznaciTehnickiPrekinuto(sesija.attemptId);
+    sesija.zavrseno = true;
+    sesijePoPartiji.delete(partijaId);
+    sesijePoAttempt.delete(sesija.attemptId);
+  }
+
   return {
     pokreniPartiju,
     sesijaZaPartiju,
@@ -403,6 +417,7 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     naPrihvacenPotez,
     naKrajIgre,
     oznaciForsiranRazlog,
+    prekiniPripremu,
   };
 }
 

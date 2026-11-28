@@ -310,7 +310,7 @@
     const naPocetak = (pocetak: PocetakPartije) => {
       if (pocetak.kontekst !== 'izazov') return;
       startUTijeku = false;
-      idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak', pocetak.pocetakIso);
+      idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak', pocetak.pocetakIso ?? undefined);
     };
     const naStanje = (stanje: StanjePartije) => {
       if (stanje.kontekst === 'izazov' && !stanje.zavrsena) {

@@ -65,6 +65,8 @@ interface StanjeIgre {
   obracunIskustva: ObracunIskustvaTijekomPartije | null;
   sustavBiraRijec: boolean;
   istekIzboraIso: string | null;
+  /** Trening/Izazov Client Ready (#177). */
+  fazaPocetka: 'priprema' | 'odbrojavanje' | null;
   zadnjaRijec: string | null;
   zadnjaRijecIgracId: string | null;
   zadnjaRijecVrsta: 'rijec' | 'sustav_rijec' | null;
@@ -127,6 +129,7 @@ const stanje = $state<StanjeIgre>({
   obracunIskustva: null,
   sustavBiraRijec: false,
   istekIzboraIso: null,
+  fazaPocetka: null,
   zadnjaRijec: null,
   zadnjaRijecIgracId: null,
   zadnjaRijecVrsta: null,
@@ -323,6 +326,13 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.zadnjaEliminacija = p.eliminacije.at(-1) ?? null;
   stanje.sustavBiraRijec = p.sustavBiraRijec;
   stanje.istekIzboraIso = p.istekIzboraIso;
+  if (p.fazaPocetka) {
+    stanje.fazaPocetka = p.fazaPocetka;
+  } else if (p.runda === 0 && !p.istekIzboraIso && (p.kontekst === 'trening' || p.kontekst === 'izazov')) {
+    stanje.fazaPocetka = 'priprema';
+  } else if (p.runda === 0 && p.istekIzboraIso) {
+    stanje.fazaPocetka = 'odbrojavanje';
+  }
   stanje.zadnjaRijec = p.zadnjaRijec;
   stanje.zadnjaRijecIgracId = p.zadnjaRijecIgracId;
   stanje.zadnjaRijecVrsta = p.zadnjaRijecVrsta;
@@ -517,8 +527,8 @@ export function pokreniSlusateljeIgre(): void {
         dogadaj: 'receive_pocetak',
         partijaId: p.partijaId,
         faza: 'pocetak',
-        deadlineIso: p.pocetakIso,
-        detalj: `${p.kontekst ?? 'nepoznato'}|${odluka}`,
+        deadlineIso: p.pocetakIso ?? undefined,
+        detalj: `${p.kontekst ?? 'nepoznato'}|${p.fazaPocetka ?? 'odbrojavanje'}|${odluka}`,
       });
     }
 
@@ -528,6 +538,9 @@ export function pokreniSlusateljeIgre(): void {
     stanje.sjedala = p.sjedala;
     stanje.serverVrijemeIso = p.serverVrijemeIso ?? stanje.serverVrijemeIso;
     if (p.serverVrijemeIso) biljeziPasivniServerVrijeme(p.serverVrijemeIso);
+    const fazaPocetka = p.fazaPocetka ?? (p.pocetakIso ? 'odbrojavanje' : 'priprema');
+    stanje.fazaPocetka = fazaPocetka;
+    // Client Ready priprema: null rok — ne pali 3-2-1 dok ne stigne odbrojavanje.
     stanje.pocetakPartijeIso = p.pocetakIso;
     stanje.istekIzboraIso = p.pocetakIso;
     stanje.sustavBiraRijec = true;
@@ -1054,6 +1067,7 @@ export function napustiLokalnuPartiju(): void {
   stanje.obracunIskustva = null;
   stanje.sustavBiraRijec = false;
   stanje.istekIzboraIso = null;
+  stanje.fazaPocetka = null;
   stanje.zadnjaRijec = null;
   stanje.zadnjaRijecIgracId = null;
   stanje.zadnjaRijecVrsta = null;

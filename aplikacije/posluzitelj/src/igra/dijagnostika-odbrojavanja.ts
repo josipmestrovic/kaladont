@@ -3,6 +3,7 @@
  * Isključeno u produkciji; bez PII; no-op kad je flag off.
  */
 import {
+  MAX_CEKANJE_SPREMNOSTI_POCETKA_MS,
   ODGODA_POCETKA_PARTIJE_MS,
   ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
   ODGODA_PRIKAZA_REZULTATA_MS,
@@ -18,11 +19,15 @@ export type ServerskiDogadajOdbrojavanja =
   | 'schedule'
   | 'fire'
   | 'izbor_rijeci'
-  | 'runda_emit';
+  | 'runda_emit'
+  | 'prep_start'
+  | 'client_ready'
+  | 'ready_timeout';
 
-/** Statička inventura — usklađena sa shared konstantama (#177 Commit 4). */
+/** Statička inventura — usklađena sa shared konstantama (#177 Commit 4–5). */
 export const INVENTURA_PRIJELAZNIH_ODBROJAVANJA = {
   pocetakPartijeMs: ODGODA_POCETKA_PARTIJE_MS,
+  maxCekanjeSpremnostiPocetkaMs: MAX_CEKANJE_SPREMNOSTI_POCETKA_MS,
   medurundaIzborSustavaMs: TRAJANJE_IZBORA_SUSTAVA_MS,
   rezultatiJavnaPrivatnaMs: ODGODA_PRIKAZA_REZULTATA_MS,
   rezultatiTreningMs: ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
@@ -58,7 +63,7 @@ export function zabiljeziServerskoOdbrojavanje(ulaz: {
   partijaId: string;
   kontekst: string;
   faza: FazaOdbrojavanja;
-  deadlineIso: string;
+  deadlineIso?: string;
   serverNowMs: number;
   odgodaMs?: number;
   delayMs?: number;
@@ -68,18 +73,19 @@ export function zabiljeziServerskoOdbrojavanje(ulaz: {
 }): void {
   if (!dijagnostikaOdbrojavanjaOmogucena()) return;
   try {
+    const deadlineIso = ulaz.deadlineIso ?? '';
     const red = {
       izvor: 'server',
       dogadaj: ulaz.dogadaj,
       traceId: traceIdOdbrojavanja({
         partijaId: ulaz.partijaId,
         faza: ulaz.faza,
-        deadlineIso: ulaz.deadlineIso,
+        deadlineIso,
       }),
       partijaId: ulaz.partijaId,
       kontekst: ulaz.kontekst,
       faza: ulaz.faza,
-      deadlineIso: ulaz.deadlineIso,
+      ...(deadlineIso ? { deadlineIso } : {}),
       serverNowIso: new Date(ulaz.serverNowMs).toISOString(),
       ...(ulaz.odgodaMs !== undefined ? { odgodaMs: ulaz.odgodaMs } : {}),
       ...(ulaz.delayMs !== undefined ? { delayMs: ulaz.delayMs } : {}),

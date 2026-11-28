@@ -14,6 +14,12 @@
   import PocetnoOdbrojavanje from '$lib/komponente/PocetnoOdbrojavanje.svelte';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
   import Header from '$lib/komponente/Header.svelte';
+  import {
+    cekaClientReady,
+    oslobodiPripremuPocetka,
+    oznaciSpremanPoslan,
+    smijePoslatiPartijaSpreman,
+  } from '$lib/priprema-pocetka.js';
   import { pokaziUspjeh } from '$lib/uspjeh-obavijest.svelte.js';
   import {
     kratkiSazetakNeuspjehaIzazova,
@@ -1261,6 +1267,8 @@
       }
       ucitavanjeGeneracija += 1;
       oslobodiNavigacijuPartije(partijaId || undefined);
+      // Remount/reconnect tijekom pripreme smije ponovno poslati partija:spreman.
+      oslobodiPripremuPocetka(partijaId || undefined);
     };
   });
 
@@ -1549,6 +1557,56 @@
   const rokPocetnogOdbrojavanja = $derived(
     stanje.pocetakPartijeIso ?? stanje.istekIzboraIso ?? '',
   );
+  /** Client Ready waiting shell (Trening/Izazov) — postojeći „Igra počinje…”. */
+  const jePripremaPocetka = $derived(
+    !stanje.kraj
+      && stanje.statusSpremanja === 'nije_zavrsena'
+      && cekaClientReady({
+        rutaPartijaId: partijaId,
+        stanjePartijaId: stanje.partijaId,
+        kontekst: stanje.kontekst,
+        fazaPocetka: stanje.fazaPocetka,
+        runda: stanje.runda,
+        pocetakPartijeIso: stanje.pocetakPartijeIso,
+        istekIzboraIso: stanje.istekIzboraIso,
+        overlayMontiran: true,
+      }),
+  );
+
+  // Client Ready: nakon mounta waiting shella + jednog Svelte ticka pošalji partija:spreman.
+  $effect(() => {
+    if (!jePripremaPocetka) return;
+    const ciljId = partijaId;
+    const ulaz = {
+      rutaPartijaId: ciljId,
+      stanjePartijaId: stanje.partijaId,
+      kontekst: stanje.kontekst,
+      fazaPocetka: stanje.fazaPocetka,
+      runda: stanje.runda,
+      pocetakPartijeIso: stanje.pocetakPartijeIso,
+      istekIzboraIso: stanje.istekIzboraIso,
+      overlayMontiran: true,
+    };
+    if (!smijePoslatiPartijaSpreman(ulaz)) return;
+    let otkazano = false;
+    void tick().then(() => {
+      if (otkazano) return;
+      if (!smijePoslatiPartijaSpreman(ulaz)) return;
+      oznaciSpremanPoslan(ciljId);
+      if (dijagnostikaAktivna()) {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'client_ready',
+          partijaId: ciljId,
+          faza: 'pocetak',
+          detalj: stanje.kontekst ?? undefined,
+        });
+      }
+      dohvatiSocket().emit('partija:spreman', { partijaId: ciljId });
+    });
+    return () => {
+      otkazano = true;
+    };
+  });
 
   $effect(() => {
     // Međurundi „Nova runda za…” — ne početni overlay (zvuk/UI u PocetnoOdbrojavanje).
@@ -2918,6 +2976,8 @@
         </div>
       {:else if jePocetnoOdbrojavanje && rokPocetnogOdbrojavanja}
         <PocetnoOdbrojavanje rokIso={rokPocetnogOdbrojavanja} partijaId={stanje.partijaId ?? ''} />
+      {:else if jePripremaPocetka}
+        <p class="priprema-partije" data-testid="pocetno-odbrojavanje-cekanje">Igra počinje…</p>
       {:else if stanje.sustavBiraRijec}
         <div class="sustav-bira-inline" aria-live="polite">
           {#if stanje.ishodDokazaPoruka}

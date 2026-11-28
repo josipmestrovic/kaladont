@@ -15,6 +15,7 @@ import {
   zabiljeziServerskoOdbrojavanje,
 } from '../src/igra/dijagnostika-odbrojavanja.js';
 import {
+  MAX_CEKANJE_SPREMNOSTI_POCETKA_MS,
   ODGODA_POCETKA_PARTIJE_MS,
   ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
   ODGODA_PRIKAZA_REZULTATA_MS,
@@ -25,6 +26,7 @@ import {
 describe('dijagnostika-odbrojavanja (server)', () => {
   it('inventura odgovara shared konstantama (provjera usklađenosti, ne runtime izvor)', () => {
     expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.pocetakPartijeMs).toBe(ODGODA_POCETKA_PARTIJE_MS);
+    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.maxCekanjeSpremnostiPocetkaMs).toBe(MAX_CEKANJE_SPREMNOSTI_POCETKA_MS);
     expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.medurundaIzborSustavaMs).toBe(TRAJANJE_IZBORA_SUSTAVA_MS);
     expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.rezultatiJavnaPrivatnaMs).toBe(ODGODA_PRIKAZA_REZULTATA_MS);
     expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.rezultatiTreningMs).toBe(ODGODA_PRIKAZA_REZULTATA_TRENING_MS);
