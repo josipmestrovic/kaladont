@@ -23,7 +23,7 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import { idiNaPartiju, preloadRutePartije } from '$lib/navigacija-partija.js';
+  import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import {
     ApiGreska,
     dohvatiKatalogIzazova,
@@ -36,8 +36,11 @@
   } from '$lib/izazovi-klijent.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
-  function idiNaPartijuIzazova(partijaId: string, izvor: string) {
-    idiNaPartiju(partijaId, { izvor });
+  function idiNaPartijuIzazova(partijaId: string, izvor: string, deadlineIso?: string) {
+    idiNaPartiju(partijaId, {
+      izvor,
+      ...(deadlineIso ? { deadlineIso } : {}),
+    });
   }
 
   const UKUPNO_IZAZOVA = 60;
@@ -285,6 +288,7 @@
   }
 
   onMount(() => {
+    preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
     aktivirajAudio();
@@ -306,19 +310,26 @@
     const naPocetak = (pocetak: PocetakPartije) => {
       if (pocetak.kontekst !== 'izazov') return;
       startUTijeku = false;
-      preloadRutePartije(pocetak.partijaId);
-      idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak');
+      idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak', pocetak.pocetakIso);
     };
     const naStanje = (stanje: StanjePartije) => {
       if (stanje.kontekst === 'izazov' && !stanje.zavrsena) {
         startUTijeku = false;
-        idiNaPartijuIzazova(stanje.partijaId, 'izazov_stanje');
+        idiNaPartijuIzazova(
+          stanje.partijaId,
+          'izazov_stanje',
+          igra.pocetakPartijeIso ?? undefined,
+        );
       }
     };
     const naRundu = (_runda: RundaOtvorena) => {
       if (igra.kontekst === 'izazov' && igra.partijaId) {
         startUTijeku = false;
-        idiNaPartijuIzazova(igra.partijaId, 'izazov_runda');
+        idiNaPartijuIzazova(
+          igra.partijaId,
+          'izazov_runda',
+          igra.pocetakPartijeIso ?? undefined,
+        );
       }
     };
     socket.on('partija:pocetak', naPocetak);

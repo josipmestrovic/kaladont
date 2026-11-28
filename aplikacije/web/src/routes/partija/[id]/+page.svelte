@@ -49,10 +49,14 @@
     ucitajBotDebugPanel,
     ucitajKonfeti,
     ucitajPanelPrijavaIgraca,
+    ucitajSRetryjem,
     ucitajZavrsneChunkove,
     type RezultatZavrsnogChunka,
   } from '$lib/dinamicni-ucitavac.js';
-  import { smijePrimijenitiUcitavanje } from '$lib/navigacija-partija.js';
+  import {
+    oslobodiNavigacijuPartije,
+    smijePrimijenitiUcitavanjePartije,
+  } from '$lib/navigacija-partija.js';
   import {
     kriticniZavrsniChunkovi,
     odaberiZavrsneChunkove,
@@ -1216,6 +1220,21 @@
     };
   });
 
+  let ucitavanjeGeneracija = 0;
+  let konfetiPokrenutZaPartiju: string | null = null;
+  let zavrsniPreloadPokrenutZaPartiju: string | null = null;
+  let zadnjiPartijaIdZaUcitavanje: string | null = null;
+  let aktivniZavrsniIdleId: number | null = null;
+
+  const idleCallback =
+    typeof requestIdleCallback === 'function'
+      ? requestIdleCallback
+      : (cb: () => void) => window.setTimeout(cb, 400);
+  const cancelIdleCallbackFn =
+    typeof cancelIdleCallback === 'function'
+      ? cancelIdleCallback
+      : (handle: number) => clearTimeout(handle);
+
   // Samo mount marker — teški chunkovi (konfeti/završni) kreću nakon runda≥1 ili kraja.
   onMount(() => {
     if (dijagnostikaAktivna()) {
@@ -1233,23 +1252,9 @@
         aktivniZavrsniIdleId = null;
       }
       ucitavanjeGeneracija += 1;
+      oslobodiNavigacijuPartije(partijaId || undefined);
     };
   });
-
-  let ucitavanjeGeneracija = 0;
-  let konfetiPokrenutZaPartiju: string | null = null;
-  let zavrsniPreloadPokrenutZaPartiju: string | null = null;
-  let zadnjiPartijaIdZaUcitavanje: string | null = null;
-  let aktivniZavrsniIdleId: number | null = null;
-
-  const idleCallback =
-    typeof requestIdleCallback === 'function'
-      ? requestIdleCallback
-      : (cb: () => void) => window.setTimeout(cb, 400);
-  const cancelIdleCallbackFn =
-    typeof cancelIdleCallback === 'function'
-      ? cancelIdleCallback
-      : (handle: number) => clearTimeout(handle);
 
   // Promjena partije / unmount → poništi stale async rezultate.
   $effect(() => {
@@ -1258,6 +1263,9 @@
     if (aktivniZavrsniIdleId !== null) {
       cancelIdleCallbackFn(aktivniZavrsniIdleId);
       aktivniZavrsniIdleId = null;
+    }
+    if (zadnjiPartijaIdZaUcitavanje) {
+      oslobodiNavigacijuPartije(zadnjiPartijaIdZaUcitavanje);
     }
     zadnjiPartijaIdZaUcitavanje = id;
     ucitavanjeGeneracija += 1;
@@ -1269,16 +1277,27 @@
   $effect(() => {
     const id = partijaId;
     if (!id) return;
+    const stanjePartijaId = stanje.partijaId;
+    // Zastarjeli snapshot / uzastopni izazov: ne učitavaj za tuđu partiju.
+    if (stanjePartijaId && stanjePartijaId !== id) return;
+    if (stanje.kraj?.partijaId && stanje.kraj.partijaId !== id) return;
     const imaKraj = Boolean(stanje.kraj);
     const aktivnaRunda = stanje.runda >= 1 && !imaKraj;
     if (!aktivnaRunda && !imaKraj) return;
 
-    const trebaKonfeti = konfetiPokrenutZaPartiju !== id;
+    const trebaKonfeti = !KonfetiKomponenta && konfetiPokrenutZaPartiju !== id;
     const trebaPredvidanje = aktivnaRunda && zavrsniPreloadPokrenutZaPartiju !== id;
     if (!trebaKonfeti && !trebaPredvidanje) return;
 
     const generacija = ucitavanjeGeneracija;
-    const smije = () => smijePrimijenitiUcitavanje(generacija, ucitavanjeGeneracija);
+    const smije = () =>
+      smijePrimijenitiUcitavanjePartije({
+        generacija,
+        aktivnaGeneracija: ucitavanjeGeneracija,
+        ucitavanjePartijaId: id,
+        rutaPartijaId: partijaId,
+        stanjePartijaId: stanje.partijaId,
+      });
 
     if (trebaKonfeti) {
       konfetiPokrenutZaPartiju = id;
@@ -1294,7 +1313,8 @@
         }
       }
       const tKonfeti0 = dijagnostikaAktivna() ? performance.now() : 0;
-      void ucitajKonfeti()
+      // Retry + kasniji kraj-fallback (reset zastavice) — ne gubi prikaziKonfeti* zastavice.
+      void ucitajSRetryjem(() => ucitajKonfeti(), 3)
         .then((k) => {
           if (!smije()) return;
           KonfetiKomponenta = k as DinamicnaKomponenta;
@@ -1313,6 +1333,8 @@
         })
         .catch(() => {
           if (!smije()) return;
+          // Omogući ponovni pokušaj na rubu kraja / sljedećem okidaču.
+          if (konfetiPokrenutZaPartiju === id) konfetiPokrenutZaPartiju = null;
           if (dijagnostikaAktivna()) {
             try {
               zabiljeziKlijentskoOdbrojavanje({
@@ -1371,14 +1393,21 @@
               }
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            if (smije() && zavrsniPreloadPokrenutZaPartiju === id) {
+              zavrsniPreloadPokrenutZaPartiju = null;
+            }
+          });
       }) as number;
     }
   });
 
   // Čim postoji kraj — učitaj mode-aware chunkove tijekom odgode prikaza (+ konfeti fallback gore).
   $effect(() => {
-    if (!stanje.kraj) return;
+    const kraj = stanje.kraj;
+    if (!kraj) return;
+    if (partijaId && kraj.partijaId !== partijaId) return;
+    if (stanje.partijaId && kraj.partijaId !== stanje.partijaId) return;
     zagrijKrajZvukove();
     let otkazano = false;
     void ucitajOdabraneZavrsneChunkove(false, () => otkazano).catch(() => {});

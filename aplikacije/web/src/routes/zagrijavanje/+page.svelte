@@ -5,7 +5,7 @@
   import { dohvatiSavjete } from '$lib/savjeti.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import { idiNaPartiju, preloadRutePartije } from '$lib/navigacija-partija.js';
+  import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import {
     NAZIVI_PROFILA_BOTA,
     type PocetakPartije,
@@ -36,8 +36,11 @@
   let savjet = $state('');
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
 
-  function idiNaStol(partijaId: string) {
-    idiNaPartiju(partijaId, { izvor: 'zagrijavanje' });
+  function idiNaStol(partijaId: string, deadlineIso?: string) {
+    idiNaPartiju(partijaId, {
+      izvor: 'zagrijavanje',
+      ...(deadlineIso ? { deadlineIso } : {}),
+    });
   }
 
   function zapocni() {
@@ -75,19 +78,19 @@
   }
 
   onMount(() => {
+    preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
     savjet = savjeti[Math.floor(Math.random() * savjeti.length)] ?? '';
     const socket = dohvatiSocket();
     const naPocetak = (pocetak: PocetakPartije) => {
-      preloadRutePartije(pocetak.partijaId);
-      idiNaStol(pocetak.partijaId);
+      idiNaStol(pocetak.partijaId, pocetak.pocetakIso);
     };
     const naStanje = (stanje: StanjePartije) => {
-      if (!stanje.zavrsena) idiNaStol(stanje.partijaId);
+      if (!stanje.zavrsena) idiNaStol(stanje.partijaId, igra.pocetakPartijeIso ?? undefined);
     };
     const naRundu = (_runda: RundaOtvorena) => {
-      if (igra.partijaId) idiNaStol(igra.partijaId);
+      if (igra.partijaId) idiNaStol(igra.partijaId, igra.pocetakPartijeIso ?? undefined);
     };
     socket.on('partija:pocetak', naPocetak);
     socket.on('partija:stanje', naStanje);

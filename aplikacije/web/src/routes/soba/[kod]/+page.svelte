@@ -5,7 +5,7 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import { idiNaPartiju, preloadRutePartije } from '$lib/navigacija-partija.js';
+  import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import { ZADANI_PRAVILNIK, type PocetakPartije, type StanjePrivatneSobe, type VrstaRijeci } from 'zajednicko';
   import { nazivPravilnika } from '$lib/igraj-rute.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -43,13 +43,17 @@
     Boolean(stanjeSobe && stanjeSobe.clanovi.length >= 2 && !imaOdspojenogClana)
   );
 
-  function idiNaStol(partijaId: string) {
+  function idiNaStol(partijaId: string, deadlineIso?: string) {
     if (!partijaId) return;
     jeUPartiji = true;
-    idiNaPartiju(partijaId, { izvor: 'privatna_soba' });
+    idiNaPartiju(partijaId, {
+      izvor: 'privatna_soba',
+      ...(deadlineIso ? { deadlineIso } : {}),
+    });
   }
 
   onMount(() => {
+    preloadKodaRutePartije();
     zagrijGameplayZvukove();
     const socket = dohvatiSocket();
 
@@ -97,8 +101,7 @@
     };
 
     const naPocetak = (payload: PocetakPartije) => {
-      preloadRutePartije(payload.partijaId);
-      idiNaStol(payload.partijaId);
+      idiNaStol(payload.partijaId, payload.pocetakIso);
     };
 
     const naVlasnikNapustio = () => {

@@ -1,26 +1,46 @@
 /**
- * Zajednička navigacija na /partija: preloadCode, dedupe i retry nakon rejecta.
+ * Zajednička navigacija na /partija: preloadCode rute, dedupe i životni ciklus.
  * Bez preloadData — +page.ts vraća samo id.
+ *
+ * SvelteKit: preloadCode('/partija/*') učitava JS chunkove dinamičke rute
+ * bez stvarnog ID-a i bez load() / API poziva.
  */
 
+import type { FazaOdbrojavanja } from './dijagnostika-odbrojavanja.js';
 import {
   dijagnostikaAktivna,
   zabiljeziKlijentskoOdbrojavanje,
 } from './dijagnostika-odbrojavanja.js';
 
+/** Wildcard putanja za preload koda rute (SvelteKit pathname match). */
+export const PUTANJA_KODA_PARTIJE = '/partija/*';
+
 export type NavigacijaPartijeApi = {
   goto: (url: string) => Promise<unknown>;
-  preloadCode: (url: string) => Promise<unknown>;
+  preloadCode: (pathname: string) => Promise<unknown>;
 };
 
 export type IdiNaPartijuOpcije = {
   izvor: string;
-  /** Zadano true — fire-and-forget preload prije goto. */
+  /** Zadano true — fire-and-forget preload koda rute prije goto. */
   preload?: boolean;
+  /** Serverski deadline (npr. pocetakIso) za korelaciju goto_start/end. */
+  deadlineIso?: string;
+  faza?: FazaOdbrojavanja;
 };
 
-let navigiranPartijaId: string | null = null;
-const preloadUTijeku = new Map<string, Promise<void>>();
+type PreloadStanju = 'idle' | 'u_tijeku' | 'ok' | 'fail';
+
+type AktivnaNavigacija = {
+  partijaId: string;
+  sekvenca: number;
+  stanje: 'u_tijeku' | 'gotovo';
+};
+
+let aktivnaNavigacija: AktivnaNavigacija | null = null;
+let navigacijaSekvenca = 0;
+let preloadStanju: PreloadStanju = 'idle';
+let preloadPromise: Promise<void> | null = null;
 let apiOverride: NavigacijaPartijeApi | null = null;
 let defaultApiPromise: Promise<NavigacijaPartijeApi> | null = null;
 
@@ -29,7 +49,7 @@ async function dohvatiApi(): Promise<NavigacijaPartijeApi> {
   if (!defaultApiPromise) {
     defaultApiPromise = import('$app/navigation').then((m) => ({
       goto: (url: string) => m.goto(url),
-      preloadCode: (url: string) => m.preloadCode(url),
+      preloadCode: (pathname: string) => m.preloadCode(pathname),
     }));
   }
   return defaultApiPromise;
@@ -42,8 +62,10 @@ export function postaviNavigacijaOvisnostiZaTestove(api: NavigacijaPartijeApi | 
 }
 
 export function resetirajNavigacijuPartijeZaTestove(): void {
-  navigiranPartijaId = null;
-  preloadUTijeku.clear();
+  aktivnaNavigacija = null;
+  navigacijaSekvenca = 0;
+  preloadStanju = 'idle';
+  preloadPromise = null;
 }
 
 export function putanjaPartije(partijaId: string): string {
@@ -56,23 +78,59 @@ export function smijePrimijenitiUcitavanje(generacija: number, aktivna: number):
 }
 
 /**
- * Fire-and-forget preload JS chunkova rute. Nikad ne baca.
- * In-flight dedupe po partijaId.
+ * Smije li se primijeniti async rezultat odgođenog učitavanja za danu partiju.
+ * Pokriva promjenu rute, zastarjeli snapshot i uzastopne izazove.
  */
-export function preloadRutePartije(partijaId: string): void {
-  if (!partijaId) return;
-  if (preloadUTijeku.has(partijaId)) return;
-  const putanja = putanjaPartije(partijaId);
-  const promise = (async () => {
+export function smijePrimijenitiUcitavanjePartije(ulaz: {
+  generacija: number;
+  aktivnaGeneracija: number;
+  ucitavanjePartijaId: string;
+  rutaPartijaId: string | null | undefined;
+  stanjePartijaId?: string | null;
+}): boolean {
+  if (!smijePrimijenitiUcitavanje(ulaz.generacija, ulaz.aktivnaGeneracija)) return false;
+  if (!ulaz.rutaPartijaId || ulaz.rutaPartijaId !== ulaz.ucitavanjePartijaId) return false;
+  if (ulaz.stanjePartijaId && ulaz.stanjePartijaId !== ulaz.ucitavanjePartijaId) return false;
+  return true;
+}
+
+/**
+ * Oslobodi dedupe nakon napuštanja stranice partije (uspješan boravak ili izlazak).
+ * Omogućuje legitimni ponovni ulazak u isti ID.
+ */
+export function oslobodiNavigacijuPartije(partijaId?: string): void {
+  if (!aktivnaNavigacija) return;
+  if (partijaId && aktivnaNavigacija.partijaId !== partijaId) return;
+  aktivnaNavigacija = null;
+}
+
+/** Samo za testove / dijagnostiku. */
+export function dohvatiAktivnuNavigacijuPartijeZaTestove(): AktivnaNavigacija | null {
+  return aktivnaNavigacija ? { ...aktivnaNavigacija } : null;
+}
+
+export function dohvatiPreloadStanjuZaTestove(): PreloadStanju {
+  return preloadStanju;
+}
+
+/**
+ * Rani preload JS chunkova rute `/partija/[id]` bez stvarnog ID-a.
+ * Dedupe po kodu rute; nakon faila dopušta retry. Nikad ne baca / ne blokira.
+ */
+export function preloadKodaRutePartije(): void {
+  if (preloadStanju === 'u_tijeku' || preloadStanju === 'ok') return;
+
+  preloadStanju = 'u_tijeku';
+  preloadPromise = (async () => {
     try {
       const api = await dohvatiApi();
-      await api.preloadCode(putanja);
+      await api.preloadCode(PUTANJA_KODA_PARTIJE);
+      preloadStanju = 'ok';
       if (dijagnostikaAktivna()) {
         try {
           zabiljeziKlijentskoOdbrojavanje({
             dogadaj: 'preload',
-            partijaId,
-            putanja,
+            putanja: PUTANJA_KODA_PARTIJE,
             detalj: 'ruta_preload_ok',
           });
         } catch {
@@ -80,12 +138,12 @@ export function preloadRutePartije(partijaId: string): void {
         }
       }
     } catch {
+      preloadStanju = 'fail';
       if (dijagnostikaAktivna()) {
         try {
           zabiljeziKlijentskoOdbrojavanje({
             dogadaj: 'preload',
-            partijaId,
-            putanja,
+            putanja: PUTANJA_KODA_PARTIJE,
             detalj: 'ruta_preload_fail',
           });
         } catch {
@@ -93,26 +151,39 @@ export function preloadRutePartije(partijaId: string): void {
         }
       }
     } finally {
-      preloadUTijeku.delete(partijaId);
+      preloadPromise = null;
     }
   })();
-  preloadUTijeku.set(partijaId, promise);
-  void promise;
+  void preloadPromise;
 }
 
 /**
- * Sinkrono postavi dedupe zastavicu, opcionalno preload, zatim goto.
- * Isti ID → no-op. Reject goto → reset zastavice za taj ID (retry).
+ * Kompatibilni alias: ID nije potreban za preload koda — delegira na wildcard rutu.
+ */
+export function preloadRutePartije(_partijaId?: string): void {
+  preloadKodaRutePartije();
+}
+
+/**
+ * Sinkrono zatraži navigaciju: sprječava paralelne/redundantne goto za isti ID,
+ * ali dopušta drugi ID i ponovni ulazak nakon oslobodiNavigacijuPartije.
+ * Reject / supersede → reset za taj pokušaj.
  */
 export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): void {
   if (!partijaId) return;
-  if (navigiranPartijaId === partijaId) return;
-  navigiranPartijaId = partijaId;
+
+  // Isti ID već u tijeku ili uspješno zadržan do napuštanja stranice → no-op.
+  if (aktivnaNavigacija?.partijaId === partijaId) return;
+
+  const sekvenca = ++navigacijaSekvenca;
+  aktivnaNavigacija = { partijaId, sekvenca, stanje: 'u_tijeku' };
   const putanja = putanjaPartije(partijaId);
   const izvor = opcije.izvor;
+  const faza: FazaOdbrojavanja = opcije.faza ?? 'pocetak';
+  const deadlineIso = opcije.deadlineIso;
 
   if (opcije.preload !== false) {
-    preloadRutePartije(partijaId);
+    preloadKodaRutePartije();
   }
 
   if (dijagnostikaAktivna()) {
@@ -120,9 +191,10 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'goto_start',
         partijaId,
-        faza: 'pocetak',
+        faza,
         putanja,
         detalj: izvor,
+        ...(deadlineIso ? { deadlineIso } : {}),
       });
     } catch {
       /* ignore */
@@ -133,22 +205,26 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
     try {
       const api = await dohvatiApi();
       await api.goto(putanja);
+      // Prekinuto / zamijenjeno novijom navigacijom — ne diraj novo stanje.
+      if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
+      aktivnaNavigacija = { partijaId, sekvenca, stanje: 'gotovo' };
       if (dijagnostikaAktivna()) {
         try {
           zabiljeziKlijentskoOdbrojavanje({
             dogadaj: 'goto_end',
             partijaId,
-            faza: 'pocetak',
+            faza,
             putanja,
             detalj: izvor,
+            ...(deadlineIso ? { deadlineIso } : {}),
           });
         } catch {
           /* ignore */
         }
       }
     } catch {
-      if (navigiranPartijaId === partijaId) {
-        navigiranPartijaId = null;
+      if (aktivnaNavigacija?.sekvenca === sekvenca) {
+        aktivnaNavigacija = null;
       }
     }
   })();
