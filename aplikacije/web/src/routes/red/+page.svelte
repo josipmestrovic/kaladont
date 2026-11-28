@@ -10,7 +10,14 @@
     postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
+  import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
+  import {
+    izracunajPrijelazniTick,
+    kljucOdbrojavanjeTicka,
+    novoSidroOdbrojavanja,
+    smijePustitiOdbrojavanjeTick,
+  } from '$lib/odbrojavanje-prikaz.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
@@ -50,11 +57,11 @@
 
   function pokreniOdbrojavanje(pocetakIso: string, partijaId: string) {
     if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
-    const pocetakMs = new Date(pocetakIso).getTime();
     // Ustajala najava (npr. povratak u red nakon napuštene partije) ne smije katapultirati igrača
-    if (pocetakMs - Date.now() < -3000) {
+    if (Date.parse(pocetakIso) - Date.now() < -3000) {
       return;
     }
+    const sidro = novoSidroOdbrojavanja();
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'countdown_mount',
@@ -64,11 +71,18 @@
         putanja: '/red',
       });
     }
-    let zadnjaOdsviranaSek = Number.POSITIVE_INFINITY;
+    let prikazaniBroj: number | null = null;
     let zadnjiBroj: number | null = null;
     const azuriraj = () => {
-      const preostaloMs = pocetakMs - Date.now();
-      const preostalo = Math.max(0, Math.ceil(preostaloMs / 1000));
+      const tick = izracunajPrijelazniTick({
+        deadlineIso: pocetakIso,
+        maxSek: 3,
+        prikazana: prikazaniBroj,
+        sidro,
+        sadaMonotonicMs: performance.now(),
+      });
+      const preostalo = tick.prikazana ?? 0;
+      prikazaniBroj = tick.prikazana;
       countdown = preostalo;
       if (dijagnostikaAktivna() && preostalo !== zadnjiBroj) {
         zadnjiBroj = preostalo;
@@ -78,25 +92,34 @@
           faza: 'pocetak',
           deadlineIso: pocetakIso,
           broj: preostalo,
-          preostaloMsDateNow: preostaloMs,
+          preostaloMsDateNow: Date.parse(pocetakIso) - Date.now(),
+          preostaloMsPomakSata: tick.preostaloMs,
+          pomakSataMs: dohvatiPomakSataMs(),
           detalj: 'broj_promjena',
         });
       }
-      if (preostalo > 0 && preostalo < zadnjaOdsviranaSek) {
-        zadnjaOdsviranaSek = preostalo;
-        postaviKontekstAudioOdbrojavanja({
+      if (tick.prikazana != null) {
+        const kljuc = kljucOdbrojavanjeTicka({
           partijaId,
           faza: 'pocetak',
           deadlineIso: pocetakIso,
-          broj: preostalo,
+          sekunda: tick.prikazana,
         });
-        try {
-          pustiAudio('odbrojavanje-single-count-sound');
-        } finally {
-          postaviKontekstAudioOdbrojavanja(null);
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId,
+            faza: 'pocetak',
+            deadlineIso: pocetakIso,
+            broj: tick.prikazana,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound');
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
         }
       }
-      if (preostalo <= 0) {
+      if (tick.prikazana == null) {
         if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
         odbrojavanjePartije = null;
         igra.pocetakPartijeIso = null; // najava je potrošena - točno jedna navigacija po najavi

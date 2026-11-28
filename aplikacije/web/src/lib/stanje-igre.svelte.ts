@@ -26,6 +26,7 @@ import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
 import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
 import { resetirajSatPartije } from './klijentski-sat.js';
+import { resetirajOdbrojavanjeZvukoveZaPartiju } from './odbrojavanje-prikaz.js';
 import {
   biljeziPasivniServerVrijeme,
   oznaciSatZaOsvjezavanje,
@@ -493,6 +494,7 @@ export function pokreniSlusateljeIgre(): void {
     oznaciPartijuDostupnom();
     brojOdbijenihNaPotezu = 0;
     resetirajSatPartije();
+    resetirajOdbrojavanjeZvukoveZaPartiju(p.partijaId);
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'receive_pocetak',
@@ -775,9 +777,7 @@ export function pokreniSlusateljeIgre(): void {
       stanje.faza = 'sustav_bira';
       stanje.naPotezuId = null;
       stanje.istekPotezaIso = null;
-      if (!stanje.istekIzboraIso) {
-        stanje.istekIzboraIso = new Date(Date.now() + 5_000).toISOString();
-      }
+      // Ne izmišljaj lokalni istekIzboraIso — čekaj sustav-bira-rijec / snimku.
     }
   });
 
@@ -785,6 +785,9 @@ export function pokreniSlusateljeIgre(): void {
     if (napustioPartiju) return;
     stanje.zadnjaNagrada = null;
     stanje.istekIzboraIso = p.istekIzboraIso;
+    if ('serverVrijemeIso' in p && typeof (p as { serverVrijemeIso?: string }).serverVrijemeIso === 'string') {
+      biljeziPasivniServerVrijeme((p as { serverVrijemeIso: string }).serverVrijemeIso);
+    }
     if (dokazPrikazanOdMs !== null && stanje.dokaz) {
       // Ne skidaj dokaz-zonu dok traje hold; faza/sustav se primijene nakon holda.
       zatvoriDokazNakonHold(() => {
@@ -994,7 +997,9 @@ function spremiPendingReakciju(partijaId: string, igracId: string, poruka: BrzaP
 export function napustiLokalnuPartiju(): void {
   napustioPartiju = true;
   odsviranPocetakZaPartijuId = null;
+  const stariId = stanje.partijaId ?? undefined;
   resetirajSatPartije();
+  resetirajOdbrojavanjeZvukoveZaPartiju(stariId);
   resetirajNagradeEfekte();
   zaustaviSveZvukove();
   brojOdbijenihNaPotezu = 0;

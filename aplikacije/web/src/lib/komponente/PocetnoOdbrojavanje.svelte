@@ -7,7 +7,13 @@
     zabiljeziKlijentskoOdbrojavanje,
     zabiljeziPaintOdbrojavanja,
   } from '$lib/dijagnostika-odbrojavanja.js';
-  import { dohvatiPomakSataMs, imaUzorakSata } from '$lib/sinkronizacija-partije.js';
+  import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
+  import {
+    izracunajPrijelazniTick,
+    kljucOdbrojavanjeTicka,
+    novoSidroOdbrojavanja,
+    smijePustitiOdbrojavanjeTick,
+  } from '$lib/odbrojavanje-prikaz.js';
 
   /** Autoritativni rok prve runde (ISO). */
   let { rokIso, partijaId = '' }: { rokIso: string; partijaId?: string } = $props();
@@ -26,9 +32,7 @@
     const rok = rokIso;
     const pid = partijaId;
     ocisti();
-    // Lokalni (ne-$state) brojači — čitanje `$state broj` unutar efekta bi ga restartalo.
     let prikazaniBroj: number | null = null;
-    let zadnjaOdsviranaSek = Number.POSITIVE_INFINITY;
 
     if (!rok) {
       broj = null;
@@ -48,17 +52,20 @@
       }
     }
 
+    const sidro = novoSidroOdbrojavanja();
+
     function azuriraj() {
-      const rokMs = Date.parse(rok);
-      const sada = Date.now();
-      if (!Number.isFinite(rokMs)) {
-        prikazaniBroj = null;
-        broj = null;
-        ocisti();
-        return;
-      }
-      const preostaloMs = rokMs - sada;
-      if (preostaloMs <= 0) {
+      const tick = izracunajPrijelazniTick({
+        deadlineIso: rok,
+        maxSek: 3,
+        prikazana: prikazaniBroj,
+        sidro,
+        sadaMonotonicMs: performance.now(),
+      });
+      const preostaloMs = tick.preostaloMs;
+      const preostaloSek = tick.prikazana;
+
+      if (preostaloSek == null) {
         if (prikazaniBroj !== null && dijagnostikaAktivna()) {
           try {
             zabiljeziKlijentskoOdbrojavanje({
@@ -67,7 +74,7 @@
               faza: 'pocetak',
               deadlineIso: rok,
               broj: null,
-              preostaloMsDateNow: preostaloMs,
+              preostaloMsDateNow: Date.parse(rok) - Date.now(),
               detalj: 'broj_promjena',
             });
           } catch {
@@ -79,21 +86,22 @@
         ocisti();
         return;
       }
-      const preostaloSek = Math.min(3, Math.max(1, Math.ceil(preostaloMs / 1000)));
+
       const brojPromijenjen = preostaloSek !== prikazaniBroj;
       prikazaniBroj = preostaloSek;
       broj = preostaloSek;
+
       if (brojPromijenjen && dijagnostikaAktivna()) {
         try {
-          const pomak = imaUzorakSata() ? dohvatiPomakSataMs() : 0;
+          const pomak = dohvatiPomakSataMs();
           zabiljeziKlijentskoOdbrojavanje({
             dogadaj: 'tick',
             partijaId: pid || undefined,
             faza: 'pocetak',
             deadlineIso: rok,
             broj: preostaloSek,
-            preostaloMsDateNow: preostaloMs,
-            preostaloMsPomakSata: rokMs - (sada + pomak),
+            preostaloMsDateNow: Date.parse(rok) - Date.now(),
+            preostaloMsPomakSata: preostaloMs,
             pomakSataMs: pomak,
             detalj: 'broj_promjena',
           });
@@ -107,18 +115,26 @@
           /* ignore */
         }
       }
-      if (preostaloSek < zadnjaOdsviranaSek) {
-        zadnjaOdsviranaSek = preostaloSek;
-        postaviKontekstAudioOdbrojavanja({
-          partijaId: pid || undefined,
+
+      if (brojPromijenjen) {
+        const kljuc = kljucOdbrojavanjeTicka({
+          partijaId: pid || 'nepoznata',
           faza: 'pocetak',
           deadlineIso: rok,
-          broj: preostaloSek,
+          sekunda: preostaloSek,
         });
-        try {
-          pustiAudio('odbrojavanje-single-count-sound');
-        } finally {
-          postaviKontekstAudioOdbrojavanja(null);
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId: pid || undefined,
+            faza: 'pocetak',
+            deadlineIso: rok,
+            broj: preostaloSek,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound');
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
         }
       }
     }

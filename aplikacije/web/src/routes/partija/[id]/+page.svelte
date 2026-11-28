@@ -31,6 +31,13 @@
     postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
+  import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
+  import {
+    izracunajPrijelazniTick,
+    kljucOdbrojavanjeTicka,
+    novoSidroOdbrojavanja,
+    smijePustitiOdbrojavanjeTick,
+  } from '$lib/odbrojavanje-prikaz.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import { glasUkljucen, izgovoriRijec, zaustaviGovor } from '$lib/glasovni-manager.js';
   import { izvediLokalniRedSjedala } from '$lib/raspored-sjedala.js';
@@ -1551,47 +1558,63 @@
       }
       return;
     }
-    const istekMs = new Date(stanje.istekIzboraIso).getTime();
     const deadlineIso = stanje.istekIzboraIso;
-    const partijaZaTrace = stanje.partijaId ?? undefined;
+    const partijaZaTrace = stanje.partijaId ?? 'nepoznata';
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'countdown_mount',
-        partijaId: partijaZaTrace,
+        partijaId: stanje.partijaId ?? undefined,
         faza: 'medurunda',
         deadlineIso,
       });
     }
-    let zadnjaOdsviranaSek = Number.POSITIVE_INFINITY;
+    const sidro = novoSidroOdbrojavanja();
+    let prikazaniBroj: number | null = null;
     let zadnjiBroj: number | null = null;
     const azurirajBrojac = () => {
-      const preostaloMs = istekMs - Date.now();
-      const preostalo = Math.max(0, Math.ceil(preostaloMs / 1000));
+      const tick = izracunajPrijelazniTick({
+        deadlineIso,
+        maxSek: 5,
+        prikazana: prikazaniBroj,
+        sidro,
+        sadaMonotonicMs: performance.now(),
+      });
+      const preostalo = tick.prikazana ?? 0;
+      prikazaniBroj = tick.prikazana;
       sustavBrojac = preostalo;
       if (dijagnostikaAktivna() && preostalo !== zadnjiBroj) {
         zadnjiBroj = preostalo;
         zabiljeziKlijentskoOdbrojavanje({
           dogadaj: 'tick',
-          partijaId: partijaZaTrace,
+          partijaId: stanje.partijaId ?? undefined,
           faza: 'medurunda',
           deadlineIso,
           broj: preostalo,
-          preostaloMsDateNow: preostaloMs,
+          preostaloMsDateNow: Date.parse(deadlineIso) - Date.now(),
+          preostaloMsPomakSata: tick.preostaloMs,
+          pomakSataMs: dohvatiPomakSataMs(),
           detalj: 'broj_promjena',
         });
       }
-      if (preostalo > 0 && preostalo < zadnjaOdsviranaSek) {
-        zadnjaOdsviranaSek = preostalo;
-        postaviKontekstAudioOdbrojavanja({
+      if (tick.prikazana != null) {
+        const kljuc = kljucOdbrojavanjeTicka({
           partijaId: partijaZaTrace,
           faza: 'medurunda',
           deadlineIso,
-          broj: preostalo,
+          sekunda: tick.prikazana,
         });
-        try {
-          pustiAudio('odbrojavanje-single-count-sound');
-        } finally {
-          postaviKontekstAudioOdbrojavanja(null);
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId: stanje.partijaId ?? undefined,
+            faza: 'medurunda',
+            deadlineIso,
+            broj: tick.prikazana,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound');
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
         }
       }
     };
@@ -1622,14 +1645,11 @@
     prikaziRezultate = false;
     const odgodaRezultataMs = jeTrening ? ODGODA_PRIKAZA_REZULTATA_TRENING_MS : ODGODA_PRIKAZA_REZULTATA_MS;
     rezervniRokRezultataMs ??= Date.now() + odgodaRezultataMs;
-    const izazovRok = stanje.izazovTerminal?.resultsVisibleAtIso
-      ? Date.parse(stanje.izazovTerminal.resultsVisibleAtIso)
-      : NaN;
-    const rok = Number.isFinite(izazovRok)
-      ? izazovRok
-      : kraj.prikazRezultataOdIso
-        ? Date.parse(kraj.prikazRezultataOdIso)
-        : rezervniRokRezultataMs;
+    const deadlineRezultataIso =
+      stanje.izazovTerminal?.resultsVisibleAtIso ??
+      kraj.prikazRezultataOdIso ??
+      new Date(rezervniRokRezultataMs).toISOString();
+    const maxSekRezultata = Math.max(1, Math.ceil(odgodaRezultataMs / 1000));
 
     // #159: pljesak pobjede lokalnom ljudskom pobjedniku; ne duplirati nakon Kaladonta.
     // U Izazovima samo uz uspješan izazov — pobjeda partije bez ispunjenih uvjeta ne svira pljesak.
@@ -1651,17 +1671,20 @@
       }
     };
 
-    if (rok - Date.now() <= 0) {
+    const sidroProvjera = novoSidroOdbrojavanja();
+    const trenutni = izracunajPrijelazniTick({
+      deadlineIso: deadlineRezultataIso,
+      maxSek: maxSekRezultata,
+      prikazana: null,
+      sidro: sidroProvjera,
+      sadaMonotonicMs: performance.now(),
+    });
+    if (trenutni.prikazana == null) {
       otkrijRezultate();
       return;
     }
 
-    let deadlineRezultataIso: string | undefined;
     if (dijagnostikaAktivna()) {
-      deadlineRezultataIso =
-        stanje.izazovTerminal?.resultsVisibleAtIso ??
-        kraj.prikazRezultataOdIso ??
-        (Number.isFinite(rok) ? new Date(rok).toISOString() : undefined);
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'countdown_mount',
         partijaId: kraj.partijaId,
@@ -1669,11 +1692,19 @@
         deadlineIso: deadlineRezultataIso,
       });
     }
-    let zadnjaOdsviranaSek = Number.POSITIVE_INFINITY;
+    const sidro = sidroProvjera;
+    let prikazaniBroj: number | null = null;
     let zadnjiBrojRez: number | null = null;
     const azuriraj = () => {
-      const preostaloMs = rok - Date.now();
-      const preostalo = Math.max(0, Math.ceil(preostaloMs / 1_000));
+      const tick = izracunajPrijelazniTick({
+        deadlineIso: deadlineRezultataIso,
+        maxSek: maxSekRezultata,
+        prikazana: prikazaniBroj,
+        sidro,
+        sadaMonotonicMs: performance.now(),
+      });
+      const preostalo = tick.prikazana ?? 0;
+      prikazaniBroj = tick.prikazana;
       sekundeDoRezultata = preostalo;
       if (dijagnostikaAktivna() && preostalo !== zadnjiBrojRez) {
         zadnjiBrojRez = preostalo;
@@ -1683,25 +1714,34 @@
           faza: 'rezultati',
           deadlineIso: deadlineRezultataIso,
           broj: preostalo,
-          preostaloMsDateNow: preostaloMs,
+          preostaloMsDateNow: Date.parse(deadlineRezultataIso) - Date.now(),
+          preostaloMsPomakSata: tick.preostaloMs,
+          pomakSataMs: dohvatiPomakSataMs(),
           detalj: 'broj_promjena',
         });
       }
-      if (preostalo > 0 && preostalo < zadnjaOdsviranaSek) {
-        zadnjaOdsviranaSek = preostalo;
-        postaviKontekstAudioOdbrojavanja({
+      if (tick.prikazana != null) {
+        const kljuc = kljucOdbrojavanjeTicka({
           partijaId: kraj.partijaId,
           faza: 'rezultati',
           deadlineIso: deadlineRezultataIso,
-          broj: preostalo,
+          sekunda: tick.prikazana,
         });
-        try {
-          pustiAudio('odbrojavanje-single-count-sound');
-        } finally {
-          postaviKontekstAudioOdbrojavanja(null);
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId: kraj.partijaId,
+            faza: 'rezultati',
+            deadlineIso: deadlineRezultataIso,
+            broj: tick.prikazana,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound');
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
         }
       }
-      if (preostaloMs <= 0) otkrijRezultate();
+      if (tick.prikazana == null) otkrijRezultate();
     };
     azuriraj();
     const intervalId = setInterval(azuriraj, 250);
@@ -2612,7 +2652,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -2646,7 +2686,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -2704,7 +2744,7 @@
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                 {/key}
                 {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
-                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} {promijeniNemirAvatara} />
+                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                 {/if}
               </span>
             </span>
@@ -2744,7 +2784,7 @@
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, false)} /></span>
                 {/key}
                 {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
-                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} {promijeniNemirAvatara} />
+                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                 {/if}
               </span>
             </span>

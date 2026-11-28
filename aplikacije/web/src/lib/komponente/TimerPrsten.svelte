@@ -6,6 +6,7 @@
    */
   import { pustiAudio } from '$lib/audio-manager.js';
   import { dohvatiPomakSataMs, imaUzorakSata } from '$lib/sinkronizacija-partije.js';
+  import { smijePustitiPredIstek } from '$lib/odbrojavanje-prikaz.js';
   import { preostaloMsPoteza } from '$lib/timer-poteza.js';
 
   interface Props {
@@ -13,16 +14,25 @@
     serverVrijemeIso: string;
     trajanjeSek: number;
     velicina?: number;
+    partijaId?: string;
+    turnToken?: string | null;
     promijeniNemirAvatara?: (nemiran: boolean) => void;
   }
 
-  const { istekIso, serverVrijemeIso, trajanjeSek, velicina = 56, promijeniNemirAvatara = () => undefined }: Props = $props();
+  const {
+    istekIso,
+    serverVrijemeIso,
+    trajanjeSek,
+    velicina = 56,
+    partijaId = '',
+    turnToken = null,
+    promijeniNemirAvatara = () => undefined,
+  }: Props = $props();
   const POLUMJER = 46;
   const OPSEG = 2 * Math.PI * POLUMJER;
 
   let preostaliUdio = $state(1);
   let preostaleSekunde = $state(0);
-  let pulsPusten = false;
 
   $effect(() => {
     const trajanjeMs = Math.max(1, trajanjeSek * 1000);
@@ -46,7 +56,6 @@
       preostaleSekunde = Math.max(0, Math.ceil(preostaloMs / 1000));
     };
 
-    pulsPusten = false;
     osvjezi();
     const interval = setInterval(osvjezi, 200);
     return () => clearInterval(interval);
@@ -62,8 +71,8 @@
   });
 
   $effect(() => {
-    if (pulsira && !pulsPusten) {
-      pulsPusten = true;
+    if (!pulsira || !partijaId || !turnToken) return;
+    if (smijePustitiPredIstek({ partijaId, turnToken })) {
       pustiAudio('pred-istek-vremena');
     }
   });
