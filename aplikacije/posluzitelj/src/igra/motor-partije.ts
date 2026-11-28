@@ -68,8 +68,8 @@ import {
   definicijaIzazova,
   javnaSjedalaZaMod,
   KLJUCEVI_JAVNOG_REDA,
-  ODGODA_PRIKAZA_REZULTATA_MS,
-  ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
+  odgodaPrikazaRezultataMs,
+  TRAJANJE_IZBORA_SUSTAVA_MS,
   ZADANI_PRAVILNIK,
 } from 'zajednicko';
 import { evaluirajNapredak, prazneCinjenice } from '../izazovi/evaluacija.js';
@@ -149,9 +149,8 @@ const ShemaTreningNastavi = z.object({}).strict();
 const ShemaReakcija = z.object({ poruka: z.enum(['pozdrav', 'sorry', 'dobro-odigrano', 'najjaci']) }).strict(); // ljudski picker; botovi smiju i micro-flavour kodove
 
 const TRAJANJE_POTEZA_MS = konfiguracija.TRAJANJE_POTEZA_MS;
-const TRAJANJE_IZBORA_SUSTAVA_MS = 5_000;
 const PROZOR_ISTODOBNIH_PREKIDA_MS = 25;
-// Jedno početno odbrojavanje (3 s) u svim kontekstima. Test/CI postavlja 0 preko env-a.
+// Jedno početno odbrojavanje u svim kontekstima. Test/CI postavlja 0 preko env-a.
 const ODGODA_POCETKA_PARTIJE_MS = konfiguracija.ODGODA_POCETKA_PARTIJE_MS;
 const ZADRZAVANJE_SOBE_NAKON_KRAJA_MS = 15_000; // reakcije rade dok igrači gledaju sažetak partije
 const POCETNI_ODMAK_RETRYJA_REZULTATA_MS = 1_000;
@@ -1749,9 +1748,7 @@ export function stvoriUpraviteljPartija(
     if (stanje.treningZatvaranjeHandle) sat.otkazi(stanje.treningZatvaranjeHandle);
     // Retry preko ponoći ne smije premjestiti igru u drugi dan ljestvice.
     const zavrsenoU = new Date(sat.sada());
-    const odgodaPrikazaMs = stanje.kontekst === 'trening'
-      ? ODGODA_PRIKAZA_REZULTATA_TRENING_MS
-      : ODGODA_PRIKAZA_REZULTATA_MS;
+    const odgodaPrikazaMs = odgodaPrikazaRezultataMs(stanje.kontekst);
     const prikazRezultataOdIso = new Date(zavrsenoU.getTime() + odgodaPrikazaMs).toISOString();
     zabiljeziServerskoOdbrojavanje({
       dogadaj: 'announce',

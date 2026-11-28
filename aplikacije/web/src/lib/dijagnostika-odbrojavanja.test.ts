@@ -184,12 +184,13 @@ describe('dijagnostika-odbrojavanja (klijent)', () => {
     expect(dohvatiRingDijagnostike()).toHaveLength(3);
   });
 
-  it('inventura je statička dokumentacija (nije runtime izvor)', () => {
+  it('inventura je usklađena sa shared konstantama (#177 Commit 4)', () => {
     expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA).toEqual({
       pocetakPartijeMs: 3_000,
       medurundaIzborSustavaMs: 5_000,
-      rezultatiJavnaPrivatnaIzazovMs: 8_000,
+      rezultatiJavnaPrivatnaMs: 5_000,
       rezultatiTreningMs: 3_000,
+      rezultatiIzazovMs: 3_000,
     });
   });
 });

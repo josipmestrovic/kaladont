@@ -23,7 +23,7 @@
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import type { ModPartije, PayloadGreska, PocetakPartije, PravilnikPartije, RundaOtvorena, StanjePartije, StanjeReda } from 'zajednicko';
-  import { BRZA_IGRA, formatirajNadimakBota, javnaSjedalaZaMod } from 'zajednicko';
+  import { BRZA_IGRA, formatirajNadimakBota, javnaSjedalaZaMod, ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
 
   let { data } = $props();
@@ -81,7 +81,7 @@
     const azuriraj = () => {
       const tick = izracunajPrijelazniTick({
         deadlineIso: pocetakIso,
-        maxSek: 3,
+        maxSek: Math.max(1, Math.ceil(ODGODA_POCETKA_PARTIJE_MS / 1000)),
         prikazana: prikazaniBroj,
         sidro,
         sadaMonotonicMs: performance.now(),

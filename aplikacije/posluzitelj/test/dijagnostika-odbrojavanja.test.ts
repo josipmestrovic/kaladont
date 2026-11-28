@@ -14,18 +14,21 @@ import {
   traceIdOdbrojavanja,
   zabiljeziServerskoOdbrojavanje,
 } from '../src/igra/dijagnostika-odbrojavanja.js';
-import { ODGODA_PRIKAZA_REZULTATA_MS, ODGODA_PRIKAZA_REZULTATA_TRENING_MS } from 'zajednicko';
+import {
+  ODGODA_POCETKA_PARTIJE_MS,
+  ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
+  ODGODA_PRIKAZA_REZULTATA_MS,
+  ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
+  TRAJANJE_IZBORA_SUSTAVA_MS,
+} from 'zajednicko';
 
 describe('dijagnostika-odbrojavanja (server)', () => {
   it('inventura odgovara shared konstantama (provjera usklađenosti, ne runtime izvor)', () => {
-    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.pocetakPartijeMs).toBe(3_000);
-    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.medurundaIzborSustavaMs).toBe(5_000);
-    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.rezultatiJavnaPrivatnaIzazovMs).toBe(
-      ODGODA_PRIKAZA_REZULTATA_MS,
-    );
-    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.rezultatiTreningMs).toBe(
-      ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
-    );
+    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.pocetakPartijeMs).toBe(ODGODA_POCETKA_PARTIJE_MS);
+    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.medurundaIzborSustavaMs).toBe(TRAJANJE_IZBORA_SUSTAVA_MS);
+    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.rezultatiJavnaPrivatnaMs).toBe(ODGODA_PRIKAZA_REZULTATA_MS);
+    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.rezultatiTreningMs).toBe(ODGODA_PRIKAZA_REZULTATA_TRENING_MS);
+    expect(INVENTURA_PRIJELAZNIH_ODBROJAVANJA.rezultatiIzazovMs).toBe(ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS);
   });
 
   it('produkcija je uvijek isključena čak i kad je flag true', () => {

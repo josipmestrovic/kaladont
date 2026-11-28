@@ -32,10 +32,16 @@ export type BrzaPoruka =
 export const LJUDSKE_BRZE_PORUKE = ['pozdrav', 'sorry', 'dobro-odigrano', 'najjaci'] as const;
 export type LjudskaBrzaPoruka = (typeof LJUDSKE_BRZE_PORUKE)[number];
 
-/** Zajednički rok od `partija:kraj` / terminalnog izazova do ekrana rezultata (javna/privatna/izazov). */
-export const ODGODA_PRIKAZA_REZULTATA_MS = 8_000;
-/** Kraća pauza do rezultata u Treningu (3–2–1). */
+/** Početno odbrojavanje partije (svi konteksti). Env `ODGODA_POCETKA_PARTIJE_MS` smije overrideati na serveru. */
+export const ODGODA_POCETKA_PARTIJE_MS = 3_000;
+/** Izbor sistemske riječi između rundi. */
+export const TRAJANJE_IZBORA_SUSTAVA_MS = 5_000;
+/** Pauza do rezultata u javnoj / privatnoj partiji. */
+export const ODGODA_PRIKAZA_REZULTATA_MS = 5_000;
+/** Pauza do rezultata u Treningu. */
 export const ODGODA_PRIKAZA_REZULTATA_TRENING_MS = 3_000;
+/** Pauza do rezultata u Izazovu (uspjeh i neuspjeh). */
+export const ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS = 3_000;
 
 export type KodRazlogaVeze = 'SESIJA_ISTEKLA' | 'NEVALJAN_TOKEN' | 'DRUGA_KARTICA' | 'SERVIS_NEDOSTUPAN';
 
@@ -181,6 +187,13 @@ export interface PayloadIzbaciIzSobe {
  * Kampanjski challengeId ≠ dokaz `izazovId`.
  */
 export type KontekstPartije = 'javna' | 'privatna' | 'trening' | 'izazov';
+
+/** Autoritativna odgoda prikaza rezultata prema kontekstu partije (#177 Commit 4). */
+export function odgodaPrikazaRezultataMs(kontekst: KontekstPartije | null | undefined): number {
+  if (kontekst === 'trening') return ODGODA_PRIKAZA_REZULTATA_TRENING_MS;
+  if (kontekst === 'izazov') return ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS;
+  return ODGODA_PRIKAZA_REZULTATA_MS;
+}
 
 export interface PocetakPartije {
   partijaId: string;

@@ -79,7 +79,7 @@
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, ODGODA_PRIKAZA_REZULTATA_MS, ODGODA_PRIKAZA_REZULTATA_TRENING_MS, PORUKE, tekstZavrsnogSazetka, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, NagradaZaRijec, NovoDostignuceTijekomPartije, OdbijenPotez, OtkljucavanjeRijeci, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StavkaIskustva, StanjePartije } from 'zajednicko';
 
   const stanje = dohvatiStanjeIgre();
@@ -1575,7 +1575,7 @@
     const azurirajBrojac = () => {
       const tick = izracunajPrijelazniTick({
         deadlineIso,
-        maxSek: 5,
+        maxSek: Math.max(1, Math.ceil(TRAJANJE_IZBORA_SUSTAVA_MS / 1000)),
         prikazana: prikazaniBroj,
         sidro,
         sadaMonotonicMs: performance.now(),
@@ -1644,7 +1644,9 @@
     }
 
     prikaziRezultate = false;
-    const odgodaRezultataMs = jeTrening ? ODGODA_PRIKAZA_REZULTATA_TRENING_MS : ODGODA_PRIKAZA_REZULTATA_MS;
+    const odgodaRezultataMs = odgodaPrikazaRezultataMs(
+      stanje.kontekst ?? (jeTrening ? 'trening' : jeIzazov ? 'izazov' : 'javna'),
+    );
     const serverskiDeadlineIso =
       stanje.izazovTerminal?.resultsVisibleAtIso ?? kraj.prikazRezultataOdIso ?? null;
     const maxSekRezultata = Math.max(1, Math.ceil(odgodaRezultataMs / 1000));

@@ -2,6 +2,13 @@
  * Staging/dev dijagnostika prijelaznih odbrojavanja (#177 Commit 1).
  * Isključeno u produkciji; bez PII; no-op kad je flag off.
  */
+import {
+  ODGODA_POCETKA_PARTIJE_MS,
+  ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
+  ODGODA_PRIKAZA_REZULTATA_MS,
+  ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
+  TRAJANJE_IZBORA_SUSTAVA_MS,
+} from 'zajednicko';
 import { konfiguracija } from '../konfiguracija.js';
 
 export type FazaOdbrojavanja = 'pocetak' | 'medurunda' | 'rezultati';
@@ -13,12 +20,13 @@ export type ServerskiDogadajOdbrojavanja =
   | 'izbor_rijeci'
   | 'runda_emit';
 
-/** Statička inventura — usklađena s kodom na mainu (#177). */
+/** Statička inventura — usklađena sa shared konstantama (#177 Commit 4). */
 export const INVENTURA_PRIJELAZNIH_ODBROJAVANJA = {
-  pocetakPartijeMs: 3_000,
-  medurundaIzborSustavaMs: 5_000,
-  rezultatiJavnaPrivatnaIzazovMs: 8_000,
-  rezultatiTreningMs: 3_000,
+  pocetakPartijeMs: ODGODA_POCETKA_PARTIJE_MS,
+  medurundaIzborSustavaMs: TRAJANJE_IZBORA_SUSTAVA_MS,
+  rezultatiJavnaPrivatnaMs: ODGODA_PRIKAZA_REZULTATA_MS,
+  rezultatiTreningMs: ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
+  rezultatiIzazovMs: ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
 } as const;
 
 /** Čista gate logika — produkcija uvijek off bez obzira na flag. */

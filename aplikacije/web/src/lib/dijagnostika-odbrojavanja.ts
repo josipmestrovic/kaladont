@@ -8,6 +8,13 @@
  *   __kaladontDijagnostika.izvezi()
  *   __kaladontDijagnostika.status()
  */
+import {
+  ODGODA_POCETKA_PARTIJE_MS,
+  ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
+  ODGODA_PRIKAZA_REZULTATA_MS,
+  ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
+  TRAJANJE_IZBORA_SUSTAVA_MS,
+} from 'zajednicko';
 
 export type FazaOdbrojavanja = 'pocetak' | 'medurunda' | 'rezultati' | 'nepoznato';
 
@@ -94,12 +101,13 @@ let visibilitySlusa = false;
 let apiIzlozen = false;
 let kontekstAudio: KontekstAudioOdbrojavanja | null = null;
 
-/** Statička inventura (dokumentacija) — nije runtime izvor rokova. */
+/** Statička inventura (dokumentacija) — usklađena sa shared konstantama (#177 Commit 4). */
 export const INVENTURA_PRIJELAZNIH_ODBROJAVANJA = {
-  pocetakPartijeMs: 3_000,
-  medurundaIzborSustavaMs: 5_000,
-  rezultatiJavnaPrivatnaIzazovMs: 8_000,
-  rezultatiTreningMs: 3_000,
+  pocetakPartijeMs: ODGODA_POCETKA_PARTIJE_MS,
+  medurundaIzborSustavaMs: TRAJANJE_IZBORA_SUSTAVA_MS,
+  rezultatiJavnaPrivatnaMs: ODGODA_PRIKAZA_REZULTATA_MS,
+  rezultatiTreningMs: ODGODA_PRIKAZA_REZULTATA_TRENING_MS,
+  rezultatiIzazovMs: ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS,
 } as const;
 
 export function okruzenjeDopustaDijagnostiku(v: OkruzenjeDijagnostike): boolean {

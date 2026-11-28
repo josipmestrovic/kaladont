@@ -14,6 +14,7 @@
     novoSidroOdbrojavanja,
     smijePustitiOdbrojavanjeTick,
   } from '$lib/odbrojavanje-prikaz.js';
+  import { ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
 
   /** Autoritativni rok prve runde (ISO). */
   let { rokIso, partijaId = '' }: { rokIso: string; partijaId?: string } = $props();
@@ -57,7 +58,7 @@
     function azuriraj() {
       const tick = izracunajPrijelazniTick({
         deadlineIso: rok,
-        maxSek: 3,
+        maxSek: Math.max(1, Math.ceil(ODGODA_POCETKA_PARTIJE_MS / 1000)),
         prikazana: prikazaniBroj,
         sidro,
         sadaMonotonicMs: performance.now(),
