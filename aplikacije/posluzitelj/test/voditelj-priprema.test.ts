@@ -73,6 +73,79 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
     expect(oznaciTehnicki).toHaveBeenCalledTimes(2);
   });
 
+  it('prekid tijekom dohvatiPokusaj nakon CAS-a: nema sesije ni unlocka', async () => {
+    const igracId = randomUUID();
+    const attemptId = randomUUID();
+    const partijaId = randomUUID();
+    let aktivna = true;
+    let statusPokusaja: RedakPokusajaIzazova['status'] = 'rezerviran';
+    let dohvatPoziva = 0;
+    let resolveDohvat!: (v: RedakPokusajaIzazova) => void;
+    const dohvatBarrier = new Promise<RedakPokusajaIzazova>((resolve) => {
+      resolveDohvat = resolve;
+    });
+    let unlockPozvan = false;
+
+    const voditelj = stvoriVoditeljIzazova({
+      zapocniPartiju: async () => ({ ishod: 'pokrenuta', partijaId }),
+      ponistiPartiju: () => {
+        aktivna = false;
+      },
+      otkljucajClientReady: () => {
+        unlockPozvan = true;
+      },
+      jePartijaAktivna: () => aktivna,
+      dohvatiIgracaZaStol: () => ({
+        igracId,
+        vrsta: 'gost',
+        nadimak: 'Test',
+        avatarId: 0,
+        avatarConfig: null,
+        avatarRevision: 0,
+      }),
+      dohvatiPokusajPoIdFn: async () => {
+        dohvatPoziva += 1;
+        // Prvi poziv (prije CAS-a) odmah; drugi (nakon CAS-a) visi dok ne abortamo.
+        if (dohvatPoziva === 1) {
+          return fakeRedak({ id: attemptId, igracId, status: statusPokusaja, partijaId: null });
+        }
+        return dohvatBarrier;
+      },
+      oznaciPokusajUTijekuFn: async () => {
+        statusPokusaja = 'u_tijeku';
+        return fakeRedak({ id: attemptId, igracId, status: 'u_tijeku', partijaId });
+      },
+      oznaciTehnickiPrekinutoFn: async (id) => {
+        statusPokusaja = 'tehnicki_prekinuto';
+        return fakeRedak({ id, igracId, status: 'tehnicki_prekinuto' });
+      },
+      zakaziRetry: () => ({ otkazi: () => undefined }),
+    });
+
+    const pokreniP = voditelj.pokreniPartiju({
+      attemptId,
+      igracId,
+      challengeId: 'IZ-L1-DV-01',
+    });
+
+    await vi.waitFor(() => expect(dohvatPoziva).toBeGreaterThanOrEqual(2));
+    await voditelj.prekiniPripremu(partijaId, attemptId);
+    aktivna = false;
+
+    resolveDohvat(fakeRedak({
+      id: attemptId,
+      igracId,
+      status: 'u_tijeku',
+      partijaId,
+    }));
+
+    const ishod = await pokreniP;
+    expect(ishod.ok).toBe(false);
+    if (!ishod.ok) expect(ishod.razlog).toBe('partija_ponistena');
+    expect(voditelj.sesijaZaPartiju(partijaId)).toBeUndefined();
+    expect(unlockPozvan).toBe(false);
+  });
+
   it('prekid tijekom sporog CAS-a: nema sesije, ok=false, tehnicki upisan', async () => {
     const igracId = randomUUID();
     const attemptId = randomUUID();

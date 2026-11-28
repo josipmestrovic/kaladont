@@ -293,7 +293,8 @@ async function revalidirajRasporedeNakonPovratka(): Promise<void> {
     const zaReschedule = validirajRasporedePrijeResume();
     const running = await resumeAudioContext();
     if (gen !== resumeSesijaGeneracija) return;
-    if (!running) return;
+    // I kad resume padne/timeouta — vrati neotkazane rasporede (HTML fallback ako ctx nije running).
+    if (!running) trebaRevalidacijuNakonRunning = true;
     for (const k of zaReschedule) {
       const id = idRasporeda(k.partijaId, k.faza, k.deadlineKljuc);
       // Točan otkaz ili već ponovno zakazano tijekom awaita — ne oživljavaj završenu fazu.

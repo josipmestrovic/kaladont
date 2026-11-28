@@ -513,10 +513,9 @@ function pustiAudioHtml(dogadaj: AudioDogadaj, josValjan?: () => boolean): void 
       void zvuk
         .play()
         .then(() => {
-          if (!josAktivan()) {
-            otkaziNepokrenuto();
-            return;
-          }
+          if (playGeneracija.get(zvuk) !== generacija) return;
+          // play() prihvaćen — ne pauziraj zbog isteka valjanosti (clip ticka prije `playing`).
+          audiblyStarted = true;
           if (!mjeriOdbrojavanje) return;
           try {
             zabiljeziKlijentskoOdbrojavanje({

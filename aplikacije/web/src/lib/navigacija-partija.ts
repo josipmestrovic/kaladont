@@ -160,7 +160,8 @@ export function preloadKodaRutePartije(): void {
 /**
  * Kompatibilni alias: ID nije potreban za preload koda — delegira na wildcard rutu.
  */
-export function preloadRutePartije(_partijaId?: string): void {
+export function preloadRutePartije(partijaId?: string): void {
+  void partijaId;
   preloadKodaRutePartije();
 }
 

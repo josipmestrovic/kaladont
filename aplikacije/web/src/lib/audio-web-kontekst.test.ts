@@ -451,6 +451,29 @@ describe('HTML tick valjanost i resume sesija', () => {
     expect(htmlCalls.length).toBe(0);
   });
 
+  it('neuspješan resume vraća rasporede (HTML fallback put)', async () => {
+    setupWeb();
+    mockCtx.state = 'suspended';
+    mockCtx.resume = vi.fn(async () => {
+      // Ostani suspended — resume „prošao” ali ctx nije running.
+    });
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 2,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
+
+    await revalidirajRasporedeNakonPovratkaZaTestove();
+    expect(mockCtx.resume).toHaveBeenCalled();
+    expect(brojAktivnihRasporedaZaTestove()).toBe(1);
+  });
+
   it('otkaz tijekom resume awaita ne re-zakazuje stari raspored', async () => {
     mockCtx.state = 'suspended';
     let resolveResume!: () => void;

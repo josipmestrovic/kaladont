@@ -346,6 +346,14 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     };
     sesijePoPartiji.set(partijaId, sesija);
     sesijePoAttempt.set(ulaz.attemptId, sesija);
+    // Još jedna provjera neposredno prije unlocka — race s timeout/napuštanjem nakon awaita.
+    if (prekinutiAttempti.has(ulaz.attemptId) || !ovisnosti.jePartijaAktivna(partijaId)) {
+      sesijePoPartiji.delete(partijaId);
+      sesijePoAttempt.delete(ulaz.attemptId);
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
+      ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');
+      return { ok: false, razlog: 'partija_ponistena' };
+    }
     // Uspješan start — attempt više nije u tehničkom prekidu.
     prekinutiAttempti.delete(ulaz.attemptId);
     // Tek nakon CAS-a + sesije — spremanost smije pokrenuti odbrojavanje.
