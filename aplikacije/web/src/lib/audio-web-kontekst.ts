@@ -100,6 +100,8 @@ let statechangeSlusa = false;
 let resumeSesijaGeneracija = 0;
 let resumeTokUTijeku = false;
 let trebaRevalidacijuNakonRunning = false;
+/** Rasporedi otkazani tijekom pending resumea — ne oživljavaj nakon awaita. */
+const otkazaniRasporediZaResume = new Set<string>();
 let urlovi: AudioWebUrlovi | null = null;
 let hooks: AudioWebHooks | null = null;
 let fetchBuffer: FetchBuffer = zadaniFetch;
@@ -293,9 +295,13 @@ async function revalidirajRasporedeNakonPovratka(): Promise<void> {
     if (gen !== resumeSesijaGeneracija) return;
     if (!running) return;
     for (const k of zaReschedule) {
+      const id = idRasporeda(k.partijaId, k.faza, k.deadlineKljuc);
+      // Točan otkaz ili već ponovno zakazano tijekom awaita — ne oživljavaj završenu fazu.
+      if (otkazaniRasporediZaResume.has(id) || rasporedi.has(id)) continue;
       zakaziOdbrojavanjeTickove(k);
     }
   } finally {
+    otkazaniRasporediZaResume.clear();
     resumeTokUTijeku = false;
   }
 }
@@ -470,6 +476,11 @@ export function otkaziOdbrojavanjeTickove(ulaz?: {
   const zamjenaIstogRasporeda = !!(ulaz?.partijaId && ulaz?.faza && ulaz?.deadlineKljuc);
   if (!zamjenaIstogRasporeda) {
     poništiResumeSesiju();
+  } else {
+    // Točan id i ako je raspored već skinut u validirajPrijeResume — ne oživljavaj.
+    otkazaniRasporediZaResume.add(
+      idRasporeda(ulaz!.partijaId!, ulaz!.faza!, ulaz!.deadlineKljuc!),
+    );
   }
   const zaOtkazati = [...rasporedi.values()].filter((r) => {
     if (ulaz?.partijaId && r.partijaId !== ulaz.partijaId) return false;
@@ -478,6 +489,7 @@ export function otkaziOdbrojavanjeTickove(ulaz?: {
     return true;
   });
   for (const r of zaOtkazati) {
+    otkazaniRasporediZaResume.add(r.id);
     for (const [kljuc, tick] of r.tickovi) {
       otkaziJedanTick(r, kljuc, tick, 'otkazan');
       r.pendingKljucevi.delete(kljuc);
@@ -888,6 +900,8 @@ export function zakaziOdbrojavanjeTickove(ulaz: {
     faza: ulaz.faza,
     deadlineKljuc: ulaz.deadlineKljuc,
   });
+  // Aktivno (re)zakazivanje — ne blokiraj kao „završena faza” nakon resumea.
+  otkazaniRasporediZaResume.delete(id);
 
   // Bez Web Audio — poll HTML dijeli dedupe; ne rezerviraj unaprijed.
   if (!webAudioDostupan()) {
@@ -1060,6 +1074,7 @@ export function resetirajAudioWebZaTestove(): void {
   resumeSesijaGeneracija = 0;
   resumeTokUTijeku = false;
   trebaRevalidacijuNakonRunning = false;
+  otkazaniRasporediZaResume.clear();
   if (ctx) {
     try {
       void ctx.close();

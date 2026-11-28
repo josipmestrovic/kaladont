@@ -404,7 +404,11 @@ for (const svijetla of [false, true]) {
   });
 }
 
-test('početno odbrojavanje prikazuje 3 s pri stvarnom roku 3000 ms', async ({ page }) => {
+// Klijentski prikaz (injektirani pocetakIso) — NIJE stvarno serversko odbrojavanje
+// (CI webServer drži ODGODA_POCETKA_PARTIJE_MS=0). Serverski 3000 ms pokriva client-ready.test.ts.
+test('klijentski prikaz početnog odbrojavanja: 3→2→1 pri injektiranom roku 3000 ms', async ({
+  page,
+}) => {
   const mod = 'tri_igraca' as const;
   await page.goto('/red?mod=tri_igraca&pravila=klasicni');
   await expect(page.locator('.mjesta li.moje-sjedalo')).toHaveCount(1);
@@ -440,11 +444,10 @@ test('početno odbrojavanje prikazuje 3 s pri stvarnom roku 3000 ms', async ({ p
         mjesta: lobbyMjesta,
       },
     ]);
-    // Stvarni produkcijski rok (3000 ms) — CI server ima ODGODA=0, ovdje injektiramo rok.
     socket.emitEvent([
       'partija:pocetak',
       {
-        partijaId: 'test-odbrojavanje-3000',
+        partijaId: 'test-odbrojavanje-klijentski-prikaz-3000',
         mojIgracId: stanje.mojIgracId,
         mod: nacin,
         kontekst: 'javna',
@@ -453,9 +456,10 @@ test('početno odbrojavanje prikazuje 3 s pri stvarnom roku 3000 ms', async ({ p
       },
     ]);
   }, mod);
-  await expect(page.getByRole('heading', { name: /Igra kreće za 3/ })).toBeVisible({
-    timeout: 2_000,
-  });
+  const naslov = page.getByRole('heading', { name: /Igra kreće za \d/ });
+  await expect(naslov).toHaveText(/Igra kreće za 3/, { timeout: 2_000 });
+  await expect(naslov).toHaveText(/Igra kreće za 2/, { timeout: 2_000 });
+  await expect(naslov).toHaveText(/Igra kreće za 1/, { timeout: 2_000 });
 });
 
 test('odbrojavanje zadržava lobby red i ne prikazuje shuffle u Brzoj igri', async ({ page }) => {

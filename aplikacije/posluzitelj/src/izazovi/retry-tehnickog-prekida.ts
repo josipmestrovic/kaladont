@@ -36,6 +36,8 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
     uTijeku: boolean;
   };
   const pending = new Map<string, Stavka>();
+  /** true nakon otkaziSve — zakašnjeli DB callback ne smije zakazati novi retry. */
+  let ugašen = false;
 
   function otkazi(attemptId: string): void {
     const stavka = pending.get(attemptId);
@@ -46,6 +48,7 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
   }
 
   function otkaziSve(): void {
+    ugašen = true;
     for (const attemptId of [...pending.keys()]) {
       otkazi(attemptId);
     }
@@ -62,15 +65,18 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
   }
 
   function zakaziSljedeci(attemptId: string, stavka: Stavka): void {
+    if (ugašen || !pending.has(attemptId)) return;
     stavka.handle?.otkazi();
     const odmak = izracunajOdmakRetryjaTehnickog(stavka.brojPokusaja);
     stavka.handle = ovisnosti.zakazi(() => {
       stavka.handle = null;
+      if (ugašen || !pending.has(attemptId)) return;
       void pokreniUpis(attemptId);
     }, odmak);
   }
 
   async function pokreniUpis(attemptId: string): Promise<boolean> {
+    if (ugašen) return false;
     let stavka = pending.get(attemptId);
     if (!stavka) {
       stavka = { brojPokusaja: 0, handle: null, uTijeku: false };
@@ -82,6 +88,7 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
     try {
       await ovisnosti.oznaciTehnickiPrekinuto(attemptId);
       stavka.uTijeku = false;
+      if (ugašen || !pending.has(attemptId)) return true;
       zatvoriLanac(attemptId);
       return true;
     } catch (greska) {
@@ -90,6 +97,7 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
         `Tehnički prekid pripreme izazova nije upisan (${attemptId}, pokušaj ${stavka.brojPokusaja}):`,
         greska,
       );
+      if (ugašen || !pending.has(attemptId)) return false;
       zakaziSljedeci(attemptId, stavka);
       return false;
     }
@@ -97,6 +105,7 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
 
   /** Pokreni (ili nastavi) lanac. Awaita samo trenutačni pokušaj. */
   async function osiguraj(attemptId: string): Promise<void> {
+    if (ugašen) return;
     const postoji = pending.get(attemptId);
     if (postoji && !postoji.uTijeku && postoji.handle) {
       // Već zakazan — ne pokreći paralelni lanac.

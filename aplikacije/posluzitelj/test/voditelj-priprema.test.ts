@@ -159,6 +159,8 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
     const stariAttempt = randomUUID();
     const noviAttempt = randomUUID();
     const partijaId = randomUUID();
+    const statusPoAttempt = new Map<string, RedakPokusajaIzazova['status']>();
+    const partijaPoAttempt = new Map<string, string | null>();
 
     const voditelj = stvoriVoditeljIzazova({
       zapocniPartiju: async () => ({ ishod: 'pokrenuta', partijaId }),
@@ -173,18 +175,31 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
         avatarConfig: null,
         avatarRevision: 0,
       }),
-      dohvatiPokusajPoIdFn: async (id) => fakeRedak({ id, igracId }),
-      oznaciPokusajUTijekuFn: async (id, pid) => fakeRedak({
+      dohvatiPokusajPoIdFn: async (id) => fakeRedak({
         id,
         igracId,
-        status: 'u_tijeku',
-        partijaId: pid,
+        status: statusPoAttempt.get(id) ?? 'rezerviran',
+        partijaId: partijaPoAttempt.get(id) ?? null,
       }),
-      oznaciTehnickiPrekinutoFn: async (id) => fakeRedak({
-        id,
-        igracId,
-        status: 'tehnicki_prekinuto',
-      }),
+      oznaciPokusajUTijekuFn: async (id, pid) => {
+        statusPoAttempt.set(id, 'u_tijeku');
+        partijaPoAttempt.set(id, pid);
+        return fakeRedak({
+          id,
+          igracId,
+          status: 'u_tijeku',
+          partijaId: pid,
+        });
+      },
+      oznaciTehnickiPrekinutoFn: async (id) => {
+        statusPoAttempt.set(id, 'tehnicki_prekinuto');
+        partijaPoAttempt.set(id, null);
+        return fakeRedak({
+          id,
+          igracId,
+          status: 'tehnicki_prekinuto',
+        });
+      },
       zakaziRetry: () => ({ otkazi: () => undefined }),
     });
 
@@ -199,6 +214,53 @@ describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
       expect(ishod.partijaId).toBe(partijaId);
       expect(voditelj.sesijaZaPartiju(partijaId)?.attemptId).toBe(noviAttempt);
     }
+  });
+
+  it('nakon await dohvatiPokusaj: status nije u_tijeku → nema sesije', async () => {
+    const igracId = randomUUID();
+    const attemptId = randomUUID();
+    const partijaId = randomUUID();
+    let statusPokusaja: RedakPokusajaIzazova['status'] = 'rezerviran';
+
+    const voditelj = stvoriVoditeljIzazova({
+      zapocniPartiju: async () => ({ ishod: 'pokrenuta', partijaId }),
+      ponistiPartiju: () => undefined,
+      otkljucajClientReady: () => undefined,
+      jePartijaAktivna: () => true,
+      dohvatiIgracaZaStol: () => ({
+        igracId,
+        vrsta: 'gost',
+        nadimak: 'Test',
+        avatarId: 0,
+        avatarConfig: null,
+        avatarRevision: 0,
+      }),
+      dohvatiPokusajPoIdFn: async () => fakeRedak({
+        id: attemptId,
+        igracId,
+        status: statusPokusaja,
+        partijaId: statusPokusaja === 'u_tijeku' ? partijaId : null,
+      }),
+      oznaciPokusajUTijekuFn: async () => {
+        // CAS „uspješan”, ali paralelni tehnicki upis već terminalizira red.
+        statusPokusaja = 'tehnicki_prekinuto';
+        return fakeRedak({ id: attemptId, igracId, status: 'u_tijeku', partijaId });
+      },
+      oznaciTehnickiPrekinutoFn: async (id) => fakeRedak({
+        id,
+        igracId,
+        status: 'tehnicki_prekinuto',
+      }),
+      zakaziRetry: () => ({ otkazi: () => undefined }),
+    });
+
+    const ishod = await voditelj.pokreniPartiju({
+      attemptId,
+      igracId,
+      challengeId: 'IZ-L1-DV-01',
+    });
+    expect(ishod.ok).toBe(false);
+    expect(voditelj.sesijaZaPartiju(partijaId)).toBeUndefined();
   });
 
   it('zaustavi otkazuje zakazane DB retryje tehnickog prekida', async () => {

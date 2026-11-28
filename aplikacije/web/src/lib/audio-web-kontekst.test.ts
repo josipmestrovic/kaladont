@@ -484,6 +484,44 @@ describe('HTML tick valjanost i resume sesija', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(brojAktivnihRasporedaZaTestove()).toBe(0);
   });
+
+  it('točan otkaz završene faze tijekom resumea ne oživljava raspored', async () => {
+    mockCtx.state = 'suspended';
+    let resolveResume!: () => void;
+    mockCtx.resume = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveResume = () => {
+            mockCtx.state = 'running';
+            resolve();
+          };
+        }),
+    );
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 2,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(brojAktivnihRasporedaZaTestove()).toBe(1));
+
+    const revalP = revalidirajRasporedeNakonPovratkaZaTestove();
+    await vi.waitFor(() => expect(mockCtx.resume).toHaveBeenCalled());
+    // Faza gotova — točan otkaz (i nakon što je validiraj skinuo iz mape).
+    otkaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+    });
+    resolveResume();
+    await revalP;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(brojAktivnihRasporedaZaTestove()).toBe(0);
+  });
 });
 
 describe('cleanup', () => {

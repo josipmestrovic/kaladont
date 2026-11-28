@@ -319,11 +319,16 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
 
     // Set se može očistiti nakon uspješnog tehnicki upisa — potvrdi DB status prije sesije.
     const stanjeNakonCasa = await dohvatiPokusaj(ulaz.attemptId);
+    // Nakon awaita ponovno provjeri latch / aktivnost / CAS ishod (trka s prekidom).
+    if (prekinutiAttempti.has(ulaz.attemptId) || !ovisnosti.jePartijaAktivna(partijaId)) {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
+      ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');
+      return { ok: false, razlog: 'partija_ponistena' };
+    }
     if (
       !stanjeNakonCasa
-      || stanjeNakonCasa.status === 'tehnicki_prekinuto'
-      || stanjeNakonCasa.status === 'neuspjeh'
-      || stanjeNakonCasa.status === 'uspjeh'
+      || stanjeNakonCasa.status !== 'u_tijeku'
+      || stanjeNakonCasa.partijaId !== partijaId
     ) {
       await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
       ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');

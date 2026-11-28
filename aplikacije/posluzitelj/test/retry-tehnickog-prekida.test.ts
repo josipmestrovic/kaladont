@@ -64,4 +64,25 @@ describe('retry-tehnickog-prekida', () => {
     expect(zakazi).not.toHaveBeenCalled();
     expect(retry.imaPending('a2')).toBe(false);
   });
+
+  it('otkaziSve: zakašnjeli DB reject ne zakazuje novi retry', async () => {
+    let rejectDb!: (e: Error) => void;
+    const zakazi = vi.fn(() => ({ otkazi: () => undefined }));
+    const retry = stvoriRetryTehnickogPrekida({
+      oznaciTehnickiPrekinuto: () =>
+        new Promise((_, reject) => {
+          rejectDb = reject;
+        }),
+      zakazi,
+      zapisGreske: () => undefined,
+    });
+
+    const osigurajP = retry.osiguraj('a3');
+    await Promise.resolve();
+    retry.otkaziSve();
+    rejectDb(new Error('kasni fail nakon gasenja'));
+    await osigurajP;
+    expect(zakazi).not.toHaveBeenCalled();
+    expect(retry.imaPending('a3')).toBe(false);
+  });
 });

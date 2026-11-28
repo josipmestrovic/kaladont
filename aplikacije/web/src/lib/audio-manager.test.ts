@@ -156,6 +156,37 @@ describe('audio-manager produkcijski put', () => {
     });
   });
 
+  it('HTML odbrojavanje: istek vremenske valjanosti otkazuje nepokrenuti play', async () => {
+    // Bez WA override — forsira HTML put (poll-style) s deadline/broj guardom.
+    resetirajAudioWebZaTestove();
+    resetirajAudioManagerWaLatchZaTestove();
+    MockHtmlAudio.instances = [];
+    vi.stubGlobal(
+      'Audio',
+      class extends MockHtmlAudio {
+        constructor(src?: string) {
+          super(src);
+          this.play = vi.fn(() => new Promise<void>(() => undefined));
+        }
+      } as unknown as typeof Audio,
+    );
+    aktivirajAudio();
+    // Boundary sekunde 1 = deadline−1000 ≈ sada+80 → još valjano, zatim propusteno.
+    const deadlineIso = new Date(Date.now() + 1_080).toISOString();
+    pustiAudio('odbrojavanje-single-count-sound', {
+      deadlineIso,
+      broj: 1,
+      partijaId: 'p-html',
+      faza: 'pocetak',
+    });
+    await vi.waitFor(() => {
+      expect(MockHtmlAudio.instances.some((a) => a.src?.includes('odbrojavanje'))).toBe(true);
+    });
+    const tick = MockHtmlAudio.instances.find((a) => a.src?.includes('odbrojavanje'))!;
+    await new Promise((r) => setTimeout(r, 280));
+    expect(tick.pause).toHaveBeenCalled();
+  });
+
   it('WA HTML fallback ne gasi nepovezani HTML SFX (chat)', async () => {
     aktivirajAudio();
     MockHtmlAudio.instances = [];
