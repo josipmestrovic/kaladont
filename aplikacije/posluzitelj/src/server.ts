@@ -1075,6 +1075,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     clearInterval(cistacSanducica);
     clearInterval(cistacGostIzazova);
     zatvoriNadzor();
+    voditeljIzazova?.zaustavi();
     redServis.zaustaviPopunu();
     botKontroler.zaustavi();
     await upravitelj.zaustavi();

@@ -100,13 +100,10 @@ const WEB_AUDIO_URLOVI: Record<WebAudioDogadaj, string> = {
 };
 
 /**
- * Razdvojene generacije:
- * - webZahtjevGeneracija: invalidira prethodne immediate WA zahtjeve
- * - htmlPlayGeneracija: invalidira prethodne HTML playeve
- * Fallback ne smije bumpati webZahtjevGeneraciju (inače poništi vlastiti stale).
+ * webZahtjevGeneracija: invalidira prethodne immediate WA zahtjeve (i njihov HTML fallback).
+ * Obíčni HTML SFX koriste per-element playGeneracija — globalni HTML gen ne smije ih gasiti.
  */
 let webZahtjevGeneracija = 0;
-let htmlPlayGeneracija = 0;
 let webAudioKonfiguriran = false;
 let pretplataPomaka: (() => void) | null = null;
 
@@ -114,7 +111,6 @@ let pretplataPomaka: (() => void) | null = null;
 export function resetirajAudioManagerWaLatchZaTestove(): void {
   webAudioKonfiguriran = false;
   webZahtjevGeneracija = 0;
-  htmlPlayGeneracija = 0;
   pretplataPomaka?.();
   pretplataPomaka = null;
   gameplayZvukoviPokrenuti = false;
@@ -193,9 +189,8 @@ export function inicijalizirajAudio(): void {
 function pustiHtmlFallback(dogadaj: WebAudioDogadaj, stale: () => boolean): void {
   if (!stale()) return;
   if (!aktiviran || postavke.utišano || postavke.volumen <= 0) return;
-  // Samo HTML generacija — ne diraj webZahtjevGeneraciju (stale iz WA puta mora ostati valjan).
-  const gen = ++htmlPlayGeneracija;
-  pustiAudioHtml(dogadaj, () => stale() && htmlPlayGeneracija === gen);
+  // Ne bumpati zasebnu HTML generaciju — stale iz WA/ticka; per-element playGeneracija čuva nepovezane SFX.
+  pustiAudioHtml(dogadaj, stale);
 }
 
 function osigurajWebAudioKonfiguraciju(): void {
@@ -569,14 +564,13 @@ export function pustiAudio(dogadaj: AudioDogadaj, opcije?: PustiAudioOpcije): vo
     return;
   }
   if (vanjskiStale && !vanjskiStale()) return;
-  const htmlGen = ++htmlPlayGeneracija;
-  pustiAudioHtml(dogadaj, () => htmlPlayGeneracija === htmlGen && (!vanjskiStale || vanjskiStale()));
+  // Per-element playGeneracija invalidira prethodni play istog asseta; ne diraj WA/tick fallbacke.
+  pustiAudioHtml(dogadaj, vanjskiStale);
 }
 
 /** Prekida sve trenutno svirajuće SFX (npr. izlazak iz partije). */
 export function zaustaviSveZvukove(): void {
   webZahtjevGeneracija += 1;
-  htmlPlayGeneracija += 1;
   zaustaviSveWebAudioSourcee();
   const izAktivnih = [...aktivniZvukovi];
   aktivniZvukovi.clear();

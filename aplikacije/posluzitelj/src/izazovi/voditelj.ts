@@ -181,6 +181,8 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
   oznaciForsiranRazlog: (partijaId: string, razlog: RazlogNeuspjehaIzazova) => void;
   /** Client Ready: tehnički prekid pripreme (timeout / napuštanje). */
   prekiniPripremu: (partijaId: string, attemptIdHint?: string | null) => Promise<void>;
+  /** Gašenje servera — otkaži DB retryje i očisti privremene skupove. */
+  zaustavi: () => void;
 } {
   const sesijePoPartiji = new Map<string, SesijaIzazova>();
   const sesijePoAttempt = new Map<string, SesijaIzazova>();
@@ -198,6 +200,9 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
   const retryTehnickog = stvoriRetryTehnickogPrekida({
     oznaciTehnickiPrekinuto: casTehnicki,
     zakazi: zakaziRetry,
+    naZatvoreno: (attemptId) => {
+      prekinutiAttempti.delete(attemptId);
+    },
   });
 
   async function pokreniPartiju(ulaz: {
@@ -312,6 +317,19 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
       return { ok: false, razlog: 'partija_ponistena' };
     }
 
+    // Set se može očistiti nakon uspješnog tehnicki upisa — potvrdi DB status prije sesije.
+    const stanjeNakonCasa = await dohvatiPokusaj(ulaz.attemptId);
+    if (
+      !stanjeNakonCasa
+      || stanjeNakonCasa.status === 'tehnicki_prekinuto'
+      || stanjeNakonCasa.status === 'neuspjeh'
+      || stanjeNakonCasa.status === 'uspjeh'
+    ) {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
+      ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');
+      return { ok: false, razlog: 'priprema_prekinuta' };
+    }
+
     const sesija: SesijaIzazova = {
       attemptId: ulaz.attemptId,
       partijaId,
@@ -323,6 +341,8 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     };
     sesijePoPartiji.set(partijaId, sesija);
     sesijePoAttempt.set(ulaz.attemptId, sesija);
+    // Uspješan start — attempt više nije u tehničkom prekidu.
+    prekinutiAttempti.delete(ulaz.attemptId);
     // Tek nakon CAS-a + sesije — spremanost smije pokrenuti odbrojavanje.
     ovisnosti.otkljucajClientReady(partijaId);
     return { ok: true, partijaId };
@@ -479,6 +499,12 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
       }
     }
     await retryTehnickog.osiguraj(attemptId);
+    // Ako je upis uspio sinkrono, naZatvoreno već miče iz seta; pending retry ostavlja blokadu.
+  }
+
+  function zaustavi(): void {
+    retryTehnickog.otkaziSve();
+    prekinutiAttempti.clear();
   }
 
   return {
@@ -490,6 +516,7 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     naKrajIgre,
     oznaciForsiranRazlog,
     prekiniPripremu,
+    zaustavi,
   };
 }
 

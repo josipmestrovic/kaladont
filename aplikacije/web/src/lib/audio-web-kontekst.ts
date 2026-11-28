@@ -37,6 +37,9 @@ export const WEB_AUDIO_DOGADAJI: ReadonlySet<string> = new Set([
 /** |Δpomak| ispod ovoga ne re-schedulea (zanemarivi RTT). */
 export const PRAG_RESCHEDULE_POMAKA_MS = 100;
 
+/** Soft timeout za AudioContext.resume() — ne blokiraj re-schedule zauvijek. */
+export const RESUME_TIMEOUT_MS = 2_000;
+
 export type AudioWebUrlovi = Record<WebAudioDogadaj, string>;
 export type StaleProvjera = () => boolean;
 
@@ -93,11 +96,19 @@ const rasporedi = new Map<string, AktivniRaspored>();
 let generacijaRasporeda = 0;
 let visibilitySlusa = false;
 let statechangeSlusa = false;
+/** Bump pri zaustaviSve / potpunom otkazu — poništi reschedule nakon await resumea. */
+let resumeSesijaGeneracija = 0;
+let resumeTokUTijeku = false;
+let trebaRevalidacijuNakonRunning = false;
 let urlovi: AudioWebUrlovi | null = null;
 let hooks: AudioWebHooks | null = null;
 let fetchBuffer: FetchBuffer = zadaniFetch;
 let createContext: () => AudioContext = zadaniCreateContext;
 let createContextOverride = false;
+
+function poništiResumeSesiju(): void {
+  resumeSesijaGeneracija += 1;
+}
 
 function zadaniFetch(url: string): Promise<ArrayBuffer> {
   return fetch(url).then((r) => {
@@ -224,7 +235,14 @@ export async function resumeAudioContext(): Promise<boolean> {
   if (!c) return false;
   try {
     const stanje = c.state as string;
-    if (stanje === 'suspended' || stanje === 'interrupted') await c.resume();
+    if (stanje === 'suspended' || stanje === 'interrupted') {
+      await Promise.race([
+        c.resume(),
+        new Promise<never>((_, reject) => {
+          globalThis.setTimeout(() => reject(new Error('resume_timeout')), RESUME_TIMEOUT_MS);
+        }),
+      ]);
+    }
     return c.state === 'running';
   } catch {
     return false;
@@ -241,12 +259,16 @@ function pokreniStatechangeSlusanje(c: AudioContext): void {
   if (statechangeSlusa) return;
   statechangeSlusa = true;
   c.addEventListener('statechange', () => {
-    if (c.state === 'suspended' || c.state === 'interrupted') {
-      // Ne resume ovdje — čekaj user gesture / visibility.
+    const stanje = c.state as string;
+    if (stanje === 'suspended' || stanje === 'interrupted') {
+      // Ne resume ovdje — čekaj gesture / visibility; ctx timeline više nije pouzdan.
+      if (rasporedi.size > 0) trebaRevalidacijuNakonRunning = true;
       return;
     }
-    if (c.state === 'running' && typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      // Već running nakon vanjskog resumea — ne diraj.
+    if (stanje === 'running' && trebaRevalidacijuNakonRunning) {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      trebaRevalidacijuNakonRunning = false;
+      void revalidirajRasporedeNakonPovratka();
     }
   });
 }
@@ -254,14 +276,28 @@ function pokreniStatechangeSlusanje(c: AudioContext): void {
 function naVisibility(): void {
   if (typeof document === 'undefined') return;
   if (document.visibilityState !== 'visible') return;
-  void (async () => {
-    // Zastarjele poništi PRIJE resumea — inače stari source može zasvirati.
+  void revalidirajRasporedeNakonPovratka();
+}
+
+/**
+ * Zastarjele poništi prije resumea; nakon awaita ne re-zakazuj ako je korisnik napustio partiju
+ * ili je resume ostao pending predugo.
+ */
+async function revalidirajRasporedeNakonPovratka(): Promise<void> {
+  if (resumeTokUTijeku) return;
+  resumeTokUTijeku = true;
+  const gen = resumeSesijaGeneracija;
+  try {
     const zaReschedule = validirajRasporedePrijeResume();
-    await resumeAudioContext();
+    const running = await resumeAudioContext();
+    if (gen !== resumeSesijaGeneracija) return;
+    if (!running) return;
     for (const k of zaReschedule) {
       zakaziOdbrojavanjeTickove(k);
     }
-  })();
+  } finally {
+    resumeTokUTijeku = false;
+  }
 }
 
 function sadaZaRaspored(koristiPomakSata: boolean, pomakOverrideMs?: number): number {
@@ -429,6 +465,12 @@ export function otkaziOdbrojavanjeTickove(ulaz?: {
   faza?: string;
   deadlineKljuc?: string;
 }): void {
+  // Zamjena istog rasporeda (zakazi→otkazi) ne smije poništiti in-flight resume;
+  // napuštanje čekaonice/partije (djelomični filter) mora.
+  const zamjenaIstogRasporeda = !!(ulaz?.partijaId && ulaz?.faza && ulaz?.deadlineKljuc);
+  if (!zamjenaIstogRasporeda) {
+    poništiResumeSesiju();
+  }
   const zaOtkazati = [...rasporedi.values()].filter((r) => {
     if (ulaz?.partijaId && r.partijaId !== ulaz.partijaId) return false;
     if (ulaz?.faza && r.faza !== ulaz.faza) return false;
@@ -534,15 +576,19 @@ function htmlFallbackTick(
     oslobodiOdbrojavanjeTick(kljuc, raspored.generacija);
     return;
   }
+  const boundary = granicaSekundeMs(raspored.deadlineMs, sekunda);
+  /** Valjanost ticka i nakon asinkronog canplay/retry/play — ne sviraj nakon isteka. */
+  const tickJosValjan: StaleProvjera = () => {
+    if (!stale()) return false;
+    const delay = boundary - sadaZaRaspored(raspored.koristiPomakSata);
+    return klasificirajKasnenjeTicka(delay) !== 'propusteno';
+  };
   const pokreni = () => {
     if (!stale()) {
       oslobodiOdbrojavanjeTick(kljuc, raspored.generacija);
       return;
     }
-    const sada = sadaZaRaspored(raspored.koristiPomakSata);
-    const delay = granicaSekundeMs(raspored.deadlineMs, sekunda) - sada;
-    const klasa = klasificirajKasnenjeTicka(delay);
-    if (klasa === 'propusteno') {
+    if (!tickJosValjan()) {
       potvrdiOdbrojavanjeTick(kljuc, raspored.generacija);
       zabiljezi('audio_stale_skip', {
         partijaId: raspored.partijaId,
@@ -559,7 +605,7 @@ function htmlFallbackTick(
       broj: sekunda,
       detalj,
     });
-    hooks!.htmlFallback('odbrojavanje-single-count-sound', stale);
+    hooks!.htmlFallback('odbrojavanje-single-count-sound', tickJosValjan);
   };
 
   if (delayMs <= TOLERANCIJA_KASNJENJA_TICKA_MS) {
@@ -980,6 +1026,8 @@ export function osvjeziRasporedeNakonPomakaSata(noviPomakMs: number): void {
 }
 
 export function zaustaviSveWebAudioSourcee(): void {
+  poništiResumeSesiju();
+  trebaRevalidacijuNakonRunning = false;
   for (const r of rasporedi.values()) {
     for (const [kljuc, tick] of r.tickovi) {
       ocistiTickTimeoutove(tick);
@@ -1009,6 +1057,9 @@ export function resetirajAudioWebZaTestove(): void {
   bufferi.clear();
   decodePromises.clear();
   generacijaRasporeda = 0;
+  resumeSesijaGeneracija = 0;
+  resumeTokUTijeku = false;
+  trebaRevalidacijuNakonRunning = false;
   if (ctx) {
     try {
       void ctx.close();
@@ -1039,6 +1090,11 @@ export function brojPendingKljucevaZaTestove(): number {
   let n = 0;
   for (const r of rasporedi.values()) n += r.pendingKljucevi.size;
   return n;
+}
+
+/** Test-only: pokreni isti tok kao visibility/statechange povratak. */
+export function revalidirajRasporedeNakonPovratkaZaTestove(): Promise<void> {
+  return revalidirajRasporedeNakonPovratka();
 }
 
 export function dohvatiPomakRasporedaZaTestove(idDio: string): number | null {

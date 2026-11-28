@@ -13,6 +13,8 @@ export type OvisnostiRetryjaTehnickog = {
   /** Produkcija: setTimeout; testovi: kontrolirani sat / sinkroni raspored. */
   zakazi: (fn: () => void, odmakMs: number) => HandleRetryja;
   zapisGreske?: (poruka: string, greska: unknown) => void;
+  /** Nakon uspješnog/terminalnog zatvaranja lanca (npr. očisti prekinutiAttempti). */
+  naZatvoreno?: (attemptId: string) => void;
 };
 
 export function izracunajOdmakRetryjaTehnickog(brojPokusaja: number): number {
@@ -43,6 +45,22 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
     pending.delete(attemptId);
   }
 
+  function otkaziSve(): void {
+    for (const attemptId of [...pending.keys()]) {
+      otkazi(attemptId);
+    }
+  }
+
+  function zatvoriLanac(attemptId: string): void {
+    const stavka = pending.get(attemptId);
+    if (stavka) {
+      stavka.handle?.otkazi();
+      stavka.handle = null;
+      pending.delete(attemptId);
+    }
+    ovisnosti.naZatvoreno?.(attemptId);
+  }
+
   function zakaziSljedeci(attemptId: string, stavka: Stavka): void {
     stavka.handle?.otkazi();
     const odmak = izracunajOdmakRetryjaTehnickog(stavka.brojPokusaja);
@@ -64,8 +82,7 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
     try {
       await ovisnosti.oznaciTehnickiPrekinuto(attemptId);
       stavka.uTijeku = false;
-      stavka.handle?.otkazi();
-      pending.delete(attemptId);
+      zatvoriLanac(attemptId);
       return true;
     } catch (greska) {
       stavka.uTijeku = false;
@@ -99,6 +116,7 @@ export function stvoriRetryTehnickogPrekida(ovisnosti: OvisnostiRetryjaTehnickog
   return {
     osiguraj,
     otkazi,
+    otkaziSve,
     imaPending,
     brojPokusaja,
   };
