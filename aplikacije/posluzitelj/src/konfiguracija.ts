@@ -31,8 +31,10 @@ const shemaKonfiguracije = z.object({
   PUBLIC_UMAMI_URL: z.string().default(''),
   PUBLIC_UMAMI_WEBSITE_ID: z.string().default(''),
   ONEMOGUCI_TIMER_POTEZA: z.enum(['true', 'false']).default('false'),
+  /** Staging/dev structured logovi odbrojavanja (#177). Produkcija mora biti false. */
+  DIJAGNOSTIKA_ODBROJAVANJA: z.enum(['true', 'false']).default('false'),
   TRAJANJE_POTEZA_MS: z.coerce.number().int().positive().default(() => process.env.NODE_ENV === 'staging' || process.env.NODE_ENV === 'production' ? 30_000 : 5_000),
-  // Test/CI postavlja 0 preko env-a. Lokalno/staging/produkcija: 3 s početnog odbrojavanja.
+  // Test/CI postavlja 0 preko env-a. Lokalno/staging/produkcija: shared ODGODA_POCETKA_PARTIJE_MS (3 s).
   ODGODA_POCETKA_PARTIJE_MS: z.coerce.number().int().nonnegative().default(() => process.env.NODE_ENV === 'test' ? 0 : 3_000),
   TOLERANCIJA_PREKIDA_MS: z.coerce.number().int().nonnegative().default(() => process.env.NODE_ENV === 'staging' || process.env.NODE_ENV === 'production' ? 10_000 : 1_000),
   HTTP_DOKUMENTI_PO_IP_MINUTI: z.coerce.number().int().positive().default(30),
@@ -97,6 +99,10 @@ if (konfiguracija.NODE_ENV === 'staging' || konfiguracija.NODE_ENV === 'producti
 // Staging smije isključiti timer poteza za QA (#100); produkcija nikad.
 if (konfiguracija.NODE_ENV === 'production' && konfiguracija.ONEMOGUCI_TIMER_POTEZA === 'true') {
   throw new Error('ONEMOGUCI_TIMER_POTEZA ne smije biti true u produkciji.');
+}
+
+if (konfiguracija.NODE_ENV === 'production' && konfiguracija.DIJAGNOSTIKA_ODBROJAVANJA === 'true') {
+  throw new Error('DIJAGNOSTIKA_ODBROJAVANJA ne smije biti true u produkciji.');
 }
 
 if (konfiguracija.NODE_ENV === 'production' && !process.env.LJESTVICE_POCETAK) {

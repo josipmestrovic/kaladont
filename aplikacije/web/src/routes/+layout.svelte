@@ -16,6 +16,7 @@
   import { ucitajKriticneIkone, ucitajPozadinskeAseteLandinga } from '$lib/asetovi-core.js';
   import { inicijalizirajFontPostavku } from '$lib/postavke-fonta.js';
   import { inicijalizirajTemu } from '$lib/postavke-teme.js';
+  import { inicijalizirajDijagnostikuOdbrojavanja } from '$lib/dijagnostika-odbrojavanja.js';
   import {
     animiranaPozadinaUkljucena,
     inicijalizirajAnimacijuPozadine,
@@ -146,6 +147,7 @@
     inicijalizirajAnimacijuPozadine();
     inicijalizirajGlas();
     inicijalizirajAudio();
+    inicijalizirajDijagnostikuOdbrojavanja({ okruzenje: data.okruzenje });
 
     let zaustaviEvidenciju = () => {};
     let zaustaviObavijesti = () => {};

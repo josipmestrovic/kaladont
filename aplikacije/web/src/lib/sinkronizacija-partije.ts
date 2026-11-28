@@ -1,12 +1,29 @@
 /**
  * Korelirana sinkronizacija partije (#142 D).
  * Jedan postupak po partiji; ne ubija zdravu Socket.IO vezu.
+ * Pomak sata živi u klijentski-sat (#177).
  */
 import type { PotvrdaNaredbePoteza, StanjePartije } from 'zajednicko';
 import type { KaladontSocket } from './socket.js';
+import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
+import {
+  biljeziPasivniPomak,
+  dohvatiGeneracijuSata,
+  dohvatiPomakSataMs,
+  evaluirajRttUzorak,
+  imaUzorakSata,
+  obiljeziUzorakZastarjelim,
+  osigurajSidroSesije,
+  pokusajPostavitiKvalitetanPomak,
+} from './klijentski-sat.js';
+import {
+  odlukaPrimjeneSyncAck,
+  syncAckJosVrijedi,
+  syncVecUTijekuZa,
+  type AktivniSync,
+} from './sinkronizacija-ack.js';
 import {
   odlukaNakonSyncSnimke,
-  pomakSataIzRtt,
   sljedecaSpremnostPartije,
 } from './spremnost-partije.js';
 import { postaviSpremnostPartije, stanjeVeze } from './stanje-veze.svelte.js';
@@ -17,26 +34,38 @@ export type OdgovorPartijaStanje = {
   razlog?: string;
 };
 
-type AktivniSync = {
-  partijaId: string;
-  requestId?: string;
-};
+export type { AktivniSync };
+export { syncAckJosVrijedi, syncVecUTijekuZa, odlukaPrimjeneSyncAck };
 
 let aktivniSync: AktivniSync | null = null;
-/** Najbolji uzorak pomaka sata (ms); pasivne poruke ne smiju pregaziti kvalitetniji. */
-let pomakSataMs = 0;
-let imaKvalitetanPomak = false;
 
-export function dohvatiPomakSataMs(): number {
-  return pomakSataMs;
-}
-
-export function imaUzorakSata(): boolean {
-  return imaKvalitetanPomak;
-}
+export { dohvatiPomakSataMs, imaUzorakSata };
 
 export function syncUTijekuZa(partijaId: string): boolean {
   return aktivniSync?.partijaId === partijaId;
+}
+
+export function dohvatiAktivniSyncZaTestove(): AktivniSync | null {
+  return aktivniSync;
+}
+
+export function postaviAktivniSyncZaTestove(vrijednost: AktivniSync | null): void {
+  aktivniSync = vrijednost;
+}
+
+function sadaMono(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+function ovajSyncJosVrijedi(partijaId: string, generacijaSynca: number): boolean {
+  return syncAckJosVrijedi({
+    aktivni: aktivniSync,
+    partijaIdSynca: partijaId,
+    generacijaSynca,
+    trenutnaGeneracijaSata: dohvatiGeneracijuSata(),
+  });
 }
 
 export async function sinkronizirajPartiju(ulaz: {
@@ -52,11 +81,19 @@ export async function sinkronizirajPartiju(ulaz: {
   odluka: ReturnType<typeof odlukaNakonSyncSnimke> | null;
   odgovor: OdgovorPartijaStanje | null;
 }> {
-  if (aktivniSync?.partijaId === ulaz.partijaId) {
+  const generacijaSynca = dohvatiGeneracijuSata();
+  // Dedupe samo unutar iste generacije — nakon leave/reset isti ID smije syncati opet.
+  if (
+    syncVecUTijekuZa({
+      aktivni: aktivniSync,
+      partijaId: ulaz.partijaId,
+      trenutnaGeneracijaSata: generacijaSynca,
+    })
+  ) {
     return { ok: false, odluka: null, odgovor: null };
   }
 
-  aktivniSync = { partijaId: ulaz.partijaId, requestId: ulaz.requestId };
+  aktivniSync = { partijaId: ulaz.partijaId, generacijaSata: generacijaSynca };
   postaviSpremnostPartije(sljedecaSpremnostPartije({
     trenutna: stanjeVeze.spremnostPartije,
     dogadaj: 'sync_start',
@@ -66,8 +103,11 @@ export async function sinkronizirajPartiju(ulaz: {
     partijaId: ulaz.partijaId,
     ...(ulaz.requestId ? { requestId: ulaz.requestId } : {}),
   };
-  // Wall-clock (Date.now), ne performance.now — pomak se uspoređuje s Date.parse(ISO).
-  const t0 = Date.now();
+
+  // Wall samo za detekciju skoka tijekom mjerenja; pomak ide prema sesijskom sidru.
+  const t0Wall = Date.now();
+  const t0Mono = sadaMono();
+  osigurajSidroSesije({ monotonicMs: t0Mono, wallMs: t0Wall });
 
   try {
     const odgovor = await new Promise<OdgovorPartijaStanje>((resolve, reject) => {
@@ -82,19 +122,28 @@ export async function sinkronizirajPartiju(ulaz: {
         });
     });
 
-    const t1 = Date.now();
-    const snimka = odgovor.snimka;
-    if (snimka?.serverVrijemeIso) {
-      pomakSataMs = pomakSataIzRtt({
-        serverVrijemeIso: snimka.serverVrijemeIso,
-        klijentSlanjeMs: t0,
-        klijentPrijemMs: t1,
-      });
-      imaKvalitetanPomak = true;
+    const t1Wall = Date.now();
+    const t1Mono = sadaMono();
+    const josVrijedi = ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca);
+    const odlukaAck = odlukaPrimjeneSyncAck({
+      josVrijedi,
+      greska: false,
+      imaSnimku: Boolean(odgovor.snimka),
+      razlog: odgovor.razlog,
+      snimkaPartijaId: odgovor.snimka?.partijaId,
+      trazeniPartijaId: ulaz.partijaId,
+    });
+
+    // Tuđa snimka / zastarjeli ACK — ništa: sat, callbacki, potvrda, spremnost.
+    if (odlukaAck.vrsta === 'ignoriraj') {
+      return { ok: false, odluka: null, odgovor };
     }
 
-    if (!snimka) {
-      if (odgovor.razlog === 'NEMA_PARTIJE') {
+    if (odlukaAck.vrsta === 'prazan') {
+      if (!ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
+        return { ok: false, odluka: null, odgovor };
+      }
+      if (odlukaAck.spremnost === 'nedostupna') {
         postaviSpremnostPartije('nedostupna');
       } else {
         postaviSpremnostPartije(sljedecaSpremnostPartije({
@@ -102,6 +151,43 @@ export async function sinkronizirajPartiju(ulaz: {
           dogadaj: 'sync_fail',
         }));
       }
+      return { ok: false, odluka: null, odgovor };
+    }
+
+    const snimka = odgovor.snimka;
+    if (!snimka || !ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
+      return { ok: false, odluka: null, odgovor };
+    }
+
+    if (snimka.serverVrijemeIso) {
+      const sidro = osigurajSidroSesije();
+      const evaluacija = evaluirajRttUzorak({
+        serverVrijemeIso: snimka.serverVrijemeIso,
+        klijentSlanjeWallMs: t0Wall,
+        klijentPrijemWallMs: t1Wall,
+        klijentSlanjeMonoMs: t0Mono,
+        klijentPrijemMonoMs: t1Mono,
+        sidro,
+      });
+      if (evaluacija.ok) {
+        const prihvacen = pokusajPostavitiKvalitetanPomak({
+          pomakMs: evaluacija.pomakMs,
+          rttMs: evaluacija.rttMs,
+          sadaMonotonicMs: t1Mono,
+          generacijaSynca,
+        });
+        if (prihvacen && dijagnostikaAktivna()) {
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'rtt_pomak',
+            partijaId: ulaz.partijaId,
+            pomakSataMs: dohvatiPomakSataMs(),
+            rttMs: evaluacija.rttMs,
+          });
+        }
+      }
+    }
+
+    if (!ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
       return { ok: false, odluka: null, odgovor };
     }
 
@@ -123,20 +209,41 @@ export async function sinkronizirajPartiju(ulaz: {
     postaviSpremnostPartije('spremna');
     return { ok: true, odluka, odgovor };
   } catch {
+    const odlukaAck = odlukaPrimjeneSyncAck({
+      josVrijedi: ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca),
+      greska: true,
+      imaSnimku: false,
+    });
+    if (odlukaAck.vrsta === 'ignoriraj') {
+      return { ok: false, odluka: null, odgovor: null };
+    }
     postaviSpremnostPartije(sljedecaSpremnostPartije({
       trenutna: stanjeVeze.spremnostPartije,
       dogadaj: 'sync_fail',
     }));
     return { ok: false, odluka: null, odgovor: null };
   } finally {
-    aktivniSync = null;
+    if (aktivniSync?.partijaId === ulaz.partijaId && aktivniSync.generacijaSata === generacijaSynca) {
+      aktivniSync = null;
+    }
   }
 }
 
-/** Pasivni emit bez ACK — ne pregazi RTT uzorak. */
+/** Pasivni emit bez ACK — pomak prema sesijskom sidru; ne pregazi svježi RTT. */
 export function biljeziPasivniServerVrijeme(serverVrijemeIso: string): void {
-  if (imaKvalitetanPomak) return;
-  const serverMs = Date.parse(serverVrijemeIso);
-  if (!Number.isFinite(serverMs)) return;
-  pomakSataMs = serverMs - Date.now();
+  const sadaMonotonicMs = sadaMono();
+  const sidro = osigurajSidroSesije({
+    monotonicMs: sadaMonotonicMs,
+    wallMs: Date.now(),
+  });
+  biljeziPasivniPomak({
+    serverVrijemeIso,
+    sadaMonotonicMs,
+    sidro,
+  });
+}
+
+/** Na reconnect / povratak taba — zatraži svježi RTT bez brisanja trenutnog pomaka. */
+export function oznaciSatZaOsvjezavanje(): void {
+  obiljeziUzorakZastarjelim();
 }

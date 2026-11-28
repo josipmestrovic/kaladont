@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiSavjete } from '$lib/savjeti.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
+  import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import {
     NAZIVI_PROFILA_BOTA,
     type PocetakPartije,
@@ -35,12 +35,12 @@
   let pokretanjeUTijeku = $state(false);
   let savjet = $state('');
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
-  let navigiranPartijaId: string | null = null;
 
-  function idiNaStol(partijaId: string) {
-    if (!partijaId || navigiranPartijaId === partijaId) return;
-    navigiranPartijaId = partijaId;
-    void goto(`/partija/${partijaId}`);
+  function idiNaStol(partijaId: string, deadlineIso?: string) {
+    idiNaPartiju(partijaId, {
+      izvor: 'zagrijavanje',
+      ...(deadlineIso ? { deadlineIso } : {}),
+    });
   }
 
   function zapocni() {
@@ -59,7 +59,7 @@
       if (ishod.pokrenut) return;
       pokretanjeUTijeku = false;
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
-        void goto(`/partija/${igra.partijaId}`);
+        idiNaPartiju(igra.partijaId, { izvor: 'zagrijavanje_vec_u_partiji' });
         return;
       }
       poruka = ishod.poruka;
@@ -78,16 +78,19 @@
   }
 
   onMount(() => {
+    preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
     savjet = savjeti[Math.floor(Math.random() * savjeti.length)] ?? '';
     const socket = dohvatiSocket();
-    const naPocetak = (pocetak: PocetakPartije) => idiNaStol(pocetak.partijaId);
+    const naPocetak = (pocetak: PocetakPartije) => {
+      idiNaStol(pocetak.partijaId, pocetak.pocetakIso ?? undefined);
+    };
     const naStanje = (stanje: StanjePartije) => {
-      if (!stanje.zavrsena) idiNaStol(stanje.partijaId);
+      if (!stanje.zavrsena) idiNaStol(stanje.partijaId, igra.pocetakPartijeIso ?? undefined);
     };
     const naRundu = (_runda: RundaOtvorena) => {
-      if (igra.partijaId) idiNaStol(igra.partijaId);
+      if (igra.partijaId) idiNaStol(igra.partijaId, igra.pocetakPartijeIso ?? undefined);
     };
     socket.on('partija:pocetak', naPocetak);
     socket.on('partija:stanje', naStanje);

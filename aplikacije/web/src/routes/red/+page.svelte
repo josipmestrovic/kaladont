@@ -4,13 +4,33 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import Zanimljivosti from '$lib/komponente/Zanimljivosti.svelte';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
-  import { aktivirajAudio, pustiAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
+  import {
+    aktivirajAudio,
+    otkaziZvukoveOdbrojavanja,
+    pustiAudio,
+    zagrijGameplayZvukove,
+    zakaziZvukoveOdbrojavanja,
+    zaustaviSveZvukove,
+  } from '$lib/audio-manager.js';
+  import {
+    dijagnostikaAktivna,
+    postaviKontekstAudioOdbrojavanja,
+    zabiljeziKlijentskoOdbrojavanje,
+  } from '$lib/dijagnostika-odbrojavanja.js';
+  import { deltaDoIsoSesije, dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
+  import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
+  import {
+    izracunajPrijelazniTick,
+    kljucOdbrojavanjeTicka,
+    novoSidroOdbrojavanja,
+    smijePustitiOdbrojavanjeTick,
+  } from '$lib/odbrojavanje-prikaz.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import type { ModPartije, PayloadGreska, PocetakPartije, PravilnikPartije, RundaOtvorena, StanjePartije, StanjeReda } from 'zajednicko';
-  import { BRZA_IGRA, formatirajNadimakBota, javnaSjedalaZaMod } from 'zajednicko';
+  import { BRZA_IGRA, formatirajNadimakBota, javnaSjedalaZaMod, ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
 
   let { data } = $props();
@@ -34,6 +54,8 @@
   let odbrojavanjePartije: ReturnType<typeof setInterval> | null = null;
   let cekanjeStanjaTimeout: ReturnType<typeof setTimeout> | null = null;
   let ulazakPoslan = false;
+  /** true pri goto na /partija — onDestroy ne smije ugasiti SFX početka partije. */
+  let napustaRadiPartije = false;
   let brojPokusajaUlaska = 0;
   let prethodniIgraci: Set<string> | null = null;
   const brojIgraca = $derived(stanje.mjesta.filter((mjesto) => mjesto !== null).length);
@@ -42,28 +64,109 @@
   const naslovLobbyja = 'Brza igra · Klasična pravila';
   const objasnjenjeLobbyja = 'Igra utječe na rang i mjesto na ljestvici.';
 
+  function najavaPocetkaZastarjela(pocetakIso: string): boolean {
+    const delta = deltaDoIsoSesije(pocetakIso, performance.now());
+    return delta == null || delta < -3000;
+  }
+
   function pokreniOdbrojavanje(pocetakIso: string, partijaId: string) {
     if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
-    const pocetakMs = new Date(pocetakIso).getTime();
     // Ustajala najava (npr. povratak u red nakon napuštene partije) ne smije katapultirati igrača
-    if (pocetakMs - Date.now() < -3000) {
+    if (najavaPocetkaZastarjela(pocetakIso)) {
       return;
     }
-    let zadnjaOdsviranaSek = Number.POSITIVE_INFINITY;
+    const sidro = novoSidroOdbrojavanja();
+    const maxSek = Math.max(1, Math.ceil(ODGODA_POCETKA_PARTIJE_MS / 1000));
+    const deadlineMs = Date.parse(pocetakIso);
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'countdown_mount',
+        partijaId,
+        faza: 'pocetak',
+        deadlineIso: pocetakIso,
+        putanja: '/red',
+      });
+    }
+    if (Number.isFinite(deadlineMs)) {
+      zakaziZvukoveOdbrojavanja({
+        partijaId,
+        faza: 'pocetak',
+        deadlineKljuc: pocetakIso,
+        deadlineMs,
+        maxSek,
+        koristiPomakSata: true,
+      });
+    }
+    let prikazaniBroj: number | null = null;
+    let zadnjiBroj: number | null = null;
     const azuriraj = () => {
-      const preostalo = Math.max(0, Math.ceil((pocetakMs - Date.now()) / 1000));
+      const tick = izracunajPrijelazniTick({
+        deadlineIso: pocetakIso,
+        maxSek,
+        prikazana: prikazaniBroj,
+        sidro,
+        sadaMonotonicMs: performance.now(),
+      });
+      const preostalo = tick.prikazana ?? 0;
+      prikazaniBroj = tick.prikazana;
       countdown = preostalo;
-      if (preostalo > 0 && preostalo < zadnjaOdsviranaSek) {
-        zadnjaOdsviranaSek = preostalo;
-        pustiAudio('odbrojavanje-single-count-sound');
+      if (dijagnostikaAktivna() && preostalo !== zadnjiBroj) {
+        zadnjiBroj = preostalo;
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'tick',
+          partijaId,
+          faza: 'pocetak',
+          deadlineIso: pocetakIso,
+          broj: preostalo,
+          preostaloMsDateNow: Date.parse(pocetakIso) - Date.now(),
+          preostaloMsPomakSata: tick.preostaloMs,
+          pomakSataMs: dohvatiPomakSataMs(),
+          detalj: 'broj_promjena',
+        });
       }
-      if (preostalo <= 0) {
+      // HTML poll fallback: dijeli dedupe s Web schedule (zakazan/nastupio → skip).
+      if (tick.prikazana != null) {
+        const kljuc = kljucOdbrojavanjeTicka({
+          partijaId,
+          faza: 'pocetak',
+          deadlineIso: pocetakIso,
+          sekunda: tick.prikazana,
+        });
+        if (smijePustitiOdbrojavanjeTick(kljuc)) {
+          postaviKontekstAudioOdbrojavanja({
+            partijaId,
+            faza: 'pocetak',
+            deadlineIso: pocetakIso,
+            broj: tick.prikazana,
+          });
+          try {
+            pustiAudio('odbrojavanje-single-count-sound', {
+              partijaId,
+              faza: 'pocetak',
+              deadlineIso: pocetakIso,
+              broj: tick.prikazana,
+            });
+          } finally {
+            postaviKontekstAudioOdbrojavanja(null);
+          }
+        }
+      }
+      if (tick.prikazana == null) {
         if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
         odbrojavanjePartije = null;
+        otkaziZvukoveOdbrojavanja({
+          partijaId,
+          faza: 'pocetak',
+          deadlineKljuc: pocetakIso,
+        });
         igra.pocetakPartijeIso = null; // najava je potrošena - točno jedna navigacija po najavi
         // pocetak-partije svira stanje-igre na runda-otvorena (runda 1), ne ovdje —
         // early goto na runda-otvorena/stanje inače ugasi countdown prije ovog poziva.
-        void goto(`/partija/${partijaId}`);
+        napustaRadiPartije = true;
+        idiNaPartiju(partijaId, {
+          izvor: 'red_countdown_istek',
+          deadlineIso: pocetakIso,
+        });
       }
     };
     odbrojavanjePartije = setInterval(azuriraj, 250);
@@ -75,6 +178,7 @@
       obavijestLegacy = 'Ovaj način više nije dostupan kao javna igra. Premješteni ste u Brzu igru.';
     }
 
+    preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
     const socket = dohvatiSocket();
@@ -129,21 +233,32 @@
       // Tijekom lobby odbrojavanja ostani na /red — inače bi bilo dvostruko 3-2-1.
       if (stanjePartije.zavrsena) return;
       if (stanjePartije.runda === 0 && countdown !== null) return;
-      void goto(`/partija/${stanjePartije.partijaId}`);
+      napustaRadiPartije = true;
+      idiNaPartiju(stanjePartije.partijaId, {
+        izvor: 'red_stanje',
+        ...(igra.pocetakPartijeIso ? { deadlineIso: igra.pocetakPartijeIso } : {}),
+      });
     };
     const naRunduOtvorenu = (_runda: RundaOtvorena) => {
       if (!igra.partijaId) return;
+      const deadlineIso = igra.pocetakPartijeIso ?? undefined;
       if (odbrojavanjePartije) {
         clearInterval(odbrojavanjePartije);
         odbrojavanjePartije = null;
       }
       countdown = null;
       igra.pocetakPartijeIso = null;
-      void goto(`/partija/${igra.partijaId}`);
+      napustaRadiPartije = true;
+      idiNaPartiju(igra.partijaId, {
+        izvor: 'red_runda_otvorena',
+        ...(deadlineIso ? { deadlineIso } : {}),
+      });
     };
     const naPocetakPartije = (pocetak: PocetakPartije) => {
       const mod = pocetak.mod ?? trazeneMod;
-      if (mod !== trazeneMod || Date.parse(pocetak.pocetakIso) < Date.now() - 3000) return;
+      // Brza igra uvijek šalje string rok; null je samo Client Ready priprema (trenutno nije u redu).
+      if (!pocetak.pocetakIso) return;
+      if (mod !== trazeneMod || najavaPocetkaZastarjela(pocetak.pocetakIso)) return;
       // Lobby zadržava red ulaska iz red:stanje; shuffled sjedala vidi se tek na /partija.
       pokreniOdbrojavanje(pocetak.pocetakIso, pocetak.partijaId);
     };
@@ -199,11 +314,19 @@
   });
 
   onDestroy(() => {
-    if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
+    if (odbrojavanjePartije) {
+      clearInterval(odbrojavanjePartije);
+      odbrojavanjePartije = null;
+    }
+    otkaziZvukoveOdbrojavanja({ faza: 'pocetak' });
+    // Odustanak / napuštanje — ugasi i in-flight HTML fallback; ne diraj prijelaz na stol.
+    if (!napustaRadiPartije) zaustaviSveZvukove();
     dohvatiSocket().emit('red:izadji');
   });
 
   function odustani() {
+    napustaRadiPartije = false;
+    zaustaviSveZvukove();
     goto('/');
   }
 </script>

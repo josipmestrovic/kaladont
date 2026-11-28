@@ -1,9 +1,15 @@
 <script lang="ts">
   /**
    * Horizontalna progress crta + sekunde za mobilni fokus unos.
-   * Ista vremenska logika kao TimerPrsten (#142 F).
+   * Ista vremenska logika i pred-istek SFX kao TimerPrsten (#177).
    */
-  import { dohvatiPomakSataMs, imaUzorakSata } from '$lib/sinkronizacija-partije.js';
+  import { pustiAudio } from '$lib/audio-manager.js';
+  import {
+    dohvatiPomakSataMs,
+    osigurajPasivniUzorakIzIso,
+    osigurajSidroSesije,
+  } from '$lib/klijentski-sat.js';
+  import { smijePustitiPredIstek } from '$lib/odbrojavanje-prikaz.js';
   import { preostaloMsPoteza } from '$lib/timer-poteza.js';
 
   interface Props {
@@ -12,28 +18,35 @@
     trajanjeSek: number;
     /** `zaglavlje`: sekunde gore desno + tanka crta ispod (mobilni fokus). */
     raspored?: 'obicni' | 'zaglavlje';
+    partijaId?: string;
+    turnToken?: string | null;
   }
 
-  const { istekIso, serverVrijemeIso, trajanjeSek, raspored = 'obicni' }: Props = $props();
+  const {
+    istekIso,
+    serverVrijemeIso,
+    trajanjeSek,
+    raspored = 'obicni',
+    partijaId = '',
+    turnToken = null,
+  }: Props = $props();
 
   let preostaliUdio = $state(1);
   let preostaleSekunde = $state(0);
 
   $effect(() => {
     const trajanjeMs = Math.max(1, trajanjeSek * 1000);
-    const bazaMonotonicMs = performance.now();
-    const bazaWallMs = Date.now();
-    const pomakSataMs = imaUzorakSata()
-      ? dohvatiPomakSataMs()
-      : new Date(serverVrijemeIso).getTime() - bazaWallMs;
+    osigurajPasivniUzorakIzIso(serverVrijemeIso);
+    const sidro = osigurajSidroSesije();
+    void istekIso;
 
     const osvjezi = () => {
       const preostaloMs = preostaloMsPoteza({
         istekIso,
-        pomakSataMs,
+        pomakSataMs: dohvatiPomakSataMs(),
         sadaMonotonicMs: performance.now(),
-        bazaMonotonicMs,
-        bazaWallMs,
+        bazaMonotonicMs: sidro.bazaMonotonicMs,
+        bazaWallMs: sidro.bazaWallMs,
       });
       preostaliUdio = Math.max(0, Math.min(1, preostaloMs / trajanjeMs));
       preostaleSekunde = Math.max(0, Math.ceil(preostaloMs / 1000));
@@ -44,7 +57,20 @@
     return () => clearInterval(interval);
   });
 
-  const pulsira = $derived(preostaliUdio > 0 && preostaliUdio * Math.max(1, trajanjeSek) < 5);
+  const preostaloMs = $derived(preostaliUdio * Math.max(1, trajanjeSek * 1000));
+  const pulsira = $derived(preostaloMs > 0 && preostaloMs < 5_000);
+
+  $effect(() => {
+    if (!pulsira || !partijaId || !turnToken) return;
+    const tokenPriOkidanju = turnToken;
+    const partijaPriOkidanju = partijaId;
+    if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
+      pustiAudio('pred-istek-vremena', {
+        partijaId: partijaPriOkidanju,
+        stale: () => turnToken === tokenPriOkidanju && partijaId === partijaPriOkidanju && pulsira,
+      });
+    }
+  });
 </script>
 
 <div

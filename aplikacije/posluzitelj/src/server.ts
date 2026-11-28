@@ -540,6 +540,8 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       },
       naIzazovOdbijenPotez: (ulaz) => voditeljIzazova?.naOdbijenPotez(ulaz) ?? { zaustavi: false },
       naIzazovPrihvacenPotez: (ulaz) => voditeljIzazova?.naPrihvacenPotez(ulaz) ?? { zaustavi: false },
+      naPrekidPripremeIzazova: (partijaId, attemptIdHint) =>
+        voditeljIzazova?.prekiniPripremu(partijaId, attemptIdHint),
       naIzazovKraj: async (ulaz) => {
         const terminal = await voditeljIzazova?.naKrajIgre(ulaz) as IshodKrajaIzazova | null | undefined;
         if (!terminal) return;
@@ -564,6 +566,8 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   voditeljIzazova = stvoriVoditeljIzazova({
     zapocniPartiju: (sudionici, mod, opcije) => upravitelj.zapocniPartiju(sudionici, mod, opcije),
     ponistiPartiju: (partijaId, poruka) => upravitelj.ponistiPartiju(partijaId, poruka),
+    otkljucajClientReady: (partijaId) => upravitelj.otkljucajClientReady(partijaId),
+    jePartijaAktivna: (partijaId) => upravitelj.jePartijaAktivna(partijaId),
     dohvatiIgracaZaStol: (igracId) => {
       const socket = aktivneVeze.dohvatiSocket(igracId);
       if (!socket) return null;
@@ -1071,6 +1075,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     clearInterval(cistacSanducica);
     clearInterval(cistacGostIzazova);
     zatvoriNadzor();
+    voditeljIzazova?.zaustavi();
     redServis.zaustaviPopunu();
     botKontroler.zaustavi();
     await upravitelj.zaustavi();

@@ -32,10 +32,21 @@ export type BrzaPoruka =
 export const LJUDSKE_BRZE_PORUKE = ['pozdrav', 'sorry', 'dobro-odigrano', 'najjaci'] as const;
 export type LjudskaBrzaPoruka = (typeof LJUDSKE_BRZE_PORUKE)[number];
 
-/** Zajednički rok od `partija:kraj` / terminalnog izazova do ekrana rezultata (javna/privatna/izazov). */
-export const ODGODA_PRIKAZA_REZULTATA_MS = 8_000;
-/** Kraća pauza do rezultata u Treningu (3–2–1). */
+/** Početno odbrojavanje partije (svi konteksti). Env `ODGODA_POCETKA_PARTIJE_MS` smije overrideati na serveru. */
+export const ODGODA_POCETKA_PARTIJE_MS = 3_000;
+/**
+ * Maksimalno čekanje Client Ready prije početnog odbrojavanja (Trening / Izazov).
+ * Nakon isteka priprema se prekida bez forsiranja početka (#177 Commit 5).
+ */
+export const MAX_CEKANJE_SPREMNOSTI_POCETKA_MS = 5_000;
+/** Izbor sistemske riječi između rundi. */
+export const TRAJANJE_IZBORA_SUSTAVA_MS = 5_000;
+/** Pauza do rezultata u javnoj / privatnoj partiji. */
+export const ODGODA_PRIKAZA_REZULTATA_MS = 5_000;
+/** Pauza do rezultata u Treningu. */
 export const ODGODA_PRIKAZA_REZULTATA_TRENING_MS = 3_000;
+/** Pauza do rezultata u Izazovu (uspjeh i neuspjeh). */
+export const ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS = 3_000;
 
 export type KodRazlogaVeze = 'SESIJA_ISTEKLA' | 'NEVALJAN_TOKEN' | 'DRUGA_KARTICA' | 'SERVIS_NEDOSTUPAN';
 
@@ -182,11 +193,36 @@ export interface PayloadIzbaciIzSobe {
  */
 export type KontekstPartije = 'javna' | 'privatna' | 'trening' | 'izazov';
 
+/** Autoritativna odgoda prikaza rezultata prema kontekstu partije (#177 Commit 4). */
+export function odgodaPrikazaRezultataMs(kontekst: KontekstPartije | null | undefined): number {
+  if (kontekst === 'trening') return ODGODA_PRIKAZA_REZULTATA_TRENING_MS;
+  if (kontekst === 'izazov') return ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS;
+  return ODGODA_PRIKAZA_REZULTATA_MS;
+}
+
+/** Faza najave početka — Trening/Izazov čekaju Client Ready prije odbrojavanja (#177). */
+export type FazaPocetkaPartije = 'priprema' | 'odbrojavanje';
+
+export interface PayloadPartijaSpreman {
+  partijaId: string;
+}
+
 export interface PocetakPartije {
   partijaId: string;
   mojIgracId: string;
-  /** Autoritativni rok prve runde (sat poslužitelja). Javna: odbrojavanje u čekaonici; privatna/trening/izazov: na stolu. */
-  pocetakIso: string;
+  /**
+   * Autoritativni rok prve runde (sat poslužitelja).
+   * `null` dok traje Client Ready priprema (Trening/Izazov); string nakon objave odbrojavanja.
+   * Javna/privatna: uvijek string uz `fazaPocetka: 'odbrojavanje'`.
+   */
+  pocetakIso: string | null;
+  /**
+   * `priprema` = stol postoji, čeka se `partija:spreman`; `odbrojavanje` = rok je objavljen.
+   * Izostanak na starom payloadu = ponašaj se kao `odbrojavanje`.
+   */
+  fazaPocetka?: FazaPocetkaPartije;
+  /** Serverski wall-clock u trenutku emitiranja (#177). */
+  serverVrijemeIso: string;
   sjedala: {
     igracId: string;
     nadimak: string;
@@ -267,6 +303,8 @@ export interface StanjePartije {
   eliminacije: Eliminacija[];
   sustavBiraRijec: boolean;
   istekIzboraIso: string | null;
+  /** Reconnect: priprema dok nema roka početnog odbrojavanja (Trening/Izazov). */
+  fazaPocetka?: FazaPocetkaPartije;
   zadnjaRijec: string | null;
   zadnjaRijecIgracId: string | null;
   zadnjaRijecVrsta: 'rijec' | 'sustav_rijec' | null;
@@ -443,6 +481,8 @@ export interface Eliminacija {
 export interface KrajPartije {
   partijaId: string;
   prikazRezultataOdIso?: string;
+  /** Serverski wall-clock u trenutku emitiranja (#177). */
+  serverVrijemeIso: string;
   plasmani: PlasmanPartije[];
   mojNoviProsjek: number;
   mojRang: string | null;
@@ -525,6 +565,8 @@ export interface PonistenaPartija {
 /** Sustav je pocelo birati rijec za otvaranje runde (1. runda, nakon eliminacije ili kaladont-efekta). */
 export interface SustavBiraRijec {
   istekIzboraIso: string;
+  /** Serverski wall-clock u trenutku emitiranja (#177). */
+  serverVrijemeIso: string;
   partijaId?: string;
   dogadajId?: string;
   verzijaStanja?: number;
@@ -727,6 +769,8 @@ export interface DogadajiKlijentPoslužitelj {
   'red:stanje': (payload?: PayloadUdjiURed) => void;
   'red:izadji': () => void;
   'partija:izadji': () => void;
+  /** Client Ready: ljudski klijent spreman za početno odbrojavanje (Trening/Izazov). */
+  'partija:spreman': (payload: PayloadPartijaSpreman) => void;
   /** Staging-only bot debug pretplata (ignorira se izvan staginga). */
   'bot:debug:pretplati': (payload: PayloadBotDebugPretplata) => void;
   'bot:debug:otkazi': (payload: PayloadBotDebugPretplata) => void;

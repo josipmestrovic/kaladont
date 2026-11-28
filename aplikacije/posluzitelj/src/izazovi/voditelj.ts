@@ -33,12 +33,18 @@ import {
 } from './evaluacija.js';
 import {
   oznaciPokusajUTijeku,
+  oznaciTehnickiPrekinuto,
   type SnapshotPokusajaIzazova,
+  type RedakPokusajaIzazova,
   dohvatiPokusajPoId,
 } from './pohrana.js';
 import type { SettlementIzazova } from './obracun.js';
 import { zavrsiPokusajIzazova } from './zavrsetak.js';
 import type { PokreniPartijuIzazova } from './servis.js';
+import {
+  stvoriRetryTehnickogPrekida,
+  type HandleRetryja,
+} from './retry-tehnickog-prekida.js';
 
 const PREFIKS_RACUNALA = 'racunalo-';
 
@@ -76,10 +82,19 @@ export interface OvisnostiVoditeljaIzazova {
       trajanjePotezaSek: number;
       izazovTimerPolitika?: { covjekMs: number; botMs: number };
       izazovMeta?: import('zajednicko').IzazovPartijaMeta;
+      /** Client Ready: attemptId za tehnički prekid prije registracije sesije. */
+      izazovAttemptId?: string;
     },
   ) => Promise<{ ishod: RezultatPokretanja; partijaId: string | null }>;
   /** Ako CAS u_tijeku ne uspije nakon starta motora — ukloni živi stol. */
   ponistiPartiju: (partijaId: string, poruka: string) => void;
+  /**
+   * Nakon CAS-a i registracije sesije — tek tada prihvaćaj partija:spreman.
+   * Timeout pripreme već teče od prep_start.
+   */
+  otkljucajClientReady: (partijaId: string) => void;
+  /** false ako je stol poništen (napuštanje / timeout) tijekom CAS-a. */
+  jePartijaAktivna: (partijaId: string) => boolean;
   dohvatiIgracaZaStol: (igracId: string) => {
     igracId: string;
     vrsta: 'gost' | 'registriran' | 'admin';
@@ -97,6 +112,17 @@ export interface OvisnostiVoditeljaIzazova {
     rangSumaJedinica?: number;
     iskustvoUkupno?: number;
   } | null;
+  /** Test / override: učitavanje pokušaja. */
+  dohvatiPokusajPoIdFn?: (attemptId: string) => Promise<RedakPokusajaIzazova | null>;
+  /** Test / override: CAS rezerviran → u_tijeku. */
+  oznaciPokusajUTijekuFn?: (
+    attemptId: string,
+    partijaId: string,
+  ) => Promise<RedakPokusajaIzazova | null>;
+  /** Test / override: tehnicki_prekinuto. */
+  oznaciTehnickiPrekinutoFn?: (attemptId: string) => Promise<RedakPokusajaIzazova | null>;
+  /** Test / override: raspored retryja (zadano setTimeout.unref). */
+  zakaziRetry?: (fn: () => void, odmakMs: number) => HandleRetryja;
 }
 
 function izradiRacunalo(
@@ -153,16 +179,41 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     goalProgress: GoalProgress;
   } | null>;
   oznaciForsiranRazlog: (partijaId: string, razlog: RazlogNeuspjehaIzazova) => void;
+  /** Client Ready: tehnički prekid pripreme (timeout / napuštanje). */
+  prekiniPripremu: (partijaId: string, attemptIdHint?: string | null) => Promise<void>;
+  /** Gašenje servera — otkaži DB retryje i očisti privremene skupove. */
+  zaustavi: () => void;
 } {
   const sesijePoPartiji = new Map<string, SesijaIzazova>();
   const sesijePoAttempt = new Map<string, SesijaIzazova>();
+  /** Attempti prekinuti tijekom pripreme — ne registriraj sesiju nakon kasnog CAS-a. */
+  const prekinutiAttempti = new Set<string>();
+
+  const dohvatiPokusaj = ovisnosti.dohvatiPokusajPoIdFn ?? dohvatiPokusajPoId;
+  const casUTijeku = ovisnosti.oznaciPokusajUTijekuFn ?? oznaciPokusajUTijeku;
+  const casTehnicki = ovisnosti.oznaciTehnickiPrekinutoFn ?? oznaciTehnickiPrekinuto;
+  const zakaziRetry = ovisnosti.zakaziRetry ?? ((fn: () => void, odmakMs: number): HandleRetryja => {
+    const timer = setTimeout(fn, odmakMs);
+    timer.unref?.();
+    return { otkazi: () => clearTimeout(timer) };
+  });
+  const retryTehnickog = stvoriRetryTehnickogPrekida({
+    oznaciTehnickiPrekinuto: casTehnicki,
+    zakazi: zakaziRetry,
+    naZatvoreno: (attemptId) => {
+      prekinutiAttempti.delete(attemptId);
+    },
+  });
 
   async function pokreniPartiju(ulaz: {
     attemptId: string;
     igracId: string;
     challengeId: IdIzazova;
   }): Promise<{ ok: true; partijaId: string } | { ok: false; razlog: string }> {
-    const pokusaj = await dohvatiPokusajPoId(ulaz.attemptId);
+    if (prekinutiAttempti.has(ulaz.attemptId)) {
+      return { ok: false, razlog: 'priprema_prekinuta' };
+    }
+    const pokusaj = await dohvatiPokusaj(ulaz.attemptId);
     if (!pokusaj || pokusaj.igracId !== ulaz.igracId) {
       return { ok: false, razlog: 'pokusaj_nije_pronaden' };
     }
@@ -227,6 +278,7 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
         botAnalitika,
         trajanjePotezaSek,
         izazovTimerPolitika: { covjekMs, botMs },
+        izazovAttemptId: ulaz.attemptId,
         izazovMeta: {
           challengeId: snapshot.challengeId,
           level: snapshot.level ?? 1,
@@ -246,14 +298,41 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
 
     let uTijeku;
     try {
-      uTijeku = await oznaciPokusajUTijeku(ulaz.attemptId, partijaId);
+      uTijeku = await casUTijeku(ulaz.attemptId, partijaId);
     } catch {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
       ovisnosti.ponistiPartiju(partijaId, 'Izazov nije moguće pokrenuti zbog greške pri spremanju.');
       return { ok: false, razlog: 'cas_u_tijeku_greska' };
     }
     if (!uTijeku) {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
       ovisnosti.ponistiPartiju(partijaId, 'Izazov nije moguće pokrenuti zbog greške pri spremanju.');
       return { ok: false, razlog: 'cas_u_tijeku_neuspjeh' };
+    }
+
+    // Napuštanje / timeout tijekom CAS-a: ne registriraj sesiju niti vrati uspješan start.
+    if (prekinutiAttempti.has(ulaz.attemptId) || !ovisnosti.jePartijaAktivna(partijaId)) {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
+      ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');
+      return { ok: false, razlog: 'partija_ponistena' };
+    }
+
+    // Set se može očistiti nakon uspješnog tehnicki upisa — potvrdi DB status prije sesije.
+    const stanjeNakonCasa = await dohvatiPokusaj(ulaz.attemptId);
+    // Nakon awaita ponovno provjeri latch / aktivnost / CAS ishod (trka s prekidom).
+    if (prekinutiAttempti.has(ulaz.attemptId) || !ovisnosti.jePartijaAktivna(partijaId)) {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
+      ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');
+      return { ok: false, razlog: 'partija_ponistena' };
+    }
+    if (
+      !stanjeNakonCasa
+      || stanjeNakonCasa.status !== 'u_tijeku'
+      || stanjeNakonCasa.partijaId !== partijaId
+    ) {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
+      ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');
+      return { ok: false, razlog: 'priprema_prekinuta' };
     }
 
     const sesija: SesijaIzazova = {
@@ -267,6 +346,18 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     };
     sesijePoPartiji.set(partijaId, sesija);
     sesijePoAttempt.set(ulaz.attemptId, sesija);
+    // Još jedna provjera neposredno prije unlocka — race s timeout/napuštanjem nakon awaita.
+    if (prekinutiAttempti.has(ulaz.attemptId) || !ovisnosti.jePartijaAktivna(partijaId)) {
+      sesijePoPartiji.delete(partijaId);
+      sesijePoAttempt.delete(ulaz.attemptId);
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
+      ovisnosti.ponistiPartiju(partijaId, 'Izazov nije započeo. Pokušaj ponovno.');
+      return { ok: false, razlog: 'partija_ponistena' };
+    }
+    // Uspješan start — attempt više nije u tehničkom prekidu.
+    prekinutiAttempti.delete(ulaz.attemptId);
+    // Tek nakon CAS-a + sesije — spremanost smije pokrenuti odbrojavanje.
+    ovisnosti.otkljucajClientReady(partijaId);
     return { ok: true, partijaId };
   }
 
@@ -395,6 +486,40 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     return sesija.zavrsavanjePromise;
   }
 
+  /**
+   * Client Ready timeout / napuštanje prije odbrojavanja — tehnicki_prekinuto
+   * bez kazne i bez dupliciranja aktivnog pokušaja (#177).
+   * Radi i prije registracije sesije (attemptIdHint sa stola).
+   * DB greška → in-process retry (isti backoff kao završni upis), ne samo boot recovery.
+   */
+  async function prekiniPripremu(partijaId: string, attemptIdHint?: string | null): Promise<void> {
+    const sesija = sesijePoPartiji.get(partijaId);
+    if (sesija?.zavrseno) return;
+    const attemptId = sesija?.attemptId ?? attemptIdHint ?? null;
+    if (!attemptId) return;
+    // Sinkrono prije awaita — pokreniPartiju vidi prekid čim se vrati iz CAS awaita.
+    prekinutiAttempti.add(attemptId);
+    if (sesija) {
+      sesija.zavrseno = true;
+      sesijePoPartiji.delete(partijaId);
+      sesijePoAttempt.delete(sesija.attemptId);
+    } else {
+      const poAttempt = sesijePoAttempt.get(attemptId);
+      if (poAttempt) {
+        poAttempt.zavrseno = true;
+        sesijePoAttempt.delete(attemptId);
+        sesijePoPartiji.delete(poAttempt.partijaId);
+      }
+    }
+    await retryTehnickog.osiguraj(attemptId);
+    // Ako je upis uspio sinkrono, naZatvoreno već miče iz seta; pending retry ostavlja blokadu.
+  }
+
+  function zaustavi(): void {
+    retryTehnickog.otkaziSve();
+    prekinutiAttempti.clear();
+  }
+
   return {
     pokreniPartiju,
     sesijaZaPartiju,
@@ -403,6 +528,8 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     naPrihvacenPotez,
     naKrajIgre,
     oznaciForsiranRazlog,
+    prekiniPripremu,
+    zaustavi,
   };
 }
 

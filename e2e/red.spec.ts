@@ -404,6 +404,64 @@ for (const svijetla of [false, true]) {
   });
 }
 
+// Klijentski prikaz (injektirani pocetakIso) — NIJE stvarno serversko odbrojavanje
+// (CI webServer drži ODGODA_POCETKA_PARTIJE_MS=0). Serverski 3000 ms pokriva client-ready.test.ts.
+test('klijentski prikaz početnog odbrojavanja: 3→2→1 pri injektiranom roku 3000 ms', async ({
+  page,
+}) => {
+  const mod = 'tri_igraca' as const;
+  await page.goto('/red?mod=tri_igraca&pravila=klasicni');
+  await expect(page.locator('.mjesta li.moje-sjedalo')).toHaveCount(1);
+  await page.evaluate(async (nacin) => {
+    const modul = await import('/src/lib/socket.ts');
+    const socket = modul.dohvatiSocket();
+    const stanje = await new Promise<{ mojIgracId: string }>((resolve) => {
+      socket.once('red:stanje', resolve);
+      socket.emit('red:stanje', { mod: nacin });
+    });
+    const brojMjesta = 3;
+    const lobbyMjesta = Array.from({ length: brojMjesta }, (_, indeks) => ({
+      igracId: indeks === 0 ? stanje.mojIgracId : `lobby-bot-${indeks}`,
+      nadimak: indeks === 0 ? 'Igrac' : `LobbyBot${indeks}`,
+      jeGost: indeks === 0,
+      avatarId: 0,
+      avatarConfig: null,
+      avatarRevision: 0,
+      rang: null,
+      razina: 1,
+      odigrane: 0,
+      prosjekBodova: 0,
+      postotakPobjeda: 0,
+      trenutniNiz: 0,
+      razinaVatre: 0 as const,
+    }));
+    socket.emitEvent([
+      'red:stanje',
+      {
+        mojIgracId: stanje.mojIgracId,
+        mod: nacin,
+        prosjekCekanjaSek: 12,
+        mjesta: lobbyMjesta,
+      },
+    ]);
+    socket.emitEvent([
+      'partija:pocetak',
+      {
+        partijaId: 'test-odbrojavanje-klijentski-prikaz-3000',
+        mojIgracId: stanje.mojIgracId,
+        mod: nacin,
+        kontekst: 'javna',
+        pocetakIso: new Date(Date.now() + 3_000).toISOString(),
+        sjedala: lobbyMjesta,
+      },
+    ]);
+  }, mod);
+  const naslov = page.getByRole('heading', { name: /Igra kreće za \d/ });
+  await expect(naslov).toHaveText(/Igra kreće za 3/, { timeout: 2_000 });
+  await expect(naslov).toHaveText(/Igra kreće za 2/, { timeout: 2_000 });
+  await expect(naslov).toHaveText(/Igra kreće za 1/, { timeout: 2_000 });
+});
+
 test('odbrojavanje zadržava lobby red i ne prikazuje shuffle u Brzoj igri', async ({ page }) => {
   const mod = 'tri_igraca' as const;
   await page.goto('/red?mod=tri_igraca&pravila=klasicni');
@@ -640,6 +698,16 @@ for (const zaslon of [
           const pauzaMs = vrijemeRezultata + 1_000;
           await stranica.clock.install({ time: new Date(vrijemeRezultata) });
           await stranica.clock.pauseAt(new Date(pauzaMs));
+          // Sidro sesije mora pratiti mockani Playwright sat, inače preostalo ostaje zamrznuto.
+          await stranica.evaluate(async () => {
+            const putanja = '/src/lib/klijentski-sat.ts';
+            const { resetirajSatPartije, osigurajSidroSesije } = await import(putanja);
+            resetirajSatPartije();
+            osigurajSidroSesije({
+              monotonicMs: performance.now(),
+              wallMs: Date.now(),
+            });
+          });
           await stranica.evaluate(async ({ id, rok }) => {
             const putanja = '/src/lib/socket.ts';
             const { dohvatiSocket } = await import(putanja);

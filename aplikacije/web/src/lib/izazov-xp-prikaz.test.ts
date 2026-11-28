@@ -5,6 +5,7 @@ import { izazovXpPrikaz } from './izazov-xp-prikaz.js';
 function kraj(preko: Partial<KrajPartije> = {}): KrajPartije {
   return {
     partijaId: 'p1',
+    serverVrijemeIso: '2024-01-01T00:00:00.000Z',
     plasmani: [],
     mojNoviProsjek: 0,
     mojRang: null,
