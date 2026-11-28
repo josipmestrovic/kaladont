@@ -131,20 +131,28 @@ describe('dijagnostika-odbrojavanja (klijent)', () => {
     expect(dohvatiRingDijagnostike()).toHaveLength(0);
   });
 
-  it('preload razlikuje idle schedule od stvarnog loada', () => {
+  it('preload razlikuje schedule od stvarnog loada (chunk + ruta)', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     resetirajDijagnostikuZaTestove({ okruzenje: 'staging', optIn: true });
-    zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'preload', detalj: 'zavrsni_chunk_idle_scheduled' });
+    zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'preload', detalj: 'konfeti_scheduled' });
+    zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'preload', detalj: 'konfeti_ok' });
+    zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'preload', detalj: 'zavrsni_chunk_scheduled' });
     zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'preload', detalj: 'zavrsni_chunk_load_start' });
     zabiljeziKlijentskoOdbrojavanje({
       dogadaj: 'preload',
       detalj: 'zavrsni_chunk_load_end',
       durationMs: 42,
     });
+    zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'preload', detalj: 'ruta_preload_ok' });
+    zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'preload', detalj: 'ruta_preload_fail' });
     expect(dohvatiRingDijagnostike().map((z) => z.detalj)).toEqual([
-      'zavrsni_chunk_idle_scheduled',
+      'konfeti_scheduled',
+      'konfeti_ok',
+      'zavrsni_chunk_scheduled',
       'zavrsni_chunk_load_start',
       'zavrsni_chunk_load_end',
+      'ruta_preload_ok',
+      'ruta_preload_fail',
     ]);
   });
 

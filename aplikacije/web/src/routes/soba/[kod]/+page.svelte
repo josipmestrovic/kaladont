@@ -5,10 +5,7 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import {
-    dijagnostikaAktivna,
-    zabiljeziKlijentskoOdbrojavanje,
-  } from '$lib/dijagnostika-odbrojavanja.js';
+  import { idiNaPartiju, preloadRutePartije } from '$lib/navigacija-partija.js';
   import { ZADANI_PRAVILNIK, type PocetakPartije, type StanjePrivatneSobe, type VrstaRijeci } from 'zajednicko';
   import { nazivPravilnika } from '$lib/igraj-rute.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -35,7 +32,6 @@
   let obavijest = $state<string | null>(null);
   let kopirano = $state(false);
   let jeUPartiji = $state(false);
-  let navigiranPartijaId: string | null = null;
 
   const jeVlasnik = $derived(
     Boolean(stanjeSobe && stanjeSobe.vlasnikId === stanjeSobe.mojIgracId)
@@ -48,29 +44,9 @@
   );
 
   function idiNaStol(partijaId: string) {
-    if (!partijaId || navigiranPartijaId === partijaId) return;
-    navigiranPartijaId = partijaId;
+    if (!partijaId) return;
     jeUPartiji = true;
-    if (dijagnostikaAktivna()) {
-      zabiljeziKlijentskoOdbrojavanje({
-        dogadaj: 'goto_start',
-        partijaId,
-        faza: 'pocetak',
-        putanja: `/partija/${partijaId}`,
-        detalj: 'privatna_soba',
-      });
-    }
-    void goto(`/partija/${partijaId}`).then(() => {
-      if (dijagnostikaAktivna()) {
-        zabiljeziKlijentskoOdbrojavanje({
-          dogadaj: 'goto_end',
-          partijaId,
-          faza: 'pocetak',
-          putanja: `/partija/${partijaId}`,
-          detalj: 'privatna_soba',
-        });
-      }
-    });
+    idiNaPartiju(partijaId, { izvor: 'privatna_soba' });
   }
 
   onMount(() => {
@@ -121,6 +97,7 @@
     };
 
     const naPocetak = (payload: PocetakPartije) => {
+      preloadRutePartije(payload.partijaId);
       idiNaStol(payload.partijaId);
     };
 

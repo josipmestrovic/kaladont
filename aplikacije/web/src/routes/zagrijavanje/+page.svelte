@@ -1,15 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiSavjete } from '$lib/savjeti.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import {
-    dijagnostikaAktivna,
-    zabiljeziKlijentskoOdbrojavanje,
-  } from '$lib/dijagnostika-odbrojavanja.js';
+  import { idiNaPartiju, preloadRutePartije } from '$lib/navigacija-partija.js';
   import {
     NAZIVI_PROFILA_BOTA,
     type PocetakPartije,
@@ -39,31 +35,9 @@
   let pokretanjeUTijeku = $state(false);
   let savjet = $state('');
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
-  let navigiranPartijaId: string | null = null;
 
   function idiNaStol(partijaId: string) {
-    if (!partijaId || navigiranPartijaId === partijaId) return;
-    navigiranPartijaId = partijaId;
-    if (dijagnostikaAktivna()) {
-      zabiljeziKlijentskoOdbrojavanje({
-        dogadaj: 'goto_start',
-        partijaId,
-        faza: 'pocetak',
-        putanja: `/partija/${partijaId}`,
-        detalj: 'zagrijavanje',
-      });
-    }
-    void goto(`/partija/${partijaId}`).then(() => {
-      if (dijagnostikaAktivna()) {
-        zabiljeziKlijentskoOdbrojavanje({
-          dogadaj: 'goto_end',
-          partijaId,
-          faza: 'pocetak',
-          putanja: `/partija/${partijaId}`,
-          detalj: 'zagrijavanje',
-        });
-      }
-    });
+    idiNaPartiju(partijaId, { izvor: 'zagrijavanje' });
   }
 
   function zapocni() {
@@ -82,7 +56,7 @@
       if (ishod.pokrenut) return;
       pokretanjeUTijeku = false;
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
-        void goto(`/partija/${igra.partijaId}`);
+        idiNaPartiju(igra.partijaId, { izvor: 'zagrijavanje_vec_u_partiji' });
         return;
       }
       poruka = ishod.poruka;
@@ -105,7 +79,10 @@
     pokreniSlusateljeIgre();
     savjet = savjeti[Math.floor(Math.random() * savjeti.length)] ?? '';
     const socket = dohvatiSocket();
-    const naPocetak = (pocetak: PocetakPartije) => idiNaStol(pocetak.partijaId);
+    const naPocetak = (pocetak: PocetakPartije) => {
+      preloadRutePartije(pocetak.partijaId);
+      idiNaStol(pocetak.partijaId);
+    };
     const naStanje = (stanje: StanjePartije) => {
       if (!stanje.zavrsena) idiNaStol(stanje.partijaId);
     };

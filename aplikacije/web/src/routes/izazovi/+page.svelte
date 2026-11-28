@@ -23,10 +23,7 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import {
-    dijagnostikaAktivna,
-    zabiljeziKlijentskoOdbrojavanje,
-  } from '$lib/dijagnostika-odbrojavanja.js';
+  import { idiNaPartiju, preloadRutePartije } from '$lib/navigacija-partija.js';
   import {
     ApiGreska,
     dohvatiKatalogIzazova,
@@ -40,26 +37,7 @@
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   function idiNaPartijuIzazova(partijaId: string, izvor: string) {
-    if (dijagnostikaAktivna()) {
-      zabiljeziKlijentskoOdbrojavanje({
-        dogadaj: 'goto_start',
-        partijaId,
-        faza: 'pocetak',
-        putanja: `/partija/${partijaId}`,
-        detalj: izvor,
-      });
-    }
-    void goto(`/partija/${partijaId}`).then(() => {
-      if (dijagnostikaAktivna()) {
-        zabiljeziKlijentskoOdbrojavanje({
-          dogadaj: 'goto_end',
-          partijaId,
-          faza: 'pocetak',
-          putanja: `/partija/${partijaId}`,
-          detalj: izvor,
-        });
-      }
-    });
+    idiNaPartiju(partijaId, { izvor });
   }
 
   const UKUPNO_IZAZOVA = 60;
@@ -328,6 +306,7 @@
     const naPocetak = (pocetak: PocetakPartije) => {
       if (pocetak.kontekst !== 'izazov') return;
       startUTijeku = false;
+      preloadRutePartije(pocetak.partijaId);
       idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak');
     };
     const naStanje = (stanje: StanjePartije) => {

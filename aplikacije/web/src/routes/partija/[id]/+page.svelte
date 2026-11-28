@@ -52,6 +52,7 @@
     ucitajZavrsneChunkove,
     type RezultatZavrsnogChunka,
   } from '$lib/dinamicni-ucitavac.js';
+  import { smijePrimijenitiUcitavanje } from '$lib/navigacija-partija.js';
   import {
     kriticniZavrsniChunkovi,
     odaberiZavrsneChunkove,
@@ -1215,7 +1216,7 @@
     };
   });
 
-  // Konfeti + mode-aware preload tijekom aktivne partije.
+  // Samo mount marker — teški chunkovi (konfeti/završni) kreću nakon runda≥1 ili kraja.
   onMount(() => {
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
@@ -1226,87 +1227,156 @@
         deadlineIso: stanje.pocetakPartijeIso ?? stanje.istekIzboraIso ?? undefined,
       });
     }
-    const tKonfeti0 = dijagnostikaAktivna() ? performance.now() : 0;
-    void ucitajKonfeti()
-      .then((k) => {
-        KonfetiKomponenta = k as DinamicnaKomponenta;
-        if (dijagnostikaAktivna()) {
-          zabiljeziKlijentskoOdbrojavanje({
-            dogadaj: 'preload',
-            partijaId: partijaId || undefined,
-            detalj: 'konfeti_ok',
-            durationMs: Math.round(performance.now() - tKonfeti0),
-          });
-        }
-      })
-      .catch(() => {
-        if (dijagnostikaAktivna()) {
-          zabiljeziKlijentskoOdbrojavanje({
-            dogadaj: 'preload',
-            partijaId: partijaId || undefined,
-            detalj: 'konfeti_fail',
-          });
-        }
-      });
-
-    let otkazano = false;
-    const idle =
-      typeof requestIdleCallback === 'function'
-        ? requestIdleCallback
-        : (cb: () => void) => window.setTimeout(cb, 400);
-    const cancelIdle =
-      typeof cancelIdleCallback === 'function'
-        ? cancelIdleCallback
-        : (id: number) => clearTimeout(id);
-    if (dijagnostikaAktivna()) {
-      try {
-        zabiljeziKlijentskoOdbrojavanje({
-          dogadaj: 'preload',
-          partijaId: partijaId || undefined,
-          detalj: 'zavrsni_chunk_idle_scheduled',
-        });
-      } catch {
-        /* ignore */
+    return () => {
+      if (aktivniZavrsniIdleId !== null) {
+        cancelIdleCallbackFn(aktivniZavrsniIdleId);
+        aktivniZavrsniIdleId = null;
       }
+      ucitavanjeGeneracija += 1;
+    };
+  });
+
+  let ucitavanjeGeneracija = 0;
+  let konfetiPokrenutZaPartiju: string | null = null;
+  let zavrsniPreloadPokrenutZaPartiju: string | null = null;
+  let zadnjiPartijaIdZaUcitavanje: string | null = null;
+  let aktivniZavrsniIdleId: number | null = null;
+
+  const idleCallback =
+    typeof requestIdleCallback === 'function'
+      ? requestIdleCallback
+      : (cb: () => void) => window.setTimeout(cb, 400);
+  const cancelIdleCallbackFn =
+    typeof cancelIdleCallback === 'function'
+      ? cancelIdleCallback
+      : (handle: number) => clearTimeout(handle);
+
+  // Promjena partije / unmount → poništi stale async rezultate.
+  $effect(() => {
+    const id = partijaId || null;
+    if (id === zadnjiPartijaIdZaUcitavanje) return;
+    if (aktivniZavrsniIdleId !== null) {
+      cancelIdleCallbackFn(aktivniZavrsniIdleId);
+      aktivniZavrsniIdleId = null;
     }
-    const idleId = idle(() => {
+    zadnjiPartijaIdZaUcitavanje = id;
+    ucitavanjeGeneracija += 1;
+    konfetiPokrenutZaPartiju = null;
+    zavrsniPreloadPokrenutZaPartiju = null;
+  });
+
+  // Odgođeno: konfeti + prediktivni završni chunkovi nakon stabilne prve runde (kraj = fallback).
+  $effect(() => {
+    const id = partijaId;
+    if (!id) return;
+    const imaKraj = Boolean(stanje.kraj);
+    const aktivnaRunda = stanje.runda >= 1 && !imaKraj;
+    if (!aktivnaRunda && !imaKraj) return;
+
+    const trebaKonfeti = konfetiPokrenutZaPartiju !== id;
+    const trebaPredvidanje = aktivnaRunda && zavrsniPreloadPokrenutZaPartiju !== id;
+    if (!trebaKonfeti && !trebaPredvidanje) return;
+
+    const generacija = ucitavanjeGeneracija;
+    const smije = () => smijePrimijenitiUcitavanje(generacija, ucitavanjeGeneracija);
+
+    if (trebaKonfeti) {
+      konfetiPokrenutZaPartiju = id;
       if (dijagnostikaAktivna()) {
         try {
           zabiljeziKlijentskoOdbrojavanje({
             dogadaj: 'preload',
-            partijaId: partijaId || undefined,
-            detalj: 'zavrsni_chunk_load_start',
+            partijaId: id,
+            detalj: 'konfeti_scheduled',
           });
         } catch {
           /* ignore */
         }
       }
-      const tChunk0 = dijagnostikaAktivna() ? performance.now() : 0;
-      void pripremiZavrsniEkranPartije(ulazZavrsnihChunkova(true))
-        .then((rezultati) => {
-          if (!otkazano) primijeniZavrsneRezultate(rezultati);
+      const tKonfeti0 = dijagnostikaAktivna() ? performance.now() : 0;
+      void ucitajKonfeti()
+        .then((k) => {
+          if (!smije()) return;
+          KonfetiKomponenta = k as DinamicnaKomponenta;
           if (dijagnostikaAktivna()) {
             try {
               zabiljeziKlijentskoOdbrojavanje({
                 dogadaj: 'preload',
-                partijaId: partijaId || undefined,
-                detalj: 'zavrsni_chunk_load_end',
-                durationMs: Math.round(performance.now() - tChunk0),
+                partijaId: id,
+                detalj: 'konfeti_ok',
+                durationMs: Math.round(performance.now() - tKonfeti0),
               });
             } catch {
               /* ignore */
             }
           }
         })
-        .catch(() => {});
-    });
-    return () => {
-      otkazano = true;
-      cancelIdle(idleId as number);
-    };
+        .catch(() => {
+          if (!smije()) return;
+          if (dijagnostikaAktivna()) {
+            try {
+              zabiljeziKlijentskoOdbrojavanje({
+                dogadaj: 'preload',
+                partijaId: id,
+                detalj: 'konfeti_fail',
+              });
+            } catch {
+              /* ignore */
+            }
+          }
+        });
+    }
+
+    if (trebaPredvidanje) {
+      zavrsniPreloadPokrenutZaPartiju = id;
+      if (dijagnostikaAktivna()) {
+        try {
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'preload',
+            partijaId: id,
+            detalj: 'zavrsni_chunk_scheduled',
+          });
+        } catch {
+          /* ignore */
+        }
+      }
+      aktivniZavrsniIdleId = idleCallback(() => {
+        aktivniZavrsniIdleId = null;
+        if (!smije()) return;
+        if (dijagnostikaAktivna()) {
+          try {
+            zabiljeziKlijentskoOdbrojavanje({
+              dogadaj: 'preload',
+              partijaId: id,
+              detalj: 'zavrsni_chunk_load_start',
+            });
+          } catch {
+            /* ignore */
+          }
+        }
+        const tChunk0 = dijagnostikaAktivna() ? performance.now() : 0;
+        void pripremiZavrsniEkranPartije(ulazZavrsnihChunkova(true))
+          .then((rezultati) => {
+            if (smije()) primijeniZavrsneRezultate(rezultati);
+            if (dijagnostikaAktivna()) {
+              try {
+                zabiljeziKlijentskoOdbrojavanje({
+                  dogadaj: 'preload',
+                  partijaId: id,
+                  detalj: 'zavrsni_chunk_load_end',
+                  durationMs: Math.round(performance.now() - tChunk0),
+                });
+              } catch {
+                /* ignore */
+              }
+            }
+          })
+          .catch(() => {});
+      }) as number;
+    }
   });
 
-  // Čim postoji kraj — učitaj mode-aware chunkove tijekom odgode prikaza.
+  // Čim postoji kraj — učitaj mode-aware chunkove tijekom odgode prikaza (+ konfeti fallback gore).
   $effect(() => {
     if (!stanje.kraj) return;
     zagrijKrajZvukove();
@@ -1557,8 +1627,12 @@
       return;
     }
 
-    const deadlineRezultataIso = new Date(rok).toISOString();
+    let deadlineRezultataIso: string | undefined;
     if (dijagnostikaAktivna()) {
+      deadlineRezultataIso =
+        stanje.izazovTerminal?.resultsVisibleAtIso ??
+        kraj.prikazRezultataOdIso ??
+        (Number.isFinite(rok) ? new Date(rok).toISOString() : undefined);
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'countdown_mount',
         partijaId: kraj.partijaId,
