@@ -567,6 +567,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     zapocniPartiju: (sudionici, mod, opcije) => upravitelj.zapocniPartiju(sudionici, mod, opcije),
     ponistiPartiju: (partijaId, poruka) => upravitelj.ponistiPartiju(partijaId, poruka),
     otkljucajClientReady: (partijaId) => upravitelj.otkljucajClientReady(partijaId),
+    jePartijaAktivna: (partijaId) => upravitelj.jePartijaAktivna(partijaId),
     dohvatiIgracaZaStol: (igracId) => {
       const socket = aktivneVeze.dohvatiSocket(igracId);
       if (!socket) return null;

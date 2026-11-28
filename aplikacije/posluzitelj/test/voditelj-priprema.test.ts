@@ -1,0 +1,194 @@
+/**
+ * Deterministički regresijski testovi: DB greška tehnickog prekida + prekid tijekom CAS-a.
+ * Bez pravog DB kašnjenja — injektirani CAS / tehnicki / retry raspored.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { definicijaIzazova } from 'zajednicko';
+import { stvoriVoditeljIzazova } from '../src/izazovi/voditelj.js';
+import { napraviSnapshot, type RedakPokusajaIzazova } from '../src/izazovi/pohrana.js';
+
+function fakeRedak(ulaz: {
+  id: string;
+  igracId: string;
+  status?: RedakPokusajaIzazova['status'];
+  partijaId?: string | null;
+}): RedakPokusajaIzazova {
+  const definicija = definicijaIzazova('IZ-L1-DV-01');
+  return {
+    id: ulaz.id,
+    igracId: ulaz.igracId,
+    challengeId: definicija.id,
+    requestId: randomUUID(),
+    definitionVersion: 1,
+    botProfileVersion: 1,
+    dictionaryVersion: null,
+    snapshot: napraviSnapshot(definicija),
+    status: ulaz.status ?? 'rezerviran',
+    partijaId: ulaz.partijaId ?? null,
+    reason: null,
+    gameWon: null,
+    metrics: {},
+    settlementState: 'nije_potrebno',
+    accountTypeAtStart: 'gost',
+    seed: 'test',
+    startedAt: new Date(),
+    terminalAt: null,
+    resultsVisibleAt: null,
+  } as RedakPokusajaIzazova;
+}
+
+describe('Voditelj — oporavak prekinute Client Ready pripreme', () => {
+  it('prekiniPripremu: privremena DB greška → retry u procesu, zatim uspjeh', async () => {
+    const attemptId = randomUUID();
+    const zakazani: Array<{ fn: () => void; ms: number }> = [];
+    let pozivi = 0;
+    const oznaciTehnicki = vi.fn(async () => {
+      pozivi += 1;
+      if (pozivi === 1) throw new Error('connection reset');
+      return fakeRedak({ id: attemptId, igracId: 'x', status: 'tehnicki_prekinuto' });
+    });
+
+    const voditelj = stvoriVoditeljIzazova({
+      zapocniPartiju: async () => ({ ishod: 'pokrenuta', partijaId: randomUUID() }),
+      ponistiPartiju: () => undefined,
+      otkljucajClientReady: () => undefined,
+      jePartijaAktivna: () => true,
+      dohvatiIgracaZaStol: () => null,
+      oznaciTehnickiPrekinutoFn: oznaciTehnicki,
+      zakaziRetry: (fn, ms) => {
+        zakazani.push({ fn, ms });
+        return { otkazi: () => undefined };
+      },
+    });
+
+    await voditelj.prekiniPripremu('partija-1', attemptId);
+    expect(pozivi).toBe(1);
+    expect(zakazani).toHaveLength(1);
+
+    zakazani[0]!.fn();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pozivi).toBe(2);
+    expect(oznaciTehnicki).toHaveBeenCalledTimes(2);
+  });
+
+  it('prekid tijekom sporog CAS-a: nema sesije, ok=false, tehnicki upisan', async () => {
+    const igracId = randomUUID();
+    const attemptId = randomUUID();
+    const partijaId = randomUUID();
+    let aktivna = true;
+    let resolveCas!: (v: RedakPokusajaIzazova) => void;
+    const casBarrier = new Promise<RedakPokusajaIzazova>((resolve) => {
+      resolveCas = resolve;
+    });
+    const tehnickiPozivi: string[] = [];
+    let unlockPozvan = false;
+
+    const voditelj = stvoriVoditeljIzazova({
+      zapocniPartiju: async () => ({ ishod: 'pokrenuta', partijaId }),
+      ponistiPartiju: () => {
+        aktivna = false;
+      },
+      otkljucajClientReady: () => {
+        unlockPozvan = true;
+      },
+      jePartijaAktivna: () => aktivna,
+      dohvatiIgracaZaStol: () => ({
+        igracId,
+        vrsta: 'gost',
+        nadimak: 'Test',
+        avatarId: 0,
+        avatarConfig: null,
+        avatarRevision: 0,
+      }),
+      dohvatiPokusajPoIdFn: async () => fakeRedak({ id: attemptId, igracId }),
+      oznaciPokusajUTijekuFn: async () => casBarrier,
+      oznaciTehnickiPrekinutoFn: async (id) => {
+        tehnickiPozivi.push(id);
+        return fakeRedak({ id, igracId, status: 'tehnicki_prekinuto' });
+      },
+      zakaziRetry: () => ({ otkazi: () => undefined }),
+    });
+
+    const pokreniP = voditelj.pokreniPartiju({
+      attemptId,
+      igracId,
+      challengeId: 'IZ-L1-DV-01',
+    });
+
+    // Simuliraj napuštanje / timeout dok CAS još visi.
+    await voditelj.prekiniPripremu(partijaId, attemptId);
+    aktivna = false;
+
+    resolveCas(fakeRedak({
+      id: attemptId,
+      igracId,
+      status: 'u_tijeku',
+      partijaId,
+    }));
+
+    const ishod = await pokreniP;
+    expect(ishod.ok).toBe(false);
+    if (!ishod.ok) expect(ishod.razlog).toBe('partija_ponistena');
+    expect(voditelj.sesijaZaPartiju(partijaId)).toBeUndefined();
+    expect(unlockPozvan).toBe(false);
+    expect(tehnickiPozivi).toContain(attemptId);
+
+    // Ponovni pokušaj istog attempta odbijen bez restarta servera.
+    const ponovo = await voditelj.pokreniPartiju({
+      attemptId,
+      igracId,
+      challengeId: 'IZ-L1-DV-01',
+    });
+    expect(ponovo.ok).toBe(false);
+    if (!ponovo.ok) expect(ponovo.razlog).toBe('priprema_prekinuta');
+  });
+
+  it('novi attempt nakon tehnickog prekida može uspjeti u istom procesu', async () => {
+    const igracId = randomUUID();
+    const stariAttempt = randomUUID();
+    const noviAttempt = randomUUID();
+    const partijaId = randomUUID();
+
+    const voditelj = stvoriVoditeljIzazova({
+      zapocniPartiju: async () => ({ ishod: 'pokrenuta', partijaId }),
+      ponistiPartiju: () => undefined,
+      otkljucajClientReady: () => undefined,
+      jePartijaAktivna: () => true,
+      dohvatiIgracaZaStol: () => ({
+        igracId,
+        vrsta: 'gost',
+        nadimak: 'Test',
+        avatarId: 0,
+        avatarConfig: null,
+        avatarRevision: 0,
+      }),
+      dohvatiPokusajPoIdFn: async (id) => fakeRedak({ id, igracId }),
+      oznaciPokusajUTijekuFn: async (id, pid) => fakeRedak({
+        id,
+        igracId,
+        status: 'u_tijeku',
+        partijaId: pid,
+      }),
+      oznaciTehnickiPrekinutoFn: async (id) => fakeRedak({
+        id,
+        igracId,
+        status: 'tehnicki_prekinuto',
+      }),
+      zakaziRetry: () => ({ otkazi: () => undefined }),
+    });
+
+    await voditelj.prekiniPripremu('stara-partija', stariAttempt);
+    const ishod = await voditelj.pokreniPartiju({
+      attemptId: noviAttempt,
+      igracId,
+      challengeId: 'IZ-L1-DV-01',
+    });
+    expect(ishod.ok).toBe(true);
+    if (ishod.ok) {
+      expect(ishod.partijaId).toBe(partijaId);
+      expect(voditelj.sesijaZaPartiju(partijaId)?.attemptId).toBe(noviAttempt);
+    }
+  });
+});

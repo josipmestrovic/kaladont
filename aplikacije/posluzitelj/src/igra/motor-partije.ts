@@ -1407,11 +1407,11 @@ export function stvoriUpraviteljPartija(
 
   function zakaziTimeoutSpremnosti(stanje: StanjeStola): void {
     if (stanje.spremanostHandle || stanje.pocetakOdbrojavanjaObjavljen || stanje.zavrsena) return;
-    if (!stanje.clientReadyPrihvatljiv) return;
     stanje.spremanostHandle = sat.zakazi(() => {
       stanje.spremanostHandle = null;
-      if (stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen || !stanje.clientReadyPrihvatljiv) return;
+      if (stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen) return;
       if (stanje.fazaPocetka !== 'priprema') return;
+      // I bez unlocka (spor CAS / zaglavljena inicijalizacija) — hard limit 5 s od prep_start.
       prekiniPripremuPocetka(
         stanje,
         'Igra nije započela jer sučelje nije bilo spremno na vrijeme. Pokušaj ponovno.',
@@ -1519,8 +1519,8 @@ export function stvoriUpraviteljPartija(
   }
 
   /**
-   * Trening/Izazov: emit pripreme. Timeout i prihvat spremnosti tek kad je
-   * `otkljucajSpremnost` true (Trening odmah; Izazov nakon CAS-a).
+   * Trening/Izazov: emit pripreme. Timeout teče odmah (hard limit); prihvat
+   * `partija:spreman` tek kad je `otkljucajSpremnost` true (Izazov: nakon CAS-a).
    */
   function pokreniPripremuPocetka(stanje: StanjeStola, otkljucajSpremnost: boolean): void {
     stanje.fazaPocetka = 'priprema';
@@ -1537,21 +1537,18 @@ export function stvoriUpraviteljPartija(
       serverNowMs: sat.sada(),
       odgodaMs: maxCekanjeSpremnostiPocetkaMs,
     });
-    if (otkljucajSpremnost) zakaziTimeoutSpremnosti(stanje);
+    zakaziTimeoutSpremnosti(stanje);
   }
 
-  /** Izazov: nakon CAS + sesije — tek tada spreman/timeout. */
+  /** Izazov: nakon CAS + sesije — tek tada prihvati partija:spreman (timeout već teče). */
   function otkljucajClientReady(partijaId: string): void {
     const stanje = partije.get(partijaId);
     if (!stanje || stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen) return;
     if (stanje.kontekst !== 'trening' && stanje.kontekst !== 'izazov') return;
-    if (stanje.clientReadyPrihvatljiv) {
-      zakaziTimeoutSpremnosti(stanje);
-      return;
-    }
+    if (stanje.clientReadyPrihvatljiv) return;
     stanje.clientReadyPrihvatljiv = true;
     povecajVerzijuStanja(stanje);
-    zakaziTimeoutSpremnosti(stanje);
+    // Timeout je već zakazan od prep_start — ne produžuj rok.
   }
 
   type IshodPartijaSpreman =
@@ -4559,8 +4556,12 @@ export function stvoriUpraviteljPartija(
       const stanje = partije.get(partijaId);
       if (stanje) ponistiStol(stanje, poruka);
     },
-    /** Izazov: nakon CAS + sesije omogući partija:spreman i 5 s timeout. */
+    /** Izazov: nakon CAS + sesije omogući partija:spreman (timeout već teče od prep_start). */
     otkljucajClientReady,
+    jePartijaAktivna: (partijaId: string) => {
+      const stanje = partije.get(partijaId);
+      return Boolean(stanje && !stanje.zavrsena);
+    },
     registrirajHandlere,
     zaustavi,
     naredbaBota,
