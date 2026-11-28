@@ -7,7 +7,7 @@
   import { pustiAudio } from '$lib/audio-manager.js';
   import {
     dohvatiPomakSataMs,
-    imaUzorakSata,
+    osigurajPasivniUzorakIzIso,
     osigurajSidroSesije,
   } from '$lib/klijentski-sat.js';
   import { smijePustitiPredIstek } from '$lib/odbrojavanje-prikaz.js';
@@ -40,24 +40,16 @@
 
   $effect(() => {
     const trajanjeMs = Math.max(1, trajanjeSek * 1000);
+    // Jednom usidri fallback; zatim samo zajednički sat (bez lokalnog re-računanja pomaka).
+    osigurajPasivniUzorakIzIso(serverVrijemeIso);
     const sidro = osigurajSidroSesije();
     void istekIso;
-    void serverVrijemeIso;
 
     const osvjezi = () => {
-      const sadaMonotonicMs = performance.now();
-      let pomakSataMs = dohvatiPomakSataMs();
-      if (!imaUzorakSata()) {
-        const serverMs = Date.parse(serverVrijemeIso);
-        if (Number.isFinite(serverMs)) {
-          const wallSada = sidro.bazaWallMs + (sadaMonotonicMs - sidro.bazaMonotonicMs);
-          pomakSataMs = serverMs - wallSada;
-        }
-      }
       const preostaloMs = preostaloMsPoteza({
         istekIso,
-        pomakSataMs,
-        sadaMonotonicMs,
+        pomakSataMs: dohvatiPomakSataMs(),
+        sadaMonotonicMs: performance.now(),
         bazaMonotonicMs: sidro.bazaMonotonicMs,
         bazaWallMs: sidro.bazaWallMs,
       });

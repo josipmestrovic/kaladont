@@ -34,6 +34,23 @@ export function uhvatiSidroSata(sada: {
   return { bazaMonotonicMs: sada.monotonicMs, bazaWallMs: sada.wallMs };
 }
 
+/** Wall-clock procjena u trenutku mono, isključivo iz sidra (ne Date.now). */
+export function wallIzSidra(sidro: SidroSata, sadaMonotonicMs: number): number {
+  return sidro.bazaWallMs + (sadaMonotonicMs - sidro.bazaMonotonicMs);
+}
+
+/**
+ * Pomak server−klijent prema sesijskom sidru.
+ * Mora se koristiti za RTT i pasivni uzorak — inače skok Date.now nakon sidra kvari procjenu.
+ */
+export function pomakPremaSidru(ulaz: {
+  serverMs: number;
+  sidro: SidroSata;
+  sadaMonotonicMs: number;
+}): number {
+  return ulaz.serverMs - wallIzSidra(ulaz.sidro, ulaz.sadaMonotonicMs);
+}
+
 export function procijenjenoServerSadaMs(ulaz: {
   sadaMonotonicMs: number;
   bazaMonotonicMs: number;
@@ -103,6 +120,11 @@ export type RttUzorakUlaz = {
   klijentPrijemWallMs: number;
   klijentSlanjeMonoMs: number;
   klijentPrijemMonoMs: number;
+  /**
+   * Sesijsko sidro — pomak se računa prema njemu (monotonic osnova).
+   * Ako izostane, koristi se wall midpoint (samo za jednostavne testove).
+   */
+  sidro?: SidroSata;
 };
 
 export type RttUzorakIshod =
@@ -132,8 +154,15 @@ export function evaluirajRttUzorak(ulaz: RttUzorakUlaz): RttUzorakIshod {
     return { ok: false, razlog: 'wall_mono_nesklad' };
   }
 
-  const sredina = (ulaz.klijentSlanjeWallMs + ulaz.klijentPrijemWallMs) / 2;
-  return { ok: true, pomakMs: serverMs - sredina, rttMs };
+  const monoSredina = (ulaz.klijentSlanjeMonoMs + ulaz.klijentPrijemMonoMs) / 2;
+  const pomakMs = ulaz.sidro
+    ? pomakPremaSidru({
+        serverMs,
+        sidro: ulaz.sidro,
+        sadaMonotonicMs: monoSredina,
+      })
+    : serverMs - (ulaz.klijentSlanjeWallMs + ulaz.klijentPrijemWallMs) / 2;
+  return { ok: true, pomakMs, rttMs };
 }
 
 export function smijePrihvatitiRttPomak(ulaz: {
@@ -277,17 +306,35 @@ export function postaviKvalitetanPomak(pomakMs: number, sadaMonotonicMs: number,
 
 /**
  * Pasivni serverVrijemeIso (jednosmjerno).
+ * Pomak se računa prema sesijskom sidru (ne sirovom Date.now).
  * Smije postaviti/osvježiti samo ako nema RTT ili je uzorak zastario; skok ograničen.
  */
 export function biljeziPasivniPomak(ulaz: {
   serverVrijemeIso: string;
-  sadaWallMs: number;
   sadaMonotonicMs: number;
+  /** Sesijsko sidro; ako izostane, osigurava se / koristi postojeće. */
+  sidro?: SidroSata;
+  /**
+   * Samo za prvo sidrenje kad sidro još ne postoji.
+   * Zanemaruje se kad sidro već postoji — sprječava korištenje promijenjenog Date.now.
+   */
+  sadaWallMs?: number;
 }): void {
   const serverMs = Date.parse(ulaz.serverVrijemeIso);
   if (!Number.isFinite(serverMs)) return;
 
-  const predlozeni = serverMs - ulaz.sadaWallMs;
+  const sidro =
+    ulaz.sidro ??
+    osigurajSidroSesije({
+      monotonicMs: ulaz.sadaMonotonicMs,
+      wallMs: ulaz.sadaWallMs ?? Date.now(),
+    });
+
+  const predlozeni = pomakPremaSidru({
+    serverMs,
+    sidro,
+    sadaMonotonicMs: ulaz.sadaMonotonicMs,
+  });
   if (!Number.isFinite(predlozeni)) return;
 
   const smijeOsvjeziti =
@@ -309,6 +356,29 @@ export function biljeziPasivniPomak(ulaz: {
   uzorakMonotonicMs = ulaz.sadaMonotonicMs;
   uzorakZastarjel = false;
   zadnjiRttMs = null;
+}
+
+/**
+ * Jednom usidri pasivni uzorak iz valjanog serverVrijemeIso.
+ * Ne poništava monotonic elapsed — za razliku od re-računanja pomaka na svakom ticku.
+ */
+export function osigurajPasivniUzorakIzIso(
+  serverVrijemeIso: string,
+  sada?: { monotonicMs: number; wallMs: number },
+): void {
+  if (!serverVrijemeIso || imaUzorakSata()) return;
+  const monotonicMs =
+    sada?.monotonicMs ??
+    (typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now());
+  const wallMs = sada?.wallMs ?? Date.now();
+  const sidro = osigurajSidroSesije({ monotonicMs, wallMs });
+  biljeziPasivniPomak({
+    serverVrijemeIso,
+    sadaMonotonicMs: monotonicMs,
+    sidro,
+  });
 }
 
 /** Preostalo uz sesijsko sidro + trenutni pomak (runtime). */

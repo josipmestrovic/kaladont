@@ -13,8 +13,14 @@ import {
   evaluirajRttUzorak,
   imaUzorakSata,
   obiljeziUzorakZastarjelim,
+  osigurajSidroSesije,
   pokusajPostavitiKvalitetanPomak,
 } from './klijentski-sat.js';
+import {
+  odlukaPrimjeneSyncAck,
+  syncAckJosVrijedi,
+  type AktivniSync,
+} from './sinkronizacija-ack.js';
 import {
   odlukaNakonSyncSnimke,
   sljedecaSpremnostPartije,
@@ -27,10 +33,8 @@ export type OdgovorPartijaStanje = {
   razlog?: string;
 };
 
-type AktivniSync = {
-  partijaId: string;
-  generacijaSata: number;
-};
+export type { AktivniSync };
+export { syncAckJosVrijedi, odlukaPrimjeneSyncAck };
 
 let aktivniSync: AktivniSync | null = null;
 
@@ -40,10 +44,27 @@ export function syncUTijekuZa(partijaId: string): boolean {
   return aktivniSync?.partijaId === partijaId;
 }
 
+export function dohvatiAktivniSyncZaTestove(): AktivniSync | null {
+  return aktivniSync;
+}
+
+export function postaviAktivniSyncZaTestove(vrijednost: AktivniSync | null): void {
+  aktivniSync = vrijednost;
+}
+
 function sadaMono(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now();
+}
+
+function ovajSyncJosVrijedi(partijaId: string, generacijaSynca: number): boolean {
+  return syncAckJosVrijedi({
+    aktivni: aktivniSync,
+    partijaIdSynca: partijaId,
+    generacijaSynca,
+    trenutnaGeneracijaSata: dohvatiGeneracijuSata(),
+  });
 }
 
 export async function sinkronizirajPartiju(ulaz: {
@@ -75,8 +96,10 @@ export async function sinkronizirajPartiju(ulaz: {
     ...(ulaz.requestId ? { requestId: ulaz.requestId } : {}),
   };
 
+  // Wall samo za detekciju skoka tijekom mjerenja; pomak ide prema sesijskom sidru.
   const t0Wall = Date.now();
   const t0Mono = sadaMono();
+  osigurajSidroSesije({ monotonicMs: t0Mono, wallMs: t0Wall });
 
   try {
     const odgovor = await new Promise<OdgovorPartijaStanje>((resolve, reject) => {
@@ -93,47 +116,56 @@ export async function sinkronizirajPartiju(ulaz: {
 
     const t1Wall = Date.now();
     const t1Mono = sadaMono();
+    const josVrijedi = ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca);
+    const odlukaAck = odlukaPrimjeneSyncAck({
+      josVrijedi,
+      greska: false,
+      imaSnimku: Boolean(odgovor.snimka),
+      razlog: odgovor.razlog,
+    });
 
-    // Zakašnjeli ACK nakon leave / nove partije — ne diraj sat.
-    const syncJosVrijedi =
-      aktivniSync?.partijaId === ulaz.partijaId &&
-      aktivniSync.generacijaSata === generacijaSynca &&
-      dohvatiGeneracijuSata() === generacijaSynca;
+    if (odlukaAck.vrsta === 'ignoriraj') {
+      return { ok: false, odluka: null, odgovor };
+    }
 
     const snimka = odgovor.snimka;
-    if (syncJosVrijedi && snimka?.serverVrijemeIso) {
-      // Odbaci ACK koji pripada drugoj partiji (nepovezan uzorak).
-      if (snimka.partijaId && snimka.partijaId !== ulaz.partijaId) {
-        // ne primjenjuj pomak
-      } else {
-        const evaluacija = evaluirajRttUzorak({
-          serverVrijemeIso: snimka.serverVrijemeIso,
-          klijentSlanjeWallMs: t0Wall,
-          klijentPrijemWallMs: t1Wall,
-          klijentSlanjeMonoMs: t0Mono,
-          klijentPrijemMonoMs: t1Mono,
+    if (snimka?.serverVrijemeIso && (!snimka.partijaId || snimka.partijaId === ulaz.partijaId)) {
+      // Ponovna provjera prije pomaka (generacija može skočiti između odluka/apply).
+      if (!ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
+        return { ok: false, odluka: null, odgovor };
+      }
+      const sidro = osigurajSidroSesije();
+      const evaluacija = evaluirajRttUzorak({
+        serverVrijemeIso: snimka.serverVrijemeIso,
+        klijentSlanjeWallMs: t0Wall,
+        klijentPrijemWallMs: t1Wall,
+        klijentSlanjeMonoMs: t0Mono,
+        klijentPrijemMonoMs: t1Mono,
+        sidro,
+      });
+      if (evaluacija.ok) {
+        const prihvacen = pokusajPostavitiKvalitetanPomak({
+          pomakMs: evaluacija.pomakMs,
+          rttMs: evaluacija.rttMs,
+          sadaMonotonicMs: t1Mono,
+          generacijaSynca,
         });
-        if (evaluacija.ok) {
-          const prihvacen = pokusajPostavitiKvalitetanPomak({
-            pomakMs: evaluacija.pomakMs,
+        if (prihvacen && dijagnostikaAktivna()) {
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'rtt_pomak',
+            partijaId: ulaz.partijaId,
+            pomakSataMs: dohvatiPomakSataMs(),
             rttMs: evaluacija.rttMs,
-            sadaMonotonicMs: t1Mono,
-            generacijaSynca,
           });
-          if (prihvacen && dijagnostikaAktivna()) {
-            zabiljeziKlijentskoOdbrojavanje({
-              dogadaj: 'rtt_pomak',
-              partijaId: ulaz.partijaId,
-              pomakSataMs: dohvatiPomakSataMs(),
-              rttMs: evaluacija.rttMs,
-            });
-          }
         }
       }
     }
 
-    if (!snimka) {
-      if (odgovor.razlog === 'NEMA_PARTIJE') {
+    if (odlukaAck.vrsta === 'prazan') {
+      if (!ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
+        return { ok: false, odluka: null, odgovor };
+      }
+      if (odlukaAck.spremnost === 'nedostupna') {
         postaviSpremnostPartije('nedostupna');
       } else {
         postaviSpremnostPartije(sljedecaSpremnostPartije({
@@ -144,7 +176,7 @@ export async function sinkronizirajPartiju(ulaz: {
       return { ok: false, odluka: null, odgovor };
     }
 
-    if (!syncJosVrijedi) {
+    if (!snimka || !ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
       return { ok: false, odluka: null, odgovor };
     }
 
@@ -166,6 +198,14 @@ export async function sinkronizirajPartiju(ulaz: {
     postaviSpremnostPartije('spremna');
     return { ok: true, odluka, odgovor };
   } catch {
+    const odlukaAck = odlukaPrimjeneSyncAck({
+      josVrijedi: ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca),
+      greska: true,
+      imaSnimku: false,
+    });
+    if (odlukaAck.vrsta === 'ignoriraj') {
+      return { ok: false, odluka: null, odgovor: null };
+    }
     postaviSpremnostPartije(sljedecaSpremnostPartije({
       trenutna: stanjeVeze.spremnostPartije,
       dogadaj: 'sync_fail',
@@ -178,11 +218,18 @@ export async function sinkronizirajPartiju(ulaz: {
   }
 }
 
-/** Pasivni emit bez ACK — ne pregazi svježi RTT; TTL dopušta blagi refresh. */
+/** Pasivni emit bez ACK — pomak prema sesijskom sidru; ne pregazi svježi RTT. */
 export function biljeziPasivniServerVrijeme(serverVrijemeIso: string): void {
-  const sadaWallMs = Date.now();
   const sadaMonotonicMs = sadaMono();
-  biljeziPasivniPomak({ serverVrijemeIso, sadaWallMs, sadaMonotonicMs });
+  const sidro = osigurajSidroSesije({
+    monotonicMs: sadaMonotonicMs,
+    wallMs: Date.now(),
+  });
+  biljeziPasivniPomak({
+    serverVrijemeIso,
+    sadaMonotonicMs,
+    sidro,
+  });
 }
 
 /** Na reconnect / povratak taba — zatraži svježi RTT bez brisanja trenutnog pomaka. */

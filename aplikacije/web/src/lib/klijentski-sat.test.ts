@@ -12,8 +12,10 @@ import {
   MAX_PASIVNI_SKOK_POMAKA_MS,
   MAX_RTT_MS,
   obiljeziUzorakZastarjelim,
+  osigurajPasivniUzorakIzIso,
   osigurajSidroSesije,
   pokusajPostavitiKvalitetanPomak,
+  pomakPremaSidru,
   postaviKvalitetanPomak,
   preostaloDoIso,
   procijenjenoServerSadaMs,
@@ -25,6 +27,7 @@ import {
   uhvatiSidroSata,
   uskladiPrikazanuSekundu,
   uzorakJeZastarjeo,
+  wallIzSidra,
 } from './klijentski-sat.js';
 
 afterEach(() => {
@@ -328,5 +331,103 @@ describe('RTT / pasivni životni ciklus', () => {
     expect(dohvatiPomakSataMs()).toBe(0);
     expect(kvalitetaUzoraka()).toBe('nema');
     expect(dohvatiSidroSesije()).toBeNull();
+  });
+});
+
+describe('pomak prema sesijskom sidru nakon skoka Date.now', () => {
+  it('pasivni uzorak ignorira promijenjeni Date.now i drži ispravnu procjenu', () => {
+    const sidro = osigurajSidroSesije({ monotonicMs: 0, wallMs: 1_000_000 });
+    // Sistemski sat skočio — sirovi Date.now bi dao pogrešan pomak.
+    biljeziPasivniPomak({
+      serverVrijemeIso: new Date(1_000_000 + 2_000 + 500).toISOString(),
+      sadaMonotonicMs: 2_000,
+      sadaWallMs: 9_000_000,
+      sidro,
+    });
+    expect(dohvatiPomakSataMs()).toBe(500);
+    expect(
+      procijenjenoServerSadaMs({
+        sadaMonotonicMs: 3_000,
+        bazaMonotonicMs: sidro.bazaMonotonicMs,
+        bazaWallMs: sidro.bazaWallMs,
+        pomakSataMs: dohvatiPomakSataMs(),
+      }),
+    ).toBe(1_003_500);
+  });
+
+  it('valjani RTT nakon skoka Date.now računa pomak prema sidru', () => {
+    const sidro = osigurajSidroSesije({ monotonicMs: 100, wallMs: 1_000_000 });
+    // mono sredina = 150 → wallIzSidra = 1_000_050; želimo pomak 200 → server = 1_000_250
+    const ishod = evaluirajRttUzorak({
+      serverVrijemeIso: new Date(1_000_250).toISOString(),
+      klijentSlanjeWallMs: 9_000_000,
+      klijentPrijemWallMs: 9_000_100,
+      klijentSlanjeMonoMs: 100,
+      klijentPrijemMonoMs: 200,
+      sidro,
+    });
+    expect(ishod.ok).toBe(true);
+    if (!ishod.ok) return;
+    expect(wallIzSidra(sidro, 150)).toBe(1_000_050);
+    expect(ishod.pomakMs).toBe(200);
+    expect(pomakPremaSidru({ serverMs: 1_000_250, sidro, sadaMonotonicMs: 150 })).toBe(200);
+
+    pokusajPostavitiKvalitetanPomak({
+      pomakMs: ishod.pomakMs,
+      rttMs: ishod.rttMs,
+      sadaMonotonicMs: 200,
+      generacijaSynca: dohvatiGeneracijuSata(),
+    });
+    // serverSada = 1_000_000 + (200-100) + 200 = 1_000_300
+    expect(
+      preostaloDoIso({
+        istekIso: new Date(1_010_000).toISOString(),
+        pomakSataMs: dohvatiPomakSataMs(),
+        sadaMonotonicMs: 200,
+        ...sidro,
+      }),
+    ).toBe(9_700);
+  });
+});
+
+describe('usidreni fallback (bez zamrzavanja)', () => {
+  it('osigurajPasivniUzorakIzIso jednom — remaining pada s monotonic elapsed', () => {
+    const serverIso = new Date(1_000_000).toISOString();
+    const istek = new Date(1_010_000).toISOString();
+    osigurajPasivniUzorakIzIso(serverIso, { monotonicMs: 0, wallMs: 1_000_000 });
+    expect(imaUzorakSata()).toBe(true);
+    expect(kvalitetaUzoraka()).toBe('pasivni');
+    const pomak = dohvatiPomakSataMs();
+    const sidro = dohvatiSidroSesije()!;
+
+    const t0 = preostaloDoIso({
+      istekIso: istek,
+      pomakSataMs: pomak,
+      sadaMonotonicMs: 0,
+      ...sidro,
+    });
+    const t1 = preostaloDoIso({
+      istekIso: istek,
+      pomakSataMs: pomak, // isti usidreni pomak — ne re-računaj po ticku
+      sadaMonotonicMs: 2_000,
+      ...sidro,
+    });
+    expect(t0).toBe(10_000);
+    expect(t1).toBe(8_000);
+
+    // Stari bug: pomak = serverMs - wallSada(now) → remaining uvijek istek-serverMs.
+    const zamrznutiPomakNaT1 = Date.parse(serverIso) - wallIzSidra(sidro, 2_000);
+    const zamrznuto = preostaloDoIso({
+      istekIso: istek,
+      pomakSataMs: zamrznutiPomakNaT1,
+      sadaMonotonicMs: 2_000,
+      ...sidro,
+    });
+    expect(zamrznuto).toBe(10_000); // dokaz da bi re-računanje zamrznulo
+    expect(t1).not.toBe(zamrznuto);
+
+    // Ponovni poziv ne mijenja usidreni pomak.
+    osigurajPasivniUzorakIzIso(serverIso, { monotonicMs: 5_000, wallMs: 9_000_000 });
+    expect(dohvatiPomakSataMs()).toBe(pomak);
   });
 });
