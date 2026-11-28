@@ -1,5 +1,9 @@
 import { writable } from 'svelte/store';
-import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
+import {
+  dijagnostikaAktivna,
+  dohvatiKontekstAudioOdbrojavanja,
+  zabiljeziKlijentskoOdbrojavanje,
+} from './dijagnostika-odbrojavanja.js';
 
 export type AudioDogadaj =
   | 'ulazak-u-sobu'
@@ -269,14 +273,27 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
 
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let naCanPlay: (() => void) | null = null;
+    let naPlaying: (() => void) | null = null;
     const mjeriOdbrojavanje = dogadaj === 'odbrojavanje-single-count-sound' && dijagnostikaAktivna();
     const tRequest = mjeriOdbrojavanje ? performance.now() : 0;
+    const audioCtx = mjeriOdbrojavanje ? dohvatiKontekstAudioOdbrojavanja() : null;
+    const metaAudio = () => ({
+      partijaId: audioCtx?.partijaId,
+      faza: audioCtx?.faza,
+      deadlineIso: audioCtx?.deadlineIso,
+      broj: audioCtx?.broj,
+      readyState: zvuk.readyState,
+    });
     if (mjeriOdbrojavanje) {
-      zabiljeziKlijentskoOdbrojavanje({
-        dogadaj: 'audio_request',
-        readyState: zvuk.readyState,
-        detalj: dogadaj,
-      });
+      try {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'audio_request',
+          ...metaAudio(),
+          detalj: dogadaj,
+        });
+      } catch {
+        /* ignore */
+      }
     }
     const josAktivan = () => playGeneracija.get(zvuk) === generacija && aktivniZvukovi.has(zvuk);
     const skiniSlusatelje = () => {
@@ -287,6 +304,10 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
       if (naCanPlay) {
         zvuk.removeEventListener('canplay', naCanPlay);
         naCanPlay = null;
+      }
+      if (naPlaying) {
+        zvuk.removeEventListener('playing', naPlaying);
+        naPlaying = null;
       }
       zvuk.removeEventListener('ended', ocisti);
       zvuk.removeEventListener('error', naGresku);
@@ -300,6 +321,22 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
       if (playGeneracija.get(zvuk) === generacija) cache.delete(dogadaj);
       ocisti();
     };
+    if (mjeriOdbrojavanje) {
+      naPlaying = () => {
+        if (!josAktivan()) return;
+        try {
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'audio_playing',
+            ...metaAudio(),
+            durationMs: Math.round(performance.now() - tRequest),
+            detalj: dogadaj,
+          });
+        } catch {
+          /* ignore */
+        }
+      };
+      zvuk.addEventListener('playing', naPlaying);
+    }
     zvuk.addEventListener('ended', ocisti);
     zvuk.addEventListener('error', naGresku);
     ocistiPokusajPoZvuku.set(zvuk, skiniSlusatelje);
@@ -311,12 +348,16 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
         .play()
         .then(() => {
           if (!mjeriOdbrojavanje || !josAktivan()) return;
-          zabiljeziKlijentskoOdbrojavanje({
-            dogadaj: 'audio_playing',
-            readyState: zvuk.readyState,
-            durationMs: Math.round(performance.now() - tRequest),
-            detalj: dogadaj,
-          });
+          try {
+            zabiljeziKlijentskoOdbrojavanje({
+              dogadaj: 'audio_play_promise',
+              ...metaAudio(),
+              durationMs: Math.round(performance.now() - tRequest),
+              detalj: dogadaj,
+            });
+          } catch {
+            /* ignore */
+          }
         })
         .catch(() => {
         // pause()/novi pustiAudio odbija stari play — ne load() jer to abortira noviji play.
@@ -326,12 +367,16 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
           return;
         }
         if (mjeriOdbrojavanje) {
-          zabiljeziKlijentskoOdbrojavanje({
-            dogadaj: 'audio_retry',
-            readyState: zvuk.readyState,
-            durationMs: Math.round(performance.now() - tRequest),
-            detalj: dogadaj,
-          });
+          try {
+            zabiljeziKlijentskoOdbrojavanje({
+              dogadaj: 'audio_retry',
+              ...metaAudio(),
+              durationMs: Math.round(performance.now() - tRequest),
+              detalj: dogadaj,
+            });
+          } catch {
+            /* ignore */
+          }
         }
         // Buffer još nije spreman — jedan load + canplay retry s timeoutom.
         naCanPlay = () => {
@@ -345,12 +390,16 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
             .play()
             .then(() => {
               if (!mjeriOdbrojavanje || !josAktivan()) return;
-              zabiljeziKlijentskoOdbrojavanje({
-                dogadaj: 'audio_playing',
-                readyState: zvuk.readyState,
-                durationMs: Math.round(performance.now() - tRequest),
-                detalj: `${dogadaj}:retry`,
-              });
+              try {
+                zabiljeziKlijentskoOdbrojavanje({
+                  dogadaj: 'audio_play_promise',
+                  ...metaAudio(),
+                  durationMs: Math.round(performance.now() - tRequest),
+                  detalj: `${dogadaj}:retry`,
+                });
+              } catch {
+                /* ignore */
+              }
             })
             .catch(() => {
               if (josAktivan()) ocisti();

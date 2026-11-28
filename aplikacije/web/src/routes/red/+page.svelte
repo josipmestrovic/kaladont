@@ -7,6 +7,7 @@
   import { aktivirajAudio, pustiAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import {
     dijagnostikaAktivna,
+    postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
@@ -82,7 +83,17 @@
       }
       if (preostalo > 0 && preostalo < zadnjaOdsviranaSek) {
         zadnjaOdsviranaSek = preostalo;
-        pustiAudio('odbrojavanje-single-count-sound');
+        postaviKontekstAudioOdbrojavanja({
+          partijaId,
+          faza: 'pocetak',
+          deadlineIso: pocetakIso,
+          broj: preostalo,
+        });
+        try {
+          pustiAudio('odbrojavanje-single-count-sound');
+        } finally {
+          postaviKontekstAudioOdbrojavanja(null);
+        }
       }
       if (preostalo <= 0) {
         if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);

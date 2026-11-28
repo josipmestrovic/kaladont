@@ -1,5 +1,5 @@
 /**
- * Klijentska dijagnostika prijelaznih odbrojavanja (#177 Commit 1).
+ * Klijentska dijagnostika prijelaznih odbrojavanja (#177).
  * Opt-in na staging/dev; produkcija uvijek no-op. Bez PII.
  *
  * Konzola (kad je okruženje dopušteno):
@@ -22,6 +22,9 @@ export type KlijentskiDogadajOdbrojavanja =
   | 'paint'
   | 'longtask'
   | 'audio_request'
+  /** play() Promise resolved — nije dokaz zvučnog izlaza. */
+  | 'audio_play_promise'
+  /** HTMLMediaElement 'playing' — stvarni početak reprodukcije. */
   | 'audio_playing'
   | 'audio_retry'
   | 'visibility'
@@ -30,6 +33,13 @@ export type KlijentskiDogadajOdbrojavanja =
   | 'session';
 
 export type OkruzenjeDijagnostike = 'development' | 'test' | 'staging' | 'production' | string;
+
+export type KontekstAudioOdbrojavanja = {
+  partijaId?: string;
+  faza?: FazaOdbrojavanja;
+  deadlineIso?: string;
+  broj?: number | null;
+};
 
 export type ZapisDijagnostike = {
   tWallMs: number;
@@ -49,13 +59,14 @@ export type ZapisDijagnostike = {
   rttMs?: number;
   readyState?: number;
   durationMs?: number;
+  /** PerformanceEntry.startTime (longtask) — ne wall clock callbacka. */
+  startTimeMs?: number;
   visibilityState?: string;
   detalj?: string;
 };
 
 const KLJUC_LS = 'kaladont_dijagnostika_odbrojavanja';
 const MAX_ZAPISA = 200;
-/** Konzolni log samo za rjeđe događaje — tick/paint ostaju u ring bufferu. */
 const DOGADJAJI_KONZOLE: ReadonlySet<KlijentskiDogadajOdbrojavanja> = new Set([
   'session',
   'receive_pocetak',
@@ -66,6 +77,7 @@ const DOGADJAJI_KONZOLE: ReadonlySet<KlijentskiDogadajOdbrojavanja> = new Set([
   'countdown_mount',
   'longtask',
   'audio_request',
+  'audio_play_promise',
   'audio_playing',
   'audio_retry',
   'visibility',
@@ -80,7 +92,9 @@ let ring: ZapisDijagnostike[] = [];
 let longTaskObserver: PerformanceObserver | null = null;
 let visibilitySlusa = false;
 let apiIzlozen = false;
+let kontekstAudio: KontekstAudioOdbrojavanja | null = null;
 
+/** Statička inventura (dokumentacija) — nije runtime izvor rokova. */
 export const INVENTURA_PRIJELAZNIH_ODBROJAVANJA = {
   pocetakPartijeMs: 3_000,
   medurundaIzborSustavaMs: 5_000,
@@ -102,6 +116,15 @@ export function traceIdOdbrojavanja(ulaz: {
 
 export function dijagnostikaAktivna(): boolean {
   return okruzenjeDopustaDijagnostiku(okruzenje) && optIn;
+}
+
+/** Kontekst za countdown SFX — postavi neposredno prije pustiAudio. */
+export function postaviKontekstAudioOdbrojavanja(k: KontekstAudioOdbrojavanja | null): void {
+  kontekstAudio = k;
+}
+
+export function dohvatiKontekstAudioOdbrojavanja(): KontekstAudioOdbrojavanja | null {
+  return kontekstAudio;
 }
 
 function procitajOptInIzSpremnika(): boolean {
@@ -138,7 +161,8 @@ function pokreniLongTaskObserver(): void {
       for (const unos of lista.getEntries()) {
         zabiljeziKlijentskoOdbrojavanje({
           dogadaj: 'longtask',
-          durationMs: Math.round(unos.duration),
+          startTimeMs: unos.startTime,
+          durationMs: unos.duration,
           detalj: unos.name || 'longtask',
         });
       }
@@ -268,7 +292,6 @@ function izloziApi(): void {
 export function inicijalizirajDijagnostikuOdbrojavanja(ulaz: {
   okruzenje: OkruzenjeDijagnostike;
 }): void {
-  if (typeof window === 'undefined') return;
   okruzenje = ulaz.okruzenje;
   if (!okruzenjeDopustaDijagnostiku(okruzenje)) {
     optIn = false;
@@ -276,6 +299,7 @@ export function inicijalizirajDijagnostikuOdbrojavanja(ulaz: {
     zaustaviVisibility();
     return;
   }
+  if (typeof window === 'undefined') return;
   optIn = procitajOptInIzSpremnika();
   osigurajSesiju();
   izloziApi();
@@ -297,46 +321,50 @@ export function zabiljeziKlijentskoOdbrojavanje(
   },
 ): void {
   if (!dijagnostikaAktivna()) return;
-  osigurajSesiju();
-  const zapis: ZapisDijagnostike = {
-    tWallMs: Date.now(),
-    tPerfMs: typeof performance !== 'undefined' ? performance.now() : 0,
-    sesijaId,
-    okruzenje,
-    dogadaj: ulaz.dogadaj,
-    ...(ulaz.partijaId ? { partijaId: ulaz.partijaId } : {}),
-    ...(ulaz.faza ? { faza: ulaz.faza } : {}),
-    ...(ulaz.deadlineIso ? { deadlineIso: ulaz.deadlineIso } : {}),
-    ...(ulaz.partijaId && ulaz.faza && ulaz.deadlineIso
-      ? {
-          traceId: traceIdOdbrojavanja({
-            partijaId: ulaz.partijaId,
-            faza: ulaz.faza,
-            deadlineIso: ulaz.deadlineIso,
-          }),
-        }
-      : {}),
-    ...(ulaz.putanja ? { putanja: ulaz.putanja } : {}),
-    ...(ulaz.broj !== undefined ? { broj: ulaz.broj } : {}),
-    ...(ulaz.preostaloMsDateNow !== undefined
-      ? { preostaloMsDateNow: ulaz.preostaloMsDateNow }
-      : {}),
-    ...(ulaz.preostaloMsPomakSata !== undefined
-      ? { preostaloMsPomakSata: ulaz.preostaloMsPomakSata }
-      : {}),
-    ...(ulaz.pomakSataMs !== undefined ? { pomakSataMs: ulaz.pomakSataMs } : {}),
-    ...(ulaz.rttMs !== undefined ? { rttMs: ulaz.rttMs } : {}),
-    ...(ulaz.readyState !== undefined ? { readyState: ulaz.readyState } : {}),
-    ...(ulaz.durationMs !== undefined ? { durationMs: ulaz.durationMs } : {}),
-    ...(ulaz.visibilityState ? { visibilityState: ulaz.visibilityState } : {}),
-    ...(ulaz.detalj ? { detalj: ulaz.detalj } : {}),
-  };
-  ring.push(zapis);
-  if (ring.length > MAX_ZAPISA) ring.splice(0, ring.length - MAX_ZAPISA);
-  if (DOGADJAJI_KONZOLE.has(ulaz.dogadaj) || ulaz.dogadaj === 'tick') {
-    // Tick: log samo kad se broj mijenja (detalj=broj_promjena) — manji utjecaj na mjerenje.
-    if (ulaz.dogadaj === 'tick' && ulaz.detalj !== 'broj_promjena') return;
-    console.info('[odbrojavanje]', JSON.stringify(zapis));
+  try {
+    osigurajSesiju();
+    const zapis: ZapisDijagnostike = {
+      tWallMs: Date.now(),
+      tPerfMs: typeof performance !== 'undefined' ? performance.now() : 0,
+      sesijaId,
+      okruzenje,
+      dogadaj: ulaz.dogadaj,
+      ...(ulaz.partijaId ? { partijaId: ulaz.partijaId } : {}),
+      ...(ulaz.faza ? { faza: ulaz.faza } : {}),
+      ...(ulaz.deadlineIso ? { deadlineIso: ulaz.deadlineIso } : {}),
+      ...(ulaz.partijaId && ulaz.faza && ulaz.deadlineIso
+        ? {
+            traceId: traceIdOdbrojavanja({
+              partijaId: ulaz.partijaId,
+              faza: ulaz.faza,
+              deadlineIso: ulaz.deadlineIso,
+            }),
+          }
+        : {}),
+      ...(ulaz.putanja ? { putanja: ulaz.putanja } : {}),
+      ...(ulaz.broj !== undefined ? { broj: ulaz.broj } : {}),
+      ...(ulaz.preostaloMsDateNow !== undefined
+        ? { preostaloMsDateNow: ulaz.preostaloMsDateNow }
+        : {}),
+      ...(ulaz.preostaloMsPomakSata !== undefined
+        ? { preostaloMsPomakSata: ulaz.preostaloMsPomakSata }
+        : {}),
+      ...(ulaz.pomakSataMs !== undefined ? { pomakSataMs: ulaz.pomakSataMs } : {}),
+      ...(ulaz.rttMs !== undefined ? { rttMs: ulaz.rttMs } : {}),
+      ...(ulaz.readyState !== undefined ? { readyState: ulaz.readyState } : {}),
+      ...(ulaz.durationMs !== undefined ? { durationMs: ulaz.durationMs } : {}),
+      ...(ulaz.startTimeMs !== undefined ? { startTimeMs: ulaz.startTimeMs } : {}),
+      ...(ulaz.visibilityState ? { visibilityState: ulaz.visibilityState } : {}),
+      ...(ulaz.detalj ? { detalj: ulaz.detalj } : {}),
+    };
+    ring.push(zapis);
+    if (ring.length > MAX_ZAPISA) ring.splice(0, ring.length - MAX_ZAPISA);
+    if (DOGADJAJI_KONZOLE.has(ulaz.dogadaj) || ulaz.dogadaj === 'tick') {
+      if (ulaz.dogadaj === 'tick' && ulaz.detalj !== 'broj_promjena') return;
+      console.info('[odbrojavanje]', JSON.stringify(zapis));
+    }
+  } catch {
+    // Dijagnostika nikad ne smije prekinuti igru.
   }
 }
 
@@ -348,17 +376,21 @@ export function zabiljeziPaintOdbrojavanja(ulaz: {
   broj: number | null;
 }): void {
   if (!dijagnostikaAktivna() || typeof requestAnimationFrame === 'undefined') return;
-  const t0 = performance.now();
-  requestAnimationFrame(() => {
-    zabiljeziKlijentskoOdbrojavanje({
-      dogadaj: 'paint',
-      partijaId: ulaz.partijaId,
-      faza: ulaz.faza,
-      deadlineIso: ulaz.deadlineIso,
-      broj: ulaz.broj,
-      durationMs: Math.round(performance.now() - t0),
+  try {
+    const t0 = performance.now();
+    requestAnimationFrame(() => {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'paint',
+        partijaId: ulaz.partijaId,
+        faza: ulaz.faza,
+        deadlineIso: ulaz.deadlineIso,
+        broj: ulaz.broj,
+        durationMs: Math.round(performance.now() - t0),
+      });
     });
-  });
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Test / izvoz bez window API-ja. */
@@ -375,6 +407,7 @@ export function resetirajDijagnostikuZaTestove(ulaz?: {
   ring = [];
   sesijaId = '';
   apiIzlozen = false;
+  kontekstAudio = null;
   okruzenje = ulaz?.okruzenje ?? 'production';
   optIn = ulaz?.optIn ?? false;
 }

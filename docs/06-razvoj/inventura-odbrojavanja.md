@@ -63,5 +63,6 @@ Na produkciji API nije izložen; pozivi s queryjem nemaju učinka.
 | --- | --- |
 | Clock skew | `preostaloMsDateNow` ≠ `preostaloMsPomakSata`; longtask≈0 |
 | Navigacija / kasni mount | `receive_pocetak` ranije, `goto_end`/`countdown_mount` tek kad preostaje &lt;2 s |
-| Main thread / render | `longtask` se poklapa s `preload` konfeti/chunk; `paint` kasni iza `tick` |
-| Audio | UI tick ritmičan, `audio_playing - audio_request` velik ili `audio_retry` |
+| Main thread / render | `longtask.startTimeMs`+`durationMs` se poklapaju s `preload`; `paint` kasni iza `tick` |
+| Preload | `zavrsni_chunk_idle_scheduled` ≠ `zavrsni_chunk_load_start` (idle zakazan vs stvarni load) |
+| Audio | `audio_play_promise` ≠ `audio_playing` (Promise vs HTMLMediaElement `playing`); kontekst nosi partija/faza/deadline/broj |

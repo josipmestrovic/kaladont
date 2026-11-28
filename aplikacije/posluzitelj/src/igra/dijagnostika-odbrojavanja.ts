@@ -21,9 +21,20 @@ export const INVENTURA_PRIJELAZNIH_ODBROJAVANJA = {
   rezultatiTreningMs: 3_000,
 } as const;
 
+/** Čista gate logika — produkcija uvijek off bez obzira na flag. */
+export function dijagnostikaOdbrojavanjaOmogucenaZa(
+  okruzenje: string,
+  flag: string | undefined,
+): boolean {
+  if (okruzenje === 'production') return false;
+  return flag === 'true';
+}
+
 export function dijagnostikaOdbrojavanjaOmogucena(): boolean {
-  if (konfiguracija.NODE_ENV === 'production') return false;
-  return konfiguracija.DIJAGNOSTIKA_ODBROJAVANJA === 'true';
+  return dijagnostikaOdbrojavanjaOmogucenaZa(
+    konfiguracija.NODE_ENV,
+    konfiguracija.DIJAGNOSTIKA_ODBROJAVANJA,
+  );
 }
 
 export function traceIdOdbrojavanja(ulaz: {
@@ -48,28 +59,32 @@ export function zabiljeziServerskoOdbrojavanje(ulaz: {
   trajanjeIzborMs?: number;
 }): void {
   if (!dijagnostikaOdbrojavanjaOmogucena()) return;
-  const red = {
-    izvor: 'server',
-    dogadaj: ulaz.dogadaj,
-    traceId: traceIdOdbrojavanja({
+  try {
+    const red = {
+      izvor: 'server',
+      dogadaj: ulaz.dogadaj,
+      traceId: traceIdOdbrojavanja({
+        partijaId: ulaz.partijaId,
+        faza: ulaz.faza,
+        deadlineIso: ulaz.deadlineIso,
+      }),
       partijaId: ulaz.partijaId,
+      kontekst: ulaz.kontekst,
       faza: ulaz.faza,
       deadlineIso: ulaz.deadlineIso,
-    }),
-    partijaId: ulaz.partijaId,
-    kontekst: ulaz.kontekst,
-    faza: ulaz.faza,
-    deadlineIso: ulaz.deadlineIso,
-    serverNowIso: new Date(ulaz.serverNowMs).toISOString(),
-    ...(ulaz.odgodaMs !== undefined ? { odgodaMs: ulaz.odgodaMs } : {}),
-    ...(ulaz.delayMs !== undefined ? { delayMs: ulaz.delayMs } : {}),
-    ...(ulaz.kasnjenjeVsDeadlineMs !== undefined
-      ? { kasnjenjeVsDeadlineMs: ulaz.kasnjenjeVsDeadlineMs }
-      : {}),
-    ...(ulaz.kasnjenjeVsScheduleMs !== undefined
-      ? { kasnjenjeVsScheduleMs: ulaz.kasnjenjeVsScheduleMs }
-      : {}),
-    ...(ulaz.trajanjeIzborMs !== undefined ? { trajanjeIzborMs: ulaz.trajanjeIzborMs } : {}),
-  };
-  console.info('[odbrojavanje]', JSON.stringify(red));
+      serverNowIso: new Date(ulaz.serverNowMs).toISOString(),
+      ...(ulaz.odgodaMs !== undefined ? { odgodaMs: ulaz.odgodaMs } : {}),
+      ...(ulaz.delayMs !== undefined ? { delayMs: ulaz.delayMs } : {}),
+      ...(ulaz.kasnjenjeVsDeadlineMs !== undefined
+        ? { kasnjenjeVsDeadlineMs: ulaz.kasnjenjeVsDeadlineMs }
+        : {}),
+      ...(ulaz.kasnjenjeVsScheduleMs !== undefined
+        ? { kasnjenjeVsScheduleMs: ulaz.kasnjenjeVsScheduleMs }
+        : {}),
+      ...(ulaz.trajanjeIzborMs !== undefined ? { trajanjeIzborMs: ulaz.trajanjeIzborMs } : {}),
+    };
+    console.info('[odbrojavanje]', JSON.stringify(red));
+  } catch {
+    // Dijagnostika nikad ne smije prekinuti motor partije.
+  }
 }

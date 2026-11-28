@@ -797,13 +797,21 @@ export function pokreniSlusateljeIgre(): void {
     if (p.verzijaStanja != null && p.verzijaStanja > stanje.verzijaStanja) {
       stanje.verzijaStanja = p.verzijaStanja;
     }
+    // Deadline prije brisanja — potreban za potpuni traceId receive_runde.
+    const deadlinePrijeRunde = stanje.pocetakPartijeIso ?? stanje.istekIzboraIso ?? undefined;
+    const fazaPrijeRunde = p.runda === 1 ? 'pocetak' as const : 'medurunda' as const;
     if (dijagnostikaAktivna()) {
-      zabiljeziKlijentskoOdbrojavanje({
-        dogadaj: 'receive_runda',
-        partijaId: p.partijaId ?? stanje.partijaId ?? undefined,
-        faza: p.runda === 1 ? 'pocetak' : 'medurunda',
-        detalj: `runda=${p.runda}`,
-      });
+      try {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'receive_runda',
+          partijaId: p.partijaId ?? stanje.partijaId ?? undefined,
+          faza: fazaPrijeRunde,
+          deadlineIso: deadlinePrijeRunde,
+          detalj: `runda=${p.runda}`,
+        });
+      } catch {
+        /* ignore */
+      }
     }
     ocistiDokazHold();
     stanje.zadnjaNagrada = null;
