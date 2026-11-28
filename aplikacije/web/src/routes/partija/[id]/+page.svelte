@@ -33,6 +33,7 @@
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import {
+    izracunajLokalniPrijelazniTick,
     izracunajPrijelazniTick,
     kljucOdbrojavanjeTicka,
     novoSidroOdbrojavanja,
@@ -1644,11 +1645,8 @@
 
     prikaziRezultate = false;
     const odgodaRezultataMs = jeTrening ? ODGODA_PRIKAZA_REZULTATA_TRENING_MS : ODGODA_PRIKAZA_REZULTATA_MS;
-    rezervniRokRezultataMs ??= Date.now() + odgodaRezultataMs;
-    const deadlineRezultataIso =
-      stanje.izazovTerminal?.resultsVisibleAtIso ??
-      kraj.prikazRezultataOdIso ??
-      new Date(rezervniRokRezultataMs).toISOString();
+    const serverskiDeadlineIso =
+      stanje.izazovTerminal?.resultsVisibleAtIso ?? kraj.prikazRezultataOdIso ?? null;
     const maxSekRezultata = Math.max(1, Math.ceil(odgodaRezultataMs / 1000));
 
     // #159: pljesak pobjede lokalnom ljudskom pobjedniku; ne duplirati nakon Kaladonta.
@@ -1671,80 +1669,111 @@
       }
     };
 
-    const sidroProvjera = novoSidroOdbrojavanja();
-    const trenutni = izracunajPrijelazniTick({
-      deadlineIso: deadlineRezultataIso,
-      maxSek: maxSekRezultata,
-      prikazana: null,
-      sidro: sidroProvjera,
-      sadaMonotonicMs: performance.now(),
-    });
-    if (trenutni.prikazana == null) {
-      otkrijRezultate();
-      return;
-    }
-
-    if (dijagnostikaAktivna()) {
-      zabiljeziKlijentskoOdbrojavanje({
-        dogadaj: 'countdown_mount',
+    const pustiTickRezultata = (deadlineKljuc: string, sekunda: number) => {
+      const kljuc = kljucOdbrojavanjeTicka({
         partijaId: kraj.partijaId,
         faza: 'rezultati',
-        deadlineIso: deadlineRezultataIso,
+        deadlineIso: deadlineKljuc,
+        sekunda,
       });
-    }
-    const sidro = sidroProvjera;
-    let prikazaniBroj: number | null = null;
-    let zadnjiBrojRez: number | null = null;
-    const azuriraj = () => {
-      const tick = izracunajPrijelazniTick({
-        deadlineIso: deadlineRezultataIso,
+      if (!smijePustitiOdbrojavanjeTick(kljuc)) return;
+      postaviKontekstAudioOdbrojavanja({
+        partijaId: kraj.partijaId,
+        faza: 'rezultati',
+        deadlineIso: deadlineKljuc,
+        broj: sekunda,
+      });
+      try {
+        pustiAudio('odbrojavanje-single-count-sound');
+      } finally {
+        postaviKontekstAudioOdbrojavanja(null);
+      }
+    };
+
+    // Serverski ISO → zajednički sat. Lokalni rezervni rok nije serverski deadline.
+    if (serverskiDeadlineIso) {
+      const sidro = novoSidroOdbrojavanja();
+      const trenutni = izracunajPrijelazniTick({
+        deadlineIso: serverskiDeadlineIso,
         maxSek: maxSekRezultata,
-        prikazana: prikazaniBroj,
+        prikazana: null,
         sidro,
         sadaMonotonicMs: performance.now(),
       });
-      const preostalo = tick.prikazana ?? 0;
-      prikazaniBroj = tick.prikazana;
-      sekundeDoRezultata = preostalo;
-      if (dijagnostikaAktivna() && preostalo !== zadnjiBrojRez) {
-        zadnjiBrojRez = preostalo;
+      if (trenutni.prikazana == null) {
+        otkrijRezultate();
+        return;
+      }
+      if (dijagnostikaAktivna()) {
         zabiljeziKlijentskoOdbrojavanje({
-          dogadaj: 'tick',
+          dogadaj: 'countdown_mount',
           partijaId: kraj.partijaId,
           faza: 'rezultati',
-          deadlineIso: deadlineRezultataIso,
-          broj: preostalo,
-          preostaloMsDateNow: Date.parse(deadlineRezultataIso) - Date.now(),
-          preostaloMsPomakSata: tick.preostaloMs,
-          pomakSataMs: dohvatiPomakSataMs(),
-          detalj: 'broj_promjena',
+          deadlineIso: serverskiDeadlineIso,
         });
       }
-      if (tick.prikazana != null) {
-        const kljuc = kljucOdbrojavanjeTicka({
-          partijaId: kraj.partijaId,
-          faza: 'rezultati',
-          deadlineIso: deadlineRezultataIso,
-          sekunda: tick.prikazana,
+      let prikazaniBroj: number | null = null;
+      let zadnjiBrojRez: number | null = null;
+      const azuriraj = () => {
+        const tick = izracunajPrijelazniTick({
+          deadlineIso: serverskiDeadlineIso,
+          maxSek: maxSekRezultata,
+          prikazana: prikazaniBroj,
+          sidro,
+          sadaMonotonicMs: performance.now(),
         });
-        if (smijePustitiOdbrojavanjeTick(kljuc)) {
-          postaviKontekstAudioOdbrojavanja({
+        const preostalo = tick.prikazana ?? 0;
+        prikazaniBroj = tick.prikazana;
+        sekundeDoRezultata = preostalo;
+        if (dijagnostikaAktivna() && preostalo !== zadnjiBrojRez) {
+          zadnjiBrojRez = preostalo;
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'tick',
             partijaId: kraj.partijaId,
             faza: 'rezultati',
-            deadlineIso: deadlineRezultataIso,
-            broj: tick.prikazana,
+            deadlineIso: serverskiDeadlineIso,
+            broj: preostalo,
+            preostaloMsDateNow: Date.parse(serverskiDeadlineIso) - Date.now(),
+            preostaloMsPomakSata: tick.preostaloMs,
+            pomakSataMs: dohvatiPomakSataMs(),
+            detalj: 'broj_promjena',
           });
-          try {
-            pustiAudio('odbrojavanje-single-count-sound');
-          } finally {
-            postaviKontekstAudioOdbrojavanja(null);
-          }
         }
-      }
+        if (tick.prikazana != null) pustiTickRezultata(serverskiDeadlineIso, tick.prikazana);
+        if (tick.prikazana == null) otkrijRezultate();
+      };
+      azuriraj();
+      const intervalId = setInterval(azuriraj, 250);
+      return () => clearInterval(intervalId);
+    }
+
+    rezervniRokRezultataMs ??= Date.now() + odgodaRezultataMs;
+    const lokalniKljuc = `lokalni:${rezervniRokRezultataMs}`;
+    const trenutniLokalni = izracunajLokalniPrijelazniTick({
+      rokWallMs: rezervniRokRezultataMs,
+      maxSek: maxSekRezultata,
+      prikazana: null,
+      sadaWallMs: Date.now(),
+    });
+    if (trenutniLokalni.prikazana == null) {
+      otkrijRezultate();
+      return;
+    }
+    let prikazaniBroj: number | null = null;
+    const azurirajLokalni = () => {
+      const tick = izracunajLokalniPrijelazniTick({
+        rokWallMs: rezervniRokRezultataMs!,
+        maxSek: maxSekRezultata,
+        prikazana: prikazaniBroj,
+        sadaWallMs: Date.now(),
+      });
+      prikazaniBroj = tick.prikazana;
+      sekundeDoRezultata = tick.prikazana ?? 0;
+      if (tick.prikazana != null) pustiTickRezultata(lokalniKljuc, tick.prikazana);
       if (tick.prikazana == null) otkrijRezultate();
     };
-    azuriraj();
-    const intervalId = setInterval(azuriraj, 250);
+    azurirajLokalni();
+    const intervalId = setInterval(azurirajLokalni, 250);
     return () => clearInterval(intervalId);
   });
 
@@ -2938,6 +2967,8 @@
                   istekIso={stanje.istekPotezaIso}
                   serverVrijemeIso={stanje.serverVrijemeIso}
                   trajanjeSek={stanje.trajanjePotezaSek}
+                  partijaId={stanje.partijaId ?? ''}
+                  turnToken={stanje.turnToken}
                 />
               </div>
             {/if}

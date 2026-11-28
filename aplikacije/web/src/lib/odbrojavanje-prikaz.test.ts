@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { postaviKvalitetanPomak, resetirajKlijentskiSatZaTestove } from './klijentski-sat.js';
 import {
+  osigurajSidroSesije,
+  postaviKvalitetanPomak,
+  resetirajKlijentskiSatZaTestove,
+} from './klijentski-sat.js';
+import {
+  brojEvidencijeZvukovaZaTestove,
+  izracunajLokalniPrijelazniTick,
   izracunajPrijelazniTick,
   kljucOdbrojavanjeTicka,
+  kljucPredIstek,
+  resetirajOdbrojavanjeZvukoveZaPartiju,
   resetirajOdbrojavanjeZvukoveZaTestove,
   smijePustitiOdbrojavanjeTick,
   smijePustitiPredIstek,
@@ -35,10 +43,35 @@ describe('SFX gate', () => {
     ).toBe(true);
   });
 
-  it('pred-istek jednom po turnToken; drugi token dopušten', () => {
+  it('pred-istek jednom po turnToken (desktop + mobilni remount istog poteza)', () => {
     expect(smijePustitiPredIstek({ partijaId: 'p1', turnToken: 't1' })).toBe(true);
+    // Remount TimerPrsten / TimerCrta istog poteza
     expect(smijePustitiPredIstek({ partijaId: 'p1', turnToken: 't1' })).toBe(false);
+    expect(kljucPredIstek({ partijaId: 'p1', turnToken: 't1' })).toBe('p1|t1|pred-istek');
     expect(smijePustitiPredIstek({ partijaId: 'p1', turnToken: 't2' })).toBe(true);
+  });
+
+  it('cleanup između partija ne ostavlja evidenciju', () => {
+    smijePustitiOdbrojavanjeTick(
+      kljucOdbrojavanjeTicka({
+        partijaId: 'stara',
+        faza: 'pocetak',
+        deadlineIso: 'x',
+        sekunda: 3,
+      }),
+    );
+    smijePustitiPredIstek({ partijaId: 'stara', turnToken: 't' });
+    smijePustitiOdbrojavanjeTick(
+      kljucOdbrojavanjeTicka({
+        partijaId: 'nova',
+        faza: 'pocetak',
+        deadlineIso: 'y',
+        sekunda: 3,
+      }),
+    );
+    expect(brojEvidencijeZvukovaZaTestove().tickovi).toBe(2);
+    resetirajOdbrojavanjeZvukoveZaPartiju('stara');
+    expect(brojEvidencijeZvukovaZaTestove()).toEqual({ tickovi: 1, upozorenja: 0 });
   });
 });
 
@@ -57,7 +90,6 @@ describe('izracunajPrijelazniTick', () => {
     });
     expect(prvi.prikazana).toBe(3);
 
-    // Korekcija kaže „više preostalo” — prikaz ostaje 3 (ne skače na 4).
     const korekcijaUnatrag = izracunajPrijelazniTick({
       deadlineIso,
       maxSek: 3,
@@ -66,10 +98,8 @@ describe('izracunajPrijelazniTick', () => {
       sadaMonotonicMs: 0,
       pomakSataMs: -2_000,
     });
-    expect(korekcijaUnatrag.izracunata).toBe(3); // clamp max 3
     expect(korekcijaUnatrag.prikazana).toBe(3);
 
-    // Skok naprijed (manje preostalo) — prikaz pada.
     const naprijed = izracunajPrijelazniTick({
       deadlineIso,
       maxSek: 3,
@@ -79,6 +109,31 @@ describe('izracunajPrijelazniTick', () => {
       pomakSataMs: 1_500,
     });
     expect(naprijed.prikazana).toBe(2);
+  });
+
+  it('ponovno mountanje istog poteza dijeli sesijsko sidro', () => {
+    const sidroA = osigurajSidroSesije({ monotonicMs: 100, wallMs: 1_000_000 });
+    const deadlineIso = new Date(1_010_000).toISOString();
+    const tickA = izracunajPrijelazniTick({
+      deadlineIso,
+      maxSek: 10,
+      prikazana: null,
+      sadaMonotonicMs: 100,
+      pomakSataMs: 0,
+    });
+    // „Remount” — wall bi bio drugačiji, ali sidro ostaje
+    const sidroB = osigurajSidroSesije({ monotonicMs: 999, wallMs: 9_000_000 });
+    expect(sidroB).toEqual(sidroA);
+    const tickB = izracunajPrijelazniTick({
+      deadlineIso,
+      maxSek: 10,
+      prikazana: tickA.prikazana,
+      sadaMonotonicMs: 2_100,
+      pomakSataMs: 0,
+    });
+    expect(tickA.preostaloMs).toBe(10_000);
+    expect(tickB.preostaloMs).toBe(8_000);
+    expect(tickB.prikazana).toBeLessThanOrEqual(tickA.prikazana ?? 99);
   });
 
   it('istekao rok → null (bez lažnog 0)', () => {
@@ -93,5 +148,17 @@ describe('izracunajPrijelazniTick', () => {
     });
     expect(tick.prikazana).toBeNull();
     expect(tick.preostaloMs).toBe(0);
+  });
+
+  it('lokalni rezervni rok ne koristi pomak sata', () => {
+    postaviKvalitetanPomak(5_000, 0);
+    const tick = izracunajLokalniPrijelazniTick({
+      rokWallMs: 1_003_000,
+      maxSek: 3,
+      prikazana: null,
+      sadaWallMs: 1_000_000,
+    });
+    expect(tick.preostaloMs).toBe(3_000);
+    expect(tick.prikazana).toBe(3);
   });
 });

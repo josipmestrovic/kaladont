@@ -10,7 +10,7 @@
     postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
-  import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
+  import { deltaDoIsoSesije, dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import {
     izracunajPrijelazniTick,
@@ -55,10 +55,15 @@
   const naslovLobbyja = 'Brza igra · Klasična pravila';
   const objasnjenjeLobbyja = 'Igra utječe na rang i mjesto na ljestvici.';
 
+  function najavaPocetkaZastarjela(pocetakIso: string): boolean {
+    const delta = deltaDoIsoSesije(pocetakIso, performance.now());
+    return delta == null || delta < -3000;
+  }
+
   function pokreniOdbrojavanje(pocetakIso: string, partijaId: string) {
     if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
     // Ustajala najava (npr. povratak u red nakon napuštene partije) ne smije katapultirati igrača
-    if (Date.parse(pocetakIso) - Date.now() < -3000) {
+    if (najavaPocetkaZastarjela(pocetakIso)) {
       return;
     }
     const sidro = novoSidroOdbrojavanja();
@@ -216,7 +221,7 @@
     };
     const naPocetakPartije = (pocetak: PocetakPartije) => {
       const mod = pocetak.mod ?? trazeneMod;
-      if (mod !== trazeneMod || Date.parse(pocetak.pocetakIso) < Date.now() - 3000) return;
+      if (mod !== trazeneMod || najavaPocetkaZastarjela(pocetak.pocetakIso)) return;
       // Lobby zadržava red ulaska iz red:stanje; shuffled sjedala vidi se tek na /partija.
       pokreniOdbrojavanje(pocetak.pocetakIso, pocetak.partijaId);
     };

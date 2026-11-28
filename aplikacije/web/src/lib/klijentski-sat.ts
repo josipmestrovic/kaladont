@@ -1,14 +1,23 @@
 /**
- * Zajednički klijentski sat (#177 Commit 3).
- * Monotonic elapsed + wall anchor + RTT/pasivni pomak → procijenjeno serversko „sada”.
- * Ne stvara paralelni autoritet: server i dalje objavljuje apsolutne ISO rokove.
+ * Zajednički klijentski sat (#177).
+ * Jedno sesijsko sidro (monotonic + wall) + RTT/pasivni pomak → procijenjeno serversko „sada”.
+ * Čiste funkcije ostaju deterministične; store je tanki runtime omotač.
  */
 
-/** Nakon ovog monotonic elapseda kvalitetni uzorak smatra se zastarjelim za pasivni refresh. */
+/** Nakon ovog monotonic elapseda uzorak (RTT ili pasivni) smatra se zastarjelim. */
 export const TTL_UZORKA_SATA_MS = 30_000;
 
 /** Max |Δpomak| po jednom pasivnom updateu (sprječava jitter). */
 export const MAX_PASIVNI_SKOK_POMAKA_MS = 250;
+
+/** RTT iznad ovoga se odbacuje kao nekvalitetan. */
+export const MAX_RTT_MS = 2_000;
+
+/** |wallΔ − monoΔ| iznad ovoga → wall skok tijekom mjerenja. */
+export const MAX_WALL_MONO_NESKLAD_MS = 75;
+
+/** Max |Δpomak| pri zamjeni još svježeg RTT uzorka lošijim/sličnim. */
+export const MAX_RTT_KOREKCIJA_MS = 500;
 
 export type KvalitetaUzorakaSata = 'nema' | 'pasivni' | 'rtt';
 
@@ -51,6 +60,22 @@ export function preostaloDoIso(ulaz: {
 }
 
 /**
+ * Predznačeni pomak do roka (istek − serverSada). Negativno = rok je prošao.
+ * Koristi se za „zastarjelu najavu”, ne za UI odbrojavanje.
+ */
+export function deltaDoIso(ulaz: {
+  istekIso: string;
+  pomakSataMs: number;
+  sadaMonotonicMs: number;
+  bazaMonotonicMs: number;
+  bazaWallMs: number;
+}): number | null {
+  const istek = Date.parse(ulaz.istekIso);
+  if (!Number.isFinite(istek)) return null;
+  return istek - procijenjenoServerSadaMs(ulaz);
+}
+
+/**
  * Prijelazna sekunda: ceil, clamp 1…maxSek, null kad rok istekao.
  * Bez lažnog 0.
  */
@@ -72,15 +97,98 @@ export function uskladiPrikazanuSekundu(ulaz: {
   return Math.min(ulaz.prikazana, ulaz.izracunata);
 }
 
-// --- Store pomaka (jedan po klijentskoj sesiji / partiji) ---
+export type RttUzorakUlaz = {
+  serverVrijemeIso: string;
+  klijentSlanjeWallMs: number;
+  klijentPrijemWallMs: number;
+  klijentSlanjeMonoMs: number;
+  klijentPrijemMonoMs: number;
+};
+
+export type RttUzorakIshod =
+  | { ok: true; pomakMs: number; rttMs: number }
+  | {
+      ok: false;
+      razlog: 'nevaljan_timestamp' | 'nevaljan_rtt' | 'wall_mono_nesklad' | 'rtt_predug';
+    };
+
+/** Validacija RTT uzorka: monotonic RTT + usklađenost wall/mono + timestamp. */
+export function evaluirajRttUzorak(ulaz: RttUzorakUlaz): RttUzorakIshod {
+  const serverMs = Date.parse(ulaz.serverVrijemeIso);
+  if (!Number.isFinite(serverMs)) {
+    return { ok: false, razlog: 'nevaljan_timestamp' };
+  }
+
+  const rttMs = ulaz.klijentPrijemMonoMs - ulaz.klijentSlanjeMonoMs;
+  if (!Number.isFinite(rttMs) || rttMs < 0) {
+    return { ok: false, razlog: 'nevaljan_rtt' };
+  }
+  if (rttMs > MAX_RTT_MS) {
+    return { ok: false, razlog: 'rtt_predug' };
+  }
+
+  const wallDelta = ulaz.klijentPrijemWallMs - ulaz.klijentSlanjeWallMs;
+  if (!Number.isFinite(wallDelta) || Math.abs(wallDelta - rttMs) > MAX_WALL_MONO_NESKLAD_MS) {
+    return { ok: false, razlog: 'wall_mono_nesklad' };
+  }
+
+  const sredina = (ulaz.klijentSlanjeWallMs + ulaz.klijentPrijemWallMs) / 2;
+  return { ok: true, pomakMs: serverMs - sredina, rttMs };
+}
+
+export function smijePrihvatitiRttPomak(ulaz: {
+  noviPomakMs: number;
+  noviRttMs: number;
+  trenutniPomakMs: number;
+  trenutnaKvaliteta: KvalitetaUzorakaSata;
+  trenutniRttMs: number | null;
+  uzorakZastarjeo: boolean;
+  /** Generacija sata u trenutku slanja synca. */
+  generacijaSynca: number;
+  /** Trenutna generacija (nakon leave/nove partije raste). */
+  generacijaSata: number;
+}): boolean {
+  if (ulaz.generacijaSynca !== ulaz.generacijaSata) return false;
+  if (!Number.isFinite(ulaz.noviPomakMs) || !Number.isFinite(ulaz.noviRttMs)) return false;
+
+  if (ulaz.trenutnaKvaliteta !== 'rtt' || ulaz.uzorakZastarjeo) {
+    return true;
+  }
+
+  const trenutniRtt = ulaz.trenutniRttMs ?? Number.POSITIVE_INFINITY;
+  // Lošiji (duži) RTT ne smije pregaziti svježi bolji uzorak.
+  if (ulaz.noviRttMs > trenutniRtt * 1.25 && ulaz.noviRttMs > trenutniRtt + 50) {
+    return false;
+  }
+
+  const skok = Math.abs(ulaz.noviPomakMs - ulaz.trenutniPomakMs);
+  if (skok > MAX_RTT_KOREKCIJA_MS && ulaz.noviRttMs >= trenutniRtt) {
+    return false;
+  }
+
+  return true;
+}
+
+// --- Store (jedan po klijentskoj sesiji / životnom ciklusu partije) ---
 
 let pomakSataMs = 0;
 let kvaliteta: KvalitetaUzorakaSata = 'nema';
 let uzorakMonotonicMs = 0;
 let uzorakZastarjel = false;
+let zadnjiRttMs: number | null = null;
+let sidroSesije: SidroSata | null = null;
+let generacijaSata = 0;
+
+export function dohvatiGeneracijuSata(): number {
+  return generacijaSata;
+}
 
 export function dohvatiPomakSataMs(): number {
   return pomakSataMs;
+}
+
+export function dohvatiZadnjiRttMs(): number | null {
+  return zadnjiRttMs;
 }
 
 /** True kad postoji bilo kakav (RTT ili pasivni) uzorak. */
@@ -92,31 +200,84 @@ export function kvalitetaUzoraka(): KvalitetaUzorakaSata {
   return kvaliteta;
 }
 
+/** Jedno sidro za sve prikaze iste sesije/partije. */
+export function osigurajSidroSesije(sada?: {
+  monotonicMs: number;
+  wallMs: number;
+}): SidroSata {
+  if (!sidroSesije) {
+    if (sada) {
+      sidroSesije = uhvatiSidroSata(sada);
+    } else {
+      const monotonicMs =
+        typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? performance.now()
+          : Date.now();
+      sidroSesije = uhvatiSidroSata({ monotonicMs, wallMs: Date.now() });
+    }
+  }
+  return sidroSesije;
+}
+
+export function dohvatiSidroSesije(): SidroSata | null {
+  return sidroSesije;
+}
+
 export function uzorakJeZastarjeo(sadaMonotonicMs: number): boolean {
   if (kvaliteta === 'nema') return true;
   if (uzorakZastarjel) return true;
-  if (kvaliteta === 'rtt' && sadaMonotonicMs - uzorakMonotonicMs > TTL_UZORKA_SATA_MS) {
-    return true;
-  }
-  return false;
+  return sadaMonotonicMs - uzorakMonotonicMs > TTL_UZORKA_SATA_MS;
 }
 
 export function obiljeziUzorakZastarjelim(): void {
   if (kvaliteta !== 'nema') uzorakZastarjel = true;
 }
 
-/** RTT ACK — uvijek ima prednost. */
-export function postaviKvalitetanPomak(pomakMs: number, sadaMonotonicMs: number): void {
-  if (!Number.isFinite(pomakMs)) return;
-  pomakSataMs = pomakMs;
+/**
+ * Pokušaj postaviti RTT pomak uz politiku kvalitete / generacije.
+ * @returns je li prihvaćen
+ */
+export function pokusajPostavitiKvalitetanPomak(ulaz: {
+  pomakMs: number;
+  rttMs: number;
+  sadaMonotonicMs: number;
+  generacijaSynca: number;
+}): boolean {
+  if (
+    !smijePrihvatitiRttPomak({
+      noviPomakMs: ulaz.pomakMs,
+      noviRttMs: ulaz.rttMs,
+      trenutniPomakMs: pomakSataMs,
+      trenutnaKvaliteta: kvaliteta,
+      trenutniRttMs: zadnjiRttMs,
+      uzorakZastarjeo: uzorakJeZastarjeo(ulaz.sadaMonotonicMs),
+      generacijaSynca: ulaz.generacijaSynca,
+      generacijaSata,
+    })
+  ) {
+    return false;
+  }
+  pomakSataMs = ulaz.pomakMs;
   kvaliteta = 'rtt';
-  uzorakMonotonicMs = sadaMonotonicMs;
+  uzorakMonotonicMs = ulaz.sadaMonotonicMs;
   uzorakZastarjel = false;
+  zadnjiRttMs = ulaz.rttMs;
+  return true;
+}
+
+/** @deprecated Koristi pokusajPostavitiKvalitetanPomak — zadržano za jednostavne testove. */
+export function postaviKvalitetanPomak(pomakMs: number, sadaMonotonicMs: number, rttMs = 0): void {
+  pokusajPostavitiKvalitetanPomak({
+    pomakMs,
+    rttMs,
+    sadaMonotonicMs,
+    generacijaSynca: generacijaSata,
+  });
 }
 
 /**
  * Pasivni serverVrijemeIso (jednosmjerno).
- * Smije postaviti/osvježiti samo ako nema RTT ili je RTT zastario; skok ograničen.
+ * Smije postaviti/osvježiti samo ako nema RTT ili je uzorak zastario; skok ograničen.
  */
 export function biljeziPasivniPomak(ulaz: {
   serverVrijemeIso: string;
@@ -147,16 +308,57 @@ export function biljeziPasivniPomak(ulaz: {
   kvaliteta = 'pasivni';
   uzorakMonotonicMs = ulaz.sadaMonotonicMs;
   uzorakZastarjel = false;
+  zadnjiRttMs = null;
 }
 
-/** Na napuštanje partije / novi partija:pocetak. */
+/** Preostalo uz sesijsko sidro + trenutni pomak (runtime). */
+export function preostaloDoIsoSesije(
+  istekIso: string,
+  sadaMonotonicMs: number,
+  pomakOverride?: number,
+): number {
+  const sidro = osigurajSidroSesije();
+  return preostaloDoIso({
+    istekIso,
+    pomakSataMs: pomakOverride ?? pomakSataMs,
+    sadaMonotonicMs,
+    bazaMonotonicMs: sidro.bazaMonotonicMs,
+    bazaWallMs: sidro.bazaWallMs,
+  });
+}
+
+export function deltaDoIsoSesije(
+  istekIso: string,
+  sadaMonotonicMs: number,
+  pomakOverride?: number,
+): number | null {
+  const sidro = osigurajSidroSesije();
+  return deltaDoIso({
+    istekIso,
+    pomakSataMs: pomakOverride ?? pomakSataMs,
+    sadaMonotonicMs,
+    bazaMonotonicMs: sidro.bazaMonotonicMs,
+    bazaWallMs: sidro.bazaWallMs,
+  });
+}
+
+/** Na napuštanje partije / stvarnu novu partiju — novo sidro + novi pomak. */
 export function resetirajSatPartije(): void {
   pomakSataMs = 0;
   kvaliteta = 'nema';
   uzorakMonotonicMs = 0;
   uzorakZastarjel = false;
+  zadnjiRttMs = null;
+  sidroSesije = null;
+  generacijaSata += 1;
 }
 
 export function resetirajKlijentskiSatZaTestove(): void {
-  resetirajSatPartije();
+  pomakSataMs = 0;
+  kvaliteta = 'nema';
+  uzorakMonotonicMs = 0;
+  uzorakZastarjel = false;
+  zadnjiRttMs = null;
+  sidroSesije = null;
+  generacijaSata = 0;
 }

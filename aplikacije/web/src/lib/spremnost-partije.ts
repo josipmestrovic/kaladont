@@ -1,5 +1,7 @@
 /** Spremnost partije odvojena od socket connect (#142 D). */
 
+import { evaluirajRttUzorak } from './klijentski-sat.js';
+
 export type SpremnostPartije = 'sinkronizacija' | 'spremna' | 'nedostupna';
 
 export function sljedecaSpremnostPartije(ulaz: {
@@ -44,14 +46,26 @@ export function odlukaNakonSyncSnimke(ulaz: {
   return 'prihvati_snimku';
 }
 
-/** Procjena pomaka serverova sata (ms): serverNow ≈ clientNow + pomak. */
+/**
+ * Procjena pomaka serverova sata (ms): serverNow ≈ clientNow + pomak.
+ * Za validirani RTT koristi evaluirajRttUzorak (monotonic + wall usklađenost).
+ * Ovaj tanki omotač zadržava stari potpis za jednostavne pozive/testove.
+ */
 export function pomakSataIzRtt(ulaz: {
   serverVrijemeIso: string;
   klijentSlanjeMs: number;
   klijentPrijemMs: number;
+  klijentSlanjeMonoMs?: number;
+  klijentPrijemMonoMs?: number;
 }): number {
-  const serverMs = Date.parse(ulaz.serverVrijemeIso);
-  if (!Number.isFinite(serverMs)) return 0;
-  const sredina = (ulaz.klijentSlanjeMs + ulaz.klijentPrijemMs) / 2;
-  return serverMs - sredina;
+  const mono0 = ulaz.klijentSlanjeMonoMs ?? ulaz.klijentSlanjeMs;
+  const mono1 = ulaz.klijentPrijemMonoMs ?? ulaz.klijentPrijemMs;
+  const ishod = evaluirajRttUzorak({
+    serverVrijemeIso: ulaz.serverVrijemeIso,
+    klijentSlanjeWallMs: ulaz.klijentSlanjeMs,
+    klijentPrijemWallMs: ulaz.klijentPrijemMs,
+    klijentSlanjeMonoMs: mono0,
+    klijentPrijemMonoMs: mono1,
+  });
+  return ishod.ok ? ishod.pomakMs : 0;
 }

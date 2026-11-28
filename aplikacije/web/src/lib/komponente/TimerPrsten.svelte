@@ -1,11 +1,15 @@
 <script lang="ts">
   /**
    * SVG prsten koji se prazni prema serverovom roku.
-   * Pomak sata iz RTT synca; proteklo preko performance.now() (#142 F).
+   * Zajedničko sidro + živi RTT pomak (#177).
    * Nula na UI ≠ eliminacija.
    */
   import { pustiAudio } from '$lib/audio-manager.js';
-  import { dohvatiPomakSataMs, imaUzorakSata } from '$lib/sinkronizacija-partije.js';
+  import {
+    dohvatiPomakSataMs,
+    imaUzorakSata,
+    osigurajSidroSesije,
+  } from '$lib/klijentski-sat.js';
   import { smijePustitiPredIstek } from '$lib/odbrojavanje-prikaz.js';
   import { preostaloMsPoteza } from '$lib/timer-poteza.js';
 
@@ -36,21 +40,26 @@
 
   $effect(() => {
     const trajanjeMs = Math.max(1, trajanjeSek * 1000);
-    const bazaMonotonicMs = performance.now();
-    const bazaWallMs = Date.now();
-    const fallbackPomak = Number.isFinite(Date.parse(serverVrijemeIso))
-      ? Date.parse(serverVrijemeIso) - bazaWallMs
-      : 0;
+    const sidro = osigurajSidroSesije();
+    void istekIso;
+    void serverVrijemeIso;
 
     const osvjezi = () => {
-      // Živi pomak — RTT koji stigne mid-potez odmah ulazi u računicu.
-      const pomakSataMs = imaUzorakSata() ? dohvatiPomakSataMs() : fallbackPomak;
+      const sadaMonotonicMs = performance.now();
+      let pomakSataMs = dohvatiPomakSataMs();
+      if (!imaUzorakSata()) {
+        const serverMs = Date.parse(serverVrijemeIso);
+        if (Number.isFinite(serverMs)) {
+          const wallSada = sidro.bazaWallMs + (sadaMonotonicMs - sidro.bazaMonotonicMs);
+          pomakSataMs = serverMs - wallSada;
+        }
+      }
       const preostaloMs = preostaloMsPoteza({
         istekIso,
         pomakSataMs,
-        sadaMonotonicMs: performance.now(),
-        bazaMonotonicMs,
-        bazaWallMs,
+        sadaMonotonicMs,
+        bazaMonotonicMs: sidro.bazaMonotonicMs,
+        bazaWallMs: sidro.bazaWallMs,
       });
       preostaliUdio = Math.max(0, Math.min(1, preostaloMs / trajanjeMs));
       preostaleSekunde = Math.max(0, Math.ceil(preostaloMs / 1000));

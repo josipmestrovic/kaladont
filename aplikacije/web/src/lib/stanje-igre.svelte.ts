@@ -27,6 +27,7 @@ import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efek
 import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
 import { resetirajSatPartije } from './klijentski-sat.js';
 import { resetirajOdbrojavanjeZvukoveZaPartiju } from './odbrojavanje-prikaz.js';
+import { odlukaPrijemaPocetkaPartije } from './pocetak-partije.js';
 import {
   biljeziPasivniServerVrijeme,
   oznaciSatZaOsvjezavanje,
@@ -487,35 +488,76 @@ export function pokreniSlusateljeIgre(): void {
   });
 
   socket.on('partija:pocetak', (p) => {
+    const odluka = odlukaPrijemaPocetkaPartije({
+      trenutniPartijaId: stanje.partijaId,
+      noviPartijaId: p.partijaId,
+      runda: stanje.runda,
+      turnToken: stanje.turnToken,
+      faza: stanje.faza,
+    });
+    // Zakašnjela najava ne smije vratiti aktivnu partiju na rundu 0.
+    if (odluka === 'ignoriraj') return;
+
     napustioPartiju = false;
-    odsviranPocetakZaPartijuId = null;
-    zadnjiDokazIzazovId = null;
     pendingReakcije = pendingReakcije.filter((r) => r.partijaId === p.partijaId);
     oznaciPartijuDostupnom();
-    brojOdbijenihNaPotezu = 0;
-    resetirajSatPartije();
-    resetirajOdbrojavanjeZvukoveZaPartiju(p.partijaId);
+
+    if (odluka === 'nova_partija') {
+      const stariId = stanje.partijaId ?? undefined;
+      odsviranPocetakZaPartijuId = null;
+      zadnjiDokazIzazovId = null;
+      brojOdbijenihNaPotezu = 0;
+      resetirajSatPartije();
+      if (stariId) resetirajOdbrojavanjeZvukoveZaPartiju(stariId);
+      // Ne briši tickove nove partije — lobby je već mogao odsvirati 3-2-1.
+    }
+
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'receive_pocetak',
         partijaId: p.partijaId,
         faza: 'pocetak',
         deadlineIso: p.pocetakIso,
-        detalj: p.kontekst ?? 'nepoznato',
+        detalj: `${p.kontekst ?? 'nepoznato'}|${odluka}`,
       });
     }
+
+    // Osvjezi predstart / nova partija: ista polja, bez resetiranja sidra/SFX na duplikatu.
     stanje.partijaId = p.partijaId;
     stanje.mojIgracId = p.mojIgracId;
     stanje.sjedala = p.sjedala;
+    stanje.serverVrijemeIso = p.serverVrijemeIso ?? stanje.serverVrijemeIso;
+    if (p.serverVrijemeIso) biljeziPasivniServerVrijeme(p.serverVrijemeIso);
+    stanje.pocetakPartijeIso = p.pocetakIso;
+    stanje.istekIzboraIso = p.pocetakIso;
+    stanje.sustavBiraRijec = true;
+    stanje.faza = 'sustav_bira';
+    stanje.mod = p.mod ?? null;
+    stanje.pravila = p.pravila ?? null;
+    stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
+    stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
+    stanje.jePrivatna = Boolean(p.jePrivatna);
+    stanje.kodSobe = p.kodSobe ?? null;
+    stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;
+    if (p.izazov) {
+      stanje.izazovMeta = p.izazov;
+      stanje.izazovChallengeId = p.izazov.challengeId;
+      stanje.goalProgress =
+        p.goalProgress ?? pocetniGoalProgressIzazova(p.izazov.challengeId);
+    } else if (stanje.kontekst !== 'izazov') {
+      stanje.izazovMeta = null;
+      stanje.goalProgress = null;
+    } else {
+      stanje.goalProgress = p.goalProgress ?? null;
+    }
+
+    if (odluka === 'osvjezi_predstart') return;
+
     stanje.turnToken = null;
     stanje.verzijaStanja = 0;
     vidjeniDogadajiEfekata.clear();
     stanje.naPotezuId = null;
     stanje.istekPotezaIso = null;
-    // Ne upisuj lokalni Date kao server vrijeme — koristi payload / RTT.
-    stanje.serverVrijemeIso = p.serverVrijemeIso ?? '';
-    if (p.serverVrijemeIso) biljeziPasivniServerVrijeme(p.serverVrijemeIso);
-    stanje.pocetakPartijeIso = p.pocetakIso;
     stanje.runda = 0;
     stanje.trazenaSlova = null;
     stanje.brojIskoristenih = 0;
@@ -534,40 +576,16 @@ export function pokreniSlusateljeIgre(): void {
     if (timerKonfetaIskustva) clearTimeout(timerKonfetaIskustva);
     timerKonfetaIskustva = null;
     stanje.poruka = null;
-    // Pre-start: blokiraj unos; UI razlikuje početni overlay od međurundi preko runda === 0.
-    stanje.sustavBiraRijec = true;
-    stanje.istekIzboraIso = p.pocetakIso;
-    stanje.faza = 'sustav_bira';
     stanje.zadnjaRijec = null;
     stanje.zadnjaRijecIgracId = null;
     stanje.zadnjaRijecVrsta = null;
-    stanje.mod = p.mod ?? null;
-    stanje.pravila = p.pravila ?? null;
-    stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
     ocistiDokazHold();
     if (timerIshodDokaza) clearTimeout(timerIshodDokaza);
     timerIshodDokaza = null;
     stanje.dokaz = null;
     stanje.ishodDokazaPoruka = null;
-    stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
     stanje.treningNeaktivnost = null;
-    stanje.jePrivatna = Boolean(p.jePrivatna);
-    stanje.kodSobe = p.kodSobe ?? null;
-    // Mora stići prije prvog potez:prihvacen — inače prazan istek izgleda kao ubojita riječ.
-    stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;
     stanje.izazovTerminal = null;
-    if (p.izazov) {
-      stanje.izazovMeta = p.izazov;
-      stanje.izazovChallengeId = p.izazov.challengeId;
-      // Odmah katalogski uvjeti — ne čekaj prvi potez / partija:stanje.
-      stanje.goalProgress =
-        p.goalProgress ?? pocetniGoalProgressIzazova(p.izazov.challengeId);
-    } else if (stanje.kontekst !== 'izazov') {
-      stanje.izazovMeta = null;
-      stanje.goalProgress = null;
-    } else {
-      stanje.goalProgress = p.goalProgress ?? null;
-    }
   });
 
   socket.on('partija:stanje', primijeniStanjePartije);
