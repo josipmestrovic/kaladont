@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
 
 export type AudioDogadaj =
   | 'ulazak-u-sobu'
@@ -268,6 +269,15 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
 
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let naCanPlay: (() => void) | null = null;
+    const mjeriOdbrojavanje = dogadaj === 'odbrojavanje-single-count-sound' && dijagnostikaAktivna();
+    const tRequest = mjeriOdbrojavanje ? performance.now() : 0;
+    if (mjeriOdbrojavanje) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'audio_request',
+        readyState: zvuk.readyState,
+        detalj: dogadaj,
+      });
+    }
     const josAktivan = () => playGeneracija.get(zvuk) === generacija && aktivniZvukovi.has(zvuk);
     const skiniSlusatelje = () => {
       if (retryTimer !== null) {
@@ -297,12 +307,31 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
 
     const pokreni = () => {
       if (!josAktivan()) return;
-      void zvuk.play().catch(() => {
+      void zvuk
+        .play()
+        .then(() => {
+          if (!mjeriOdbrojavanje || !josAktivan()) return;
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'audio_playing',
+            readyState: zvuk.readyState,
+            durationMs: Math.round(performance.now() - tRequest),
+            detalj: dogadaj,
+          });
+        })
+        .catch(() => {
         // pause()/novi pustiAudio odbija stari play — ne load() jer to abortira noviji play.
         if (!josAktivan()) return;
         if (zvuk.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
           ocisti();
           return;
+        }
+        if (mjeriOdbrojavanje) {
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'audio_retry',
+            readyState: zvuk.readyState,
+            durationMs: Math.round(performance.now() - tRequest),
+            detalj: dogadaj,
+          });
         }
         // Buffer još nije spreman — jedan load + canplay retry s timeoutom.
         naCanPlay = () => {
@@ -312,9 +341,20 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
           }
           naCanPlay = null;
           if (!josAktivan()) return;
-          void zvuk.play().catch(() => {
-            if (josAktivan()) ocisti();
-          });
+          void zvuk
+            .play()
+            .then(() => {
+              if (!mjeriOdbrojavanje || !josAktivan()) return;
+              zabiljeziKlijentskoOdbrojavanje({
+                dogadaj: 'audio_playing',
+                readyState: zvuk.readyState,
+                durationMs: Math.round(performance.now() - tRequest),
+                detalj: `${dogadaj}:retry`,
+              });
+            })
+            .catch(() => {
+              if (josAktivan()) ocisti();
+            });
         };
         zvuk.addEventListener('canplay', naCanPlay, { once: true });
         try {

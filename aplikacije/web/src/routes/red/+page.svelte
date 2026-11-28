@@ -5,6 +5,10 @@
   import Zanimljivosti from '$lib/komponente/Zanimljivosti.svelte';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, pustiAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
+  import {
+    dijagnostikaAktivna,
+    zabiljeziKlijentskoOdbrojavanje,
+  } from '$lib/dijagnostika-odbrojavanja.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
@@ -49,10 +53,33 @@
     if (pocetakMs - Date.now() < -3000) {
       return;
     }
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'countdown_mount',
+        partijaId,
+        faza: 'pocetak',
+        deadlineIso: pocetakIso,
+        putanja: '/red',
+      });
+    }
     let zadnjaOdsviranaSek = Number.POSITIVE_INFINITY;
+    let zadnjiBroj: number | null = null;
     const azuriraj = () => {
-      const preostalo = Math.max(0, Math.ceil((pocetakMs - Date.now()) / 1000));
+      const preostaloMs = pocetakMs - Date.now();
+      const preostalo = Math.max(0, Math.ceil(preostaloMs / 1000));
       countdown = preostalo;
+      if (dijagnostikaAktivna() && preostalo !== zadnjiBroj) {
+        zadnjiBroj = preostalo;
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'tick',
+          partijaId,
+          faza: 'pocetak',
+          deadlineIso: pocetakIso,
+          broj: preostalo,
+          preostaloMsDateNow: preostaloMs,
+          detalj: 'broj_promjena',
+        });
+      }
       if (preostalo > 0 && preostalo < zadnjaOdsviranaSek) {
         zadnjaOdsviranaSek = preostalo;
         pustiAudio('odbrojavanje-single-count-sound');
@@ -63,7 +90,27 @@
         igra.pocetakPartijeIso = null; // najava je potrošena - točno jedna navigacija po najavi
         // pocetak-partije svira stanje-igre na runda-otvorena (runda 1), ne ovdje —
         // early goto na runda-otvorena/stanje inače ugasi countdown prije ovog poziva.
-        void goto(`/partija/${partijaId}`);
+        if (dijagnostikaAktivna()) {
+          zabiljeziKlijentskoOdbrojavanje({
+            dogadaj: 'goto_start',
+            partijaId,
+            faza: 'pocetak',
+            deadlineIso: pocetakIso,
+            putanja: `/partija/${partijaId}`,
+            detalj: 'red_countdown_istek',
+          });
+        }
+        void goto(`/partija/${partijaId}`).then(() => {
+          if (dijagnostikaAktivna()) {
+            zabiljeziKlijentskoOdbrojavanje({
+              dogadaj: 'goto_end',
+              partijaId,
+              faza: 'pocetak',
+              deadlineIso: pocetakIso,
+              putanja: `/partija/${partijaId}`,
+            });
+          }
+        });
       }
     };
     odbrojavanjePartije = setInterval(azuriraj, 250);

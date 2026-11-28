@@ -24,6 +24,10 @@
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import {
+    dijagnostikaAktivna,
+    zabiljeziKlijentskoOdbrojavanje,
+  } from '$lib/dijagnostika-odbrojavanja.js';
+  import {
     ApiGreska,
     dohvatiKatalogIzazova,
     noviRequestIdIzazova,
@@ -34,6 +38,29 @@
     zadaniLevelIzazova,
   } from '$lib/izazovi-klijent.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
+
+  function idiNaPartijuIzazova(partijaId: string, izvor: string) {
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'goto_start',
+        partijaId,
+        faza: 'pocetak',
+        putanja: `/partija/${partijaId}`,
+        detalj: izvor,
+      });
+    }
+    void goto(`/partija/${partijaId}`).then(() => {
+      if (dijagnostikaAktivna()) {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'goto_end',
+          partijaId,
+          faza: 'pocetak',
+          putanja: `/partija/${partijaId}`,
+          detalj: izvor,
+        });
+      }
+    });
+  }
 
   const UKUPNO_IZAZOVA = 60;
 
@@ -237,7 +264,7 @@
       timeoutPotvrde = null;
       if (ishod.rezerviran) {
         if (ishod.partijaId && ishod.pokrenut) {
-          void goto(`/partija/${ishod.partijaId}`);
+          idiNaPartijuIzazova(ishod.partijaId, 'izazov_ack');
           return;
         }
         if (ishod.pokrenut === false) {
@@ -253,7 +280,7 @@
       }
       startUTijeku = false;
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
-        void goto(`/partija/${igra.partijaId}`);
+        idiNaPartijuIzazova(igra.partijaId, 'izazov_vec_u_partiji');
         return;
       }
       startPoruka = porukaZaKodIzazova(ishod.kod, ishod.poruka);
@@ -276,7 +303,7 @@
     }
     spremiZadnjiChallengeId(aktivni.challengeId);
     igra.izazovChallengeId = aktivni.challengeId;
-    void goto(`/partija/${aktivni.partijaId}`);
+    idiNaPartijuIzazova(aktivni.partijaId, 'izazov_nastavi');
   }
 
   onMount(() => {
@@ -301,18 +328,18 @@
     const naPocetak = (pocetak: PocetakPartije) => {
       if (pocetak.kontekst !== 'izazov') return;
       startUTijeku = false;
-      void goto(`/partija/${pocetak.partijaId}`);
+      idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak');
     };
     const naStanje = (stanje: StanjePartije) => {
       if (stanje.kontekst === 'izazov' && !stanje.zavrsena) {
         startUTijeku = false;
-        void goto(`/partija/${stanje.partijaId}`);
+        idiNaPartijuIzazova(stanje.partijaId, 'izazov_stanje');
       }
     };
     const naRundu = (_runda: RundaOtvorena) => {
       if (igra.kontekst === 'izazov' && igra.partijaId) {
         startUTijeku = false;
-        void goto(`/partija/${igra.partijaId}`);
+        idiNaPartijuIzazova(igra.partijaId, 'izazov_runda');
       }
     };
     socket.on('partija:pocetak', naPocetak);

@@ -7,6 +7,10 @@
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import {
+    dijagnostikaAktivna,
+    zabiljeziKlijentskoOdbrojavanje,
+  } from '$lib/dijagnostika-odbrojavanja.js';
+  import {
     NAZIVI_PROFILA_BOTA,
     type PocetakPartije,
     type PotvrdaTreninga,
@@ -40,7 +44,26 @@
   function idiNaStol(partijaId: string) {
     if (!partijaId || navigiranPartijaId === partijaId) return;
     navigiranPartijaId = partijaId;
-    void goto(`/partija/${partijaId}`);
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'goto_start',
+        partijaId,
+        faza: 'pocetak',
+        putanja: `/partija/${partijaId}`,
+        detalj: 'zagrijavanje',
+      });
+    }
+    void goto(`/partija/${partijaId}`).then(() => {
+      if (dijagnostikaAktivna()) {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'goto_end',
+          partijaId,
+          faza: 'pocetak',
+          putanja: `/partija/${partijaId}`,
+          detalj: 'zagrijavanje',
+        });
+      }
+    });
   }
 
   function zapocni() {

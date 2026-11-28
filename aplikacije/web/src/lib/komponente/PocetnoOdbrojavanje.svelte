@@ -1,9 +1,15 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { pustiAudio } from '$lib/audio-manager.js';
+  import {
+    dijagnostikaAktivna,
+    zabiljeziKlijentskoOdbrojavanje,
+    zabiljeziPaintOdbrojavanja,
+  } from '$lib/dijagnostika-odbrojavanja.js';
+  import { dohvatiPomakSataMs, imaUzorakSata } from '$lib/sinkronizacija-partije.js';
 
   /** Autoritativni rok prve runde (ISO). */
-  let { rokIso }: { rokIso: string } = $props();
+  let { rokIso, partijaId = '' }: { rokIso: string; partijaId?: string } = $props();
 
   let broj = $state<number | null>(null);
   let intervalId: ReturnType<typeof setInterval> | null = null;
@@ -17,14 +23,48 @@
   }
 
   function azuriraj() {
-    const preostaloMs = new Date(rokIso).getTime() - Date.now();
+    const rokMs = new Date(rokIso).getTime();
+    const sada = Date.now();
+    const preostaloMs = rokMs - sada;
     if (preostaloMs <= 0) {
+      if (broj !== null && dijagnostikaAktivna()) {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'tick',
+          partijaId: partijaId || undefined,
+          faza: 'pocetak',
+          deadlineIso: rokIso,
+          broj: null,
+          preostaloMsDateNow: preostaloMs,
+          detalj: 'broj_promjena',
+        });
+      }
       broj = null;
       ocisti();
       return;
     }
     const preostaloSek = Math.min(3, Math.max(1, Math.ceil(preostaloMs / 1000)));
+    const brojPromijenjen = preostaloSek !== broj;
     broj = preostaloSek;
+    if (brojPromijenjen && dijagnostikaAktivna()) {
+      const pomak = imaUzorakSata() ? dohvatiPomakSataMs() : 0;
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'tick',
+        partijaId: partijaId || undefined,
+        faza: 'pocetak',
+        deadlineIso: rokIso,
+        broj: preostaloSek,
+        preostaloMsDateNow: preostaloMs,
+        preostaloMsPomakSata: rokMs - (sada + pomak),
+        pomakSataMs: pomak,
+        detalj: 'broj_promjena',
+      });
+      zabiljeziPaintOdbrojavanja({
+        partijaId: partijaId || undefined,
+        faza: 'pocetak',
+        deadlineIso: rokIso,
+        broj: preostaloSek,
+      });
+    }
     if (preostaloSek < zadnjaOdsviranaSek) {
       zadnjaOdsviranaSek = preostaloSek;
       pustiAudio('odbrojavanje-single-count-sound');
@@ -37,6 +77,14 @@
     if (!rokIso) {
       broj = null;
       return;
+    }
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'countdown_mount',
+        partijaId: partijaId || undefined,
+        faza: 'pocetak',
+        deadlineIso: rokIso,
+      });
     }
     azuriraj();
     intervalId = setInterval(azuriraj, 250);

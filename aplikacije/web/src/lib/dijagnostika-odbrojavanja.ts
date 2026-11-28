@@ -1,0 +1,380 @@
+/**
+ * Klijentska dijagnostika prijelaznih odbrojavanja (#177 Commit 1).
+ * Opt-in na staging/dev; produkcija uvijek no-op. Bez PII.
+ *
+ * Konzola (kad je okruženje dopušteno):
+ *   __kaladontDijagnostika.ukljuci()
+ *   __kaladontDijagnostika.iskljuci()
+ *   __kaladontDijagnostika.izvezi()
+ *   __kaladontDijagnostika.status()
+ */
+
+export type FazaOdbrojavanja = 'pocetak' | 'medurunda' | 'rezultati' | 'nepoznato';
+
+export type KlijentskiDogadajOdbrojavanja =
+  | 'receive_pocetak'
+  | 'receive_runda'
+  | 'goto_start'
+  | 'goto_end'
+  | 'route_mount'
+  | 'countdown_mount'
+  | 'tick'
+  | 'paint'
+  | 'longtask'
+  | 'audio_request'
+  | 'audio_playing'
+  | 'audio_retry'
+  | 'visibility'
+  | 'preload'
+  | 'rtt_pomak'
+  | 'session';
+
+export type OkruzenjeDijagnostike = 'development' | 'test' | 'staging' | 'production' | string;
+
+export type ZapisDijagnostike = {
+  tWallMs: number;
+  tPerfMs: number;
+  dogadaj: KlijentskiDogadajOdbrojavanja;
+  sesijaId: string;
+  okruzenje: string;
+  partijaId?: string;
+  faza?: FazaOdbrojavanja;
+  deadlineIso?: string;
+  traceId?: string;
+  putanja?: string;
+  broj?: number | null;
+  preostaloMsDateNow?: number;
+  preostaloMsPomakSata?: number;
+  pomakSataMs?: number;
+  rttMs?: number;
+  readyState?: number;
+  durationMs?: number;
+  visibilityState?: string;
+  detalj?: string;
+};
+
+const KLJUC_LS = 'kaladont_dijagnostika_odbrojavanja';
+const MAX_ZAPISA = 200;
+/** Konzolni log samo za rjeđe događaje — tick/paint ostaju u ring bufferu. */
+const DOGADJAJI_KONZOLE: ReadonlySet<KlijentskiDogadajOdbrojavanja> = new Set([
+  'session',
+  'receive_pocetak',
+  'receive_runda',
+  'goto_start',
+  'goto_end',
+  'route_mount',
+  'countdown_mount',
+  'longtask',
+  'audio_request',
+  'audio_playing',
+  'audio_retry',
+  'visibility',
+  'preload',
+  'rtt_pomak',
+]);
+
+let okruzenje: OkruzenjeDijagnostike = 'production';
+let optIn = false;
+let sesijaId = '';
+let ring: ZapisDijagnostike[] = [];
+let longTaskObserver: PerformanceObserver | null = null;
+let visibilitySlusa = false;
+let apiIzlozen = false;
+
+export const INVENTURA_PRIJELAZNIH_ODBROJAVANJA = {
+  pocetakPartijeMs: 3_000,
+  medurundaIzborSustavaMs: 5_000,
+  rezultatiJavnaPrivatnaIzazovMs: 8_000,
+  rezultatiTreningMs: 3_000,
+} as const;
+
+export function okruzenjeDopustaDijagnostiku(v: OkruzenjeDijagnostike): boolean {
+  return v === 'staging' || v === 'development';
+}
+
+export function traceIdOdbrojavanja(ulaz: {
+  partijaId: string;
+  faza: FazaOdbrojavanja;
+  deadlineIso: string;
+}): string {
+  return `${ulaz.partijaId}|${ulaz.faza}|${ulaz.deadlineIso}`;
+}
+
+export function dijagnostikaAktivna(): boolean {
+  return okruzenjeDopustaDijagnostiku(okruzenje) && optIn;
+}
+
+function procitajOptInIzSpremnika(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const q = new URLSearchParams(window.location.search).get('dijagnostika');
+    if (q === 'odbrojavanje' || q === '1' || q === 'true') {
+      window.localStorage.setItem(KLJUC_LS, '1');
+      return true;
+    }
+    if (q === '0' || q === 'off' || q === 'false') {
+      window.localStorage.removeItem(KLJUC_LS);
+      return false;
+    }
+    return window.localStorage.getItem(KLJUC_LS) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function osigurajSesiju(): void {
+  if (sesijaId) return;
+  sesijaId =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `s-${Date.now().toString(36)}`;
+}
+
+function pokreniLongTaskObserver(): void {
+  if (longTaskObserver || typeof PerformanceObserver === 'undefined') return;
+  try {
+    longTaskObserver = new PerformanceObserver((lista) => {
+      if (!dijagnostikaAktivna()) return;
+      for (const unos of lista.getEntries()) {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'longtask',
+          durationMs: Math.round(unos.duration),
+          detalj: unos.name || 'longtask',
+        });
+      }
+    });
+    longTaskObserver.observe({ type: 'longtask', buffered: true } as PerformanceObserverInit);
+  } catch {
+    longTaskObserver = null;
+  }
+}
+
+function zaustaviLongTaskObserver(): void {
+  longTaskObserver?.disconnect();
+  longTaskObserver = null;
+}
+
+function naVisibility(): void {
+  if (!dijagnostikaAktivna() || typeof document === 'undefined') return;
+  zabiljeziKlijentskoOdbrojavanje({
+    dogadaj: 'visibility',
+    visibilityState: document.visibilityState,
+  });
+}
+
+function pokreniVisibility(): void {
+  if (visibilitySlusa || typeof document === 'undefined') return;
+  document.addEventListener('visibilitychange', naVisibility);
+  visibilitySlusa = true;
+}
+
+function zaustaviVisibility(): void {
+  if (!visibilitySlusa || typeof document === 'undefined') return;
+  document.removeEventListener('visibilitychange', naVisibility);
+  visibilitySlusa = false;
+}
+
+function osvjeziPomocneObservers(): void {
+  if (dijagnostikaAktivna()) {
+    pokreniLongTaskObserver();
+    pokreniVisibility();
+  } else {
+    zaustaviLongTaskObserver();
+    zaustaviVisibility();
+  }
+}
+
+export type KaladontDijagnostikaApi = {
+  ukljuci: () => string;
+  iskljuci: () => string;
+  izvezi: () => string;
+  status: () => {
+    aktivna: boolean;
+    okruzenje: string;
+    optIn: boolean;
+    sesijaId: string;
+    brojZapisa: number;
+  };
+  isprazni: () => void;
+};
+
+function izveziJson(): string {
+  return JSON.stringify(
+    {
+      verzija: 1,
+      izvor: 'klijent',
+      izvezenoWallIso: new Date().toISOString(),
+      sesijaId,
+      okruzenje,
+      optIn,
+      aktivna: dijagnostikaAktivna(),
+      inventura: INVENTURA_PRIJELAZNIH_ODBROJAVANJA,
+      zapisi: ring,
+    },
+    null,
+    2,
+  );
+}
+
+function izloziApi(): void {
+  if (apiIzlozen || typeof window === 'undefined') return;
+  if (!okruzenjeDopustaDijagnostiku(okruzenje)) return;
+  const api: KaladontDijagnostikaApi = {
+    ukljuci: () => {
+      try {
+        window.localStorage.setItem(KLJUC_LS, '1');
+      } catch {
+        /* ignore */
+      }
+      optIn = true;
+      osigurajSesiju();
+      osvjeziPomocneObservers();
+      zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'session', detalj: 'ukljuci' });
+      return 'dijagnostika odbrojavanja uključena';
+    },
+    iskljuci: () => {
+      zabiljeziKlijentskoOdbrojavanje({ dogadaj: 'session', detalj: 'iskljuci' });
+      try {
+        window.localStorage.removeItem(KLJUC_LS);
+      } catch {
+        /* ignore */
+      }
+      optIn = false;
+      osvjeziPomocneObservers();
+      return 'dijagnostika odbrojavanja isključena';
+    },
+    izvezi: () => {
+      const json = izveziJson();
+      console.info('[odbrojavanje:izvoz]', json);
+      return json;
+    },
+    status: () => ({
+      aktivna: dijagnostikaAktivna(),
+      okruzenje,
+      optIn,
+      sesijaId,
+      brojZapisa: ring.length,
+    }),
+    isprazni: () => {
+      ring = [];
+    },
+  };
+  (window as unknown as { __kaladontDijagnostika?: KaladontDijagnostikaApi }).__kaladontDijagnostika =
+    api;
+  apiIzlozen = true;
+}
+
+/** Poziva se jednom iz root layouta s runtime `okruzenje` (ADR-012). */
+export function inicijalizirajDijagnostikuOdbrojavanja(ulaz: {
+  okruzenje: OkruzenjeDijagnostike;
+}): void {
+  if (typeof window === 'undefined') return;
+  okruzenje = ulaz.okruzenje;
+  if (!okruzenjeDopustaDijagnostiku(okruzenje)) {
+    optIn = false;
+    zaustaviLongTaskObserver();
+    zaustaviVisibility();
+    return;
+  }
+  optIn = procitajOptInIzSpremnika();
+  osigurajSesiju();
+  izloziApi();
+  osvjeziPomocneObservers();
+  if (optIn) {
+    zabiljeziKlijentskoOdbrojavanje({
+      dogadaj: 'session',
+      detalj: 'init',
+      putanja: window.location.pathname,
+    });
+  }
+}
+
+export function zabiljeziKlijentskoOdbrojavanje(
+  ulaz: Omit<ZapisDijagnostike, 'tWallMs' | 'tPerfMs' | 'sesijaId' | 'okruzenje' | 'traceId'> & {
+    partijaId?: string;
+    faza?: FazaOdbrojavanja;
+    deadlineIso?: string;
+  },
+): void {
+  if (!dijagnostikaAktivna()) return;
+  osigurajSesiju();
+  const zapis: ZapisDijagnostike = {
+    tWallMs: Date.now(),
+    tPerfMs: typeof performance !== 'undefined' ? performance.now() : 0,
+    sesijaId,
+    okruzenje,
+    dogadaj: ulaz.dogadaj,
+    ...(ulaz.partijaId ? { partijaId: ulaz.partijaId } : {}),
+    ...(ulaz.faza ? { faza: ulaz.faza } : {}),
+    ...(ulaz.deadlineIso ? { deadlineIso: ulaz.deadlineIso } : {}),
+    ...(ulaz.partijaId && ulaz.faza && ulaz.deadlineIso
+      ? {
+          traceId: traceIdOdbrojavanja({
+            partijaId: ulaz.partijaId,
+            faza: ulaz.faza,
+            deadlineIso: ulaz.deadlineIso,
+          }),
+        }
+      : {}),
+    ...(ulaz.putanja ? { putanja: ulaz.putanja } : {}),
+    ...(ulaz.broj !== undefined ? { broj: ulaz.broj } : {}),
+    ...(ulaz.preostaloMsDateNow !== undefined
+      ? { preostaloMsDateNow: ulaz.preostaloMsDateNow }
+      : {}),
+    ...(ulaz.preostaloMsPomakSata !== undefined
+      ? { preostaloMsPomakSata: ulaz.preostaloMsPomakSata }
+      : {}),
+    ...(ulaz.pomakSataMs !== undefined ? { pomakSataMs: ulaz.pomakSataMs } : {}),
+    ...(ulaz.rttMs !== undefined ? { rttMs: ulaz.rttMs } : {}),
+    ...(ulaz.readyState !== undefined ? { readyState: ulaz.readyState } : {}),
+    ...(ulaz.durationMs !== undefined ? { durationMs: ulaz.durationMs } : {}),
+    ...(ulaz.visibilityState ? { visibilityState: ulaz.visibilityState } : {}),
+    ...(ulaz.detalj ? { detalj: ulaz.detalj } : {}),
+  };
+  ring.push(zapis);
+  if (ring.length > MAX_ZAPISA) ring.splice(0, ring.length - MAX_ZAPISA);
+  if (DOGADJAJI_KONZOLE.has(ulaz.dogadaj) || ulaz.dogadaj === 'tick') {
+    // Tick: log samo kad se broj mijenja (detalj=broj_promjena) — manji utjecaj na mjerenje.
+    if (ulaz.dogadaj === 'tick' && ulaz.detalj !== 'broj_promjena') return;
+    console.info('[odbrojavanje]', JSON.stringify(zapis));
+  }
+}
+
+/** rAF aproksimacija sljedećeg painta nakon promjene broja. */
+export function zabiljeziPaintOdbrojavanja(ulaz: {
+  partijaId?: string;
+  faza?: FazaOdbrojavanja;
+  deadlineIso?: string;
+  broj: number | null;
+}): void {
+  if (!dijagnostikaAktivna() || typeof requestAnimationFrame === 'undefined') return;
+  const t0 = performance.now();
+  requestAnimationFrame(() => {
+    zabiljeziKlijentskoOdbrojavanje({
+      dogadaj: 'paint',
+      partijaId: ulaz.partijaId,
+      faza: ulaz.faza,
+      deadlineIso: ulaz.deadlineIso,
+      broj: ulaz.broj,
+      durationMs: Math.round(performance.now() - t0),
+    });
+  });
+}
+
+/** Test / izvoz bez window API-ja. */
+export function dohvatiRingDijagnostike(): readonly ZapisDijagnostike[] {
+  return ring;
+}
+
+export function resetirajDijagnostikuZaTestove(ulaz?: {
+  okruzenje?: OkruzenjeDijagnostike;
+  optIn?: boolean;
+}): void {
+  zaustaviLongTaskObserver();
+  zaustaviVisibility();
+  ring = [];
+  sesijaId = '';
+  apiIzlozen = false;
+  okruzenje = ulaz?.okruzenje ?? 'production';
+  optIn = ulaz?.optIn ?? false;
+}

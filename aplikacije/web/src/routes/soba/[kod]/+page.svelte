@@ -5,6 +5,10 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
+  import {
+    dijagnostikaAktivna,
+    zabiljeziKlijentskoOdbrojavanje,
+  } from '$lib/dijagnostika-odbrojavanja.js';
   import { ZADANI_PRAVILNIK, type PocetakPartije, type StanjePrivatneSobe, type VrstaRijeci } from 'zajednicko';
   import { nazivPravilnika } from '$lib/igraj-rute.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -47,7 +51,26 @@
     if (!partijaId || navigiranPartijaId === partijaId) return;
     navigiranPartijaId = partijaId;
     jeUPartiji = true;
-    void goto(`/partija/${partijaId}`);
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'goto_start',
+        partijaId,
+        faza: 'pocetak',
+        putanja: `/partija/${partijaId}`,
+        detalj: 'privatna_soba',
+      });
+    }
+    void goto(`/partija/${partijaId}`).then(() => {
+      if (dijagnostikaAktivna()) {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'goto_end',
+          partijaId,
+          faza: 'pocetak',
+          putanja: `/partija/${partijaId}`,
+          detalj: 'privatna_soba',
+        });
+      }
+    });
   }
 
   onMount(() => {

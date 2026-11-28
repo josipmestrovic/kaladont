@@ -26,6 +26,7 @@ import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
 import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
 import { biljeziPasivniServerVrijeme, sinkronizirajPartiju } from './sinkronizacija-partije.js';
+import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
 import { normalizirajIstekPotezaIso, timerAktivanIzSnimke } from './timer-poteza.js';
 import {
   dogadajPripadaAktivnojPartiji,
@@ -486,6 +487,15 @@ export function pokreniSlusateljeIgre(): void {
     pendingReakcije = pendingReakcije.filter((r) => r.partijaId === p.partijaId);
     oznaciPartijuDostupnom();
     brojOdbijenihNaPotezu = 0;
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'receive_pocetak',
+        partijaId: p.partijaId,
+        faza: 'pocetak',
+        deadlineIso: p.pocetakIso,
+        detalj: p.kontekst ?? 'nepoznato',
+      });
+    }
     stanje.partijaId = p.partijaId;
     stanje.mojIgracId = p.mojIgracId;
     stanje.sjedala = p.sjedala;
@@ -786,6 +796,14 @@ export function pokreniSlusateljeIgre(): void {
     }
     if (p.verzijaStanja != null && p.verzijaStanja > stanje.verzijaStanja) {
       stanje.verzijaStanja = p.verzijaStanja;
+    }
+    if (dijagnostikaAktivna()) {
+      zabiljeziKlijentskoOdbrojavanje({
+        dogadaj: 'receive_runda',
+        partijaId: p.partijaId ?? stanje.partijaId ?? undefined,
+        faza: p.runda === 1 ? 'pocetak' : 'medurunda',
+        detalj: `runda=${p.runda}`,
+      });
     }
     ocistiDokazHold();
     stanje.zadnjaNagrada = null;

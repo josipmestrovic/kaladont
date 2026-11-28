@@ -4,6 +4,7 @@
  */
 import type { PotvrdaNaredbePoteza, StanjePartije } from 'zajednicko';
 import type { KaladontSocket } from './socket.js';
+import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
 import {
   odlukaNakonSyncSnimke,
   pomakSataIzRtt,
@@ -91,6 +92,14 @@ export async function sinkronizirajPartiju(ulaz: {
         klijentPrijemMs: t1,
       });
       imaKvalitetanPomak = true;
+      if (dijagnostikaAktivna()) {
+        zabiljeziKlijentskoOdbrojavanje({
+          dogadaj: 'rtt_pomak',
+          partijaId: ulaz.partijaId,
+          pomakSataMs,
+          rttMs: t1 - t0,
+        });
+      }
     }
 
     if (!snimka) {

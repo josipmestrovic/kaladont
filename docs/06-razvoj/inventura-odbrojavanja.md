@@ -1,0 +1,67 @@
+# Inventura odbrojavanja (#177)
+
+Statička inventura prijelaznih odbrojavanja i upute za staging dijagnostiku (Commit 1). Funkcionalni rokovi (potez 30/15 s, dokaz, matchmaking, reconnect, bot tempo…) **nisu** predmet skraćivanja.
+
+## Prijelazna odbrojavanja (aktualni kod)
+
+| Prijelaz | Trajanje u kodu | Server izvor | Klijentski prikaz | Zvuk |
+| --- | ---: | --- | --- | --- |
+| Početak partije (svi konteksti) | 3000 ms | `ODGODA_POCETKA_PARTIJE_MS` → `pocetakIso` | Lobby `/red` ili `PocetnoOdbrojavanje` na stolu | `odbrojavanje-single-count-sound` po sekundi |
+| Nova runda / izbor sistemske riječi | 5000 ms | `TRAJANJE_IZBORA_SUSTAVA_MS` → `istekIzboraIso` | „Nova runda za…” na `/partija` | isto |
+| Rezultati javna / privatna / izazov | 8000 ms | `ODGODA_PRIKAZA_REZULTATA_MS` / izazov terminal | „Rezultati za…” | isto |
+| Rezultati Treninga | 3000 ms | `ODGODA_PRIKAZA_REZULTATA_TRENING_MS` | isto | isto |
+
+**Napomene o usklađenosti dokumenata:** `docs/05-ux-ui/ekrani.md` još spominje 6 s za privatni start; staging/prod Compose koristi 3000 ms. `protokol-poruka.md` ponegdje spominje 8 s za sustav-bira; motor koristi 5 s.
+
+## Funkcionalni rokovi (ne dirati u #177 zbog limata 5 s)
+
+- Potez: `TRAJANJE_POTEZA_MS` (staging/prod 30 s; izazov 15/30)
+- Dokazivanje nastavka, tolerancija prekida, neaktivnost treninga, hold sobe 15 s, retry spremanja rezultata
+
+## Dijagnostika — aktivacija
+
+### Server (staging Compose)
+
+- Env: `DIJAGNOSTIKA_ODBROJAVANJA=true` (u `docker-compose.staging.yml`).
+- Produkcija: flag **mora** biti `false`; boot baca grešku ako je `true`.
+- Logovi: `console.info('[odbrojavanje]', <json>)` — događaji `announce`, `schedule`, `fire`, `izbor_rijeci`, `runda_emit`.
+
+### Klijent (staging / lokalni development)
+
+Dvostruki prekidač: runtime `okruzenje` ∈ {`staging`,`development`} **i** opt-in.
+
+**Uključivanje**
+
+1. Otvori staging s queryjem: `?dijagnostika=odbrojavanje` (sprema se u `localStorage`), ili
+2. U konzoli: `__kaladontDijagnostika.ukljuci()`
+
+**Isključivanje**
+
+1. `?dijagnostika=0`, ili
+2. `__kaladontDijagnostika.iskljuci()`
+
+**Status / izvoz**
+
+```js
+__kaladontDijagnostika.status()
+__kaladontDijagnostika.izvezi()   // ispis + povrat JSON stringa ring buffera
+```
+
+Na produkciji API nije izložen; pozivi s queryjem nemaju učinka.
+
+## Reprodukcija mjerenja
+
+1. Zabilježi deploy SHA, uređaj, browser.
+2. Cold start Treninga, zatim warm; isto za Izazov.
+3. Usporedi Brzu igru (lobby countdown prije goto) i privatnu sobu.
+4. Uskladi server logove i klijentski izvoz po `traceId` = `partijaId|faza|deadlineIso`.
+5. Ne tvrdi uzrok dok nema staging tracea na ovom SHA-u.
+
+## Korelacija hipoteza
+
+| Hipoteza | Signatura |
+| --- | --- |
+| Clock skew | `preostaloMsDateNow` ≠ `preostaloMsPomakSata`; longtask≈0 |
+| Navigacija / kasni mount | `receive_pocetak` ranije, `goto_end`/`countdown_mount` tek kad preostaje &lt;2 s |
+| Main thread / render | `longtask` se poklapa s `preload` konfeti/chunk; `paint` kasni iza `tick` |
+| Audio | UI tick ritmičan, `audio_playing - audio_request` velik ili `audio_retry` |
