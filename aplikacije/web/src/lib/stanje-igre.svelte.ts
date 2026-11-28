@@ -28,6 +28,7 @@ import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
 import { resetirajSatPartije } from './klijentski-sat.js';
 import { resetirajOdbrojavanjeZvukoveZaPartiju } from './odbrojavanje-prikaz.js';
 import { odlukaPrijemaPocetkaPartije } from './pocetak-partije.js';
+import { oslobodiPripremuPocetka, potvrdiOdbrojavanjePocetka } from './priprema-pocetka.js';
 import {
   biljeziPasivniServerVrijeme,
   oznaciSatZaOsvjezavanje,
@@ -347,6 +348,18 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.jePrivatna = Boolean(p.jePrivatna);
   stanje.kodSobe = p.kodSobe ?? null;
   stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;
+  // Reconnect tijekom pripreme: ponovno pošalji partija:spreman ako rok još nije objavljen.
+  if (
+    stanje.fazaPocetka === 'priprema'
+    && !stanje.pocetakPartijeIso
+    && !p.istekIzboraIso
+    && (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
+    && p.partijaId
+  ) {
+    oslobodiPripremuPocetka(p.partijaId);
+  } else if (stanje.fazaPocetka === 'odbrojavanje' && p.partijaId && p.istekIzboraIso) {
+    potvrdiOdbrojavanjePocetka(p.partijaId);
+  }
   // Ako timer nije aktivan, rok mora biti null (ne prazan string / lažni prijelaz).
   if (!timerAktivanIzSnimke({
     timerAktivan: p.timerAktivan,
@@ -508,6 +521,21 @@ export function pokreniSlusateljeIgre(): void {
     // Zakašnjela najava ne smije vratiti aktivnu partiju na rundu 0.
     if (odluka === 'ignoriraj') return;
 
+    // Zakašnjela priprema ne smije vratiti već započeto odbrojavanje niti mijenjati rok.
+    const vecImaOdbrojavanje =
+      stanje.partijaId === p.partijaId
+      && (stanje.fazaPocetka === 'odbrojavanje' || Boolean(stanje.pocetakPartijeIso));
+    const dolaziPriprema = !p.pocetakIso || p.fazaPocetka === 'priprema';
+    if (vecImaOdbrojavanje && dolaziPriprema && !p.pocetakIso) return;
+    if (
+      vecImaOdbrojavanje
+      && p.pocetakIso
+      && stanje.pocetakPartijeIso
+      && stanje.pocetakPartijeIso !== p.pocetakIso
+    ) {
+      return;
+    }
+
     napustioPartiju = false;
     pendingReakcije = pendingReakcije.filter((r) => r.partijaId === p.partijaId);
     oznaciPartijuDostupnom();
@@ -533,6 +561,7 @@ export function pokreniSlusateljeIgre(): void {
     }
 
     // Osvjezi predstart / nova partija: ista polja, bez resetiranja sidra/SFX na duplikatu.
+
     stanje.partijaId = p.partijaId;
     stanje.mojIgracId = p.mojIgracId;
     stanje.sjedala = p.sjedala;
@@ -543,6 +572,9 @@ export function pokreniSlusateljeIgre(): void {
     // Client Ready priprema: null rok — ne pali 3-2-1 dok ne stigne odbrojavanje.
     stanje.pocetakPartijeIso = p.pocetakIso;
     stanje.istekIzboraIso = p.pocetakIso;
+    if (fazaPocetka === 'odbrojavanje' && p.pocetakIso) {
+      potvrdiOdbrojavanjePocetka(p.partijaId);
+    }
     stanje.sustavBiraRijec = true;
     stanje.faza = 'sustav_bira';
     stanje.mod = p.mod ?? null;

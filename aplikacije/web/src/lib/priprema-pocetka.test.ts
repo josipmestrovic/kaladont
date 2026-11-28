@@ -3,8 +3,10 @@ import {
   cekaClientReady,
   oslobodiPripremuPocetka,
   oznaciSpremanPoslan,
+  potvrdiOdbrojavanjePocetka,
   resetirajPripremuPocetkaZaTestove,
   smijePoslatiPartijaSpreman,
+  SPREMAN_RETRY_MS,
   vecPoslanSpremanZa,
 } from './priprema-pocetka.js';
 
@@ -40,12 +42,16 @@ describe('priprema-pocetka (#177 Client Ready)', () => {
     expect(smijePoslatiPartijaSpreman({ ...baza, rutaPartijaId: '' })).toBe(false);
   });
 
-  it('jedan emit po partiji; remount oslobađa', () => {
-    expect(smijePoslatiPartijaSpreman(baza)).toBe(true);
-    oznaciSpremanPoslan('p1');
-    expect(vecPoslanSpremanZa('p1')).toBe(true);
-    expect(smijePoslatiPartijaSpreman(baza)).toBe(false);
+  it('cooldown blokira dupli emit; nakon cooldowna retry; potvrda odbrojavanja trajno blokira', () => {
+    const t0 = 1_000_000;
+    expect(smijePoslatiPartijaSpreman(baza, t0)).toBe(true);
+    oznaciSpremanPoslan('p1', t0);
+    expect(vecPoslanSpremanZa('p1', t0)).toBe(true);
+    expect(smijePoslatiPartijaSpreman(baza, t0 + 10)).toBe(false);
+    expect(smijePoslatiPartijaSpreman(baza, t0 + SPREMAN_RETRY_MS)).toBe(true);
+    potvrdiOdbrojavanjePocetka('p1');
+    expect(smijePoslatiPartijaSpreman(baza, t0 + SPREMAN_RETRY_MS * 2)).toBe(false);
     oslobodiPripremuPocetka('p1');
-    expect(smijePoslatiPartijaSpreman(baza)).toBe(true);
+    expect(smijePoslatiPartijaSpreman(baza, t0 + SPREMAN_RETRY_MS * 3)).toBe(true);
   });
 });

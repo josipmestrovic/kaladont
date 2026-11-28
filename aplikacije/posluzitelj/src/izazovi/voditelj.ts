@@ -77,10 +77,16 @@ export interface OvisnostiVoditeljaIzazova {
       trajanjePotezaSek: number;
       izazovTimerPolitika?: { covjekMs: number; botMs: number };
       izazovMeta?: import('zajednicko').IzazovPartijaMeta;
+      /** Client Ready: attemptId za tehnički prekid prije registracije sesije. */
+      izazovAttemptId?: string;
     },
   ) => Promise<{ ishod: RezultatPokretanja; partijaId: string | null }>;
   /** Ako CAS u_tijeku ne uspije nakon starta motora — ukloni živi stol. */
   ponistiPartiju: (partijaId: string, poruka: string) => void;
+  /**
+   * Nakon CAS-a i registracije sesije — tek tada prihvaćaj partija:spreman i pokreni 5 s timeout.
+   */
+  otkljucajClientReady: (partijaId: string) => void;
   dohvatiIgracaZaStol: (igracId: string) => {
     igracId: string;
     vrsta: 'gost' | 'registriran' | 'admin';
@@ -154,6 +160,8 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     goalProgress: GoalProgress;
   } | null>;
   oznaciForsiranRazlog: (partijaId: string, razlog: RazlogNeuspjehaIzazova) => void;
+  /** Client Ready: tehnički prekid pripreme (timeout / napuštanje). */
+  prekiniPripremu: (partijaId: string, attemptIdHint?: string | null) => Promise<void>;
 } {
   const sesijePoPartiji = new Map<string, SesijaIzazova>();
   const sesijePoAttempt = new Map<string, SesijaIzazova>();
@@ -228,6 +236,7 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
         botAnalitika,
         trajanjePotezaSek,
         izazovTimerPolitika: { covjekMs, botMs },
+        izazovAttemptId: ulaz.attemptId,
         izazovMeta: {
           challengeId: snapshot.challengeId,
           level: snapshot.level ?? 1,
@@ -249,10 +258,12 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     try {
       uTijeku = await oznaciPokusajUTijeku(ulaz.attemptId, partijaId);
     } catch {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
       ovisnosti.ponistiPartiju(partijaId, 'Izazov nije moguće pokrenuti zbog greške pri spremanju.');
       return { ok: false, razlog: 'cas_u_tijeku_greska' };
     }
     if (!uTijeku) {
+      await prekiniPripremu(partijaId, ulaz.attemptId).catch(() => undefined);
       ovisnosti.ponistiPartiju(partijaId, 'Izazov nije moguće pokrenuti zbog greške pri spremanju.');
       return { ok: false, razlog: 'cas_u_tijeku_neuspjeh' };
     }
@@ -268,6 +279,8 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
     };
     sesijePoPartiji.set(partijaId, sesija);
     sesijePoAttempt.set(ulaz.attemptId, sesija);
+    // Tek nakon CAS-a + sesije — spremanost smije pokrenuti odbrojavanje.
+    ovisnosti.otkljucajClientReady(partijaId);
     return { ok: true, partijaId };
   }
 
@@ -399,14 +412,31 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
   /**
    * Client Ready timeout / napuštanje prije odbrojavanja — tehnicki_prekinuto
    * bez kazne i bez dupliciranja aktivnog pokušaja (#177 Commit 5).
+   * Radi i prije registracije sesije (attemptIdHint sa stola).
    */
-  async function prekiniPripremu(partijaId: string): Promise<void> {
+  async function prekiniPripremu(partijaId: string, attemptIdHint?: string | null): Promise<void> {
     const sesija = sesijePoPartiji.get(partijaId);
-    if (!sesija || sesija.zavrseno) return;
-    await oznaciTehnickiPrekinuto(sesija.attemptId);
-    sesija.zavrseno = true;
-    sesijePoPartiji.delete(partijaId);
-    sesijePoAttempt.delete(sesija.attemptId);
+    if (sesija?.zavrseno) return;
+    const attemptId = sesija?.attemptId ?? attemptIdHint ?? null;
+    if (!attemptId) return;
+    try {
+      await oznaciTehnickiPrekinuto(attemptId);
+    } catch (greska) {
+      // Boot recovery i dalje pokriva rezerviran/u_tijeku; ne bacaj dalje u motor.
+      console.error(`Tehnički prekid pripreme izazova nije upisan (${attemptId}):`, greska);
+    }
+    if (sesija) {
+      sesija.zavrseno = true;
+      sesijePoPartiji.delete(partijaId);
+      sesijePoAttempt.delete(sesija.attemptId);
+    } else {
+      const poAttempt = sesijePoAttempt.get(attemptId);
+      if (poAttempt) {
+        poAttempt.zavrseno = true;
+        sesijePoAttempt.delete(attemptId);
+        sesijePoPartiji.delete(poAttempt.partijaId);
+      }
+    }
   }
 
   return {

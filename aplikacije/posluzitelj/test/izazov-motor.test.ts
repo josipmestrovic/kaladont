@@ -267,6 +267,7 @@ describe('Izazov PR03 — motor start, timer, rani stop', () => {
     });
   }
 
+  /** Client Ready (#177): priprema → partija:spreman → odbrojavanje (odgoda 0 u ovom suiteu). */
   async function pokreniIzazov(challengeId: 'IZ-L1-DV-01' | 'IZ-L1-DV-03' | 'IZ-L1-DV-04' | 'IZ-L1-DV-05' | 'IZ-L1-TR-02' = 'IZ-L1-DV-01'): Promise<{
     socket: ClientSocket;
     igracId: string;
@@ -288,7 +289,16 @@ describe('Izazov PR03 — motor start, timer, rani stop', () => {
       seed: 'motor',
     });
 
-    const pocetakPromise = cekaj<PocetakPartije>(socket, 'partija:pocetak');
+    const pripremaPromise = cekaj<PocetakPartije>(
+      socket,
+      'partija:pocetak',
+      (p) => p.fazaPocetka === 'priprema' || p.pocetakIso == null,
+    );
+    const odbrojavanjePromise = cekaj<PocetakPartije>(
+      socket,
+      'partija:pocetak',
+      (p) => p.pocetakIso != null && (p.fazaPocetka === 'odbrojavanje' || p.fazaPocetka == null),
+    );
     const rundaPromise = cekaj<RundaOtvorena>(socket, 'partija:runda-otvorena');
     const motor = await posluzitelj.voditeljIzazova!.pokreniPartiju({
       attemptId: pokusaj.id,
@@ -297,8 +307,12 @@ describe('Izazov PR03 — motor start, timer, rani stop', () => {
     });
     expect(motor.ok).toBe(true);
     if (!motor.ok) throw new Error(motor.razlog);
+    const priprema = await pripremaPromise;
+    expect(priprema.partijaId).toBe(motor.partijaId);
+    // Tek nakon CAS + sesije (pokreniPartiju resolved) spreman smije pokrenuti odbrojavanje.
+    socket.emit('partija:spreman', { partijaId: motor.partijaId });
+    const pocetak = await odbrojavanjePromise;
     sat.unaprijedi(1);
-    const pocetak = await pocetakPromise;
     const runda = await rundaPromise;
     return {
       socket,
@@ -538,6 +552,157 @@ describe('Izazov PR03 — motor start, timer, rani stop', () => {
       }
       expect(redak?.status).toBe('neuspjeh');
       expect(redak?.reason).toBe('eliminiran');
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it('Client Ready: uspješan start izazova kroz pripremu', async () => {
+    const { socket, pocetak, attemptId } = await pokreniIzazov('IZ-L1-DV-01');
+    try {
+      expect(pocetak.fazaPocetka).toBe('odbrojavanje');
+      expect(pocetak.pocetakIso).toBeTruthy();
+      expect((await dohvatiPokusajPoId(attemptId))?.status).toBe('u_tijeku');
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it('Client Ready: timeout → tehnicki_prekinuto; novi pokušaj radi', async () => {
+    const gost = await stvoriGostSesiju();
+    igraciZaBrisanje.push(gost.igracId);
+    const socket = await spoji(gost.token);
+    try {
+      const definicija = definicijaIzazova('IZ-L1-DV-01');
+      const pokusaj = await umetniRezerviraniPokusaj({
+        igracId: gost.igracId,
+        requestId: randomUUID(),
+        definicija,
+        accountTypeAtStart: 'gost',
+        seed: 'timeout-ready',
+      });
+      const pripremaP = cekaj<PocetakPartije>(socket, 'partija:pocetak', (p) => p.fazaPocetka === 'priprema');
+      const ponistenaP = cekaj<{ partijaId: string }>(socket, 'partija:ponistena');
+      const motor = await posluzitelj.voditeljIzazova!.pokreniPartiju({
+        attemptId: pokusaj.id,
+        igracId: gost.igracId,
+        challengeId: 'IZ-L1-DV-01',
+      });
+      expect(motor.ok).toBe(true);
+      if (!motor.ok) throw new Error(motor.razlog);
+      await pripremaP;
+      sat.unaprijedi(5_000);
+      await ponistenaP;
+
+      let redak = await dohvatiPokusajPoId(pokusaj.id);
+      for (let i = 0; i < 40 && redak?.status === 'u_tijeku'; i += 1) {
+        await new Promise((r) => setTimeout(r, 50));
+        redak = await dohvatiPokusajPoId(pokusaj.id);
+      }
+      expect(redak?.status).toBe('tehnicki_prekinuto');
+
+      const pokusaj2 = await umetniRezerviraniPokusaj({
+        igracId: gost.igracId,
+        requestId: randomUUID(),
+        definicija,
+        accountTypeAtStart: 'gost',
+        seed: 'timeout-retry',
+      });
+      const { socket: s2, attemptId } = await (async () => {
+        // Reuse helper path with already-connected semantics via fresh start.
+        const priprema2 = cekaj<PocetakPartije>(socket, 'partija:pocetak', (p) => p.fazaPocetka === 'priprema');
+        const odb2 = cekaj<PocetakPartije>(socket, 'partija:pocetak', (p) => p.pocetakIso != null);
+        const runda2 = cekaj<RundaOtvorena>(socket, 'partija:runda-otvorena');
+        const m2 = await posluzitelj.voditeljIzazova!.pokreniPartiju({
+          attemptId: pokusaj2.id,
+          igracId: gost.igracId,
+          challengeId: 'IZ-L1-DV-01',
+        });
+        expect(m2.ok).toBe(true);
+        if (!m2.ok) throw new Error(m2.razlog);
+        await priprema2;
+        socket.emit('partija:spreman', { partijaId: m2.partijaId });
+        await odb2;
+        sat.unaprijedi(1);
+        await runda2;
+        return { socket, attemptId: pokusaj2.id };
+      })();
+      expect((await dohvatiPokusajPoId(attemptId))?.status).toBe('u_tijeku');
+      void s2;
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it('Client Ready: napuštanje tijekom pripreme → tehnicki_prekinuto', async () => {
+    const gost = await stvoriGostSesiju();
+    igraciZaBrisanje.push(gost.igracId);
+    const socket = await spoji(gost.token);
+    try {
+      const definicija = definicijaIzazova('IZ-L1-DV-01');
+      const pokusaj = await umetniRezerviraniPokusaj({
+        igracId: gost.igracId,
+        requestId: randomUUID(),
+        definicija,
+        accountTypeAtStart: 'gost',
+        seed: 'leave-prep',
+      });
+      const pripremaP = cekaj<PocetakPartije>(socket, 'partija:pocetak', (p) => p.fazaPocetka === 'priprema');
+      const ponistenaP = cekaj<{ partijaId: string }>(socket, 'partija:ponistena');
+      const motor = await posluzitelj.voditeljIzazova!.pokreniPartiju({
+        attemptId: pokusaj.id,
+        igracId: gost.igracId,
+        challengeId: 'IZ-L1-DV-01',
+      });
+      expect(motor.ok).toBe(true);
+      await pripremaP;
+      socket.emit('partija:izadji');
+      await ponistenaP;
+      let redak = await dohvatiPokusajPoId(pokusaj.id);
+      for (let i = 0; i < 40 && redak?.status === 'u_tijeku'; i += 1) {
+        await new Promise((r) => setTimeout(r, 50));
+        redak = await dohvatiPokusajPoId(pokusaj.id);
+      }
+      expect(redak?.status).toBe('tehnicki_prekinuto');
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it('Client Ready: rani spreman prije unlocka + retry nakon CAS-a', async () => {
+    const gost = await stvoriGostSesiju();
+    igraciZaBrisanje.push(gost.igracId);
+    const socket = await spoji(gost.token);
+    try {
+      const definicija = definicijaIzazova('IZ-L1-DV-01');
+      const pokusaj = await umetniRezerviraniPokusaj({
+        igracId: gost.igracId,
+        requestId: randomUUID(),
+        definicija,
+        accountTypeAtStart: 'gost',
+        seed: 'slow-cas',
+      });
+      const pripremaP = cekaj<PocetakPartije>(socket, 'partija:pocetak', (p) => p.fazaPocetka === 'priprema');
+      const odbrojavanjeP = cekaj<PocetakPartije>(socket, 'partija:pocetak', (p) => p.pocetakIso != null);
+      const rundaP = cekaj<RundaOtvorena>(socket, 'partija:runda-otvorena');
+
+      const motorP = posluzitelj.voditeljIzazova!.pokreniPartiju({
+        attemptId: pokusaj.id,
+        igracId: gost.igracId,
+        challengeId: 'IZ-L1-DV-01',
+      });
+      const priprema = await pripremaP;
+      // Rani emit u utrci s CAS-om — može biti odbačen ako unlock još nije gotov.
+      socket.emit('partija:spreman', { partijaId: priprema.partijaId });
+      const motor = await motorP;
+      expect(motor.ok).toBe(true);
+      if (!motor.ok) throw new Error(motor.razlog);
+      // Idempotentni retry nakon što je sesija registrirana.
+      socket.emit('partija:spreman', { partijaId: motor.partijaId });
+      const odb = await odbrojavanjeP;
+      expect(odb.pocetakIso).toBeTruthy();
+      sat.unaprijedi(1);
+      await rundaP;
     } finally {
       socket.disconnect();
     }

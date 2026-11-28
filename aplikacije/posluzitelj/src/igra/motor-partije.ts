@@ -195,7 +195,7 @@ export interface PostavkeMotoraPartije {
    * Prekid pripreme Izazova prije objave odbrojavanja (timeout / napuštanje) —
    * CAS pokušaja u tehnicki_prekinuto radi čistog retryja.
    */
-  naPrekidPripremeIzazova?: (partijaId: string) => void | Promise<void>;
+  naPrekidPripremeIzazova?: (partijaId: string, attemptIdHint?: string | null) => void | Promise<void>;
   tolerancijaPrekidaMs?: number;
   odgodaObradePrekidaMs?: number;
   zadrzavanjeSobeNakonKrajaMs?: number;
@@ -389,7 +389,14 @@ interface StanjeStola {
   fazaPocetka: FazaPocetkaPartije;
   /** Jednom true nakon objave autoritativnog pocetakIso — sprječava ponovni start. */
   pocetakOdbrojavanjaObjavljen: boolean;
+  /**
+   * false dok Izazov nije završio CAS + sesiju; Trening true odmah.
+   * partija:spreman i ready-timeout tek kad je true.
+   */
+  clientReadyPrihvatljiv: boolean;
   spremanostHandle: SatHandle | null;
+  /** Attempt za tehnički prekid prije/bez sesije voditelja. */
+  izazovAttemptId: string | null;
   eliminacije: Eliminacija[];
   eliminacijeBrojac: Map<string, number>;
   zadnjiPotezi: Map<string, number[]>;
@@ -1398,6 +1405,21 @@ export function stvoriUpraviteljPartija(
     }
   }
 
+  function zakaziTimeoutSpremnosti(stanje: StanjeStola): void {
+    if (stanje.spremanostHandle || stanje.pocetakOdbrojavanjaObjavljen || stanje.zavrsena) return;
+    if (!stanje.clientReadyPrihvatljiv) return;
+    stanje.spremanostHandle = sat.zakazi(() => {
+      stanje.spremanostHandle = null;
+      if (stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen || !stanje.clientReadyPrihvatljiv) return;
+      if (stanje.fazaPocetka !== 'priprema') return;
+      prekiniPripremuPocetka(
+        stanje,
+        'Igra nije započela jer sučelje nije bilo spremno na vrijeme. Pokušaj ponovno.',
+      );
+    }, maxCekanjeSpremnostiPocetkaMs);
+    stanje.spremanostHandle.unref();
+  }
+
   /** Prekid Client Ready pripreme (timeout / napuštanje) — bez pokretanja odbrojavanja. */
   function prekiniPripremuPocetka(
     stanje: StanjeStola,
@@ -1420,7 +1442,9 @@ export function stvoriUpraviteljPartija(
       });
     }
     if (stanje.kontekst === 'izazov') {
-      void Promise.resolve(postavke.naPrekidPripremeIzazova?.(stanje.partijaId)).catch((greska) => {
+      void Promise.resolve(
+        postavke.naPrekidPripremeIzazova?.(stanje.partijaId, stanje.izazovAttemptId),
+      ).catch((greska) => {
         console.error(`Neuspio tehnicki prekid pripreme izazova ${stanje.partijaId}:`, greska);
       });
     }
@@ -1433,6 +1457,9 @@ export function stvoriUpraviteljPartija(
    */
   function objaviPocetnoOdbrojavanje(stanje: StanjeStola): boolean {
     if (stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen || stanje.izborHandle) return false;
+    if (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov') {
+      if (!stanje.clientReadyPrihvatljiv || stanje.fazaPocetka !== 'priprema') return false;
+    }
     if (stanje.spremanostHandle) {
       sat.otkazi(stanje.spremanostHandle);
       stanje.spremanostHandle = null;
@@ -1443,6 +1470,7 @@ export function stvoriUpraviteljPartija(
     stanje.pocetakOdbrojavanjaObjavljen = true;
     stanje.fazaPocetka = 'odbrojavanje';
     stanje.istekIzboraIso = pocetakIso;
+    povecajVerzijuStanja(stanje);
     const poruka = izgradiPocetakPoruku(stanje, pocetakIso, 'odbrojavanje');
     emitirajPocetakSvima(stanje, poruka);
     postavke.naPocetakPartijeZaBotove?.(
@@ -1490,10 +1518,15 @@ export function stvoriUpraviteljPartija(
     return true;
   }
 
-  /** Trening/Izazov: emit pripreme + timeout spremnosti; odbrojavanje tek na partija:spreman. */
-  function pokreniPripremuPocetka(stanje: StanjeStola): void {
+  /**
+   * Trening/Izazov: emit pripreme. Timeout i prihvat spremnosti tek kad je
+   * `otkljucajSpremnost` true (Trening odmah; Izazov nakon CAS-a).
+   */
+  function pokreniPripremuPocetka(stanje: StanjeStola, otkljucajSpremnost: boolean): void {
     stanje.fazaPocetka = 'priprema';
     stanje.istekIzboraIso = null;
+    stanje.clientReadyPrihvatljiv = otkljucajSpremnost;
+    povecajVerzijuStanja(stanje);
     const poruka = izgradiPocetakPoruku(stanje, null, 'priprema');
     emitirajPocetakSvima(stanje, poruka);
     zabiljeziServerskoOdbrojavanje({
@@ -1504,26 +1537,44 @@ export function stvoriUpraviteljPartija(
       serverNowMs: sat.sada(),
       odgodaMs: maxCekanjeSpremnostiPocetkaMs,
     });
-    stanje.spremanostHandle = sat.zakazi(() => {
-      stanje.spremanostHandle = null;
-      prekiniPripremuPocetka(
-        stanje,
-        'Igra nije započela jer sučelje nije bilo spremno na vrijeme. Pokušaj ponovno.',
-      );
-    }, maxCekanjeSpremnostiPocetkaMs);
-    stanje.spremanostHandle.unref();
+    if (otkljucajSpremnost) zakaziTimeoutSpremnosti(stanje);
   }
 
-  function obradiPartijaSpreman(socket: KaladontSocket, partijaId: string): void {
+  /** Izazov: nakon CAS + sesije — tek tada spreman/timeout. */
+  function otkljucajClientReady(partijaId: string): void {
+    const stanje = partije.get(partijaId);
+    if (!stanje || stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen) return;
+    if (stanje.kontekst !== 'trening' && stanje.kontekst !== 'izazov') return;
+    if (stanje.clientReadyPrihvatljiv) {
+      zakaziTimeoutSpremnosti(stanje);
+      return;
+    }
+    stanje.clientReadyPrihvatljiv = true;
+    povecajVerzijuStanja(stanje);
+    zakaziTimeoutSpremnosti(stanje);
+  }
+
+  type IshodPartijaSpreman =
+    | { prihvaceno: true }
+    | { prihvaceno: false; razlog: 'nepoznata_partija' | 'nije_sudionik' | 'nije_priprema' | 'jos_nije_spremno' | 'vec_objavljeno' | 'zavrsena' };
+
+  function obradiPartijaSpreman(socket: KaladontSocket, partijaId: string): IshodPartijaSpreman {
     const sudionikId = socket.data.igracId;
     const mapirana = partijaPoIgracu.get(sudionikId);
-    if (mapirana !== partijaId) return;
+    if (mapirana !== partijaId) return { prihvaceno: false, razlog: 'nije_sudionik' };
     const stanje = partije.get(partijaId);
-    if (!stanje || stanje.zavrsena) return;
-    if (stanje.kontekst !== 'trening' && stanje.kontekst !== 'izazov') return;
+    if (!stanje) return { prihvaceno: false, razlog: 'nepoznata_partija' };
+    if (stanje.zavrsena) return { prihvaceno: false, razlog: 'zavrsena' };
+    if (stanje.kontekst !== 'trening' && stanje.kontekst !== 'izazov') {
+      return { prihvaceno: false, razlog: 'nije_priprema' };
+    }
     const sudionik = stanje.sudionici.find((s) => s.igracId === sudionikId);
-    if (!sudionik || sudionik.upravljac !== 'covjek') return;
-    if (stanje.pocetakOdbrojavanjaObjavljen) return;
+    if (!sudionik || sudionik.upravljac !== 'covjek') {
+      return { prihvaceno: false, razlog: 'nije_sudionik' };
+    }
+    if (stanje.pocetakOdbrojavanjaObjavljen) return { prihvaceno: false, razlog: 'vec_objavljeno' };
+    if (stanje.fazaPocetka !== 'priprema') return { prihvaceno: false, razlog: 'nije_priprema' };
+    if (!stanje.clientReadyPrihvatljiv) return { prihvaceno: false, razlog: 'jos_nije_spremno' };
     zabiljeziServerskoOdbrojavanje({
       dogadaj: 'client_ready',
       partijaId,
@@ -1531,7 +1582,8 @@ export function stvoriUpraviteljPartija(
       faza: 'pocetak',
       serverNowMs: sat.sada(),
     });
-    objaviPocetnoOdbrojavanje(stanje);
+    const objavljeno = objaviPocetnoOdbrojavanje(stanje);
+    return objavljeno ? { prihvaceno: true } : { prihvaceno: false, razlog: 'vec_objavljeno' };
   }
 
   function zapocniPartiju(
@@ -1551,6 +1603,8 @@ export function stvoriUpraviteljPartija(
       /** Redizajn: odvojeni rok čovjek/bot. */
       izazovTimerPolitika?: { covjekMs: number; botMs: number };
       izazovMeta?: import('zajednicko').IzazovPartijaMeta;
+      /** Client Ready: attemptId za tehnički prekid prije registracije sesije. */
+      izazovAttemptId?: string;
     } = {},
   ): Promise<{ ishod: RezultatPokretanja; partijaId: string | null }> {
     const kontekst = opcije.kontekst ?? 'javna';
@@ -1692,7 +1746,9 @@ export function stvoriUpraviteljPartija(
       istekIzboraIso: null,
       fazaPocetka: kontekst === 'trening' || kontekst === 'izazov' ? 'priprema' : 'odbrojavanje',
       pocetakOdbrojavanjaObjavljen: false,
+      clientReadyPrihvatljiv: false,
       spremanostHandle: null,
+      izazovAttemptId: kontekst === 'izazov' ? (opcije.izazovAttemptId ?? null) : null,
       eliminacije: [],
       eliminacijeBrojac: new Map(),
       zadnjiPotezi: new Map(),
@@ -1829,7 +1885,8 @@ export function stvoriUpraviteljPartija(
       }
       const trebaClientReady = kontekst === 'trening' || kontekst === 'izazov';
       if (trebaClientReady) {
-        pokreniPripremuPocetka(stanje);
+        // Trening: odmah prihvati spreman. Izazov: tek nakon CAS + sesije (otkljucajClientReady).
+        pokreniPripremuPocetka(stanje, kontekst === 'trening');
       } else {
         objaviPocetnoOdbrojavanje(stanje);
       }
@@ -3754,6 +3811,15 @@ export function stvoriUpraviteljPartija(
       if (stanje.prekidiUTijeku.get(igracId) !== prekid) continue;
       stanje.prekidiUTijeku.delete(igracId);
       sat.otkazi(prekid.timerHandle);
+      // Client Ready: istek reconnect grace tijekom pripreme → tehnicki, bez kazne/nagrada.
+      if (
+        !stanje.pocetakOdbrojavanjaObjavljen
+        && (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
+        && stanje.runda === 0
+      ) {
+        prekiniPripremuPocetka(stanje, 'Igra nije započela. Pokušaj ponovno.', 'napustanje');
+        return;
+      }
       if (stanje.kontekst === 'izazov') {
         const sudionik = stanje.sudionici.find((s) => s.igracId === igracId);
         if (sudionik?.upravljac === 'covjek' && !stanje.izazovTerminalHint) {
@@ -4286,6 +4352,7 @@ export function stvoriUpraviteljPartija(
     socket.on('disconnect', omotajSocketHandler(socket, 'disconnect', zapisSocketHandlerGreske, () => {
       const stav = dohvatiPartijuZaSocket(socket);
       if (stav && prekiniPrazanPocetak(stav, socket.data.igracId)) return;
+      // Tijekom pripreme dopusti reconnect grace; istekom → tehnicki prekid (vidi obradiIsteklePrekide).
       pokreniCekanjePovratka(socket);
     }));
 
@@ -4379,7 +4446,9 @@ export function stvoriUpraviteljPartija(
       istekIzboraIso: null,
       fazaPocetka: 'odbrojavanje',
       pocetakOdbrojavanjaObjavljen: false,
+      clientReadyPrihvatljiv: true,
       spremanostHandle: null,
+      izazovAttemptId: null,
       eliminacije: [],
       eliminacijeBrojac: new Map(),
       zadnjiPotezi: new Map(),
@@ -4490,6 +4559,8 @@ export function stvoriUpraviteljPartija(
       const stanje = partije.get(partijaId);
       if (stanje) ponistiStol(stanje, poruka);
     },
+    /** Izazov: nakon CAS + sesije omogući partija:spreman i 5 s timeout. */
+    otkljucajClientReady,
     registrirajHandlere,
     zaustavi,
     naredbaBota,

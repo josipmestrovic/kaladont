@@ -18,7 +18,9 @@
     cekaClientReady,
     oslobodiPripremuPocetka,
     oznaciSpremanPoslan,
+    potvrdiOdbrojavanjePocetka,
     smijePoslatiPartijaSpreman,
+    SPREMAN_RETRY_MS,
   } from '$lib/priprema-pocetka.js';
   import { pokaziUspjeh } from '$lib/uspjeh-obavijest.svelte.js';
   import {
@@ -1562,7 +1564,7 @@
     !stanje.kraj
       && stanje.statusSpremanja === 'nije_zavrsena'
       && cekaClientReady({
-        rutaPartijaId: partijaId,
+        rutaPartijaId: partijaId ?? '',
         stanjePartijaId: stanje.partijaId,
         kontekst: stanje.kontekst,
         fazaPocetka: stanje.fazaPocetka,
@@ -1572,25 +1574,34 @@
         overlayMontiran: true,
       }),
   );
+  /** Stvarni mount osnovnog waiting elementa (ne hardkodirani true). */
+  let pocetnoCekanjeEl = $state<HTMLElement | null>(null);
+  const overlayPocetkaMontiran = $derived(Boolean(pocetnoCekanjeEl));
 
-  // Client Ready: nakon mounta waiting shella + jednog Svelte ticka pošalji partija:spreman.
+  // Client Ready: mount + tick, zatim idempotentni retry dok server ne objavi rok.
   $effect(() => {
-    if (!jePripremaPocetka) return;
-    const ciljId = partijaId;
-    const ulaz = {
-      rutaPartijaId: ciljId,
-      stanjePartijaId: stanje.partijaId,
-      kontekst: stanje.kontekst,
-      fazaPocetka: stanje.fazaPocetka,
-      runda: stanje.runda,
-      pocetakPartijeIso: stanje.pocetakPartijeIso,
-      istekIzboraIso: stanje.istekIzboraIso,
-      overlayMontiran: true,
-    };
-    if (!smijePoslatiPartijaSpreman(ulaz)) return;
+    const ciljId = partijaId ?? '';
+    if (!jePripremaPocetka) {
+      if (stanje.fazaPocetka === 'odbrojavanje' && ciljId) {
+        potvrdiOdbrojavanjePocetka(ciljId);
+      }
+      return;
+    }
+    if (!ciljId) return;
+    const overlayMontiran = overlayPocetkaMontiran;
     let otkazano = false;
-    void tick().then(() => {
+    const pokusajEmisa = () => {
       if (otkazano) return;
+      const ulaz = {
+        rutaPartijaId: ciljId,
+        stanjePartijaId: stanje.partijaId,
+        kontekst: stanje.kontekst,
+        fazaPocetka: stanje.fazaPocetka,
+        runda: stanje.runda,
+        pocetakPartijeIso: stanje.pocetakPartijeIso,
+        istekIzboraIso: stanje.istekIzboraIso,
+        overlayMontiran,
+      };
       if (!smijePoslatiPartijaSpreman(ulaz)) return;
       oznaciSpremanPoslan(ciljId);
       if (dijagnostikaAktivna()) {
@@ -1602,9 +1613,14 @@
         });
       }
       dohvatiSocket().emit('partija:spreman', { partijaId: ciljId });
+    };
+    void tick().then(() => {
+      pokusajEmisa();
     });
+    const intervalId = setInterval(pokusajEmisa, SPREMAN_RETRY_MS);
     return () => {
       otkazano = true;
+      clearInterval(intervalId);
     };
   });
 
@@ -2977,7 +2993,11 @@
       {:else if jePocetnoOdbrojavanje && rokPocetnogOdbrojavanja}
         <PocetnoOdbrojavanje rokIso={rokPocetnogOdbrojavanja} partijaId={stanje.partijaId ?? ''} />
       {:else if jePripremaPocetka}
-        <p class="priprema-partije" data-testid="pocetno-odbrojavanje-cekanje">Igra počinje…</p>
+        <p
+          class="priprema-partije"
+          data-testid="pocetno-odbrojavanje-cekanje"
+          bind:this={pocetnoCekanjeEl}
+        >Igra počinje…</p>
       {:else if stanje.sustavBiraRijec}
         <div class="sustav-bira-inline" aria-live="polite">
           {#if stanje.ishodDokazaPoruka}

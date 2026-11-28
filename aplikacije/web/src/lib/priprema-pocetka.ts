@@ -4,6 +4,9 @@
  * Bez čekanja konfeta, analitike, slika ili potpunog audio preloada.
  */
 
+/** Idempotentni retry dok server još nije otključao / još nije objavio rok. */
+export const SPREMAN_RETRY_MS = 400;
+
 export type UlazSpremnostiPocetka = {
   rutaPartijaId: string;
   stanjePartijaId: string | null;
@@ -17,26 +20,43 @@ export type UlazSpremnostiPocetka = {
   overlayMontiran: boolean;
 };
 
-/** Jednom po partiji u ovoj sesiji stranice. */
-let poslanoZaPartijuId: string | null = null;
+/** Trajno blokira retry nakon što je odbrojavanje potvrđeno lokalno. */
+let potvrdjenoOdbrojavanjeZaPartijuId: string | null = null;
+/** Zadnji emit — cooldown za idempotentni retry. */
+let zadnjiEmitPartijaId: string | null = null;
+let zadnjiEmitMs = 0;
 
 export function resetirajPripremuPocetkaZaTestove(): void {
-  poslanoZaPartijuId = null;
+  potvrdjenoOdbrojavanjeZaPartijuId = null;
+  zadnjiEmitPartijaId = null;
+  zadnjiEmitMs = 0;
 }
 
 /** Omogući ponovni `partija:spreman` nakon remounta / reconnecta tijekom pripreme. */
 export function oslobodiPripremuPocetka(partijaId?: string): void {
-  if (!partijaId || poslanoZaPartijuId === partijaId) {
-    poslanoZaPartijuId = null;
+  if (!partijaId || potvrdjenoOdbrojavanjeZaPartijuId === partijaId) {
+    potvrdjenoOdbrojavanjeZaPartijuId = null;
+  }
+  if (!partijaId || zadnjiEmitPartijaId === partijaId) {
+    zadnjiEmitPartijaId = null;
+    zadnjiEmitMs = 0;
   }
 }
 
-export function vecPoslanSpremanZa(partijaId: string): boolean {
-  return poslanoZaPartijuId === partijaId;
+export function vecPoslanSpremanZa(partijaId: string, sadaMs = Date.now()): boolean {
+  return potvrdjenoOdbrojavanjeZaPartijuId === partijaId
+    || (zadnjiEmitPartijaId === partijaId && sadaMs - zadnjiEmitMs < SPREMAN_RETRY_MS);
 }
 
-export function oznaciSpremanPoslan(partijaId: string): void {
-  poslanoZaPartijuId = partijaId;
+/** Bilježi emit (cooldown); ne blokira trajno dok nema odbrojavanja. */
+export function oznaciSpremanPoslan(partijaId: string, sadaMs = Date.now()): void {
+  zadnjiEmitPartijaId = partijaId;
+  zadnjiEmitMs = sadaMs;
+}
+
+/** Nakon objave roka — prestani s retryjem. */
+export function potvrdiOdbrojavanjePocetka(partijaId: string): void {
+  potvrdjenoOdbrojavanjeZaPartijuId = partijaId;
 }
 
 /**
@@ -52,11 +72,14 @@ export function cekaClientReady(ulaz: UlazSpremnostiPocetka): boolean {
   return Boolean(ulaz.stanjePartijaId);
 }
 
-export function smijePoslatiPartijaSpreman(ulaz: UlazSpremnostiPocetka): boolean {
+export function smijePoslatiPartijaSpreman(ulaz: UlazSpremnostiPocetka, sadaMs = Date.now()): boolean {
   if (!ulaz.rutaPartijaId) return false;
   if (ulaz.stanjePartijaId !== ulaz.rutaPartijaId) return false;
   if (!cekaClientReady(ulaz)) return false;
   if (!ulaz.overlayMontiran) return false;
-  if (poslanoZaPartijuId === ulaz.rutaPartijaId) return false;
+  if (potvrdjenoOdbrojavanjeZaPartijuId === ulaz.rutaPartijaId) return false;
+  if (zadnjiEmitPartijaId === ulaz.rutaPartijaId && sadaMs - zadnjiEmitMs < SPREMAN_RETRY_MS) {
+    return false;
+  }
   return true;
 }
