@@ -19,6 +19,7 @@ import {
 import {
   odlukaPrimjeneSyncAck,
   syncAckJosVrijedi,
+  syncVecUTijekuZa,
   type AktivniSync,
 } from './sinkronizacija-ack.js';
 import {
@@ -34,7 +35,7 @@ export type OdgovorPartijaStanje = {
 };
 
 export type { AktivniSync };
-export { syncAckJosVrijedi, odlukaPrimjeneSyncAck };
+export { syncAckJosVrijedi, syncVecUTijekuZa, odlukaPrimjeneSyncAck };
 
 let aktivniSync: AktivniSync | null = null;
 
@@ -80,11 +81,18 @@ export async function sinkronizirajPartiju(ulaz: {
   odluka: ReturnType<typeof odlukaNakonSyncSnimke> | null;
   odgovor: OdgovorPartijaStanje | null;
 }> {
-  if (aktivniSync?.partijaId === ulaz.partijaId) {
+  const generacijaSynca = dohvatiGeneracijuSata();
+  // Dedupe samo unutar iste generacije — nakon leave/reset isti ID smije syncati opet.
+  if (
+    syncVecUTijekuZa({
+      aktivni: aktivniSync,
+      partijaId: ulaz.partijaId,
+      trenutnaGeneracijaSata: generacijaSynca,
+    })
+  ) {
     return { ok: false, odluka: null, odgovor: null };
   }
 
-  const generacijaSynca = dohvatiGeneracijuSata();
   aktivniSync = { partijaId: ulaz.partijaId, generacijaSata: generacijaSynca };
   postaviSpremnostPartije(sljedecaSpremnostPartije({
     trenutna: stanjeVeze.spremnostPartije,
@@ -122,18 +130,36 @@ export async function sinkronizirajPartiju(ulaz: {
       greska: false,
       imaSnimku: Boolean(odgovor.snimka),
       razlog: odgovor.razlog,
+      snimkaPartijaId: odgovor.snimka?.partijaId,
+      trazeniPartijaId: ulaz.partijaId,
     });
 
+    // Tuđa snimka / zastarjeli ACK — ništa: sat, callbacki, potvrda, spremnost.
     if (odlukaAck.vrsta === 'ignoriraj') {
       return { ok: false, odluka: null, odgovor };
     }
 
-    const snimka = odgovor.snimka;
-    if (snimka?.serverVrijemeIso && (!snimka.partijaId || snimka.partijaId === ulaz.partijaId)) {
-      // Ponovna provjera prije pomaka (generacija može skočiti između odluka/apply).
+    if (odlukaAck.vrsta === 'prazan') {
       if (!ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
         return { ok: false, odluka: null, odgovor };
       }
+      if (odlukaAck.spremnost === 'nedostupna') {
+        postaviSpremnostPartije('nedostupna');
+      } else {
+        postaviSpremnostPartije(sljedecaSpremnostPartije({
+          trenutna: stanjeVeze.spremnostPartije,
+          dogadaj: 'sync_fail',
+        }));
+      }
+      return { ok: false, odluka: null, odgovor };
+    }
+
+    const snimka = odgovor.snimka;
+    if (!snimka || !ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
+      return { ok: false, odluka: null, odgovor };
+    }
+
+    if (snimka.serverVrijemeIso) {
       const sidro = osigurajSidroSesije();
       const evaluacija = evaluirajRttUzorak({
         serverVrijemeIso: snimka.serverVrijemeIso,
@@ -161,22 +187,7 @@ export async function sinkronizirajPartiju(ulaz: {
       }
     }
 
-    if (odlukaAck.vrsta === 'prazan') {
-      if (!ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
-        return { ok: false, odluka: null, odgovor };
-      }
-      if (odlukaAck.spremnost === 'nedostupna') {
-        postaviSpremnostPartije('nedostupna');
-      } else {
-        postaviSpremnostPartije(sljedecaSpremnostPartije({
-          trenutna: stanjeVeze.spremnostPartije,
-          dogadaj: 'sync_fail',
-        }));
-      }
-      return { ok: false, odluka: null, odgovor };
-    }
-
-    if (!snimka || !ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
+    if (!ovajSyncJosVrijedi(ulaz.partijaId, generacijaSynca)) {
       return { ok: false, odluka: null, odgovor };
     }
 
