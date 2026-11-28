@@ -1,19 +1,13 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { pustiAudio } from '$lib/audio-manager.js';
+  import { otkaziZvukoveOdbrojavanja, zakaziZvukoveOdbrojavanja } from '$lib/audio-manager.js';
   import {
     dijagnostikaAktivna,
-    postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
     zabiljeziPaintOdbrojavanja,
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
-  import {
-    izracunajPrijelazniTick,
-    kljucOdbrojavanjeTicka,
-    novoSidroOdbrojavanja,
-    smijePustitiOdbrojavanjeTick,
-  } from '$lib/odbrojavanje-prikaz.js';
+  import { izracunajPrijelazniTick, novoSidroOdbrojavanja } from '$lib/odbrojavanje-prikaz.js';
   import { ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
 
   /** Autoritativni rok prve runde (ISO). */
@@ -54,11 +48,23 @@
     }
 
     const sidro = novoSidroOdbrojavanja();
+    const deadlineMs = Date.parse(rok);
+    const maxSek = Math.max(1, Math.ceil(ODGODA_POCETKA_PARTIJE_MS / 1000));
+    if (Number.isFinite(deadlineMs)) {
+      zakaziZvukoveOdbrojavanja({
+        partijaId: pid || 'nepoznata',
+        faza: 'pocetak',
+        deadlineKljuc: rok,
+        deadlineMs,
+        maxSek,
+        koristiPomakSata: true,
+      });
+    }
 
     function azuriraj() {
       const tick = izracunajPrijelazniTick({
         deadlineIso: rok,
-        maxSek: Math.max(1, Math.ceil(ODGODA_POCETKA_PARTIJE_MS / 1000)),
+        maxSek,
         prikazana: prikazaniBroj,
         sidro,
         sadaMonotonicMs: performance.now(),
@@ -116,33 +122,18 @@
           /* ignore */
         }
       }
-
-      if (brojPromijenjen) {
-        const kljuc = kljucOdbrojavanjeTicka({
-          partijaId: pid || 'nepoznata',
-          faza: 'pocetak',
-          deadlineIso: rok,
-          sekunda: preostaloSek,
-        });
-        if (smijePustitiOdbrojavanjeTick(kljuc)) {
-          postaviKontekstAudioOdbrojavanja({
-            partijaId: pid || undefined,
-            faza: 'pocetak',
-            deadlineIso: rok,
-            broj: preostaloSek,
-          });
-          try {
-            pustiAudio('odbrojavanje-single-count-sound');
-          } finally {
-            postaviKontekstAudioOdbrojavanja(null);
-          }
-        }
-      }
     }
 
     azuriraj();
     intervalId = setInterval(azuriraj, 250);
-    return () => ocisti();
+    return () => {
+      ocisti();
+      otkaziZvukoveOdbrojavanja({
+        partijaId: pid || 'nepoznata',
+        faza: 'pocetak',
+        deadlineKljuc: rok,
+      });
+    };
   });
 
   onDestroy(ocisti);

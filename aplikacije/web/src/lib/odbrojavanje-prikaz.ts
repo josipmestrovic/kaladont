@@ -14,7 +14,13 @@ import {
   type SidroSata,
 } from './klijentski-sat.js';
 
-const odsviraniTickovi = new Set<string>();
+/** Zakazan ≠ odsviran — otkazani budući tick smije se ponovno rezervirati. */
+export type StanjeOdbrojavanjeTicka = 'zakazan' | 'nastupio' | 'otkazan';
+
+/** Dopušteno kašnjenje početka aktualne sekunde (ms) — ne replayaj prethodnu. */
+export const TOLERANCIJA_KASNJENJA_TICKA_MS = 150;
+
+const stanjaTickova = new Map<string, StanjeOdbrojavanjeTicka>();
 const odsviranaUpozorenja = new Set<string>();
 
 export function kljucOdbrojavanjeTicka(ulaz: {
@@ -30,13 +36,49 @@ export function kljucPredIstek(ulaz: { partijaId: string; turnToken: string }): 
   return `${ulaz.partijaId}|${ulaz.turnToken}|pred-istek`;
 }
 
+export function stanjeOdbrojavanjeTicka(kljuc: string): StanjeOdbrojavanjeTicka | null {
+  return stanjaTickova.get(kljuc) ?? null;
+}
+
 /**
- * Označi i vrati true samo prvi put za taj ključ.
+ * Rezerviraj tick za zakazivanje. False ako je već zakazan ili nastupio.
+ * Otkazan / nepostojeći → true i stanje `zakazan`.
+ */
+export function rezervirajOdbrojavanjeTick(kljuc: string): boolean {
+  if (!kljuc) return false;
+  const s = stanjaTickova.get(kljuc);
+  if (s === 'zakazan' || s === 'nastupio') return false;
+  stanjaTickova.set(kljuc, 'zakazan');
+  return true;
+}
+
+/** Planirani trenutak nastupio / validan late play — ključ potrošen. */
+export function potvrdiOdbrojavanjeTick(kljuc: string): void {
+  if (!kljuc) return;
+  stanjaTickova.set(kljuc, 'nastupio');
+}
+
+/**
+ * Otkazi zakazani tick (stop prije when). Briše ključ da se smije ponovno zakazati.
+ * Ne dira `nastupio`.
+ */
+export function oslobodiOdbrojavanjeTick(kljuc: string): void {
+  if (!kljuc) return;
+  if (stanjaTickova.get(kljuc) === 'zakazan') {
+    stanjaTickova.set(kljuc, 'otkazan');
+    stanjaTickova.delete(kljuc);
+  }
+}
+
+/**
+ * Immediate put (bez unaprijed zakazivanja): potroši ključ kao `nastupio`.
  * Propuštene sekunde se ne nadoknađuju (zasebni ključ po sekundi).
  */
 export function smijePustitiOdbrojavanjeTick(kljuc: string): boolean {
-  if (!kljuc || odsviraniTickovi.has(kljuc)) return false;
-  odsviraniTickovi.add(kljuc);
+  if (!kljuc) return false;
+  const s = stanjaTickova.get(kljuc);
+  if (s === 'zakazan' || s === 'nastupio') return false;
+  stanjaTickova.set(kljuc, 'nastupio');
   return true;
 }
 
@@ -48,16 +90,16 @@ export function smijePustitiPredIstek(ulaz: { partijaId: string; turnToken: stri
   return true;
 }
 
-/** Čisti evidenciju za jednu partiju (ili sve). Sprječava rast Set-a između partija. */
+/** Čisti evidenciju za jednu partiju (ili sve). Sprječava rast Map/Set-a između partija. */
 export function resetirajOdbrojavanjeZvukoveZaPartiju(partijaId?: string): void {
   if (!partijaId) {
-    odsviraniTickovi.clear();
+    stanjaTickova.clear();
     odsviranaUpozorenja.clear();
     return;
   }
   const pref = `${partijaId}|`;
-  for (const k of [...odsviraniTickovi]) {
-    if (k.startsWith(pref)) odsviraniTickovi.delete(k);
+  for (const k of [...stanjaTickova.keys()]) {
+    if (k.startsWith(pref)) stanjaTickova.delete(k);
   }
   for (const k of [...odsviranaUpozorenja]) {
     if (k.startsWith(pref)) odsviranaUpozorenja.delete(k);
@@ -65,7 +107,7 @@ export function resetirajOdbrojavanjeZvukoveZaPartiju(partijaId?: string): void 
 }
 
 export function resetirajOdbrojavanjeZvukoveZaTestove(): void {
-  odsviraniTickovi.clear();
+  stanjaTickova.clear();
   odsviranaUpozorenja.clear();
 }
 
@@ -73,7 +115,20 @@ export function brojEvidencijeZvukovaZaTestove(): {
   tickovi: number;
   upozorenja: number;
 } {
-  return { tickovi: odsviraniTickovi.size, upozorenja: odsviranaUpozorenja.size };
+  return { tickovi: stanjaTickova.size, upozorenja: odsviranaUpozorenja.size };
+}
+
+/**
+ * delayMs = boundary − sada.
+ * ≥0 → budućnost; (−tolerancija…0) → late aktualne sekunde; inače propušteno.
+ */
+export function klasificirajKasnenjeTicka(
+  delayMs: number,
+  tolerancijaMs = TOLERANCIJA_KASNJENJA_TICKA_MS,
+): 'buducnost' | 'late_ok' | 'propusteno' {
+  if (delayMs >= 0) return 'buducnost';
+  if (delayMs >= -tolerancijaMs) return 'late_ok';
+  return 'propusteno';
 }
 
 export type PrijelazniTick = {

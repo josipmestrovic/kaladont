@@ -1,9 +1,24 @@
 import { writable } from 'svelte/store';
 import {
+  konfigurirajAudioWeb,
+  otkaziOdbrojavanjeTickove,
+  osvjeziMasterGain,
+  osvjeziRasporedeNakonPomakaSata,
+  pustiWebAudioImmediate,
+  resumeAudioContext,
+  WEB_AUDIO_DOGADAJI,
+  webAudioDostupan,
+  zagrijWebAudioBuffere,
+  zaustaviSveWebAudioSourcee,
+  zakaziOdbrojavanjeTickove,
+  type WebAudioDogadaj,
+} from './audio-web-kontekst.js';
+import {
   dijagnostikaAktivna,
   dohvatiKontekstAudioOdbrojavanja,
   zabiljeziKlijentskoOdbrojavanje,
 } from './dijagnostika-odbrojavanja.js';
+import { pretplatiNaPromjenuPomakaSata } from './klijentski-sat.js';
 
 export type AudioDogadaj =
   | 'ulazak-u-sobu'
@@ -49,10 +64,8 @@ const ZVUKOVI: Record<AudioDogadaj, string> = {
 
 const UI_ZVUKOVI: AudioDogadaj[] = ['klik-misa', 'hover-efekt'];
 
-/** Kritični SFX — warm do canplaythrough (odbrojavanje / potez / UI). */
+/** Kritični HTML SFX — warm do canplaythrough (bez Web Audio četvorke). */
 const KRITICNI_WARM_ZVUKOVI: ReadonlySet<AudioDogadaj> = new Set([
-  'odbrojavanje-single-count-sound',
-  'pocetak-partije',
   'ulazak-u-sobu',
   'tvoj-red',
   'promjena-reda',
@@ -61,11 +74,10 @@ const KRITICNI_WARM_ZVUKOVI: ReadonlySet<AudioDogadaj> = new Set([
   'hover-efekt',
 ]);
 
+/** HTML warm — bez 4 Web Audio događaja (izbjegni dvostruki fetch istih MP3). */
 const GAMEPLAY_ZVUKOVI: AudioDogadaj[] = [
   'ulazak-u-sobu',
   'izlazak-iz-sobe',
-  'odbrojavanje-single-count-sound',
-  'pocetak-partije',
   'potez-prihvacen',
   'potez-odbijen-1',
   'potez-odbijen-2',
@@ -73,13 +85,24 @@ const GAMEPLAY_ZVUKOVI: AudioDogadaj[] = [
   'tvoj-red',
   'promjena-reda',
   'eliminacija',
-  'pred-istek-vremena',
   'chat-poruka',
 ];
 
 /** Teži SFX kraja — warm tek približavanjem / na kraj partije. */
-const KRAJ_ZVUKOVI: AudioDogadaj[] = ['aplauz-kaladont', 'partija-kraj'];
+const KRAJ_ZVUKOVI: AudioDogadaj[] = ['aplauz-kaladont'];
 let krajZvukoviPokrenuti = false;
+
+const WEB_AUDIO_URLOVI: Record<WebAudioDogadaj, string> = {
+  'odbrojavanje-single-count-sound': ZVUKOVI['odbrojavanje-single-count-sound'],
+  'pocetak-partije': ZVUKOVI['pocetak-partije'],
+  'pred-istek-vremena': ZVUKOVI['pred-istek-vremena'],
+  'partija-kraj': ZVUKOVI['partija-kraj'],
+};
+
+/** Generacija HTML fallbacka — sprječava dvostruki Web+HTML play. */
+let htmlFallbackGeneracija = 0;
+let webAudioKonfiguriran = false;
+let pretplataPomaka: (() => void) | null = null;
 
 interface AudioPostavke {
   volumen: number;
@@ -146,9 +169,36 @@ export function inicijalizirajAudio(): void {
   audioPostavke.set({ ...postavke });
 }
 
+function pustiHtmlFallback(dogadaj: WebAudioDogadaj, stale: () => boolean): void {
+  if (!stale()) return;
+  if (!aktiviran || postavke.utišano || postavke.volumen <= 0) return;
+  htmlFallbackGeneracija += 1;
+  const gen = htmlFallbackGeneracija;
+  pustiAudioHtml(dogadaj, () => stale() && htmlFallbackGeneracija === gen);
+}
+
+function osigurajWebAudioKonfiguraciju(): void {
+  if (webAudioKonfiguriran || typeof window === 'undefined') return;
+  webAudioKonfiguriran = true;
+  konfigurirajAudioWeb({
+    urlovi: WEB_AUDIO_URLOVI,
+    hooks: {
+      smijeSvirati: () => aktiviran && !postavke.utišano && postavke.volumen > 0,
+      pojacanjeZa: (dogadaj) => postavke.volumen * POJACANJE_PO_DOGADAJU[dogadaj],
+      htmlFallback: pustiHtmlFallback,
+    },
+  });
+  if (!pretplataPomaka) {
+    pretplataPomaka = pretplatiNaPromjenuPomakaSata(({ noviPomakMs }) => {
+      osvjeziRasporedeNakonPomakaSata(noviPomakMs);
+    });
+  }
+}
+
 function odkljucajAudioPipeline(): void {
   if (audioUnlockOdraden || typeof window === 'undefined') return;
   audioUnlockOdraden = true;
+  osigurajWebAudioKonfiguraciju();
   try {
     // Odvojeni element — ne diraj cached klik-misa (pointerdown + click bi se preklapali).
     const unlock = new Audio(ZVUKOVI['klik-misa']);
@@ -166,11 +216,33 @@ function odkljucajAudioPipeline(): void {
   } catch {
     // Unlock ne smije bacati.
   }
+  void resumeAudioContext();
 }
 
 export function aktivirajAudio(): void {
   aktiviran = true;
   odkljucajAudioPipeline();
+}
+
+/** Zakazi 3→2→1 (i ostale prijelazne tickove) preko Web Audio; vizual ostaje na pollu. */
+export function zakaziZvukoveOdbrojavanja(ulaz: {
+  partijaId: string;
+  faza: string;
+  deadlineKljuc: string;
+  deadlineMs: number;
+  maxSek: number;
+  koristiPomakSata?: boolean;
+}): void {
+  osigurajWebAudioKonfiguraciju();
+  zakaziOdbrojavanjeTickove(ulaz);
+}
+
+export function otkaziZvukoveOdbrojavanja(ulaz?: {
+  partijaId?: string;
+  faza?: string;
+  deadlineKljuc?: string;
+}): void {
+  otkaziOdbrojavanjeTickove(ulaz);
 }
 
 function ucitajZvuk(dogadaj: AudioDogadaj): HTMLAudioElement {
@@ -228,10 +300,13 @@ export function preucitajUiZvukove(): void {
 /**
  * Zagrij gameplay SFX odmah (bez idle) — zove se iz user gest-a / ulaska u red.
  * Ne await-a canplaythrough; fetch kreće u istom ticku.
+ * Web Audio četvorka: prioritet decode (odbrojavanje prvo), bez paralelnog HTML warma istih MP3.
  */
 export function zagrijGameplayZvukove(): void {
   if (gameplayZvukoviPokrenuti) return;
   gameplayZvukoviPokrenuti = true;
+  osigurajWebAudioKonfiguraciju();
+  zagrijWebAudioBuffere();
   zagrijZvukove(GAMEPLAY_ZVUKOVI);
   // Kraj SFX idle nakon gameplay warm-a — spremni prije aplauza, ne u kritičnom pathu ulaska.
   pokreniUPozadini(() => zagrijKrajZvukove());
@@ -241,6 +316,8 @@ export function zagrijGameplayZvukove(): void {
 export function zagrijKrajZvukove(): void {
   if (krajZvukoviPokrenuti) return;
   krajZvukoviPokrenuti = true;
+  osigurajWebAudioKonfiguraciju();
+  zagrijWebAudioBuffere();
   zagrijZvukove(KRAJ_ZVUKOVI);
 }
 
@@ -250,8 +327,9 @@ const playGeneracija = new WeakMap<HTMLAudioElement, number>();
 /** Skini ended/error/canplay + retry timer prije novog playa na istom čvoru. */
 const ocistiPokusajPoZvuku = new WeakMap<HTMLAudioElement, () => void>();
 
-export function pustiAudio(dogadaj: AudioDogadaj): void {
+function pustiAudioHtml(dogadaj: AudioDogadaj, josValjan?: () => boolean): void {
   if (typeof window === 'undefined' || !aktiviran || postavke.utišano || postavke.volumen <= 0) return;
+  if (josValjan && !josValjan()) return;
   try {
     // Reuse istog elementa — cloneNode na mobitelu gubi buffer i čeka canplay po nekoliko sekundi.
     const zvuk = ucitajZvuk(dogadaj);
@@ -295,7 +373,10 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
         /* ignore */
       }
     }
-    const josAktivan = () => playGeneracija.get(zvuk) === generacija && aktivniZvukovi.has(zvuk);
+    const josAktivan = () =>
+      playGeneracija.get(zvuk) === generacija &&
+      aktivniZvukovi.has(zvuk) &&
+      (!josValjan || josValjan());
     const skiniSlusatelje = () => {
       if (retryTimer !== null) {
         clearTimeout(retryTimer);
@@ -430,8 +511,31 @@ export function pustiAudio(dogadaj: AudioDogadaj): void {
   }
 }
 
+export function pustiAudio(dogadaj: AudioDogadaj): void {
+  if (typeof window === 'undefined' || !aktiviran || postavke.utišano || postavke.volumen <= 0) {
+    return;
+  }
+  if (WEB_AUDIO_DOGADAJI.has(dogadaj) && webAudioDostupan()) {
+    osigurajWebAudioKonfiguraciju();
+    const audioCtx = dohvatiKontekstAudioOdbrojavanja();
+    const webDogadaj = dogadaj as WebAudioDogadaj;
+    const gen = ++htmlFallbackGeneracija;
+    void pustiWebAudioImmediate(webDogadaj, {
+      partijaId: audioCtx?.partijaId,
+      faza: audioCtx?.faza,
+      deadlineIso: audioCtx?.deadlineIso,
+      broj: audioCtx?.broj,
+      stale: () => htmlFallbackGeneracija === gen && aktiviran && !postavke.utišano,
+    });
+    return;
+  }
+  pustiAudioHtml(dogadaj);
+}
+
 /** Prekida sve trenutno svirajuće SFX (npr. izlazak iz partije). */
 export function zaustaviSveZvukove(): void {
+  htmlFallbackGeneracija += 1;
+  zaustaviSveWebAudioSourcee();
   const izAktivnih = [...aktivniZvukovi];
   aktivniZvukovi.clear();
   const kandidati = new Set<HTMLAudioElement>([...izAktivnih, ...cache.values()]);
@@ -447,20 +551,27 @@ export function zaustaviSveZvukove(): void {
   }
 }
 
+function sinkronizirajGain(): void {
+  osvjeziMasterGain(postavke.utišano, postavke.volumen);
+}
+
 export function postaviVolumen(volumen: number): void {
   postavke = { ...postavke, volumen: Math.min(1, Math.max(0, volumen)) };
   spremiPostavke();
+  sinkronizirajGain();
 }
 
 export function postaviUtišano(utišano: boolean): void {
   postavke = { ...postavke, utišano };
   spremiPostavke();
+  sinkronizirajGain();
 }
 
 /** Pomak slidera dok je zvuk utišan mora ga i odmutirati - jedan store-update umjesto dva. */
 export function postaviGlasnocu(volumen: number): void {
   postavke = { ...postavke, volumen: Math.min(1, Math.max(0, volumen)), utišano: false };
   spremiPostavke();
+  sinkronizirajGain();
 }
 
 export function dohvatiAudioPostavke(): AudioPostavke {

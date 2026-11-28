@@ -4,21 +4,24 @@
 
 ## Vlasništvo nad reprodukcijom
 
-Buduća implementacija koristi jedan browser-only modul:
+Jedan browser-only ulaz:
 
 ```text
 aplikacije/web/src/lib/audio-manager.ts
+aplikacije/web/src/lib/audio-web-kontekst.ts  (#177 Commit 6)
 ```
 
-Komponente ne stvaraju vlastite `Audio` objekte i ne pozivaju reprodukciju izravno. Audio manager je jedini vlasnik:
+Komponente ne stvaraju vlastite `Audio` / `AudioContext` objekte. Audio manager je jedini vlasnik:
 
-- učitavanja i cacheiranja asseta;
-- mute i volume postavke;
+- učitavanja i cacheiranja asseta (HTML Audio za većinu SFX; Web Audio bufferi za 4 vremenski osjetljiva);
+- mute i volume postavke (jedan store → HTML volume + Web Audio master Gain);
 - `localStorage` ključa `kaladont_audio_postavke_v1`;
-- aktivacije nakon korisničke akcije (bilo koji klik/tipka bilo gdje u appu naoružava zvuk, ne samo dodir audio kontrole — `aktiviran` flag je in-memory i resetira se na svaki refresh);
-- hvatanja `HTMLAudioElement.play()`/autoplay grešaka;
-- cooldowna i deduplikacije događaja;
+- aktivacije nakon korisničke akcije + `AudioContext.resume()`;
+- HTML `play()` retry i Web Audio fallback bez dvostrukog zvuka;
+- zakazivanja odbrojavanja (`zakaziZvukoveOdbrojavanja`) prema klijentskom satu;
 - SSR-safe ponašanja.
+
+**Web Audio (samo):** `odbrojavanje-single-count-sound`, `pocetak-partije`, `pred-istek-vremena`, `partija-kraj`. Asseti ostaju MP3 u `static/zvukovi/`.
 
 Predloženi javni API:
 
@@ -46,21 +49,22 @@ aplikacije/web/static/zvukovi/
 Imena trebaju biti semantička i bez vezanja uz osobu ili biblioteku, primjerice:
 
 ```text
-ulazak-u-sobu.wav
-izlazak-iz-sobe.wav
-odbrojavanje-single-count-sound.wav
-pocetak-partije.wav
-pred-istek-vremena.wav
-potez-prihvacen.wav
-potez-odbijen-1.wav
-potez-odbijen-2.wav
-potez-odbijen-3.wav
+ulazak-u-sobu.mp3
+izlazak-iz-sobe.mp3
+odbrojavanje-single-count-sound.mp3
+pocetak-partije.mp3
+pred-istek-vremena.mp3
+potez-prihvacen.mp3
+potez-odbijen-1.mp3
+potez-odbijen-2.mp3
+potez-odbijen-3.mp3
 tvoj-red.mp3
-eliminacija.wav
-nova-runda.wav
+eliminacija.mp3
 partija-kraj.mp3
-klik-misa.wav
-hover-efekt.wav
+klik-misa.mp3
+hover-efekt.mp3
+chat-poruka.mp3
+applause-cheering.mp3
 ```
 
 Svaki asset mora imati poznatu licencu ili biti izrađen za Kaladont. Ne kopirati prepoznatljive zvukove iz drugih igara, filmova ili aplikacija. Za svaki vanjski asset zapisati izvor, licencu i datum provjere izvan koda ili u kratkoj audio licenci uz assete.

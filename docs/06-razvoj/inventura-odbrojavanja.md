@@ -8,11 +8,13 @@ Statička inventura prijelaznih odbrojavanja i upute za staging dijagnostiku (Co
 
 **Commit 5:** Trening/Izazov — Client Ready: `partija:pocetak` s `fazaPocetka: 'priprema'` (bez `pocetakIso`), klijent šalje `partija:spreman`, zatim server objavljuje `pocetakIso` (+ 3000 ms). Maksimalno čekanje `MAX_CEKANJE_SPREMNOSTI_POCETKA_MS` (5000 ms); timeout prekida pripremu (Izazov → `tehnicki_prekinuto`). Brza igra i privatne sobe bez Client Ready.
 
+**Commit 6:** vremenski osjetljivi SFX (`odbrojavanje-single-count-sound`, `pocetak-partije`, `pred-istek-vremena`, `partija-kraj`) preko Web Audio API-ja (`audio-web-kontekst` + `audio-manager`). Tickovi se unaprijed zakazuju prema zajedničkom satu (`AudioContext.currentTime`), s tolerancijom kašnjenja 150 ms samo za aktualnu sekundu; stanja `zakazan` / `nastupio` / `otkazan`. Ostali SFX ostaju na HTML Audio. Client Ready i dalje ne čeka audio preload. Staging dijagnostika: `audio_schedule`, `audio_source_start` (nije fizički audible), `audio_cancel`, `audio_fallback`, `audio_stale_skip`.
+
 ## Prijelazna odbrojavanja (aktualni kod)
 
 | Prijelaz | Trajanje u kodu | Server izvor | Klijentski prikaz | Zvuk |
 | --- | ---: | --- | --- | --- |
-| Početak partije (svi konteksti) | 3000 ms | `ODGODA_POCETKA_PARTIJE_MS` → `pocetakIso` (+ `serverVrijemeIso`); Trening/Izazov tek nakon `partija:spreman` | Lobby `/red` ili `PocetnoOdbrojavanje` na stolu (prije toga „Igra počinje…”) | `odbrojavanje-single-count-sound` po sekundi (SFX gate) |
+| Početak partije (svi konteksti) | 3000 ms | `ODGODA_POCETKA_PARTIJE_MS` → `pocetakIso` (+ `serverVrijemeIso`); Trening/Izazov tek nakon `partija:spreman` | Lobby `/red` ili `PocetnoOdbrojavanje` na stolu (prije toga „Igra počinje…”) | `odbrojavanje-single-count-sound` zakazan preko Web Audio (vizual i dalje poll) |
 | Nova runda / izbor sistemske riječi | 5000 ms | `TRAJANJE_IZBORA_SUSTAVA_MS` → `istekIzboraIso` (+ `serverVrijemeIso`) | „Nova runda za…” na `/partija` | isto |
 | Rezultati javna / privatna | 5000 ms | `ODGODA_PRIKAZA_REZULTATA_MS` → `prikazRezultataOdIso` | „Rezultati za…” | isto |
 | Rezultati Treninga | 3000 ms | `ODGODA_PRIKAZA_REZULTATA_TRENING_MS` | isto | isto |

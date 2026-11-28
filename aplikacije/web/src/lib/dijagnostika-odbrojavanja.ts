@@ -36,6 +36,14 @@ export type KlijentskiDogadajOdbrojavanja =
   /** HTMLMediaElement 'playing' — stvarni početak reprodukcije. */
   | 'audio_playing'
   | 'audio_retry'
+  /** Web Audio: zakazivanje (planirano, ne audible). */
+  | 'audio_schedule'
+  /** Web Audio: pozvan source.start(when) — planirani start, ne fizički izlaz. */
+  | 'audio_source_start'
+  | 'audio_cancel'
+  | 'audio_source_ended'
+  | 'audio_fallback'
+  | 'audio_stale_skip'
   | 'visibility'
   | 'preload'
   | 'rtt_pomak'
@@ -72,6 +80,9 @@ export type ZapisDijagnostike = {
   startTimeMs?: number;
   visibilityState?: string;
   detalj?: string;
+  /** AudioContext.currentTime planiranog source.start — nije potvrda zvučnika. */
+  planiraniCtxTime?: number;
+  planiraniPreostaloMs?: number;
 };
 
 const KLJUC_LS = 'kaladont_dijagnostika_odbrojavanja';
@@ -90,6 +101,12 @@ const DOGADJAJI_KONZOLE: ReadonlySet<KlijentskiDogadajOdbrojavanja> = new Set([
   'audio_play_promise',
   'audio_playing',
   'audio_retry',
+  'audio_schedule',
+  'audio_source_start',
+  'audio_cancel',
+  'audio_source_ended',
+  'audio_fallback',
+  'audio_stale_skip',
   'visibility',
   'preload',
   'rtt_pomak',
@@ -368,6 +385,12 @@ export function zabiljeziKlijentskoOdbrojavanje(
       ...(ulaz.startTimeMs !== undefined ? { startTimeMs: ulaz.startTimeMs } : {}),
       ...(ulaz.visibilityState ? { visibilityState: ulaz.visibilityState } : {}),
       ...(ulaz.detalj ? { detalj: ulaz.detalj } : {}),
+      ...(ulaz.planiraniCtxTime !== undefined
+        ? { planiraniCtxTime: ulaz.planiraniCtxTime }
+        : {}),
+      ...(ulaz.planiraniPreostaloMs !== undefined
+        ? { planiraniPreostaloMs: ulaz.planiraniPreostaloMs }
+        : {}),
     };
     ring.push(zapis);
     if (ring.length > MAX_ZAPISA) ring.splice(0, ring.length - MAX_ZAPISA);

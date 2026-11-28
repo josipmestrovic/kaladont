@@ -8,12 +8,18 @@ import {
   brojEvidencijeZvukovaZaTestove,
   izracunajLokalniPrijelazniTick,
   izracunajPrijelazniTick,
+  klasificirajKasnenjeTicka,
   kljucOdbrojavanjeTicka,
   kljucPredIstek,
+  oslobodiOdbrojavanjeTick,
+  potvrdiOdbrojavanjeTick,
+  rezervirajOdbrojavanjeTick,
   resetirajOdbrojavanjeZvukoveZaPartiju,
   resetirajOdbrojavanjeZvukoveZaTestove,
   smijePustitiOdbrojavanjeTick,
   smijePustitiPredIstek,
+  stanjeOdbrojavanjeTicka,
+  TOLERANCIJA_KASNJENJA_TICKA_MS,
 } from './odbrojavanje-prikaz.js';
 
 afterEach(() => {
@@ -22,6 +28,23 @@ afterEach(() => {
 });
 
 describe('SFX gate', () => {
+  it('rezervacija / potvrda / oslobađanje razlikuju zakazan od nastupio', () => {
+    const kljuc = kljucOdbrojavanjeTicka({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineIso: 'd',
+      sekunda: 2,
+    });
+    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(true);
+    expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('zakazan');
+    expect(smijePustitiOdbrojavanjeTick(kljuc)).toBe(false);
+    oslobodiOdbrojavanjeTick(kljuc);
+    expect(rezervirajOdbrojavanjeTick(kljuc)).toBe(true);
+    potvrdiOdbrojavanjeTick(kljuc);
+    expect(stanjeOdbrojavanjeTicka(kljuc)).toBe('nastupio');
+    expect(klasificirajKasnenjeTicka(-TOLERANCIJA_KASNJENJA_TICKA_MS)).toBe('late_ok');
+  });
+
   it('isti tick ključ samo jednom; remount/snapshot ne replaya', () => {
     const kljuc = kljucOdbrojavanjeTicka({
       partijaId: 'p1',

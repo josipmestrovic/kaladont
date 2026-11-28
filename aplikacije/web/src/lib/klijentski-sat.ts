@@ -201,6 +201,26 @@ export function smijePrihvatitiRttPomak(ulaz: {
 // --- Store (jedan po klijentskoj sesiji / životnom ciklusu partije) ---
 
 let pomakSataMs = 0;
+
+type SlusateljPomakaSata = (ulaz: { prethodniPomakMs: number; noviPomakMs: number }) => void;
+const slusateljiPomaka = new Set<SlusateljPomakaSata>();
+
+/** Pretplata na promjenu pomaka (audio re-schedule). Vraća unsubscribe. */
+export function pretplatiNaPromjenuPomakaSata(fn: SlusateljPomakaSata): () => void {
+  slusateljiPomaka.add(fn);
+  return () => slusateljiPomaka.delete(fn);
+}
+
+function obavijestiPromjenuPomaka(prethodniPomakMs: number, noviPomakMs: number): void {
+  if (prethodniPomakMs === noviPomakMs) return;
+  for (const fn of slusateljiPomaka) {
+    try {
+      fn({ prethodniPomakMs, noviPomakMs });
+    } catch {
+      /* slušatelj ne smije rušiti sat */
+    }
+  }
+}
 let kvaliteta: KvalitetaUzorakaSata = 'nema';
 let uzorakMonotonicMs = 0;
 let uzorakZastarjel = false;
@@ -286,11 +306,13 @@ export function pokusajPostavitiKvalitetanPomak(ulaz: {
   ) {
     return false;
   }
+  const prethodni = pomakSataMs;
   pomakSataMs = ulaz.pomakMs;
   kvaliteta = 'rtt';
   uzorakMonotonicMs = ulaz.sadaMonotonicMs;
   uzorakZastarjel = false;
   zadnjiRttMs = ulaz.rttMs;
+  obavijestiPromjenuPomaka(prethodni, pomakSataMs);
   return true;
 }
 
@@ -344,6 +366,7 @@ export function biljeziPasivniPomak(ulaz: {
 
   if (!smijeOsvjeziti) return;
 
+  const prethodni = pomakSataMs;
   if (kvaliteta === 'nema') {
     pomakSataMs = predlozeni;
   } else {
@@ -356,6 +379,7 @@ export function biljeziPasivniPomak(ulaz: {
   uzorakMonotonicMs = ulaz.sadaMonotonicMs;
   uzorakZastarjel = false;
   zadnjiRttMs = null;
+  obavijestiPromjenuPomaka(prethodni, pomakSataMs);
 }
 
 /**
@@ -431,4 +455,5 @@ export function resetirajKlijentskiSatZaTestove(): void {
   zadnjiRttMs = null;
   sidroSesije = null;
   generacijaSata = 0;
+  slusateljiPomaka.clear();
 }

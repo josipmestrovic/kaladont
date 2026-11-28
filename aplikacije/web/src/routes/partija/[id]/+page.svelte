@@ -33,19 +33,21 @@
     postaviZavrsniEkranSanducica,
     potvrdiZavrsniSazetak,
   } from '$lib/stanje-sanducica.svelte.js';
-  import { pustiAudio, zagrijKrajZvukove } from '$lib/audio-manager.js';
+  import {
+    otkaziZvukoveOdbrojavanja,
+    pustiAudio,
+    zagrijKrajZvukove,
+    zakaziZvukoveOdbrojavanja,
+  } from '$lib/audio-manager.js';
   import {
     dijagnostikaAktivna,
-    postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import {
     izracunajLokalniPrijelazniTick,
     izracunajPrijelazniTick,
-    kljucOdbrojavanjeTicka,
     novoSidroOdbrojavanja,
-    smijePustitiOdbrojavanjeTick,
   } from '$lib/odbrojavanje-prikaz.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import { glasUkljucen, izgovoriRijec, zaustaviGovor } from '$lib/glasovni-manager.js';
@@ -1635,6 +1637,8 @@
     }
     const deadlineIso = stanje.istekIzboraIso;
     const partijaZaTrace = stanje.partijaId ?? 'nepoznata';
+    const maxSek = Math.max(1, Math.ceil(TRAJANJE_IZBORA_SUSTAVA_MS / 1000));
+    const deadlineMs = Date.parse(deadlineIso);
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'countdown_mount',
@@ -1643,13 +1647,23 @@
         deadlineIso,
       });
     }
+    if (Number.isFinite(deadlineMs)) {
+      zakaziZvukoveOdbrojavanja({
+        partijaId: partijaZaTrace,
+        faza: 'medurunda',
+        deadlineKljuc: deadlineIso,
+        deadlineMs,
+        maxSek,
+        koristiPomakSata: true,
+      });
+    }
     const sidro = novoSidroOdbrojavanja();
     let prikazaniBroj: number | null = null;
     let zadnjiBroj: number | null = null;
     const azurirajBrojac = () => {
       const tick = izracunajPrijelazniTick({
         deadlineIso,
-        maxSek: Math.max(1, Math.ceil(TRAJANJE_IZBORA_SUSTAVA_MS / 1000)),
+        maxSek,
         prikazana: prikazaniBroj,
         sidro,
         sadaMonotonicMs: performance.now(),
@@ -1671,33 +1685,17 @@
           detalj: 'broj_promjena',
         });
       }
-      if (tick.prikazana != null) {
-        const kljuc = kljucOdbrojavanjeTicka({
-          partijaId: partijaZaTrace,
-          faza: 'medurunda',
-          deadlineIso,
-          sekunda: tick.prikazana,
-        });
-        if (smijePustitiOdbrojavanjeTick(kljuc)) {
-          postaviKontekstAudioOdbrojavanja({
-            partijaId: stanje.partijaId ?? undefined,
-            faza: 'medurunda',
-            deadlineIso,
-            broj: tick.prikazana,
-          });
-          try {
-            pustiAudio('odbrojavanje-single-count-sound');
-          } finally {
-            postaviKontekstAudioOdbrojavanja(null);
-          }
-        }
-      }
     };
     azurirajBrojac();
     sustavBrojacIntervalId = setInterval(azurirajBrojac, 250);
     return () => {
       if (sustavBrojacIntervalId !== null) clearInterval(sustavBrojacIntervalId);
       sustavBrojacIntervalId = null;
+      otkaziZvukoveOdbrojavanja({
+        partijaId: partijaZaTrace,
+        faza: 'medurunda',
+        deadlineKljuc: deadlineIso,
+      });
     };
   });
 
@@ -1745,27 +1743,6 @@
       }
     };
 
-    const pustiTickRezultata = (deadlineKljuc: string, sekunda: number) => {
-      const kljuc = kljucOdbrojavanjeTicka({
-        partijaId: kraj.partijaId,
-        faza: 'rezultati',
-        deadlineIso: deadlineKljuc,
-        sekunda,
-      });
-      if (!smijePustitiOdbrojavanjeTick(kljuc)) return;
-      postaviKontekstAudioOdbrojavanja({
-        partijaId: kraj.partijaId,
-        faza: 'rezultati',
-        deadlineIso: deadlineKljuc,
-        broj: sekunda,
-      });
-      try {
-        pustiAudio('odbrojavanje-single-count-sound');
-      } finally {
-        postaviKontekstAudioOdbrojavanja(null);
-      }
-    };
-
     // Serverski ISO → zajednički sat. Lokalni rezervni rok nije serverski deadline.
     if (serverskiDeadlineIso) {
       const sidro = novoSidroOdbrojavanja();
@@ -1786,6 +1763,17 @@
           partijaId: kraj.partijaId,
           faza: 'rezultati',
           deadlineIso: serverskiDeadlineIso,
+        });
+      }
+      const deadlineMs = Date.parse(serverskiDeadlineIso);
+      if (Number.isFinite(deadlineMs)) {
+        zakaziZvukoveOdbrojavanja({
+          partijaId: kraj.partijaId,
+          faza: 'rezultati',
+          deadlineKljuc: serverskiDeadlineIso,
+          deadlineMs,
+          maxSek: maxSekRezultata,
+          koristiPomakSata: true,
         });
       }
       let prikazaniBroj: number | null = null;
@@ -1815,12 +1803,18 @@
             detalj: 'broj_promjena',
           });
         }
-        if (tick.prikazana != null) pustiTickRezultata(serverskiDeadlineIso, tick.prikazana);
         if (tick.prikazana == null) otkrijRezultate();
       };
       azuriraj();
       const intervalId = setInterval(azuriraj, 250);
-      return () => clearInterval(intervalId);
+      return () => {
+        clearInterval(intervalId);
+        otkaziZvukoveOdbrojavanja({
+          partijaId: kraj.partijaId,
+          faza: 'rezultati',
+          deadlineKljuc: serverskiDeadlineIso,
+        });
+      };
     }
 
     rezervniRokRezultataMs ??= Date.now() + odgodaRezultataMs;
@@ -1835,6 +1829,14 @@
       otkrijRezultate();
       return;
     }
+    zakaziZvukoveOdbrojavanja({
+      partijaId: kraj.partijaId,
+      faza: 'rezultati',
+      deadlineKljuc: lokalniKljuc,
+      deadlineMs: rezervniRokRezultataMs,
+      maxSek: maxSekRezultata,
+      koristiPomakSata: false,
+    });
     let prikazaniBroj: number | null = null;
     const azurirajLokalni = () => {
       const tick = izracunajLokalniPrijelazniTick({
@@ -1845,12 +1847,18 @@
       });
       prikazaniBroj = tick.prikazana;
       sekundeDoRezultata = tick.prikazana ?? 0;
-      if (tick.prikazana != null) pustiTickRezultata(lokalniKljuc, tick.prikazana);
       if (tick.prikazana == null) otkrijRezultate();
     };
     azurirajLokalni();
     const intervalId = setInterval(azurirajLokalni, 250);
-    return () => clearInterval(intervalId);
+    return () => {
+      clearInterval(intervalId);
+      otkaziZvukoveOdbrojavanja({
+        partijaId: kraj.partijaId,
+        faza: 'rezultati',
+        deadlineKljuc: lokalniKljuc,
+      });
+    };
   });
 
   $effect(() => {
