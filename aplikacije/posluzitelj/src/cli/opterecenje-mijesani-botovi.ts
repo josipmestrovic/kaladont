@@ -382,6 +382,10 @@ export class SimulatorMijesanihBotova {
     bot.partijaId = poruka.partijaId;
     bot.stanje = 'igra';
     this.botPoIgracu.set(poruka.mojIgracId, bot);
+    // Trening/Izazov Client Ready: bez partija:spreman odbrojavanje nikad ne krene.
+    if (poruka.fazaPocetka === 'priprema' || !poruka.pocetakIso) {
+      bot.socket.emit('partija:spreman', { partijaId: poruka.partijaId });
+    }
   }
 
   private naOtvorenaRunda(bot: BotIgrac, poruka: RundaOtvorena): void {

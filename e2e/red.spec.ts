@@ -698,6 +698,16 @@ for (const zaslon of [
           const pauzaMs = vrijemeRezultata + 1_000;
           await stranica.clock.install({ time: new Date(vrijemeRezultata) });
           await stranica.clock.pauseAt(new Date(pauzaMs));
+          // Sidro sesije mora pratiti mockani Playwright sat, inače preostalo ostaje zamrznuto.
+          await stranica.evaluate(async () => {
+            const putanja = '/src/lib/klijentski-sat.ts';
+            const { resetirajSatPartije, osigurajSidroSesije } = await import(putanja);
+            resetirajSatPartije();
+            osigurajSidroSesije({
+              monotonicMs: performance.now(),
+              wallMs: Date.now(),
+            });
+          });
           await stranica.evaluate(async ({ id, rok }) => {
             const putanja = '/src/lib/socket.ts';
             const { dohvatiSocket } = await import(putanja);
