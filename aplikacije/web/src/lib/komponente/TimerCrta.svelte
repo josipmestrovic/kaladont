@@ -23,11 +23,12 @@
     const trajanjeMs = Math.max(1, trajanjeSek * 1000);
     const bazaMonotonicMs = performance.now();
     const bazaWallMs = Date.now();
-    const pomakSataMs = imaUzorakSata()
-      ? dohvatiPomakSataMs()
-      : new Date(serverVrijemeIso).getTime() - bazaWallMs;
+    const fallbackPomak = Number.isFinite(Date.parse(serverVrijemeIso))
+      ? Date.parse(serverVrijemeIso) - bazaWallMs
+      : 0;
 
     const osvjezi = () => {
+      const pomakSataMs = imaUzorakSata() ? dohvatiPomakSataMs() : fallbackPomak;
       const preostaloMs = preostaloMsPoteza({
         istekIso,
         pomakSataMs,

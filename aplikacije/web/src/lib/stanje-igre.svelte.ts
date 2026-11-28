@@ -25,7 +25,12 @@ import { pustiAudio, zaustaviSveZvukove, type AudioDogadaj } from './audio-manag
 import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
 import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
-import { biljeziPasivniServerVrijeme, sinkronizirajPartiju } from './sinkronizacija-partije.js';
+import { resetirajSatPartije } from './klijentski-sat.js';
+import {
+  biljeziPasivniServerVrijeme,
+  oznaciSatZaOsvjezavanje,
+  sinkronizirajPartiju,
+} from './sinkronizacija-partije.js';
 import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
 import { normalizirajIstekPotezaIso, timerAktivanIzSnimke } from './timer-poteza.js';
 import {
@@ -487,6 +492,7 @@ export function pokreniSlusateljeIgre(): void {
     pendingReakcije = pendingReakcije.filter((r) => r.partijaId === p.partijaId);
     oznaciPartijuDostupnom();
     brojOdbijenihNaPotezu = 0;
+    resetirajSatPartije();
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'receive_pocetak',
@@ -504,7 +510,13 @@ export function pokreniSlusateljeIgre(): void {
     vidjeniDogadajiEfekata.clear();
     stanje.naPotezuId = null;
     stanje.istekPotezaIso = null;
-    stanje.serverVrijemeIso = new Date().toISOString();
+    // Ne upisuj lokalni Date kao server vrijeme — čekaj payload.serverVrijemeIso / RTT.
+    const serverIso =
+      'serverVrijemeIso' in p && typeof (p as { serverVrijemeIso?: string }).serverVrijemeIso === 'string'
+        ? (p as { serverVrijemeIso: string }).serverVrijemeIso
+        : '';
+    stanje.serverVrijemeIso = serverIso;
+    if (serverIso) biljeziPasivniServerVrijeme(serverIso);
     stanje.pocetakPartijeIso = p.pocetakIso;
     stanje.runda = 0;
     stanje.trazenaSlova = null;
@@ -902,8 +914,10 @@ export function pokreniSlusateljeIgre(): void {
 
   socket.on('connect', () => {
     // Korelirani sync umjesto golog emita (#142 D); stari put ostaje na serveru.
-    if (stanje.partijaId) pokreniSinkronizacijuPartije();
-    else socket.emit('partija:stanje');
+    if (stanje.partijaId) {
+      oznaciSatZaOsvjezavanje();
+      pokreniSinkronizacijuPartije();
+    } else socket.emit('partija:stanje');
   });
   if (socket.connected) {
     if (stanje.partijaId) pokreniSinkronizacijuPartije();
@@ -915,6 +929,7 @@ export function pokreniSlusateljeIgre(): void {
       if (document.visibilityState !== 'visible') return;
       if (!stanje.partijaId || napustioPartiju) return;
       if (!socket.connected) return; // ne ubijaj zdravu vezu; čekaj connect
+      oznaciSatZaOsvjezavanje();
       pokreniSinkronizacijuPartije();
     });
   }
@@ -979,6 +994,7 @@ function spremiPendingReakciju(partijaId: string, igracId: string, poruka: BrzaP
 export function napustiLokalnuPartiju(): void {
   napustioPartiju = true;
   odsviranPocetakZaPartijuId = null;
+  resetirajSatPartije();
   resetirajNagradeEfekte();
   zaustaviSveZvukove();
   brojOdbijenihNaPotezu = 0;

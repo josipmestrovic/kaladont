@@ -1,4 +1,6 @@
-/** Čista logika roka poteza (#142 F). */
+/** Čista logika roka poteza (#142 F); preostalo dijeli klijentski sat (#177). */
+
+import { preostaloDoIso } from './klijentski-sat.js';
 
 export function normalizirajIstekPotezaIso(vrijednost: string | null | undefined): string | null {
   if (vrijednost == null) return null;
@@ -26,10 +28,5 @@ export function preostaloMsPoteza(ulaz: {
   bazaMonotonicMs: number;
   bazaWallMs: number;
 }): number {
-  const istek = Date.parse(ulaz.istekIso);
-  if (!Number.isFinite(istek)) return 0;
-  const protekloWall = ulaz.sadaMonotonicMs - ulaz.bazaMonotonicMs;
-  const sadaWall = ulaz.bazaWallMs + protekloWall;
-  const serverSada = sadaWall + ulaz.pomakSataMs;
-  return Math.max(0, istek - serverSada);
+  return preostaloDoIso(ulaz);
 }

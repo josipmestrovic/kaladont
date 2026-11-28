@@ -1,10 +1,18 @@
 /**
  * Korelirana sinkronizacija partije (#142 D).
  * Jedan postupak po partiji; ne ubija zdravu Socket.IO vezu.
+ * Pomak sata živi u klijentski-sat (#177 Commit 3).
  */
 import type { PotvrdaNaredbePoteza, StanjePartije } from 'zajednicko';
 import type { KaladontSocket } from './socket.js';
 import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
+import {
+  biljeziPasivniPomak,
+  dohvatiPomakSataMs,
+  imaUzorakSata,
+  obiljeziUzorakZastarjelim,
+  postaviKvalitetanPomak,
+} from './klijentski-sat.js';
 import {
   odlukaNakonSyncSnimke,
   pomakSataIzRtt,
@@ -24,17 +32,8 @@ type AktivniSync = {
 };
 
 let aktivniSync: AktivniSync | null = null;
-/** Najbolji uzorak pomaka sata (ms); pasivne poruke ne smiju pregaziti kvalitetniji. */
-let pomakSataMs = 0;
-let imaKvalitetanPomak = false;
 
-export function dohvatiPomakSataMs(): number {
-  return pomakSataMs;
-}
-
-export function imaUzorakSata(): boolean {
-  return imaKvalitetanPomak;
-}
+export { dohvatiPomakSataMs, imaUzorakSata };
 
 export function syncUTijekuZa(partijaId: string): boolean {
   return aktivniSync?.partijaId === partijaId;
@@ -86,17 +85,21 @@ export async function sinkronizirajPartiju(ulaz: {
     const t1 = Date.now();
     const snimka = odgovor.snimka;
     if (snimka?.serverVrijemeIso) {
-      pomakSataMs = pomakSataIzRtt({
+      const pomak = pomakSataIzRtt({
         serverVrijemeIso: snimka.serverVrijemeIso,
         klijentSlanjeMs: t0,
         klijentPrijemMs: t1,
       });
-      imaKvalitetanPomak = true;
+      const mono =
+        typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? performance.now()
+          : t1;
+      postaviKvalitetanPomak(pomak, mono);
       if (dijagnostikaAktivna()) {
         zabiljeziKlijentskoOdbrojavanje({
           dogadaj: 'rtt_pomak',
           partijaId: ulaz.partijaId,
-          pomakSataMs,
+          pomakSataMs: dohvatiPomakSataMs(),
           rttMs: t1 - t0,
         });
       }
@@ -142,10 +145,17 @@ export async function sinkronizirajPartiju(ulaz: {
   }
 }
 
-/** Pasivni emit bez ACK — ne pregazi RTT uzorak. */
+/** Pasivni emit bez ACK — ne pregazi svježi RTT; TTL dopušta blagi refresh. */
 export function biljeziPasivniServerVrijeme(serverVrijemeIso: string): void {
-  if (imaKvalitetanPomak) return;
-  const serverMs = Date.parse(serverVrijemeIso);
-  if (!Number.isFinite(serverMs)) return;
-  pomakSataMs = serverMs - Date.now();
+  const sadaWallMs = Date.now();
+  const sadaMonotonicMs =
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : sadaWallMs;
+  biljeziPasivniPomak({ serverVrijemeIso, sadaWallMs, sadaMonotonicMs });
+}
+
+/** Na reconnect / povratak taba — zatraži svježi RTT bez brisanja trenutnog pomaka. */
+export function oznaciSatZaOsvjezavanje(): void {
+  obiljeziUzorakZastarjelim();
 }
