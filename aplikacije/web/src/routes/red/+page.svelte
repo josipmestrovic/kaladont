@@ -10,6 +10,7 @@
     pustiAudio,
     zagrijGameplayZvukove,
     zakaziZvukoveOdbrojavanja,
+    zaustaviSveZvukove,
   } from '$lib/audio-manager.js';
   import {
     dijagnostikaAktivna,
@@ -53,6 +54,8 @@
   let odbrojavanjePartije: ReturnType<typeof setInterval> | null = null;
   let cekanjeStanjaTimeout: ReturnType<typeof setTimeout> | null = null;
   let ulazakPoslan = false;
+  /** true pri goto na /partija — onDestroy ne smije ugasiti SFX početka partije. */
+  let napustaRadiPartije = false;
   let brojPokusajaUlaska = 0;
   let prethodniIgraci: Set<string> | null = null;
   const brojIgraca = $derived(stanje.mjesta.filter((mjesto) => mjesto !== null).length);
@@ -159,6 +162,7 @@
         igra.pocetakPartijeIso = null; // najava je potrošena - točno jedna navigacija po najavi
         // pocetak-partije svira stanje-igre na runda-otvorena (runda 1), ne ovdje —
         // early goto na runda-otvorena/stanje inače ugasi countdown prije ovog poziva.
+        napustaRadiPartije = true;
         idiNaPartiju(partijaId, {
           izvor: 'red_countdown_istek',
           deadlineIso: pocetakIso,
@@ -229,6 +233,7 @@
       // Tijekom lobby odbrojavanja ostani na /red — inače bi bilo dvostruko 3-2-1.
       if (stanjePartije.zavrsena) return;
       if (stanjePartije.runda === 0 && countdown !== null) return;
+      napustaRadiPartije = true;
       idiNaPartiju(stanjePartije.partijaId, {
         izvor: 'red_stanje',
         ...(igra.pocetakPartijeIso ? { deadlineIso: igra.pocetakPartijeIso } : {}),
@@ -243,6 +248,7 @@
       }
       countdown = null;
       igra.pocetakPartijeIso = null;
+      napustaRadiPartije = true;
       idiNaPartiju(igra.partijaId, {
         izvor: 'red_runda_otvorena',
         ...(deadlineIso ? { deadlineIso } : {}),
@@ -313,10 +319,14 @@
       odbrojavanjePartije = null;
     }
     otkaziZvukoveOdbrojavanja({ faza: 'pocetak' });
+    // Odustanak / napuštanje — ugasi i in-flight HTML fallback; ne diraj prijelaz na stol.
+    if (!napustaRadiPartije) zaustaviSveZvukove();
     dohvatiSocket().emit('red:izadji');
   });
 
   function odustani() {
+    napustaRadiPartije = false;
+    zaustaviSveZvukove();
     goto('/');
   }
 </script>
