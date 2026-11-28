@@ -99,21 +99,30 @@ const WEB_AUDIO_URLOVI: Record<WebAudioDogadaj, string> = {
   'partija-kraj': ZVUKOVI['partija-kraj'],
 };
 
-/** Generacija HTML fallbacka — sprječava dvostruki Web+HTML play. */
-let htmlFallbackGeneracija = 0;
+/**
+ * Razdvojene generacije:
+ * - webZahtjevGeneracija: invalidira prethodne immediate WA zahtjeve
+ * - htmlPlayGeneracija: invalidira prethodne HTML playeve
+ * Fallback ne smije bumpati webZahtjevGeneraciju (inače poništi vlastiti stale).
+ */
+let webZahtjevGeneracija = 0;
+let htmlPlayGeneracija = 0;
 let webAudioKonfiguriran = false;
 let pretplataPomaka: (() => void) | null = null;
 
-/** Samo za unit testove — resetira WA konfiguracijski latch. */
+/** Samo za unit testove — resetira WA latch, generacije i postavke. */
 export function resetirajAudioManagerWaLatchZaTestove(): void {
   webAudioKonfiguriran = false;
-  htmlFallbackGeneracija = 0;
+  webZahtjevGeneracija = 0;
+  htmlPlayGeneracija = 0;
   pretplataPomaka?.();
   pretplataPomaka = null;
   gameplayZvukoviPokrenuti = false;
   krajZvukoviPokrenuti = false;
   audioUnlockOdraden = false;
   aktiviran = false;
+  postavke = { ...zadanePostavke };
+  audioPostavke.set({ ...postavke });
 }
 
 interface AudioPostavke {
@@ -184,9 +193,9 @@ export function inicijalizirajAudio(): void {
 function pustiHtmlFallback(dogadaj: WebAudioDogadaj, stale: () => boolean): void {
   if (!stale()) return;
   if (!aktiviran || postavke.utišano || postavke.volumen <= 0) return;
-  htmlFallbackGeneracija += 1;
-  const gen = htmlFallbackGeneracija;
-  pustiAudioHtml(dogadaj, () => stale() && htmlFallbackGeneracija === gen);
+  // Samo HTML generacija — ne diraj webZahtjevGeneraciju (stale iz WA puta mora ostati valjan).
+  const gen = ++htmlPlayGeneracija;
+  pustiAudioHtml(dogadaj, () => stale() && htmlPlayGeneracija === gen);
 }
 
 function osigurajWebAudioKonfiguraciju(): void {
@@ -545,14 +554,14 @@ export function pustiAudio(dogadaj: AudioDogadaj, opcije?: PustiAudioOpcije): vo
     osigurajWebAudioKonfiguraciju();
     const audioCtx = dohvatiKontekstAudioOdbrojavanja();
     const webDogadaj = dogadaj as WebAudioDogadaj;
-    const gen = ++htmlFallbackGeneracija;
+    const webGen = ++webZahtjevGeneracija;
     void pustiWebAudioImmediate(webDogadaj, {
       partijaId: opcije?.partijaId ?? audioCtx?.partijaId,
       faza: opcije?.faza ?? audioCtx?.faza,
       deadlineIso: opcije?.deadlineIso ?? audioCtx?.deadlineIso,
       broj: opcije?.broj ?? audioCtx?.broj,
       stale: () =>
-        htmlFallbackGeneracija === gen &&
+        webZahtjevGeneracija === webGen &&
         aktiviran &&
         !postavke.utišano &&
         (!vanjskiStale || vanjskiStale()),
@@ -560,12 +569,14 @@ export function pustiAudio(dogadaj: AudioDogadaj, opcije?: PustiAudioOpcije): vo
     return;
   }
   if (vanjskiStale && !vanjskiStale()) return;
-  pustiAudioHtml(dogadaj, vanjskiStale);
+  const htmlGen = ++htmlPlayGeneracija;
+  pustiAudioHtml(dogadaj, () => htmlPlayGeneracija === htmlGen && (!vanjskiStale || vanjskiStale()));
 }
 
 /** Prekida sve trenutno svirajuće SFX (npr. izlazak iz partije). */
 export function zaustaviSveZvukove(): void {
-  htmlFallbackGeneracija += 1;
+  webZahtjevGeneracija += 1;
+  htmlPlayGeneracija += 1;
   zaustaviSveWebAudioSourcee();
   const izAktivnih = [...aktivniZvukovi];
   aktivniZvukovi.clear();

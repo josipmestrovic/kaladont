@@ -10,11 +10,16 @@ import {
   zaustaviSveZvukove,
 } from './audio-manager.js';
 import {
+  brojPendingKljucevaZaTestove,
   dohvatiAudioContextZaTestove,
   konfigurirajAudioWeb,
-  osvjeziMasterGain,
+  otkaziOdbrojavanjeTickove,
+  postaviAudioWebCreateContextZaTestove,
+  postaviAudioWebFetchZaTestove,
   resetirajAudioWebZaTestove,
   resumeAudioContext,
+  tickHtmlBezSourceaNijeNastupioPoCtxZaTestove,
+  zakaziOdbrojavanjeTickove,
 } from './audio-web-kontekst.js';
 import {
   kljucOdbrojavanjeTicka,
@@ -40,7 +45,7 @@ class MockGain {
 }
 
 class MockAudioContext {
-  currentTime = 0;
+  currentTime = 10;
   state: AudioContextState = 'running';
   destination = {};
   gains: MockGain[] = [];
@@ -60,25 +65,29 @@ class MockAudioContext {
   addEventListener = vi.fn();
 }
 
-let mockCtx: MockAudioContext;
-
-function predkonfigurirajWa(fetchBuffer?: () => Promise<ArrayBuffer>) {
-  konfigurirajAudioWeb({
-    urlovi: {
-      'odbrojavanje-single-count-sound': '/zvukovi/odbrojavanje-single-count-sound.mp3',
-      'pocetak-partije': '/zvukovi/pocetak-partije.mp3',
-      'pred-istek-vremena': '/zvukovi/pred-istek-vremena.mp3',
-      'partija-kraj': '/zvukovi/partija-kraj.mp3',
-    },
-    hooks: {
-      smijeSvirati: () => true,
-      pojacanjeZa: () => 0.6,
-      htmlFallback: () => undefined,
-    },
-    createContext: () => mockCtx as unknown as AudioContext,
-    fetchBuffer: fetchBuffer ?? (async () => new ArrayBuffer(8)),
+class MockHtmlAudio {
+  static instances: MockHtmlAudio[] = [];
+  volume = 1;
+  muted = false;
+  currentTime = 0;
+  preload = '';
+  readyState = 4;
+  paused = true;
+  play = vi.fn(async () => {
+    this.paused = false;
   });
+  pause = vi.fn(() => {
+    this.paused = true;
+  });
+  load = vi.fn();
+  addEventListener = vi.fn();
+  removeEventListener = vi.fn();
+  constructor(public src?: string) {
+    MockHtmlAudio.instances.push(this);
+  }
 }
+
+let mockCtx: MockAudioContext;
 
 beforeEach(() => {
   resetirajAudioManagerWaLatchZaTestove();
@@ -86,7 +95,24 @@ beforeEach(() => {
   resetirajKlijentskiSatZaTestove();
   resetirajAudioWebZaTestove();
   mockCtx = new MockAudioContext();
-  predkonfigurirajWa();
+  MockHtmlAudio.instances = [];
+  // Vitest bez jsdom — produkcijski put treba window/localStorage.
+  vi.stubGlobal('window', globalThis);
+  vi.stubGlobal('localStorage', {
+    getItem: () => null,
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  });
+  vi.stubGlobal('Audio', MockHtmlAudio as unknown as typeof Audio);
+  vi.stubGlobal('HTMLMediaElement', {
+    HAVE_NOTHING: 0,
+    HAVE_METADATA: 1,
+    HAVE_CURRENT_DATA: 2,
+    HAVE_FUTURE_DATA: 3,
+    HAVE_ENOUGH_DATA: 4,
+  });
+  postaviAudioWebCreateContextZaTestove(() => mockCtx as unknown as AudioContext);
+  postaviAudioWebFetchZaTestove(async () => new ArrayBuffer(8));
 });
 
 afterEach(() => {
@@ -95,63 +121,39 @@ afterEach(() => {
   resetirajAudioWebZaTestove();
   resetirajOdbrojavanjeZvukoveZaTestove();
   resetirajKlijentskiSatZaTestove();
+  vi.unstubAllGlobals();
 });
 
-describe('audio-manager integracija', () => {
-  it('aktivacija postavlja master gain na volumen', async () => {
-    postaviVolumen(0.5);
+describe('audio-manager produkcijski put', () => {
+  it('postaviVolumen ažurira master Gain kroz produkcijski sinkronizirajGain', async () => {
     aktivirajAudio();
     await resumeAudioContext();
-    osvjeziMasterGain(false, 0.5);
-    const ctx = dohvatiAudioContextZaTestove();
-    expect(ctx).toBeTruthy();
-    expect(mockCtx.gains[0]?.gain.value).toBe(0.5);
+    expect(dohvatiAudioContextZaTestove()).toBeTruthy();
+    postaviVolumen(0.42);
+    expect(mockCtx.gains[0]?.gain.value).toBe(0.42);
   });
 
-  it('mute ne pušta immediate Web Audio', async () => {
+  it('mute kroz produkcijski put ne pokreće Web Audio source', async () => {
     aktivirajAudio();
     await resumeAudioContext();
     postaviUtišano(true);
     pustiAudio('pocetak-partije');
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 30));
     expect(mockCtx.createBufferSource).not.toHaveBeenCalled();
   });
 
-  it('pred-istek stale (istek poteza) ne svira nakon decodea', async () => {
-    let potezAktivan = true;
-    let resolveFetch!: (v: ArrayBuffer) => void;
-    resetirajAudioManagerWaLatchZaTestove();
-    resetirajAudioWebZaTestove();
-    mockCtx = new MockAudioContext();
-    konfigurirajAudioWeb({
-      urlovi: {
-        'odbrojavanje-single-count-sound': '/a.mp3',
-        'pocetak-partije': '/b.mp3',
-        'pred-istek-vremena': '/c.mp3',
-        'partija-kraj': '/d.mp3',
-      },
-      hooks: {
-        smijeSvirati: () => true,
-        pojacanjeZa: () => 0.6,
-        htmlFallback: () => undefined,
-      },
-      createContext: () => mockCtx as unknown as AudioContext,
-      fetchBuffer: () =>
-        new Promise<ArrayBuffer>((resolve) => {
-          resolveFetch = resolve;
-        }),
+  it('HTML fallback kroz audio-manager: razdvojene generacije ne ponište stale', async () => {
+    aktivirajAudio();
+    MockHtmlAudio.instances = []; // zanemari unlock Audio iz aktivacije
+    // Produkcijski hooks (pustiHtmlFallback) + fail decode → HTML Audio
+    postaviAudioWebFetchZaTestove(async () => {
+      throw new Error('fetch fail');
     });
-
-    const { pustiWebAudioImmediate } = await import('./audio-web-kontekst.js');
-    const pending = pustiWebAudioImmediate('pred-istek-vremena', {
-      partijaId: 'p1',
-      stale: () => potezAktivan,
+    pustiAudio('pocetak-partije');
+    await vi.waitFor(() => {
+      const sfx = MockHtmlAudio.instances.find((a) => a.src?.includes('pocetak-partije'));
+      expect(sfx?.play).toHaveBeenCalled();
     });
-    await vi.waitFor(() => expect(resolveFetch).toBeTypeOf('function'));
-    potezAktivan = false;
-    resolveFetch(new ArrayBuffer(8));
-    expect(await pending).toBe('skip');
-    expect(mockCtx.createBufferSource).not.toHaveBeenCalled();
   });
 
   it('zakazivanje + poll dedupe — smijePustiti false dok je zakazan', async () => {
@@ -183,5 +185,92 @@ describe('audio-manager integracija', () => {
     });
     expect(smijePustitiOdbrojavanjeTick(kljuc)).toBe(false);
     otkaziZvukoveOdbrojavanja({ partijaId: 'p1', faza: 'pocetak' });
+  });
+});
+
+describe('regresije: pending rezervacija i HTML ctx', () => {
+  it('otkaz tijekom decodea oslobađa pending rezervaciju', async () => {
+    let resolveFetch!: (v: ArrayBuffer) => void;
+    konfigurirajAudioWeb({
+      urlovi: {
+        'odbrojavanje-single-count-sound': '/a.mp3',
+        'pocetak-partije': '/b.mp3',
+        'pred-istek-vremena': '/c.mp3',
+        'partija-kraj': '/d.mp3',
+      },
+      hooks: {
+        smijeSvirati: () => true,
+        pojacanjeZa: () => 0.6,
+        htmlFallback: () => undefined,
+      },
+      createContext: () => mockCtx as unknown as AudioContext,
+      fetchBuffer: () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    });
+
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 1,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(brojPendingKljucevaZaTestove()).toBeGreaterThan(0));
+    otkaziOdbrojavanjeTickove({ partijaId: 'p1' });
+    expect(brojPendingKljucevaZaTestove()).toBe(0);
+    const kljuc = kljucOdbrojavanjeTicka({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineIso,
+      sekunda: 1,
+    });
+    expect(stanjeOdbrojavanjeTicka(kljuc)).toBeNull();
+    resolveFetch(new ArrayBuffer(8));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(smijePustitiOdbrojavanjeTick(kljuc)).toBe(true);
+  });
+
+  it('HTML fallback tick s planiraniCtxTime null nije nastupio samo zbog ctx.currentTime', async () => {
+    konfigurirajAudioWeb({
+      urlovi: {
+        'odbrojavanje-single-count-sound': '/a.mp3',
+        'pocetak-partije': '/b.mp3',
+        'pred-istek-vremena': '/c.mp3',
+        'partija-kraj': '/d.mp3',
+      },
+      hooks: {
+        smijeSvirati: () => true,
+        pojacanjeZa: () => 0.6,
+        htmlFallback: () => undefined,
+      },
+      createContext: () => mockCtx as unknown as AudioContext,
+      fetchBuffer: async () => {
+        throw new Error('nema buffer');
+      },
+    });
+    const deadlineMs = Date.now() + 5_000;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 3,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(tickHtmlBezSourceaNijeNastupioPoCtxZaTestove()).toBe(true));
+    otkaziOdbrojavanjeTickove({ partijaId: 'p1' });
+    const kljuc = kljucOdbrojavanjeTicka({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineIso,
+      sekunda: 3,
+    });
+    expect(stanjeOdbrojavanjeTicka(kljuc)).toBeNull();
   });
 });

@@ -277,6 +277,31 @@ describe('zakazivanje i generacija', () => {
 });
 
 describe('suspend/resume i sat', () => {
+  it('nakon resume ponovno klasificira kašnjenje — propusteno ne starta source', async () => {
+    mockCtx.state = 'suspended';
+    // Resume traje dovoljno da boundary ode izvan late_ok prozora.
+    mockCtx.resume = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+      mockCtx.state = 'running';
+    });
+    // Boundary sekunde 1 ≈ sada+80ms — još budućnost pri decodeu, propusteno nakon resumea.
+    const deadlineMs = Date.now() + 1_080;
+    const deadlineIso = new Date(deadlineMs).toISOString();
+    zakaziOdbrojavanjeTickove({
+      partijaId: 'p1',
+      faza: 'pocetak',
+      deadlineKljuc: deadlineIso,
+      deadlineMs,
+      maxSek: 1,
+      koristiPomakSata: false,
+    });
+    await vi.waitFor(() => expect(mockCtx.resume).toHaveBeenCalled());
+    await vi.waitFor(() => expect(stanjeOdbrojavanjeTicka(
+      kljucOdbrojavanjeTicka({ partijaId: 'p1', faza: 'pocetak', deadlineIso, sekunda: 1 }),
+    )).toBe('nastupio'));
+    expect(mockCtx.sources.length).toBe(0);
+  });
+
   it('korekcija sata nakon što je audio već započeo ne duplicira', async () => {
     const sada = Date.now();
     // late_ok — start odmah
