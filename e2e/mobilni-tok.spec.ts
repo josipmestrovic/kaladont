@@ -96,10 +96,10 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       const sirine = await oblak.evaluate((element) => ({ oblak: element.getBoundingClientRect().width, roditelj: element.parentElement!.getBoundingClientRect().width }));
       expect(sirine.oblak).toBeLessThanOrEqual(sirine.roditelj + 1);
       await expect(oblak).toHaveText('prepoznavanje');
-      // Naslovni font može stisnuti srednje dugu riječ za 1px; ostaje unutar budžeta 12–18.
+      // prilagodiOblak: mobitel baza 22px, stisni do 12 za duge riječi.
       expect(await oblak.evaluate((element) => {
         const px = parseFloat(getComputedStyle(element).fontSize);
-        return px >= 12 && px <= 18;
+        return px >= 12 && px <= 22;
       })).toBe(true);
        await stranica.evaluate(async () => {
          const putanja = '/src/lib/stanje-igre.svelte.ts';
@@ -107,7 +107,7 @@ for (const brojSjedala of [2, 3, 4, 8]) {
          dohvatiStanjeIgre().zadnjaRijec = 'mir';
        });
        await expect(oblak).toHaveText('mir');
-      await expect(oblak).toHaveCSS('font-size', '18px');
+      await expect(oblak).toHaveCSS('font-size', '22px');
        expect(await oblak.evaluate((element) => element.getBoundingClientRect().width < element.parentElement!.clientWidth / 2)).toBe(true);
        const dugaRijec = 'č'.repeat(31);
        await stranica.evaluate(async (rijec) => {

@@ -231,13 +231,14 @@ describe('dostignuća D03 Top 10', () => {
 
   it('PR11: 4 dnevne ne ulaze; peta kroz zaključak partije ulazi; nepotpun plasman ne ulazi', async () => {
     // Stari test: 9→10. Novi dnevni prag = 5; tjedni = 10 pa 5 igara još ne daje tjednu elitu.
+    // Plasman 2 (ne pobjeda): inače niz_pobjeda (prag 1) otvara tjedni/mjesečni Top10 i CI flaka.
     const igracId = await noviIgrac('CetiriDnevno');
-    await igre(igracId, 4, 30, 'cetiri_igraca', DAN, 1);
+    await igre(igracId, 4, 30, 'cetiri_igraca', DAN, 2);
     await snimi('cetiri_igraca', DAN);
     expect(await brojUlazaka(igracId)).toBe(0);
 
     const nepotpun = await noviIgrac('Nepotpun');
-    await igre(nepotpun, 4, 40, 'cetiri_igraca', DAN, 1);
+    await igre(nepotpun, 4, 40, 'cetiri_igraca', DAN, 2);
     await igre(nepotpun, 1, 40, 'cetiri_igraca', DAN, null);
     await snimi('cetiri_igraca', DAN);
     expect(await brojUlazaka(nepotpun)).toBe(0);
@@ -266,7 +267,8 @@ describe('dostignuća D03 Top 10', () => {
 
   it('PR13: Troboj Top10 dokaz; ponovljeni snimak ne duplicira; Na dvije fronte ostaje skriveno', async () => {
     const igracId = await noviIgrac('TrobojTop');
-    await igre(igracId, 5, 4, 'tri_igraca', DAN, 1);
+    // Bez pobjeda: samo prosjek_bodova / dnevni prag 5 — ne niz_pobjeda kroz sva razdoblja.
+    await igre(igracId, 5, 4, 'tri_igraca', DAN, 2);
     await snimi('tri_igraca', DAN);
     expect(await brojUlazaka(igracId, 'tri_igraca')).toBe(1);
     expect((await brojac(igracId)).dnevneDesetke).toBe(1);
@@ -275,7 +277,7 @@ describe('dostignuća D03 Top 10', () => {
     expect(await brojUlazaka(igracId, 'tri_igraca')).toBe(1);
     expect((await brojac(igracId)).dnevneDesetke).toBe(1);
     // Brza igra: Na dvije fronte je deaktivirano — drugi format ne diže brojač.
-    await igre(igracId, 5, 4, 'cetiri_igraca', DAN, 1);
+    await igre(igracId, 5, 4, 'cetiri_igraca', DAN, 2);
     await snimi('cetiri_igraca', DAN);
     expect(await brojUlazaka(igracId, 'cetiri_igraca')).toBe(1);
     expect((await brojac(igracId)).naDvijeFronte).toBe(0);
@@ -309,9 +311,9 @@ describe('dostignuća D03 Top 10', () => {
   });
 
   it('sljedeći dan daje novi doprinos, a zakašnjela obrada čuva ključ dokaza', async () => {
-    // 5 igara → samo dnevni dokaz (tjedni prag 10).
+    // 5 igara → samo dnevni dokaz (tjedni prag 10). Plasman 2: bez niz_pobjeda na duljim razdobljima.
     const igracId = await noviIgrac('DvaDana');
-    await igre(igracId, 5, 15, 'cetiri_igraca', DAN, 1);
+    await igre(igracId, 5, 15, 'cetiri_igraca', DAN, 2);
     await baza.transaction(async (tx) => {
       await zabiljeziTop10NakonPromjene(tx, {
         modovi: ['cetiri_igraca'],
@@ -328,14 +330,14 @@ describe('dostignuća D03 Top 10', () => {
     expect(dokazi[0]?.kalendarskiPocetak.toISOString()).toBe(prije?.kalendarskiPocetak.toISOString());
     expect((await brojac(igracId)).dnevneDesetke).toBe(1);
 
-    await igre(igracId, 5, 15, 'cetiri_igraca', SLJEDECI_DAN, 1);
+    await igre(igracId, 5, 15, 'cetiri_igraca', SLJEDECI_DAN, 2);
     await snimi('cetiri_igraca', SLJEDECI_DAN);
     expect((await brojac(igracId)).dnevneDesetke).toBe(2);
   });
 
   it('privatna igra ne daje Top 10, a brisanje čisti dokaze i ne radi backfill tekućeg poretka', async () => {
     const igracId = await noviIgrac('Privatno');
-    await igre(igracId, 5, 12, 'cetiri_igraca', DAN, 1);
+    await igre(igracId, 5, 12, 'cetiri_igraca', DAN, 2);
     await snimi('cetiri_igraca', DAN);
     expect((await brojac(igracId)).dnevneDesetke).toBe(1);
 

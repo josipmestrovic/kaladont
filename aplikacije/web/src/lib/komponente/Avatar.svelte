@@ -2,8 +2,7 @@
   import { bojaBordera, debljinaBorderaRanga, nazivAvatara, putanjaAvatara } from '$lib/avatari.js';
   import { ADRESA_POSLUZITELJA } from '$lib/konfiguracija.js';
   import { ucitajAvatarKonfiguracijaPreview } from '$lib/dinamicni-ucitavac.js';
-  import { putanjaGeneriranogAvatara, velicinaGeneriranogAvatara, type AvatarConfigV1, type RazinaVatre } from 'zajednicko';
-  import AvatarVatra from './AvatarVatra.svelte';
+  import { putanjaGeneriranogAvatara, velicinaGeneriranogAvatara, type AvatarConfigV1 } from 'zajednicko';
   import type { Component } from 'svelte';
 
   interface Props {
@@ -16,15 +15,13 @@
     avatarConfig?: AvatarConfigV1 | null;
     /** Hash generirane WebP slike. Ako se ne učita, prikaz pada na SVG konfiguraciju. */
     avatarSlikaHash?: string | null;
-    razinaVatre?: RazinaVatre;
-    nizPobjeda?: number;
     /** Fiksna ilustracija (npr. bot za Zagrijavanje) umjesto konfiguracije / kataloga. */
     vanjskaSlika?: string | null;
     /** Pristupačni opis (npr. Bot: Nadimak). */
     opisSlike?: string | null;
   }
 
-  const { avatarId, rang = null, gost = false, velicina = 48, prikaziRangBorder = true, avatarConfig = null, avatarSlikaHash = null, razinaVatre = 0, nizPobjeda = 0, vanjskaSlika = null, opisSlike = null }: Props = $props();
+  const { avatarId, rang = null, gost = false, velicina = 48, prikaziRangBorder = true, avatarConfig = null, avatarSlikaHash = null, vanjskaSlika = null, opisSlike = null }: Props = $props();
   const altTekst = $derived(opisSlike ?? (gost ? 'Gost' : nazivAvatara(avatarId)));
   const gostFontSize = $derived(Math.max(9, Math.round(velicina * 0.26)));
   let pokvareniHash = $state<string | null>(null);
@@ -71,9 +68,6 @@
   style:--boja-rang={border ?? 'transparent'}
   style:--debljina-rang="{debljina}px"
 >
-    {#if !vanjskaSlika && !gost}
-      <AvatarVatra razina={razinaVatre} niz={nizPobjeda} />
-    {/if}
     <div class="avatar-sadrzaj">
       {#if vanjskaSlika}
         <img class="vanjska-slika" src={vanjskaSlika} alt={altTekst} />

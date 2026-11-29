@@ -155,6 +155,7 @@ describe('poredak vremenskih ljestvica (stvarni Postgres)', () => {
     expect(prosjek.rangirani.map((s) => s.mjesto)).toEqual(prosjek.rangirani.map((_, i) => i + 1));
 
     const pobjede = await izracunajPoredak('cetiri_igraca', 'niz_pobjeda', 'tjedno', OD, DO);
+    expect(pobjede.minimumIgara).toBe(1);
     const vrijednost = (id: string) => pobjede.poIgracu.get(id)?.vrijednost;
     expect(vrijednost(nizovi)).toEqual({ vrsta: 'niz_pobjeda', broj: 3 });
     expect(vrijednost(kronologija)).toEqual({ vrsta: 'niz_pobjeda', broj: 2 });
@@ -162,6 +163,34 @@ describe('poredak vremenskih ljestvica (stvarni Postgres)', () => {
 
     const dvoboj = await izracunajPoredak('dva_igraca', 'niz_pobjeda', 'tjedno', OD, DO);
     expect(pozicijaIgraca(dvoboj, izolacija)).toMatchObject({ status: 'rangiran', mjesto: 1, odigraneIgre: 10 });
+  });
+
+  it('niz pobjeda: prva pobjeda ulazi s nizom 1, prvi poraz ne stvara niz', async () => {
+    const pobjednik = await noviIgrac(`PrvaP${randomUUID().slice(0, 6)}`);
+    const porazen = await noviIgrac(`PrviX${randomUUID().slice(0, 6)}`);
+    const bezIgara = await noviIgrac(`BezIg${randomUUID().slice(0, 6)}`);
+    await igra(pobjednik, { plasman: 1, mod: 'dva_igraca' });
+    await igra(porazen, { plasman: 2, mod: 'dva_igraca' });
+
+    const poredak = await izracunajPoredak('dva_igraca', 'niz_pobjeda', 'tjedno', OD, DO);
+    expect(poredak.minimumIgara).toBe(1);
+    expect(pozicijaIgraca(poredak, bezIgara)).toMatchObject({
+      status: 'nije_igrano',
+      odigraneIgre: 0,
+      minimumIgara: 1,
+      nedostajeIgara: 1,
+    });
+    expect(pozicijaIgraca(poredak, pobjednik)).toMatchObject({
+      status: 'rangiran',
+      odigraneIgre: 1,
+      minimumIgara: 1,
+    });
+    expect(poredak.poIgracu.get(pobjednik)?.vrijednost).toEqual({ vrsta: 'niz_pobjeda', broj: 1 });
+    expect(pozicijaIgraca(poredak, porazen)).toMatchObject({
+      status: 'nema_rezultata',
+      odigraneIgre: 1,
+      minimumIgara: 1,
+    });
   });
 
   it('PR11: Troboj je zasebna ljestvica; pravilnici iste veličine se spajaju; 9 tjednih ne ulazi', async () => {
@@ -345,7 +374,7 @@ describe('GET /api/ljestvice', () => {
     expect(tijelo.vrstaOdgovora).toBe('vremenska');
     expect(tijelo.redci.length).toBeLessThanOrEqual(10);
     if (tijelo.vrstaOdgovora !== 'vremenska') throw new Error('očekivan vremenski odgovor');
-    expect(tijelo.minimumIgara).toBe(5);
+    expect(tijelo.minimumIgara).toBe(1);
     expect(tijelo.mojaPozicija.status).toBe('prijava_potrebna');
     expect(tijelo.mojRedak).toBeNull();
     expect(tijelo.razdoblje.do).not.toBeNull();

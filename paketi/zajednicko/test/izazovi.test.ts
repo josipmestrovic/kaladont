@@ -14,6 +14,8 @@ import {
   jeIdIzazova,
   jePoznatiProfilBota,
   KATALOG_IZAZOVA,
+  nazivTezineBotaZaPrikaz,
+  profilBotaZaZavrsniPlasman,
   levelDostupan,
   NAZIVI_FORMATA_IZAZOVA,
   PRAG_DUGE_RIJECI_IZAZOVA,
@@ -172,5 +174,27 @@ describe('katalog izazova v3', () => {
     expect(ZADANI_PROFIL_TRENINGA).toBe('iskusni');
     expect(jePoznatiProfilBota('majstor')).toBe(true);
     expect(jePoznatiProfilBota('xyz')).toBe(false);
+  });
+
+  it('mapira poznate težine botova u hrvatske nazive za završni ekran', () => {
+    expect(nazivTezineBotaZaPrikaz('pocetnik')).toBe('Početnik');
+    expect(nazivTezineBotaZaPrikaz('iskusni')).toBe('Iskusni');
+    expect(nazivTezineBotaZaPrikaz('majstor')).toBe('Majstor');
+    expect(nazivTezineBotaZaPrikaz('velemajstor')).toBe('Velemajstor');
+    expect(nazivTezineBotaZaPrikaz('prilagodeno')).toBeNull();
+    expect(nazivTezineBotaZaPrikaz(null)).toBeNull();
+  });
+
+  it('prosljeđuje analitikaBotSnimka.profilBotova u završni plasman', () => {
+    // Brza (iskusni), Trening/Izazov (imenovani profil).
+    expect(profilBotaZaZavrsniPlasman(true, 'iskusni')).toBe('iskusni');
+    expect(profilBotaZaZavrsniPlasman(true, 'pocetnik')).toBe('pocetnik');
+    expect(profilBotaZaZavrsniPlasman(true, 'majstor')).toBe('majstor');
+    expect(profilBotaZaZavrsniPlasman(true, 'velemajstor')).toBe('velemajstor');
+    // Privatna / prilagođeno — bez lažne težine.
+    expect(profilBotaZaZavrsniPlasman(true, 'prilagodeno')).toBeNull();
+    expect(profilBotaZaZavrsniPlasman(true, null)).toBeNull();
+    // Čovjek — polje se ne šalje.
+    expect(profilBotaZaZavrsniPlasman(false, 'iskusni')).toBeUndefined();
   });
 });

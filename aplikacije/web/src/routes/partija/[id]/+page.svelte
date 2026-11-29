@@ -1,11 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { goto } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije } from '$lib/stanje-igre.svelte.js';
+  import {
+    akcijaNakonPregledaZavrsenePartije,
+    jePartijaPoznatoZavrsena,
+    odlukaPrikazaRutePartije,
+    oznaciPartijuZavrsenom,
+  } from '$lib/zavrsene-partije.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
@@ -92,7 +98,7 @@
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, NagradaZaRijec, NovoDostignuceTijekomPartije, OdbijenPotez, OtkljucavanjeRijeci, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StavkaIskustva, StanjePartije } from 'zajednicko';
 
   const stanje = dohvatiStanjeIgre();
@@ -333,7 +339,8 @@
           - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight)
           - parseFloat(stil.borderLeftWidth) - parseFloat(stil.borderRightWidth);
         const tekst = element.querySelector('strong');
-        const osnovnaVelicina = matchMedia('(min-width: 1000px)').matches ? 22 : 18;
+        // Mora pratiti .rijec-oblak CSS (22 mobitel / 26 desktop); inače inline prepisuje stil.
+        const osnovnaVelicina = matchMedia('(min-width: 1000px)').matches ? 26 : 22;
         for (let velicina = osnovnaVelicina; velicina >= 12; velicina -= 1) {
           element.style.fontSize = `${velicina}px`;
           if (!tekst || tekst.getBoundingClientRect().width <= sirina) break;
@@ -468,6 +475,43 @@
     zaustaviGovor();
     dohvatiSocket().emit('partija:izadji');
     void goto('/');
+  }
+
+  /** Sprječava dvostruko čišćenje / petlju popstate → goto → beforeNavigate. */
+  let odlazakNakonZavrsetkaUTijeku = false;
+
+  /**
+   * #192: izlaz s pregleda završene partije na ovoj ruti.
+   * Čisti store i emitira izadji samo ako store još drži ISTU partiju —
+   * nikad ne dira aktivnu drugu partiju B.
+   */
+  function napustiNakonZavrsetka(zavrsenaId = partijaId): void {
+    const akcija = akcijaNakonPregledaZavrsenePartije({
+      zavrsenaPartijaId: zavrsenaId,
+      stanjePartijaId: stanje.partijaId,
+    });
+    if (!akcija) return;
+    oznaciPartijuZavrsenom(akcija.oznaciId);
+    zatvoriIzbornikReakcija();
+    if (!akcija.ocistiLokalno) return;
+    napustiLokalnuPartiju();
+    zaustaviGovor();
+    if (!akcija.emitirajIzadji) return;
+    try {
+      dohvatiSocket().emit('partija:izadji');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
+    event?.preventDefault();
+    if (odlazakNakonZavrsetkaUTijeku) return;
+    odlazakNakonZavrsetkaUTijeku = true;
+    napustiNakonZavrsetka(partijaId);
+    void goto('/', { replaceState: true }).finally(() => {
+      odlazakNakonZavrsetkaUTijeku = false;
+    });
   }
 
   function zatvoriIzbornikKlikomIzvan(event: MouseEvent) {
@@ -1049,16 +1093,28 @@
     }
   });
 
-  /** Sustavski Back: fokus → blur; igra → dijalog; drugi Back na dijalogu = potvrda. */
-  type ZastitaPovijesti = 'nema' | 'igra' | 'fokus';
+  /** Sustavski Back: fokus → blur; igra → dijalog; rezultati → naslovna (#192); drugi Back na dijalogu = potvrda. */
+  type ZastitaPovijesti = 'nema' | 'igra' | 'fokus' | 'rezultati';
   const KLJUC_ZASTITE = 'kaladontZastita';
   let zastitaPovijesti: ZastitaPovijesti = 'nema';
+  /** Ruta za koju vrijedi zastitaPovijesti — reset pri promjeni ID-a unutar iste komponente. */
+  let zastitaRutaId: string | undefined = undefined;
   let ignorirajSljedeciPopstate = false;
   let zatvaramFokusBezPovijesti = false;
 
   function mobilniZaslon(): boolean {
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 999px)').matches;
   }
+
+  const prikazRutePartije = $derived(
+    odlukaPrikazaRutePartije({
+      rutaPartijaId: partijaId,
+      stanjePartijaId: stanje.partijaId,
+      krajPartijaId: stanje.kraj?.partijaId,
+      prikaziRezultate,
+      poznatoZavrsena: jePartijaPoznatoZavrsena(partijaId),
+    }),
+  );
 
   const stagingOkruzenje = $derived($page.data.okruzenje === 'staging');
   const botDebugKontekstOk = $derived(
@@ -1439,8 +1495,12 @@
     };
   });
 
-  function osigurajZastituPovijesti(razina: Exclude<ZastitaPovijesti, 'nema'>) {
-    if (typeof history === 'undefined' || !mobilniZaslon()) return;
+  function osigurajZastituPovijesti(
+    razina: Exclude<ZastitaPovijesti, 'nema'>,
+    opcije?: { sviZasloni?: boolean },
+  ) {
+    if (typeof history === 'undefined') return;
+    if (!opcije?.sviZasloni && !mobilniZaslon()) return;
     if (zastitaPovijesti === razina) return;
     history.pushState({ [KLJUC_ZASTITE]: razina }, '');
     zastitaPovijesti = razina;
@@ -1454,24 +1514,53 @@
   }
 
   function naPopstateZastite() {
-    if (ignorirajSljedeciPopstate) {
+    if (ignorirajSljedeciPopstate || odlazakNakonZavrsetkaUTijeku) {
       ignorirajSljedeciPopstate = false;
+      return;
+    }
+    // Stara zaštita s druge rute ne smije dirati novu igru.
+    if (zastitaRutaId !== partijaId) {
+      zastitaPovijesti = 'nema';
+      return;
+    }
+    // #192: Back sa završnog ekrana OVE rute → naslovna (bez pushState petlje).
+    // Zaštita 'rezultati' pripada ovoj ruti (zastitaRutaId) — ne zahtijevaj live
+    // stanje.kraj (store može već držati drugu partiju); inače prvi Back gutamo.
+    const zavrseniPregledOveRute =
+      zastitaPovijesti === 'rezultati' ||
+      (prikaziRezultate && stanje.kraj?.partijaId === partijaId);
+    if (zavrseniPregledOveRute) {
+      zastitaPovijesti = 'nema';
+      napustiNakonZavrsetkaNaNaslovnu();
       return;
     }
     if (!mobilniZaslon()) return;
     if (zastitaPovijesti === 'fokus') {
+      if (stanje.partijaId !== partijaId) {
+        // Ne vraćaj dummy: store više nije ova ruta — pusti sljedeći Back van.
+        zastitaPovijesti = 'nema';
+        return;
+      }
       // Stack: […, igra, fokus] → Back ostavlja igra entry.
       spustiFokusNaIgruBezPovijesti();
       return;
     }
     if (zastitaPovijesti === 'igra') {
+      if (stanje.partijaId !== partijaId) {
+        zastitaPovijesti = 'nema';
+        return;
+      }
       history.pushState({ [KLJUC_ZASTITE]: 'igra' }, '');
       // Drugi Back dok je dijalog otvoren = potvrda izlaska.
       if (napustiDijalog) {
         potvrdiNapustanje();
         return;
       }
-      if (!stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !jeEliminiran) {
+      if (
+        !stanje.kraj &&
+        stanje.statusSpremanja === 'nije_zavrsena' &&
+        !jeEliminiran
+      ) {
         napustiDijalog = true;
         neZnamDijalog = false;
       }
@@ -1480,17 +1569,48 @@
 
   $effect(() => {
     if (typeof window === 'undefined') return;
+    const id = partijaId;
+    if (zastitaRutaId !== id) {
+      zastitaRutaId = id;
+      zastitaPovijesti = 'nema';
+    }
+    const rezultatiOveRute =
+      !!stanje.kraj && stanje.kraj.partijaId === id && prikaziRezultate;
+    if (rezultatiOveRute) {
+      osigurajZastituPovijesti('rezultati', { sviZasloni: true });
+      return;
+    }
     const aktivnaIgra =
       !!stanje.partijaId &&
-      stanje.partijaId === partijaId &&
+      stanje.partijaId === id &&
       !stanje.kraj &&
       stanje.statusSpremanja === 'nije_zavrsena' &&
       !jeEliminiran;
     if (!aktivnaIgra || !mobilniZaslon()) {
-      zastitaPovijesti = 'nema';
+      if (zastitaPovijesti !== 'rezultati') zastitaPovijesti = 'nema';
       return;
     }
     if (zastitaPovijesti === 'nema') osigurajZastituPovijesti('igra');
+  });
+
+  // Linkovi s rezultata ove rute: zapamti kraj; očisti store samo ako je to ista partija.
+  // Back rješava naPopstateZastite — ne cancelati popstate ovdje.
+  beforeNavigate(({ type, to }) => {
+    if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
+    const rutaId = partijaId;
+    if (!rutaId) return;
+    if (stanje.kraj?.partijaId === rutaId) {
+      oznaciPartijuZavrsenom(rutaId);
+    }
+    if (!to || to.url.pathname.startsWith('/partija/')) return;
+    const akcija = akcijaNakonPregledaZavrsenePartije({
+      zavrsenaPartijaId: rutaId,
+      stanjePartijaId: stanje.partijaId,
+    });
+    if (!akcija?.ocistiLokalno) return;
+    if (stanje.kraj?.partijaId !== rutaId && !jePartijaPoznatoZavrsena(rutaId)) return;
+    napustiLokalnuPartiju();
+    zaustaviGovor();
   });
 
   onMount(() => {
@@ -2393,7 +2513,14 @@
 {#if KonfetiKomponenta && prikaziKonfetiRezultata}
   <KonfetiKomponenta intenzitet="veliki" />
 {/if}
-{#if stanje.kraj && prikaziRezultate}
+{#if prikazRutePartije === 'zavrsena_info'}
+  <div class="zavrsni-header"><Header /></div>
+  <section class="partija-zavrsena-info" data-testid="partija-zavrsena-info" aria-labelledby="partija-zavrsena-naslov">
+    <h1 id="partija-zavrsena-naslov" class="page-title">Ova partija je završena.</h1>
+    <p>Ovu partiju više nije moguće nastaviti. Vrati se na naslovnu i započni novu igru.</p>
+    <a href="/" class="igraj-opet-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
+  </section>
+{:else if prikazRutePartije === 'rezultati' && stanje.kraj}
   <div class="zavrsni-header"><Header /></div>
   {#if jeIzazov}
     {#if RezultatIzazovaKomponenta}
@@ -2474,7 +2601,10 @@
               <span class="nadimak">{igrac.nadimak}</span>
             {/if}
             {#if igrac.jeBot}
-              <span class="oznaka-statusa">Bot</span>
+              {@const tezinaBota = nazivTezineBotaZaPrikaz(igrac.profilBota)}
+              {#if tezinaBota}
+                <span class="oznaka-statusa oznaka-tezine-bota">{tezinaBota}</span>
+              {/if}
             {:else if !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId}
               <span class="oznaka-statusa">Gost</span>
             {/if}
@@ -2692,22 +2822,24 @@
       <a
         href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
         class="igraj-opet-gumb"
+        onclick={() => napustiNakonZavrsetka(partijaId)}
       >Igraj novi trening</a>
-      <a href="/" class="sporedni-gumb">Povratak na odabir igre</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
     </div>
   {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
     {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
     <div class="kraj-akcije">
-      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb">Igraj ponovno</a>
-      <a href="/" class="sporedni-gumb">Povratak na naslovnu</a>
+      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={() => napustiNakonZavrsetka(partijaId)}>Igraj ponovno</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {:else}
     <div class="kraj-akcije">
       <a
         href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
         class="igraj-opet-gumb"
+        onclick={() => napustiNakonZavrsetka(partijaId)}
       >Igraj opet</a>
-      <a href="/" class="sporedni-gumb">Povratak na naslovnu</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {/if}
   {#if !jeRegistriranKorisnik() && !stanje.kraj.jePrivatna && !stanje.jePrivatna && !jeTrening}
@@ -2768,7 +2900,7 @@
   {/if}
   <div class="kraj-donje-praznine" aria-hidden="true"></div>
   {/if}
-{:else}
+{:else if prikazRutePartije === 'aktivna' || prikazRutePartije === 'zavrsni_tijek'}
   {#if BotDebugPanelKomponenta}
     <BotDebugPanelKomponenta vidljiv={botDebugVidljiv} />
   {:else if botDebugVidljiv}
@@ -2833,7 +2965,7 @@
                 {/if}
                 <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
-                    <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
+                    <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
                     <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
@@ -2867,7 +2999,7 @@
                 {/if}
                 <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
-                    <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
+                    <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
                     <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
@@ -2925,7 +3057,7 @@
               {/if}
               <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
-                  <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
+                  <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                 {/key}
                 {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
                   <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
@@ -2965,7 +3097,7 @@
               {/if}
               <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
-                  <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} razinaVatre={sjedalo.razinaVatre} nizPobjeda={sjedalo.trenutniNiz} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, false)} /></span>
+                  <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, false)} /></span>
                 {/key}
                 {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
                   <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
@@ -3281,6 +3413,14 @@
   </section>
   </div>
 
+{:else}
+  <!-- nepoznato: ne renderiraj stol druge partije niti njezine interakcije -->
+  <div class="zavrsni-header"><Header /></div>
+  <section class="partija-zavrsena-info" data-testid="partija-rute-nepoznato" aria-live="polite">
+    <h1 class="page-title">Učitavanje igre…</h1>
+    <p>Pripremamo stol. Ako se ništa ne dogodi, vrati se na naslovnu.</p>
+    <a href="/" class="igraj-opet-gumb">Povratak na naslovnu</a>
+  </section>
 {/if}
 
 {#if neZnamDijalog}
@@ -3881,6 +4021,21 @@
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-sitni);
     font-weight: 600;
+  }
+  .oznaka-tezine-bota {
+    flex: 0 0 auto;
+    max-width: 9.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 1px 6px;
+    border: 1px solid var(--boja-obrub-jaci);
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-povrsina-2);
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-mikro);
+    font-weight: 700;
+    letter-spacing: 0.01em;
   }
   .avatar-omot {
     margin-bottom: 0;
@@ -4944,7 +5099,8 @@
     z-index: 1000;
     margin-top: 4px;
     max-width: min(260px, calc(100vw - 32px));
-    font-size: 18px;
+    /* Manji od rijec-oblaka: reakcija je sporedni signal. */
+    font-size: 14px;
     font-weight: 700;
     line-height: 1.25;
     white-space: nowrap;
@@ -4959,7 +5115,7 @@
 
     .reakcija-oblak {
       max-width: 360px;
-      font-size: 20px;
+      font-size: 16px;
     }
   }
   .rijec-oblak {
@@ -4976,7 +5132,8 @@
     background: #1a1815;
     color: var(--boja-krem);
     font-family: var(--font-naslov);
-    font-size: 18px;
+    /* Veći od reakcija-oblaka: trenutna riječ je glavni signal. */
+    font-size: 22px;
     font-weight: 700;
     line-height: 1.2;
     text-align: center;
@@ -5090,7 +5247,7 @@
     .rang-razina { font-size: 14px; }
     .red-label { font-size: 18px; min-height: 45px; }
     .trenutna-rijec { font-size: 20px; }
-    .rijec-oblak { font-size: 22px; }
+    .rijec-oblak { font-size: 26px; }
   }
   @media (max-height: 500px) and (min-width: 500px) {
     .igraci-red { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -5123,6 +5280,14 @@
     background: #1a1815;
     border-color: #1a1815;
     color: var(--boja-isticanje-slova);
+  }
+  .plasmani-lista li.pobjednik .oznaka-tezine-bota {
+    border-color: #1a1815;
+    background: #1a1815;
+    color: var(--boja-isticanje-slova);
+  }
+  .plasmani-lista li.pobjednik :global(.bot-oznaka) {
+    color: #8a3b00;
   }
   .plasmani-lista li.pobjednik .plasman-ocjena img {
     filter: drop-shadow(0 0 0.5px #1a1815) brightness(0.55) contrast(1.2);
@@ -5207,6 +5372,22 @@
     font-weight: 700;
   }
 
+  .partija-zavrsena-info {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+    max-width: 36rem;
+    margin: 48px auto;
+    padding: 0 16px;
+  }
+  .partija-zavrsena-info .page-title {
+    margin: 0;
+  }
+  .partija-zavrsena-info p {
+    margin: 0;
+    color: var(--boja-tekst-sekundarni);
+    line-height: 1.45;
+  }
   .kraj-akcije {
     display: flex;
     flex-wrap: wrap;

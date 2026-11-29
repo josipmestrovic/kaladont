@@ -185,7 +185,7 @@
     <header class="zaglavlje-cekaonice">
       <div>
         <span class="oznaka-koda">Kod sobe: <strong>{kodSobe}</strong></span>
-        <h1>Privatna čekaonica</h1>
+        <h1 class="page-title">Privatna čekaonica</h1>
       </div>
 
       <button type="button" class="kopiraj-gumb" onclick={kopirajLink}>
@@ -333,10 +333,8 @@
     color: var(--boja-tekst-sekundarni);
   }
 
-  h1 {
-    font-family: var(--font-naslov);
-    margin: 4px 0 0 0;
-    line-height: 1.1;
+  .page-title {
+    margin-top: 4px;
   }
 
   .kopiraj-gumb {

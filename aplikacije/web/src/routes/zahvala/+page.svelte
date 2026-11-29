@@ -12,7 +12,7 @@
   <Konfeti intenzitet="srednji" neprekidno />
   <main class="zahvala-sadrzaj">
     <p class="nadnaslov">Dobrodošao u ekipu</p>
-    <h1>Legenda si što si se registrirao! 🎉</h1>
+    <h1 class="page-title">Legenda si što si se registrirao! 🎉</h1>
     <p class="uvod">
       Kaladont je još u počecima i svaki novi član nam je prejeben dodatak zajednici. Hvala ti što si ovdje i što ćeš pomoći da igra raste. 💚
     </p>
@@ -97,13 +97,9 @@
     text-transform: uppercase;
   }
 
-  h1 {
+  .page-title {
     max-width: 680px;
-    margin: 0 auto;
-    color: var(--boja-tekst-naslov);
-    font-family: var(--font-naslov);
-    font-size: clamp(2.4rem, 8vw, 5rem);
-    line-height: 1;
+    margin-inline: auto;
   }
 
   .uvod {
@@ -117,9 +113,9 @@
   .izbor-akcija {
     margin-top: 32px;
     padding: 24px;
-    border: 1px solid #e5ddc8;
+    border: 1px solid var(--boja-obrub);
     border-radius: var(--radijus-kartica);
-    background: rgb(255 255 255 / 88%);
+    background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     text-align: left;
   }
@@ -151,14 +147,14 @@
   }
 
   .glavna-akcija {
-    border: 1px solid var(--boja-pozadina-primarna);
-    background: var(--boja-pozadina-primarna);
-    color: white;
+    border: 1px solid var(--boja-cta-pozadina);
+    background: var(--boja-cta-pozadina);
+    color: var(--boja-cta-tekst);
   }
 
   .sporedna-akcija {
-    border: 1px solid #e5ddc8;
-    background: var(--boja-krem);
+    border: 1px solid var(--boja-obrub);
+    background: var(--boja-povrsina-2);
     color: var(--boja-tekst-naslov);
   }
 

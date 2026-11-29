@@ -256,7 +256,7 @@
 <main class="misije-stranica">
   <header class="naslov">
     <div class="naslov-red">
-      <h1>Misije</h1>
+      <h1 class="page-title">Misije</h1>
       <button
         type="button"
         class="info-gumb"
@@ -488,10 +488,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  .naslov h1 {
-    margin: 0;
-    color: var(--boja-isticanje-tekst);
   }
   .naslov p,
   .meta,

@@ -304,6 +304,102 @@ h1 {
   font-size: var(--naslov-1);
 }
 
+/* Namjenska klasa za glavne naslove odabranih stranica (ne svi H1 u aplikaciji). */
+.page-title {
+  margin: 0;
+  font-family: var(--font-naslov);
+  font-size: clamp(28px, 4.5vw, 40px);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--boja-tekst-naslov);
+}
+
+/* Zajednički layout autentifikacijskih obrazaca (prijava, registracija, reset). */
+.auth-stranica {
+  max-width: 440px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  text-align: left;
+  padding: 24px 0;
+}
+
+.auth-stranica form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.auth-stranica .labela {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  font-size: var(--tekst-sitni);
+}
+
+/* Direktni input u labeli ili formi (email, nadimak na registraciji). UnosLozinke
+   drži input u .unos-omot s 48px desnog paddinga — ne smije ga pregaziti ovaj selektor. */
+.auth-stranica .labela > input:not([type='checkbox']),
+.auth-stranica form > input:not([type='checkbox']) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 16px;
+  border: 2px solid var(--boja-obrub);
+  border-radius: var(--radijus-kartica);
+  background: var(--boja-povrsina-3);
+  color: var(--boja-tekst-osnovni);
+  font-size: 18px;
+}
+
+.auth-stranica .labela > input:not([type='checkbox']):focus-visible,
+.auth-stranica form > input:not([type='checkbox']):focus-visible {
+  outline: 2px solid var(--boja-fokus);
+  outline-offset: 2px;
+}
+
+.auth-stranica button[type='submit'],
+.auth-stranica button.auth-gumb {
+  margin-top: 8px;
+  padding: 14px 32px;
+  border: none;
+  border-radius: var(--radijus-kontrola);
+  background: var(--boja-cta-pozadina);
+  color: var(--boja-cta-tekst);
+  font-family: var(--font-naslov);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  cursor: pointer;
+}
+
+.auth-stranica button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.auth-stranica .auth-greska {
+  margin: 0;
+  color: var(--boja-poraz-tekst);
+  font-weight: 600;
+}
+
+.auth-stranica .auth-opis,
+.auth-stranica .auth-link {
+  margin: 0;
+  color: var(--boja-tekst-sekundarni);
+}
+
+.auth-stranica .auth-opis a,
+.auth-stranica .auth-link a {
+  color: var(--boja-tekst-naslov);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 h2 {
   font-size: var(--naslov-2);
 }

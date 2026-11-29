@@ -359,7 +359,7 @@
 
 <main class="izazovi-stranica">
   <header class="naslov">
-    <h1>Izazovi</h1>
+    <h1 class="page-title">Izazovi</h1>
     <p class="podnaslov">Pobijedi izazove i otključaj nove razine.</p>
   </header>
 
@@ -548,11 +548,6 @@
     max-width: 960px;
     margin: 0 auto;
     padding: 16px 16px 48px;
-  }
-
-  .naslov h1 {
-    margin: 0;
-    font-size: var(--naslov-3);
   }
 
   .podnaslov {

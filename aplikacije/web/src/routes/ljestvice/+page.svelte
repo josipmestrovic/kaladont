@@ -360,7 +360,7 @@
   <title>Ljestvice | Kaladont</title>
 </svelte:head>
 
-<h1>Ljestvice</h1>
+<h1 class="page-title">Ljestvice</h1>
 
 <div class="tabovi" role="tablist" aria-label="Kategorija">
   <button

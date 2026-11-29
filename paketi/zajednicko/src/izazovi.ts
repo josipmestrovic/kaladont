@@ -40,6 +40,25 @@ export function jePoznatiProfilBota(vrijednost: unknown): vrijednost is ProfilBo
   return typeof vrijednost === 'string' && (PROFILI_BOTA_IZAZOVA as readonly string[]).includes(vrijednost);
 }
 
+/** Hrvatski naziv težine za UI; null ako profil nije poznat (ne izmišljati podatak). */
+export function nazivTezineBotaZaPrikaz(vrijednost: unknown): string | null {
+  return jePoznatiProfilBota(vrijednost) ? NAZIVI_PROFILA_BOTA[vrijednost] : null;
+}
+
+/**
+ * Prosljeđivanje `analitikaBotSnimka.profilBotova` u `PlasmanPartije.profilBota`.
+ * - nije bot → nema polja (undefined)
+ * - imenovani profil → taj profil
+ * - prilagodeno / null / nepoznato → null (ne izmišljati težinu)
+ */
+export function profilBotaZaZavrsniPlasman(
+  jeBot: boolean,
+  profilSnimke: unknown,
+): ProfilBotaIzazova | null | undefined {
+  if (!jeBot) return undefined;
+  return jePoznatiProfilBota(profilSnimke) ? profilSnimke : null;
+}
+
 export const TRAJANJA_POTEZA_IZAZOVA_MS = [9_000, 11_000, 13_000, 15_000, 30_000] as const;
 export type TrajanjePotezaIzazovaMs = (typeof TRAJANJA_POTEZA_IZAZOVA_MS)[number];
 
