@@ -16,7 +16,7 @@
     istekIso: string;
     serverVrijemeIso: string;
     trajanjeSek: number;
-    /** `zaglavlje`: sekunde gore desno + tanka crta ispod (mobilni fokus). */
+    /** `zaglavlje`: sekunde iznad tanke crte u normalnom toku (mobilni fokus). */
     raspored?: 'obicni' | 'zaglavlje';
     partijaId?: string;
     turnToken?: string | null;
@@ -96,16 +96,17 @@
     width: 100%;
   }
   .timer-crta--zaglavlje {
-    display: block;
-    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
     width: 100%;
   }
   .timer-crta--zaglavlje .timer-crta-sekunde {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
+    position: static;
     min-width: 3.2ch;
     font-size: 16px;
+    order: -1;
   }
   .timer-crta--zaglavlje .timer-crta-staza {
     width: 100%;

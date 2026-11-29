@@ -3251,9 +3251,8 @@
           onsubmit={(e) => { e.preventDefault(); if (jeNaPotezu) posaljiPotez(); }}
           aria-disabled={!jeNaPotezu}
         >
-          <div class="mobilni-zaglavlje">
-            <p class="mobilni-tvoj-red" aria-live="polite">TVOJ RED</p>
-            {#if stanje.istekPotezaIso && stanje.trajanjePotezaSek && stanje.trajanjePotezaSek > 0}
+          {#if stanje.istekPotezaIso && stanje.trajanjePotezaSek && stanje.trajanjePotezaSek > 0}
+            <div class="mobilni-zaglavlje">
               <div class="mobilni-timer-crta">
                 <TimerCrta
                   raspored="zaglavlje"
@@ -3264,8 +3263,8 @@
                   turnToken={stanje.turnToken}
                 />
               </div>
-            {/if}
-          </div>
+            </div>
+          {/if}
           <div class="mobilni-kontekst">
             {#if jaDokazujem && dokaz}
               <p class="mobilni-poseban-uvjet">Dokaži nastavak na ‘{dokaz.izvornaRijec}’.</p>
@@ -4583,7 +4582,6 @@
   .mobilni-kontekst { display: none; }
   .mobilni-zaglavlje { display: none; }
   .mobilni-timer-crta { display: none; }
-  .mobilni-tvoj-red { display: none; }
   .mobilni-unos-blok { display: contents; }
   .mobilni-poseban-uvjet { display: none; }
   /* #158: potpuna vizualna izolacija + scroll lock (klasa na html/body). */
@@ -4637,30 +4635,14 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     flex: none;
     box-sizing: border-box;
     width: calc(100% + 20px);
     margin: 0 -10px;
-    padding: 12px 12px 8px;
+    padding: 8px 12px 6px;
     border-radius: 11px 11px 0 0;
     background: color-mix(in srgb, var(--boja-isticanje-slova) 28%, transparent);
-  }
-  :global(.mobilni-potez) .mobilni-tvoj-red {
-    display: block;
-    margin: 0;
-    padding: 0;
-    color: var(--boja-uspjeh-tekst);
-    font-family: var(--font-naslov);
-    font-size: 1.2rem;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    line-height: 1.2;
-    text-align: center;
-  }
-  /* Simetrične bočne zone kad timer sjedi desno — naslov ostaje u sredini zaglavlja. */
-  :global(.mobilni-potez) .mobilni-zaglavlje:has(.mobilni-timer-crta) .mobilni-tvoj-red {
-    padding-inline: 3.6rem;
   }
   :global(.mobilni-potez) .mobilni-timer-crta {
     display: block;
@@ -4673,7 +4655,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     min-height: 0;
     font-size: 16px;
     line-height: 1.2;
@@ -4728,34 +4710,37 @@
     }
   }
   :global(.mobilni-potez) .mobilni-unos-blok {
-    position: relative;
     display: flex;
     flex: none;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
   }
   :global(.mobilni-potez) .potez-gumbi { margin: 0; }
   :global(.mobilni-potez) .potez-gumbi button { margin: 0; }
+  /* Normalni tok: rezervira 2 retka; dulje poruke proširuju zonu bez preklapanja riječi. */
   :global(.mobilni-potez) .poruka-poteza-slot {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(100% + 6px);
-    z-index: 2;
+    position: static;
     display: flex;
     align-items: center;
     justify-content: flex-start;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.4em;
+    height: auto;
     margin: 0;
-    min-height: 0;
     padding: 0;
-    pointer-events: none;
+    overflow-wrap: anywhere;
   }
   :global(.mobilni-potez) .poruka-poteza {
     margin: 0;
+    max-width: 100%;
     font-size: 16px;
     line-height: 1.2;
-    pointer-events: auto;
+  }
+  :global(.mobilni-potez) .poruka-poteza .odbijena-rijec {
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .unos-rijeci {
     display: flex;
