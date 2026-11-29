@@ -14,6 +14,7 @@ import {
   jeIdIzazova,
   jePoznatiProfilBota,
   KATALOG_IZAZOVA,
+  nazivTezineBotaZaPrikaz,
   levelDostupan,
   NAZIVI_FORMATA_IZAZOVA,
   PRAG_DUGE_RIJECI_IZAZOVA,
@@ -172,5 +173,14 @@ describe('katalog izazova v3', () => {
     expect(ZADANI_PROFIL_TRENINGA).toBe('iskusni');
     expect(jePoznatiProfilBota('majstor')).toBe(true);
     expect(jePoznatiProfilBota('xyz')).toBe(false);
+  });
+
+  it('mapira poznate težine botova u hrvatske nazive za završni ekran', () => {
+    expect(nazivTezineBotaZaPrikaz('pocetnik')).toBe('Početnik');
+    expect(nazivTezineBotaZaPrikaz('iskusni')).toBe('Iskusni');
+    expect(nazivTezineBotaZaPrikaz('majstor')).toBe('Majstor');
+    expect(nazivTezineBotaZaPrikaz('velemajstor')).toBe('Velemajstor');
+    expect(nazivTezineBotaZaPrikaz('prilagodeno')).toBeNull();
+    expect(nazivTezineBotaZaPrikaz(null)).toBeNull();
   });
 });

@@ -40,6 +40,11 @@ export function jePoznatiProfilBota(vrijednost: unknown): vrijednost is ProfilBo
   return typeof vrijednost === 'string' && (PROFILI_BOTA_IZAZOVA as readonly string[]).includes(vrijednost);
 }
 
+/** Hrvatski naziv težine za UI; null ako profil nije poznat (ne izmišljati podatak). */
+export function nazivTezineBotaZaPrikaz(vrijednost: unknown): string | null {
+  return jePoznatiProfilBota(vrijednost) ? NAZIVI_PROFILA_BOTA[vrijednost] : null;
+}
+
 export const TRAJANJA_POTEZA_IZAZOVA_MS = [9_000, 11_000, 13_000, 15_000, 30_000] as const;
 export type TrajanjePotezaIzazovaMs = (typeof TRAJANJA_POTEZA_IZAZOVA_MS)[number];
 

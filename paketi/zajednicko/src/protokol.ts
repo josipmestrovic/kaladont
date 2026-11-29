@@ -449,6 +449,11 @@ export interface PlasmanPartije {
   javniProfil: boolean;
   /** true ako je računalni protivnik. */
   jeBot?: boolean;
+  /**
+   * Stvarna težina bota u ovoj partiji (Trening/Izazov/javna Brza).
+   * null/izostavljeno kad podatak nije pouzdan (npr. prilagođeni botovi).
+   */
+  profilBota?: import('./izazovi.js').ProfilBotaIzazova | null;
   /** Ocjena igre (1–5); null ako nije dostupna (privatna / trening). */
   ocjenaIgre?: number | null;
 }

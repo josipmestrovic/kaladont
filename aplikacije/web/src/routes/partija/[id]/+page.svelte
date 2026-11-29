@@ -92,7 +92,7 @@
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, NagradaZaRijec, NovoDostignuceTijekomPartije, OdbijenPotez, OtkljucavanjeRijeci, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StavkaIskustva, StanjePartije } from 'zajednicko';
 
   const stanje = dohvatiStanjeIgre();
@@ -2474,7 +2474,10 @@
               <span class="nadimak">{igrac.nadimak}</span>
             {/if}
             {#if igrac.jeBot}
-              <span class="oznaka-statusa">Bot</span>
+              {@const tezinaBota = nazivTezineBotaZaPrikaz(igrac.profilBota)}
+              {#if tezinaBota}
+                <span class="oznaka-statusa oznaka-tezine-bota">{tezinaBota}</span>
+              {/if}
             {:else if !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId}
               <span class="oznaka-statusa">Gost</span>
             {/if}
@@ -3882,6 +3885,21 @@
     font-size: var(--tekst-sitni);
     font-weight: 600;
   }
+  .oznaka-tezine-bota {
+    flex: 0 0 auto;
+    max-width: 9.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 1px 6px;
+    border: 1px solid var(--boja-obrub-jaci);
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-povrsina-2);
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-mikro);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
   .avatar-omot {
     margin-bottom: 0;
   }
@@ -5123,6 +5141,14 @@
     background: #1a1815;
     border-color: #1a1815;
     color: var(--boja-isticanje-slova);
+  }
+  .plasmani-lista li.pobjednik .oznaka-tezine-bota {
+    border-color: #1a1815;
+    background: #1a1815;
+    color: var(--boja-isticanje-slova);
+  }
+  .plasmani-lista li.pobjednik :global(.bot-oznaka) {
+    color: #8a3b00;
   }
   .plasmani-lista li.pobjednik .plasman-ocjena img {
     filter: drop-shadow(0 0 0.5px #1a1815) brightness(0.55) contrast(1.2);
