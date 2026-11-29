@@ -1522,11 +1522,13 @@
       zastitaPovijesti = 'nema';
       return;
     }
-    const rezultatiOveRute =
-      (zastitaPovijesti === 'rezultati' || prikaziRezultate) &&
-      stanje.kraj?.partijaId === partijaId;
     // #192: Back sa završnog ekrana OVE rute → naslovna (bez pushState petlje).
-    if (rezultatiOveRute) {
+    // Zaštita 'rezultati' pripada ovoj ruti (zastitaRutaId) — ne zahtijevaj live
+    // stanje.kraj (store može već držati drugu partiju); inače prvi Back gutamo.
+    const zavrseniPregledOveRute =
+      zastitaPovijesti === 'rezultati' ||
+      (prikaziRezultate && stanje.kraj?.partijaId === partijaId);
+    if (zavrseniPregledOveRute) {
       zastitaPovijesti = 'nema';
       napustiNakonZavrsetkaNaNaslovnu();
       return;
@@ -1534,6 +1536,7 @@
     if (!mobilniZaslon()) return;
     if (zastitaPovijesti === 'fokus') {
       if (stanje.partijaId !== partijaId) {
+        // Ne vraćaj dummy: store više nije ova ruta — pusti sljedeći Back van.
         zastitaPovijesti = 'nema';
         return;
       }
