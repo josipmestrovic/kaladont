@@ -341,9 +341,10 @@ h1 {
   font-size: var(--tekst-sitni);
 }
 
-/* Samo direktni input u labeli (email itd.). UnosLozinke drži input u .unos-omot
-   s 48px desnog paddinga za ikonu oka — ne smije ga pregaziti ovaj selektor. */
-.auth-stranica .labela > input:not([type='checkbox']) {
+/* Direktni input u labeli ili formi (email, nadimak na registraciji). UnosLozinke
+   drži input u .unos-omot s 48px desnog paddinga — ne smije ga pregaziti ovaj selektor. */
+.auth-stranica .labela > input:not([type='checkbox']),
+.auth-stranica form > input:not([type='checkbox']) {
   box-sizing: border-box;
   width: 100%;
   padding: 12px 16px;
@@ -354,7 +355,8 @@ h1 {
   font-size: 18px;
 }
 
-.auth-stranica .labela > input:not([type='checkbox']):focus-visible {
+.auth-stranica .labela > input:not([type='checkbox']):focus-visible,
+.auth-stranica form > input:not([type='checkbox']):focus-visible {
   outline: 2px solid var(--boja-fokus);
   outline-offset: 2px;
 }

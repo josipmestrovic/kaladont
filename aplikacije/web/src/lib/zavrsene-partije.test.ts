@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  akcijaNakonPregledaZavrsenePartije,
+  brojZavrsenihPartijaZaTestove,
   jePartijaPoznatoZavrsena,
   odlukaPrikazaRutePartije,
   oznaciPartijuZavrsenom,
@@ -7,7 +9,7 @@ import {
 } from './zavrsene-partije.js';
 
 describe('odlukaPrikazaRutePartije (#192)', () => {
-  it('zadržava rezultate kad je kraj još u storeu', () => {
+  it('zadržava rezultate kad je kraj još u storeu za istu rutu', () => {
     expect(
       odlukaPrikazaRutePartije({
         rutaPartijaId: 'p1',
@@ -31,7 +33,7 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
     ).toBe('zavrsni_tijek');
   });
 
-  it('nakon napuštanja rezultata pokazuje informativno stanje', () => {
+  it('Back / ponovni ulazak bez store kraja pokazuje informativno stanje', () => {
     expect(
       odlukaPrikazaRutePartije({
         rutaPartijaId: 'p1',
@@ -41,6 +43,30 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
         poznatoZavrsena: true,
       }),
     ).toBe('zavrsena_info');
+  });
+
+  it('stara završena ruta A dok je aktivna partija B → info, ne rezultati B', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'A',
+        stanjePartijaId: 'B',
+        krajPartijaId: null,
+        prikaziRezultate: false,
+        poznatoZavrsena: true,
+      }),
+    ).toBe('zavrsena_info');
+  });
+
+  it('ne prikazuje rezultate tuđe partije na trenutačnoj ruti', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'A',
+        stanjePartijaId: 'B',
+        krajPartijaId: 'B',
+        prikaziRezultate: true,
+        poznatoZavrsena: false,
+      }),
+    ).toBe('nepoznato');
   });
 
   it('ne tvrdi završetak samo zbog praznog stanja', () => {
@@ -55,7 +81,7 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
     ).toBe('nepoznato');
   });
 
-  it('aktivna partija ima prednost nad nepoznatim', () => {
+  it('aktivna partija na ovoj ruti ima prednost nad nepoznatim', () => {
     expect(
       odlukaPrikazaRutePartije({
         rutaPartijaId: 'p1',
@@ -68,6 +94,44 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
   });
 });
 
+describe('akcijaNakonPregledaZavrsenePartije (#192)', () => {
+  it('očisti i emitiraj izadji samo kad store drži završenu partiju', () => {
+    expect(
+      akcijaNakonPregledaZavrsenePartije({
+        zavrsenaPartijaId: 'A',
+        stanjePartijaId: 'A',
+      }),
+    ).toEqual({ oznaciId: 'A', ocistiLokalno: true, emitirajIzadji: true });
+  });
+
+  it('stara završena A uz aktivnu B: samo označi, bez čišćenja i bez izadji', () => {
+    expect(
+      akcijaNakonPregledaZavrsenePartije({
+        zavrsenaPartijaId: 'A',
+        stanjePartijaId: 'B',
+      }),
+    ).toEqual({ oznaciId: 'A', ocistiLokalno: false, emitirajIzadji: false });
+  });
+
+  it('prazan store na info ekranu: samo označi (ne pali napustioPartiju)', () => {
+    expect(
+      akcijaNakonPregledaZavrsenePartije({
+        zavrsenaPartijaId: 'A',
+        stanjePartijaId: null,
+      }),
+    ).toEqual({ oznaciId: 'A', ocistiLokalno: false, emitirajIzadji: false });
+  });
+
+  it('bez ID-a ne radi ništa', () => {
+    expect(
+      akcijaNakonPregledaZavrsenePartije({
+        zavrsenaPartijaId: null,
+        stanjePartijaId: 'B',
+      }),
+    ).toBeNull();
+  });
+});
+
 describe('oznaciPartijuZavrsenom', () => {
   afterEach(() => {
     resetirajZavrsenePartijeZaTestove();
@@ -77,5 +141,16 @@ describe('oznaciPartijuZavrsenom', () => {
     expect(jePartijaPoznatoZavrsena('abc')).toBe(false);
     oznaciPartijuZavrsenom('abc');
     expect(jePartijaPoznatoZavrsena('abc')).toBe(true);
+  });
+
+  it('ograničava memorijski Set na 40 zapisa', () => {
+    for (let i = 0; i < 45; i += 1) {
+      oznaciPartijuZavrsenom(`p-${i}`);
+    }
+    expect(brojZavrsenihPartijaZaTestove()).toBe(40);
+    expect(jePartijaPoznatoZavrsena('p-0')).toBe(false);
+    expect(jePartijaPoznatoZavrsena('p-4')).toBe(false);
+    expect(jePartijaPoznatoZavrsena('p-5')).toBe(true);
+    expect(jePartijaPoznatoZavrsena('p-44')).toBe(true);
   });
 });

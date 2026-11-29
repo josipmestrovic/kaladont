@@ -7,6 +7,7 @@
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije } from '$lib/stanje-igre.svelte.js';
   import {
+    akcijaNakonPregledaZavrsenePartije,
     jePartijaPoznatoZavrsena,
     odlukaPrikazaRutePartije,
     oznaciPartijuZavrsenom,
@@ -475,13 +476,26 @@
     void goto('/');
   }
 
-  /** #192: izlaz sa završnog ekrana — zapamti kraj i očisti live stanje. */
-  function napustiNakonZavrsetka(): void {
-    const id = stanje.kraj?.partijaId ?? partijaId;
-    if (id) oznaciPartijuZavrsenom(id);
+  /** Sprječava dvostruko čišćenje / petlju popstate → goto → beforeNavigate. */
+  let odlazakNakonZavrsetkaUTijeku = false;
+
+  /**
+   * #192: izlaz s pregleda završene partije na ovoj ruti.
+   * Čisti store i emitira izadji samo ako store još drži ISTU partiju —
+   * nikad ne dira aktivnu drugu partiju B.
+   */
+  function napustiNakonZavrsetka(zavrsenaId = partijaId): void {
+    const akcija = akcijaNakonPregledaZavrsenePartije({
+      zavrsenaPartijaId: zavrsenaId,
+      stanjePartijaId: stanje.partijaId,
+    });
+    if (!akcija) return;
+    oznaciPartijuZavrsenom(akcija.oznaciId);
     zatvoriIzbornikReakcija();
+    if (!akcija.ocistiLokalno) return;
     napustiLokalnuPartiju();
     zaustaviGovor();
+    if (!akcija.emitirajIzadji) return;
     try {
       dohvatiSocket().emit('partija:izadji');
     } catch {
@@ -491,8 +505,12 @@
 
   function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
     event?.preventDefault();
-    napustiNakonZavrsetka();
-    void goto('/', { replaceState: true });
+    if (odlazakNakonZavrsetkaUTijeku) return;
+    odlazakNakonZavrsetkaUTijeku = true;
+    napustiNakonZavrsetka(partijaId);
+    void goto('/', { replaceState: true }).finally(() => {
+      odlazakNakonZavrsetkaUTijeku = false;
+    });
   }
 
   function zatvoriIzbornikKlikomIzvan(event: MouseEvent) {
@@ -1493,14 +1511,16 @@
   }
 
   function naPopstateZastite() {
-    if (ignorirajSljedeciPopstate) {
+    if (ignorirajSljedeciPopstate || odlazakNakonZavrsetkaUTijeku) {
       ignorirajSljedeciPopstate = false;
       return;
     }
-    // #192: Back sa završnog ekrana → naslovna (desktop i mobitel), ne u mrtvu igru.
-    if (zastitaPovijesti === 'rezultati' || (stanje.kraj && prikaziRezultate)) {
-      history.pushState({ [KLJUC_ZASTITE]: 'rezultati' }, '');
-      zastitaPovijesti = 'rezultati';
+    const rezultatiOveRute =
+      zastitaPovijesti === 'rezultati' ||
+      (stanje.kraj?.partijaId === partijaId && prikaziRezultate);
+    // #192: Back sa završnog ekrana OVE rute → naslovna (bez pushState petlje).
+    if (rezultatiOveRute) {
+      zastitaPovijesti = 'nema';
       napustiNakonZavrsetkaNaNaslovnu();
       return;
     }
@@ -1517,7 +1537,12 @@
         potvrdiNapustanje();
         return;
       }
-      if (!stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !jeEliminiran) {
+      if (
+        stanje.partijaId === partijaId &&
+        !stanje.kraj &&
+        stanje.statusSpremanja === 'nije_zavrsena' &&
+        !jeEliminiran
+      ) {
         napustiDijalog = true;
         neZnamDijalog = false;
       }
@@ -1526,7 +1551,9 @@
 
   $effect(() => {
     if (typeof window === 'undefined') return;
-    if (stanje.kraj && prikaziRezultate) {
+    const rezultatiOveRute =
+      !!stanje.kraj && stanje.kraj.partijaId === partijaId && prikaziRezultate;
+    if (rezultatiOveRute) {
       osigurajZastituPovijesti('rezultati', { sviZasloni: true });
       return;
     }
@@ -1543,16 +1570,22 @@
     if (zastitaPovijesti === 'nema') osigurajZastituPovijesti('igra');
   });
 
-  // Linkovi s rezultata (Igraj opet / naslovna / izazovi): zapamti kraj i očisti live stanje.
-  // Back rješava naPopstateZastite — ne cancelati popstate ovdje (sukob s history.pushState).
-  beforeNavigate(({ type, from, to }) => {
-    if (type === 'popstate' || !stanje.kraj) return;
-    const sPartije =
-      !!from?.url.pathname.startsWith('/partija/') &&
-      !from.url.pathname.startsWith('/partija/arhiva/');
-    if (!sPartije) return;
-    oznaciPartijuZavrsenom(stanje.kraj.partijaId);
+  // Linkovi s rezultata ove rute: zapamti kraj; očisti store samo ako je to ista partija.
+  // Back rješava naPopstateZastite — ne cancelati popstate ovdje.
+  beforeNavigate(({ type, to }) => {
+    if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
+    const rutaId = partijaId;
+    if (!rutaId) return;
+    if (stanje.kraj?.partijaId === rutaId) {
+      oznaciPartijuZavrsenom(rutaId);
+    }
     if (!to || to.url.pathname.startsWith('/partija/')) return;
+    const akcija = akcijaNakonPregledaZavrsenePartije({
+      zavrsenaPartijaId: rutaId,
+      stanjePartijaId: stanje.partijaId,
+    });
+    if (!akcija?.ocistiLokalno) return;
+    if (stanje.kraj?.partijaId !== rutaId && !jePartijaPoznatoZavrsena(rutaId)) return;
     napustiLokalnuPartiju();
     zaustaviGovor();
   });
@@ -2464,7 +2497,7 @@
     <p>Ovu partiju više nije moguće nastaviti. Vrati se na naslovnu i započni novu igru.</p>
     <a href="/" class="igraj-opet-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
   </section>
-{:else if stanje.kraj && prikaziRezultate}
+{:else if prikazRutePartije === 'rezultati'}
   <div class="zavrsni-header"><Header /></div>
   {#if jeIzazov}
     {#if RezultatIzazovaKomponenta}
