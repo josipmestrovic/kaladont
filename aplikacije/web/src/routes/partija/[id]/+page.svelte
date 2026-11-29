@@ -1,11 +1,16 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { goto } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije } from '$lib/stanje-igre.svelte.js';
+  import {
+    jePartijaPoznatoZavrsena,
+    odlukaPrikazaRutePartije,
+    oznaciPartijuZavrsenom,
+  } from '$lib/zavrsene-partije.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
@@ -468,6 +473,26 @@
     zaustaviGovor();
     dohvatiSocket().emit('partija:izadji');
     void goto('/');
+  }
+
+  /** #192: izlaz sa završnog ekrana — zapamti kraj i očisti live stanje. */
+  function napustiNakonZavrsetka(): void {
+    const id = stanje.kraj?.partijaId ?? partijaId;
+    if (id) oznaciPartijuZavrsenom(id);
+    zatvoriIzbornikReakcija();
+    napustiLokalnuPartiju();
+    zaustaviGovor();
+    try {
+      dohvatiSocket().emit('partija:izadji');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
+    event?.preventDefault();
+    napustiNakonZavrsetka();
+    void goto('/', { replaceState: true });
   }
 
   function zatvoriIzbornikKlikomIzvan(event: MouseEvent) {
@@ -1049,8 +1074,8 @@
     }
   });
 
-  /** Sustavski Back: fokus → blur; igra → dijalog; drugi Back na dijalogu = potvrda. */
-  type ZastitaPovijesti = 'nema' | 'igra' | 'fokus';
+  /** Sustavski Back: fokus → blur; igra → dijalog; rezultati → naslovna (#192); drugi Back na dijalogu = potvrda. */
+  type ZastitaPovijesti = 'nema' | 'igra' | 'fokus' | 'rezultati';
   const KLJUC_ZASTITE = 'kaladontZastita';
   let zastitaPovijesti: ZastitaPovijesti = 'nema';
   let ignorirajSljedeciPopstate = false;
@@ -1059,6 +1084,16 @@
   function mobilniZaslon(): boolean {
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 999px)').matches;
   }
+
+  const prikazRutePartije = $derived(
+    odlukaPrikazaRutePartije({
+      rutaPartijaId: partijaId,
+      stanjePartijaId: stanje.partijaId,
+      krajPartijaId: stanje.kraj?.partijaId,
+      prikaziRezultate,
+      poznatoZavrsena: jePartijaPoznatoZavrsena(partijaId),
+    }),
+  );
 
   const stagingOkruzenje = $derived($page.data.okruzenje === 'staging');
   const botDebugKontekstOk = $derived(
@@ -1439,8 +1474,12 @@
     };
   });
 
-  function osigurajZastituPovijesti(razina: Exclude<ZastitaPovijesti, 'nema'>) {
-    if (typeof history === 'undefined' || !mobilniZaslon()) return;
+  function osigurajZastituPovijesti(
+    razina: Exclude<ZastitaPovijesti, 'nema'>,
+    opcije?: { sviZasloni?: boolean },
+  ) {
+    if (typeof history === 'undefined') return;
+    if (!opcije?.sviZasloni && !mobilniZaslon()) return;
     if (zastitaPovijesti === razina) return;
     history.pushState({ [KLJUC_ZASTITE]: razina }, '');
     zastitaPovijesti = razina;
@@ -1456,6 +1495,13 @@
   function naPopstateZastite() {
     if (ignorirajSljedeciPopstate) {
       ignorirajSljedeciPopstate = false;
+      return;
+    }
+    // #192: Back sa završnog ekrana → naslovna (desktop i mobitel), ne u mrtvu igru.
+    if (zastitaPovijesti === 'rezultati' || (stanje.kraj && prikaziRezultate)) {
+      history.pushState({ [KLJUC_ZASTITE]: 'rezultati' }, '');
+      zastitaPovijesti = 'rezultati';
+      napustiNakonZavrsetkaNaNaslovnu();
       return;
     }
     if (!mobilniZaslon()) return;
@@ -1480,6 +1526,10 @@
 
   $effect(() => {
     if (typeof window === 'undefined') return;
+    if (stanje.kraj && prikaziRezultate) {
+      osigurajZastituPovijesti('rezultati', { sviZasloni: true });
+      return;
+    }
     const aktivnaIgra =
       !!stanje.partijaId &&
       stanje.partijaId === partijaId &&
@@ -1487,10 +1537,24 @@
       stanje.statusSpremanja === 'nije_zavrsena' &&
       !jeEliminiran;
     if (!aktivnaIgra || !mobilniZaslon()) {
-      zastitaPovijesti = 'nema';
+      if (zastitaPovijesti !== 'rezultati') zastitaPovijesti = 'nema';
       return;
     }
     if (zastitaPovijesti === 'nema') osigurajZastituPovijesti('igra');
+  });
+
+  // Linkovi s rezultata (Igraj opet / naslovna / izazovi): zapamti kraj i očisti live stanje.
+  // Back rješava naPopstateZastite — ne cancelati popstate ovdje (sukob s history.pushState).
+  beforeNavigate(({ type, from, to }) => {
+    if (type === 'popstate' || !stanje.kraj) return;
+    const sPartije =
+      !!from?.url.pathname.startsWith('/partija/') &&
+      !from.url.pathname.startsWith('/partija/arhiva/');
+    if (!sPartije) return;
+    oznaciPartijuZavrsenom(stanje.kraj.partijaId);
+    if (!to || to.url.pathname.startsWith('/partija/')) return;
+    napustiLokalnuPartiju();
+    zaustaviGovor();
   });
 
   onMount(() => {
@@ -2393,7 +2457,14 @@
 {#if KonfetiKomponenta && prikaziKonfetiRezultata}
   <KonfetiKomponenta intenzitet="veliki" />
 {/if}
-{#if stanje.kraj && prikaziRezultate}
+{#if prikazRutePartije === 'zavrsena_info'}
+  <div class="zavrsni-header"><Header /></div>
+  <section class="partija-zavrsena-info" data-testid="partija-zavrsena-info" aria-labelledby="partija-zavrsena-naslov">
+    <h1 id="partija-zavrsena-naslov" class="page-title">Ova partija je završena.</h1>
+    <p>Ovu partiju više nije moguće nastaviti. Vrati se na naslovnu i započni novu igru.</p>
+    <a href="/" class="igraj-opet-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
+  </section>
+{:else if stanje.kraj && prikaziRezultate}
   <div class="zavrsni-header"><Header /></div>
   {#if jeIzazov}
     {#if RezultatIzazovaKomponenta}
@@ -2695,22 +2766,24 @@
       <a
         href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
         class="igraj-opet-gumb"
+        onclick={napustiNakonZavrsetka}
       >Igraj novi trening</a>
-      <a href="/" class="sporedni-gumb">Povratak na odabir igre</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
     </div>
   {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
     {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
     <div class="kraj-akcije">
-      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb">Igraj ponovno</a>
-      <a href="/" class="sporedni-gumb">Povratak na naslovnu</a>
+      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={napustiNakonZavrsetka}>Igraj ponovno</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {:else}
     <div class="kraj-akcije">
       <a
         href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
         class="igraj-opet-gumb"
+        onclick={napustiNakonZavrsetka}
       >Igraj opet</a>
-      <a href="/" class="sporedni-gumb">Povratak na naslovnu</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {/if}
   {#if !jeRegistriranKorisnik() && !stanje.kraj.jePrivatna && !stanje.jePrivatna && !jeTrening}
@@ -5233,6 +5306,22 @@
     font-weight: 700;
   }
 
+  .partija-zavrsena-info {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+    max-width: 36rem;
+    margin: 48px auto;
+    padding: 0 16px;
+  }
+  .partija-zavrsena-info .page-title {
+    margin: 0;
+  }
+  .partija-zavrsena-info p {
+    margin: 0;
+    color: var(--boja-tekst-sekundarni);
+    line-height: 1.45;
+  }
   .kraj-akcije {
     display: flex;
     flex-wrap: wrap;

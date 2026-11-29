@@ -25,6 +25,7 @@ import { pustiAudio, zaustaviSveZvukove, type AudioDogadaj } from './audio-manag
 import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
 import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
+import { oznaciPartijuZavrsenom } from './zavrsene-partije.js';
 import { resetirajSatPartije } from './klijentski-sat.js';
 import { resetirajOdbrojavanjeZvukoveZaPartiju } from './odbrojavanje-prikaz.js';
 import { odlukaPrijemaPocetkaPartije } from './pocetak-partije.js';
@@ -648,6 +649,7 @@ export function pokreniSlusateljeIgre(): void {
         stanje.kontekst = p.kontekst ?? stanje.kontekst;
         stanje.statusSpremanja = 'rezultati_spremljeni';
         stanje.rezultatiPrikazaniPartijaId = p.partijaId;
+        oznaciPartijuZavrsenom(p.partijaId);
         if (p.kontekst === 'izazov' && p.izazovSettlement) {
           /* terminal može doći posebnim partija:stanje emitom */
         }
@@ -932,6 +934,7 @@ export function pokreniSlusateljeIgre(): void {
     stanje.dokaz = null;
     stanje.ishodDokazaPoruka = null;
     stanje.kraj = p;
+    oznaciPartijuZavrsenom(p.partijaId);
     if (p.serverVrijemeIso) {
       stanje.serverVrijemeIso = p.serverVrijemeIso;
       biljeziPasivniServerVrijeme(p.serverVrijemeIso);

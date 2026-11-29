@@ -4,6 +4,7 @@
   import { page } from '$app/stores';
   import { dohvatiStanjeVeze, otpustiBannerIstekaSesije, type StanjeVeze } from '$lib/socket.js';
   import { dohvatiStanjeIgre } from '$lib/stanje-igre.svelte.js';
+  import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
 
   const stanjeVeze = dohvatiStanjeVeze();
   const stanjeIgre = dohvatiStanjeIgre();
@@ -42,10 +43,20 @@
       stanjeVeze.partijaNedostupna = false;
       return;
     }
-    if (stanjeVeze.stanje !== 'spremno') return;
     const ocekivaniId = $page.params.id;
+    // #192 / #187: potvrđeno završena ili valjani kraj — ne prikazuj „server restart” banner.
+    if (
+      (ocekivaniId && jePartijaPoznatoZavrsena(ocekivaniId)) ||
+      (stanjeIgre.kraj && stanjeIgre.kraj.partijaId === ocekivaniId)
+    ) {
+      stanjeVeze.partijaNedostupna = false;
+      return;
+    }
+    if (stanjeVeze.stanje !== 'spremno') return;
     const timer = window.setTimeout(() => {
-      if (ocekivaniId && stanjeIgre.partijaId !== ocekivaniId) stanjeVeze.partijaNedostupna = true;
+      if (!ocekivaniId || stanjeIgre.partijaId === ocekivaniId) return;
+      if (jePartijaPoznatoZavrsena(ocekivaniId) || stanjeIgre.kraj?.partijaId === ocekivaniId) return;
+      stanjeVeze.partijaNedostupna = true;
     }, 3_000);
     return () => window.clearTimeout(timer);
   });
