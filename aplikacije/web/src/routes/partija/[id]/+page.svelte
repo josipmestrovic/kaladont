@@ -3251,8 +3251,13 @@
           onsubmit={(e) => { e.preventDefault(); if (jeNaPotezu) posaljiPotez(); }}
           aria-disabled={!jeNaPotezu}
         >
-          {#if stanje.istekPotezaIso && stanje.trajanjePotezaSek && stanje.trajanjePotezaSek > 0}
-            <div class="mobilni-zaglavlje">
+          <div
+            class="mobilni-zaglavlje"
+            class:mobilni-zaglavlje--timer={Boolean(
+              stanje.istekPotezaIso && stanje.trajanjePotezaSek && stanje.trajanjePotezaSek > 0,
+            )}
+          >
+            {#if stanje.istekPotezaIso && stanje.trajanjePotezaSek && stanje.trajanjePotezaSek > 0}
               <div class="mobilni-timer-crta">
                 <TimerCrta
                   raspored="zaglavlje"
@@ -3263,8 +3268,9 @@
                   turnToken={stanje.turnToken}
                 />
               </div>
-            </div>
-          {/if}
+            {/if}
+            <p class="mobilni-tvoj-red" aria-live="polite">TVOJ RED</p>
+          </div>
           <div class="mobilni-kontekst">
             {#if jaDokazujem && dokaz}
               <p class="mobilni-poseban-uvjet">Dokaži nastavak na ‘{dokaz.izvornaRijec}’.</p>
@@ -4582,6 +4588,7 @@
   .mobilni-kontekst { display: none; }
   .mobilni-zaglavlje { display: none; }
   .mobilni-timer-crta { display: none; }
+  .mobilni-tvoj-red { display: none; }
   .mobilni-unos-blok { display: contents; }
   .mobilni-poseban-uvjet { display: none; }
   /* #158: potpuna vizualna izolacija + scroll lock (klasa na html/body). */
@@ -4602,9 +4609,9 @@
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    gap: 10px;
+    gap: 8px;
     margin: 0;
-    padding: 0 10px 10px;
+    padding: 0 10px 8px;
     overflow-y: auto;
     overscroll-behavior: none;
     pointer-events: auto;
@@ -4634,20 +4641,45 @@
   :global(.mobilni-potez) .mobilni-zaglavlje {
     position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    align-items: center;
+    justify-content: center;
     flex: none;
     box-sizing: border-box;
     width: calc(100% + 20px);
     margin: 0 -10px;
-    padding: 8px 12px 6px;
+    padding: 6px 12px;
+    min-height: 2.1rem;
+    overflow: hidden;
     border-radius: 11px 11px 0 0;
-    background: color-mix(in srgb, var(--boja-isticanje-slova) 28%, transparent);
+    background: color-mix(in srgb, var(--boja-povrsina-3) 88%, #000);
+  }
+  :global(.mobilni-potez) .mobilni-zaglavlje--timer {
+    background: color-mix(in srgb, var(--boja-povrsina-3) 70%, #000);
+  }
+  :global(.mobilni-potez) .mobilni-tvoj-red {
+    position: relative;
+    z-index: 1;
+    display: block;
+    margin: 0;
+    padding: 0 3.6rem;
+    color: var(--boja-uspjeh-tekst);
+    font-family: var(--font-naslov);
+    font-size: 0.92rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    line-height: 1.15;
+    text-align: center;
+  }
+  :global(.mobilni-potez) .mobilni-zaglavlje:not(.mobilni-zaglavlje--timer) .mobilni-tvoj-red {
+    padding-inline: 0;
   }
   :global(.mobilni-potez) .mobilni-timer-crta {
     display: block;
-    width: 100%;
+    position: absolute;
+    inset: 0;
+    width: auto;
     flex: none;
+    pointer-events: none;
   }
   :global(.mobilni-potez) .mobilni-kontekst {
     display: flex;
@@ -4655,7 +4687,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     min-height: 0;
     font-size: 16px;
     line-height: 1.2;
@@ -4713,7 +4745,7 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
   }
   :global(.mobilni-potez) .potez-gumbi { margin: 0; }

@@ -225,16 +225,17 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(unos).toBeVisible();
     await expect(unos).toBeFocused();
     await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
-    await expect(stranica.locator('.mobilni-zaglavlje')).toHaveCount(0);
-    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveCount(0);
-    await expect(stranica.getByText('TVOJ RED', { exact: true })).toHaveCount(0);
+    await expect(stranica.locator('.mobilni-zaglavlje')).toBeVisible();
+    await expect(stranica.locator('.mobilni-zaglavlje')).not.toHaveClass(/mobilni-zaglavlje--timer/);
+    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveText('TVOJ RED');
+    await expect(stranica.locator('.mobilni-timer-crta')).toHaveCount(0);
 
     await injektirajStanje({ sTimerom: true });
-    await expect(stranica.locator('.mobilni-zaglavlje')).toBeVisible();
-    await expect(stranica.locator('.mobilni-timer-crta')).toBeVisible();
+    await expect(stranica.locator('.mobilni-zaglavlje')).toHaveClass(/mobilni-zaglavlje--timer/);
+    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveText('TVOJ RED');
     await expect(stranica.locator('.mobilni-timer-crta [role="timer"]')).toBeVisible();
-    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveCount(0);
-    await expect(stranica.getByText('TVOJ RED', { exact: true })).toHaveCount(0);
+    await expect(stranica.locator('.mobilni-timer-crta .timer-crta-punjenje')).toBeVisible();
+    await expect(stranica.locator('.mobilni-timer-crta .timer-crta-staza')).toHaveCount(0);
 
     await expect(stranica.locator('.mobilna-trenutna-rijec')).toHaveText('arkada');
     const yUnosaPrije = (await unos.boundingBox())!.y;
