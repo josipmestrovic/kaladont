@@ -165,13 +165,18 @@
   ]);
   let izbornikPrijaveIgracaId = $state<string | null>(null);
   let porukaPoteza = $state<string | null>(null);
-  /** RIJEC_NE_POSTOJI: umjesto poruke iznad unosa, narančasti tekst na gumbu dok se unos ne promijeni. */
-  let greskaRijecNePostoji = $state(false);
+  /**
+   * RIJEC_NE_POSTOJI: zapamti odbijenu normaliziranu riječ.
+   * Greška se prikazuje dok je trenutni unos isti; ponovno slanje iste riječi je blokirano.
+   */
+  let odbijenaNepostojecaRijec = $state<string | null>(null);
   let iskoristenaRijec = $state<string | null>(null);
   let iskoristeniOblik = $state<string | null>(null);
   const [uvodPorukeOblika = '', krajPorukeOblika = ''] = PORUKE.rijecIskoristenaOblik('{oblik}').split('{oblik}');
   let vlastitoImeRijec = $state<string | null>(null);
   let zadnjaPoslanaRijec = $state<string | null>(null);
+  /** True dok forma ima klasu mobilni-potez (pratiMobilniUnos). */
+  let uMobilnomFokusu = $state(false);
   /** Zadrži odbijenu riječ za sažetak Izazova (nevaljana_rijec). */
   let odbijenaRijecZaIzazov = $state<string | null>(null);
   let brojGreskeUnosa = $state(0);
@@ -283,10 +288,15 @@
     vlastito_ime: 'Vlastita imena',
   };
 
+  function normalizirajRijecPoteza(nastavak: string): string {
+    return `${prefiksRijeci}${nastavak}`.normalize('NFC').toLocaleLowerCase('hr-HR').trim();
+  }
+
   function posaljiPotez() {
-    const rijec = `${prefiksRijeci}${unosNastavkaRijeci}`.normalize('NFC').toLocaleLowerCase('hr-HR').trim();
+    const rijec = normalizirajRijecPoteza(unosNastavkaRijeci);
     // Prefiks-only (prazan nastavak) je valjana riječ od točno trazenaSlova — RS-05/RS-06.
     if (!rijec || rijec.length < prefiksRijeci.length || !kontrolerSlanja.mozePokrenuti()) return;
+    if (odbijenaNepostojecaRijec !== null && rijec === odbijenaNepostojecaRijec) return;
     if (!stanje.partijaId || !stanje.turnToken) return;
     const zahtjev = kontrolerSlanja.pokreniZahtjev({
       partijaId: stanje.partijaId,
@@ -298,7 +308,6 @@
     aktivnaGrupaObavijestiId = null;
     obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
     porukaPoteza = null;
-    greskaRijecNePostoji = false;
     iskoristenaRijec = null;
     iskoristeniOblik = null;
     vlastitoImeRijec = null;
@@ -430,12 +439,14 @@
     });
   }
 
-  function prikaziGreskuRijecNePostoji() {
+  function prikaziGreskuRijecNePostoji(odbijenaRijec: string) {
     porukaPoteza = null;
     iskoristenaRijec = null;
     iskoristeniOblik = null;
     vlastitoImeRijec = null;
-    greskaRijecNePostoji = true;
+    odbijenaNepostojecaRijec = odbijenaRijec;
+    // Ako je igrač već promijenio unos prije serverskog odbijanja, ne forsiraj UI greške.
+    if (normalizirajRijecPoteza(unosNastavkaRijeci) !== odbijenaRijec) return;
     brojGreskeUnosa += 1;
     vratiFokusNaUnosNakonGreske();
   }
@@ -446,7 +457,7 @@
     vecIskoristenaRijec: string | null = null,
     vecIskoristeniOblik: string | null = null,
   ) {
-    greskaRijecNePostoji = false;
+    odbijenaNepostojecaRijec = null;
     iskoristenaRijec = vecIskoristenaRijec;
     iskoristeniOblik = vecIskoristeniOblik;
     vlastitoImeRijec = odbijenoVlastitoIme;
@@ -934,6 +945,17 @@
   const vezaSpremna = $derived(stanjeVeze.stanje === 'spremno' || stanjeVeze.stanje === 'nepoznato');
   const prefiksRijeci = $derived(stanje.trazenaSlova?.normalize('NFC').trim() ?? '');
   const najviseZnakovaNastavka = $derived(Math.max(0, 31 - prefiksRijeci.length));
+  const trenutnaNormaliziranaRijec = $derived(normalizirajRijecPoteza(unosNastavkaRijeci));
+  const greskaRijecNePostoji = $derived(
+    odbijenaNepostojecaRijec !== null && trenutnaNormaliziranaRijec === odbijenaNepostojecaRijec,
+  );
+  /** Na mobilnom fokusu greška ide na gumb; na desktopu ostaje klasična poruka iznad unosa. */
+  const greskaNePostojiNaGumbu = $derived(greskaRijecNePostoji && uMobilnomFokusu);
+  const greskaNePostojiKaoPoruka = $derived(greskaRijecNePostoji && !uMobilnomFokusu);
+  const imaPorukuPoteza = $derived(porukaPoteza !== null || greskaNePostojiKaoPoruka);
+  const unosImaGresku = $derived(
+    jeNaPotezu && brojGreskeUnosa > 0 && (porukaPoteza !== null || greskaRijecNePostoji),
+  );
   /** Broj ikona vatre: uvijek barem 1; na 10+ dvije, na 20+ tri. Na streaku 0 prikaz je siv. */
   const brojVatriUGumbu = $derived(
     stanje.trenutniStreak >= 20 ? 3 : stanje.trenutniStreak >= 10 ? 2 : 1,
@@ -955,7 +977,7 @@
     const kraj = element.selectionEnd;
     const vrijednost = element.value;
     const pretvori = (tekst: string) => tekst.normalize('NFC').toLocaleLowerCase('hr-HR');
-    if (greskaRijecNePostoji) greskaRijecNePostoji = false;
+    // Greška RIJEC_NE_POSTOJI se gasi tek kad se normalizirana riječ stvarno promijeni (derived).
     unosNastavkaRijeci = pretvori(vrijednost);
     if (element.value === unosNastavkaRijeci) return;
     element.value = unosNastavkaRijeci;
@@ -979,6 +1001,7 @@
     };
     const ocisti = () => {
       element.classList.remove('mobilni-potez');
+      if (!dijalog) uMobilnomFokusu = false;
       for (const svojstvo of ['top', 'left', 'width', 'height', 'max-height']) element.style.removeProperty(svojstvo);
       if (pozadinaZakljucana) {
         otkljucajPozadinu();
@@ -1015,6 +1038,7 @@
           pozadinaZakljucana = true;
         }
         element.classList.add('mobilni-potez');
+        uMobilnomFokusu = true;
         const umetak = 8;
         element.style.left = `${vidljiviZaslon.offsetLeft + umetak}px`;
         element.style.width = `${Math.max(0, vidljiviZaslon.width - umetak * 2)}px`;
@@ -1073,7 +1097,7 @@
     if (!jeNaPotezu) {
       korisnikJeFokusiraoUnos = false;
       porukaPoteza = null;
-      greskaRijecNePostoji = false;
+      odbijenaNepostojecaRijec = null;
       iskoristenaRijec = null;
       iskoristeniOblik = null;
       vlastitoImeRijec = null;
@@ -2303,7 +2327,7 @@
       // #156: kasni odbijen nakon gubitka poteza ne smije ponovno otvoriti fokus.
       if (!jeNaPotezu) return;
       if (kod === 'RIJEC_NE_POSTOJI') {
-        prikaziGreskuRijecNePostoji();
+        if (odbijenaRijec) prikaziGreskuRijecNePostoji(odbijenaRijec);
         return;
       }
       prikaziGreskuPoteza(
@@ -2438,7 +2462,9 @@
   <p class="poruka-poteza" role="alert">
     <CircleAlert class="poruka-poteza__ikona" size={18} strokeWidth={2.5} aria-hidden="true" />
     <span class="poruka-poteza__tekst">
-      {#if iskoristeniOblik}
+      {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
+        <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku.
+      {:else if iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
       {:else if iskoristenaRijec}
         <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bilo.
@@ -3310,12 +3336,17 @@
           </div>
           <div class="mobilni-unos-blok">
             <div class="poruka-poteza-slot" aria-live="polite">
-              {#if porukaPoteza}
+              {#if imaPorukuPoteza}
                 {@render porukaOdbijenogPoteza()}
               {/if}
             </div>
+            {#if greskaNePostojiNaGumbu && odbijenaNepostojecaRijec}
+              <span id="greska-rijec-ne-postoji" class="sr-only" role="alert">
+                {odbijenaNepostojecaRijec} ne postoji u našem rječniku.
+              </span>
+            {/if}
             <div class="desktop-unos-omot">
-              <div class="unos-rijeci" class:unos-ima-gresku={jeNaPotezu && brojGreskeUnosa > 0 && porukaPoteza !== null}>
+              <div class="unos-rijeci" class:unos-ima-gresku={unosImaGresku}>
                 {#if jeNaPotezu}
                   <span class="prefiks-unosa" aria-hidden="true">{prefiksRijeci}</span>
                 {/if}
@@ -3365,7 +3396,8 @@
                     : jaDokazujem
                       ? `Dokaži nastavak na ${prefiksRijeci.toUpperCase()}`
                       : `Dovrši riječ na ${prefiksRijeci.toUpperCase()}`}
-                  aria-invalid={jeNaPotezu && brojGreskeUnosa > 0 && porukaPoteza !== null}
+                  aria-invalid={unosImaGresku}
+                  aria-describedby={greskaNePostojiNaGumbu && odbijenaNepostojecaRijec ? 'greska-rijec-ne-postoji' : undefined}
                   aria-busy={jeNaPotezu && slanjeUTijeku}
                   disabled={!jeNaPotezu || !vezaSpremna}
                 />
@@ -3385,8 +3417,8 @@
                 type="submit"
                 class="posalji-gumb"
                 class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
-                class:posalji-rijec-ne-postoji={greskaRijecNePostoji && jeNaPotezu && !posaljiOdbijen}
-                disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen}
+                class:posalji-rijec-ne-postoji={greskaNePostojiNaGumbu && jeNaPotezu && !posaljiOdbijen}
+                disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji}
                 onmousedown={(e) => e.preventDefault()}
                 aria-label={!jeNaPotezu
                   ? `Pošalji (nije tvoj red), niz bez greške: ${stanje.trenutniStreak}`
@@ -3398,7 +3430,7 @@
               >
                 {#if posaljiOdbijen && jeNaPotezu}
                   Odbijeno
-                {:else if greskaRijecNePostoji && jeNaPotezu}
+                {:else if greskaNePostojiNaGumbu && jeNaPotezu}
                   Riječ ne postoji
                 {:else if slanjeUTijeku && jeNaPotezu}
                   {porukaCekanjaPotvrde ? 'Provjera…' : 'Šaljemo…'}
@@ -4697,6 +4729,19 @@
     line-height: 1.15;
     text-align: center;
   }
+  /*
+   * Fill-timer: tekst leži preko žutog punjenja i tamne/svijetle podloge.
+   * Krem + tamni obris drži kontrast u obje teme i na oba dijela trake.
+   */
+  :global(.mobilni-potez) .mobilni-zaglavlje--timer .mobilni-tvoj-red {
+    color: var(--boja-krem);
+    text-shadow:
+      -1px -1px 0 #0f3b31,
+      1px -1px 0 #0f3b31,
+      -1px 1px 0 #0f3b31,
+      1px 1px 0 #0f3b31,
+      0 0 3px rgb(15 59 49 / 75%);
+  }
   :global(.mobilni-potez) .mobilni-zaglavlje:not(.mobilni-zaglavlje--timer) .mobilni-tvoj-red {
     padding-inline: 0;
   }
@@ -4777,7 +4822,7 @@
   }
   :global(.mobilni-potez) .potez-gumbi { margin: 0; }
   :global(.mobilni-potez) .potez-gumbi button { margin: 0; }
-  /* Normalni tok: rezervira 2 retka; dulje poruke proširuju zonu bez preklapanja riječi. */
+  /* Bez prazne rezerve; poruka (ako postoji) sama određuje visinu u normalnom toku. */
   :global(.mobilni-potez) .poruka-poteza-slot {
     position: static;
     display: flex;
@@ -4785,7 +4830,7 @@
     justify-content: flex-start;
     box-sizing: border-box;
     width: 100%;
-    min-height: 2.4em;
+    min-height: 0;
     height: auto;
     margin: 0;
     padding: 0;
@@ -4974,10 +5019,24 @@
     opacity: 1;
     cursor: default;
   }
-  .potez-gumbi button.posalji-gumb.posalji-rijec-ne-postoji {
+  .potez-gumbi button.posalji-gumb.posalji-rijec-ne-postoji,
+  .potez-gumbi button.posalji-gumb.posalji-rijec-ne-postoji:disabled {
     background: color-mix(in srgb, var(--boja-akcent) 22%, var(--boja-povrsina-3));
     border: 1px solid var(--boja-akcent);
     color: var(--boja-akcent-tekst);
+    opacity: 1;
+    cursor: default;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
   form button:disabled,
   .unos-rijeci:has(input:disabled) {

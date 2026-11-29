@@ -161,14 +161,24 @@
     transition: color 180ms ease;
   }
   .timer-crta--zaglavlje .timer-crta-sekunde {
-    color: var(--boja-uspjeh-tekst);
+    /* Isti kontrastni tretman kao TVOJ RED preko žutog / crvenog fill-a. */
+    color: var(--boja-krem);
+    text-shadow:
+      -1px -1px 0 #0f3b31,
+      1px -1px 0 #0f3b31,
+      -1px 1px 0 #0f3b31,
+      1px 1px 0 #0f3b31,
+      0 0 3px rgb(15 59 49 / 75%);
   }
   .timer-crta.pulsira .timer-crta-napredak,
   .timer-crta.pulsira .timer-crta-punjenje {
     background: var(--boja-crvena);
   }
-  .timer-crta.pulsira .timer-crta-sekunde {
+  .timer-crta.pulsira:not(.timer-crta--zaglavlje) .timer-crta-sekunde {
     color: var(--boja-crvena);
+  }
+  .timer-crta.pulsira.timer-crta--zaglavlje .timer-crta-sekunde {
+    color: var(--boja-krem);
   }
   .timer-crta.pulsira .timer-crta-napredak,
   .timer-crta.pulsira .timer-crta-punjenje,
