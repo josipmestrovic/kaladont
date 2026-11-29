@@ -149,15 +149,30 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
+    width: 100%;
     color: var(--boja-tekst-sekundarni);
     line-height: 1.4;
     cursor: pointer;
     font-weight: 500;
   }
 
-  .checkbox-redak input {
-    margin-top: 3px;
-    flex-shrink: 0;
+  /* Ne nasljeđuj width/padding tekstualnih inputa — kvačica ostaje fiksna uz prvi red teksta. */
+  .checkbox-redak input[type='checkbox'] {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0.2em 0 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    accent-color: var(--boja-cta-pozadina);
+  }
+
+  .checkbox-redak > span {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .checkbox-redak a,
