@@ -1096,6 +1096,8 @@
   type ZastitaPovijesti = 'nema' | 'igra' | 'fokus' | 'rezultati';
   const KLJUC_ZASTITE = 'kaladontZastita';
   let zastitaPovijesti: ZastitaPovijesti = 'nema';
+  /** Ruta za koju vrijedi zastitaPovijesti — reset pri promjeni ID-a unutar iste komponente. */
+  let zastitaRutaId: string | undefined = undefined;
   let ignorirajSljedeciPopstate = false;
   let zatvaramFokusBezPovijesti = false;
 
@@ -1515,9 +1517,14 @@
       ignorirajSljedeciPopstate = false;
       return;
     }
+    // Stara zaštita s druge rute ne smije dirati novu igru.
+    if (zastitaRutaId !== partijaId) {
+      zastitaPovijesti = 'nema';
+      return;
+    }
     const rezultatiOveRute =
-      zastitaPovijesti === 'rezultati' ||
-      (stanje.kraj?.partijaId === partijaId && prikaziRezultate);
+      (zastitaPovijesti === 'rezultati' || prikaziRezultate) &&
+      stanje.kraj?.partijaId === partijaId;
     // #192: Back sa završnog ekrana OVE rute → naslovna (bez pushState petlje).
     if (rezultatiOveRute) {
       zastitaPovijesti = 'nema';
@@ -1526,11 +1533,19 @@
     }
     if (!mobilniZaslon()) return;
     if (zastitaPovijesti === 'fokus') {
+      if (stanje.partijaId !== partijaId) {
+        zastitaPovijesti = 'nema';
+        return;
+      }
       // Stack: […, igra, fokus] → Back ostavlja igra entry.
       spustiFokusNaIgruBezPovijesti();
       return;
     }
     if (zastitaPovijesti === 'igra') {
+      if (stanje.partijaId !== partijaId) {
+        zastitaPovijesti = 'nema';
+        return;
+      }
       history.pushState({ [KLJUC_ZASTITE]: 'igra' }, '');
       // Drugi Back dok je dijalog otvoren = potvrda izlaska.
       if (napustiDijalog) {
@@ -1538,7 +1553,6 @@
         return;
       }
       if (
-        stanje.partijaId === partijaId &&
         !stanje.kraj &&
         stanje.statusSpremanja === 'nije_zavrsena' &&
         !jeEliminiran
@@ -1551,15 +1565,20 @@
 
   $effect(() => {
     if (typeof window === 'undefined') return;
+    const id = partijaId;
+    if (zastitaRutaId !== id) {
+      zastitaRutaId = id;
+      zastitaPovijesti = 'nema';
+    }
     const rezultatiOveRute =
-      !!stanje.kraj && stanje.kraj.partijaId === partijaId && prikaziRezultate;
+      !!stanje.kraj && stanje.kraj.partijaId === id && prikaziRezultate;
     if (rezultatiOveRute) {
       osigurajZastituPovijesti('rezultati', { sviZasloni: true });
       return;
     }
     const aktivnaIgra =
       !!stanje.partijaId &&
-      stanje.partijaId === partijaId &&
+      stanje.partijaId === id &&
       !stanje.kraj &&
       stanje.statusSpremanja === 'nije_zavrsena' &&
       !jeEliminiran;
@@ -2799,14 +2818,14 @@
       <a
         href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
         class="igraj-opet-gumb"
-        onclick={napustiNakonZavrsetka}
+        onclick={() => napustiNakonZavrsetka(partijaId)}
       >Igraj novi trening</a>
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
     </div>
   {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
     {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
     <div class="kraj-akcije">
-      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={napustiNakonZavrsetka}>Igraj ponovno</a>
+      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={() => napustiNakonZavrsetka(partijaId)}>Igraj ponovno</a>
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {:else}
@@ -2814,7 +2833,7 @@
       <a
         href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
         class="igraj-opet-gumb"
-        onclick={napustiNakonZavrsetka}
+        onclick={() => napustiNakonZavrsetka(partijaId)}
       >Igraj opet</a>
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
@@ -2877,7 +2896,7 @@
   {/if}
   <div class="kraj-donje-praznine" aria-hidden="true"></div>
   {/if}
-{:else}
+{:else if prikazRutePartije === 'aktivna' || prikazRutePartije === 'zavrsni_tijek'}
   {#if BotDebugPanelKomponenta}
     <BotDebugPanelKomponenta vidljiv={botDebugVidljiv} />
   {:else if botDebugVidljiv}
@@ -3390,6 +3409,14 @@
   </section>
   </div>
 
+{:else}
+  <!-- nepoznato: ne renderiraj stol druge partije niti njezine interakcije -->
+  <div class="zavrsni-header"><Header /></div>
+  <section class="partija-zavrsena-info" data-testid="partija-rute-nepoznato" aria-live="polite">
+    <h1 class="page-title">Učitavanje igre…</h1>
+    <p>Pripremamo stol. Ako se ništa ne dogodi, vrati se na naslovnu.</p>
+    <a href="/" class="igraj-opet-gumb">Povratak na naslovnu</a>
+  </section>
 {/if}
 
 {#if neZnamDijalog}
