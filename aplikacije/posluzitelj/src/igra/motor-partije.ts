@@ -72,7 +72,7 @@ import {
   MAX_CEKANJE_SPREMNOSTI_POCETKA_MS,
   TRAJANJE_IZBORA_SUSTAVA_MS,
   ZADANI_PRAVILNIK,
-  jePoznatiProfilBota,
+  profilBotaZaZavrsniPlasman,
   type FazaPocetkaPartije,
 } from 'zajednicko';
 import { evaluirajNapredak, prazneCinjenice } from '../izazovi/evaluacija.js';
@@ -1982,7 +1982,7 @@ export function stvoriUpraviteljPartija(
 
       const sudionik = stanje.sudionici.find((s) => s.igracId === igracId);
       const jeBot = sudionik?.upravljac === 'bot';
-      const profilSnimke = stanje.analitikaBotSnimka.profilBotova;
+      const profilBota = profilBotaZaZavrsniPlasman(jeBot, stanje.analitikaBotSnimka.profilBotova);
       return {
         igracId,
         nadimak: sudionik?.nadimak ?? 'Nepoznati igrač',
@@ -1993,7 +1993,7 @@ export function stvoriUpraviteljPartija(
         javniProfil: sudionik ? imaJavniProfil(sudionik) : false,
         jeBot,
         // Samo imenovani profili; „prilagodeno”/null ne izmišljamo na klijentu.
-        ...(jeBot ? { profilBota: jePoznatiProfilBota(profilSnimke) ? profilSnimke : null } : {}),
+        ...(profilBota !== undefined ? { profilBota } : {}),
       };
     });
 
