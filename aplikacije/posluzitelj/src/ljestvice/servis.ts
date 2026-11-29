@@ -5,7 +5,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
   graniceRazdoblja,
-  minimumIgaraZaRazdoblje,
+  minimumIgaraZaMetriku,
   minimumPrihvacenihPotezaZaRazdoblje,
   RAZDOBLJA_LJESTVICA,
   type AvatarConfigV1,
@@ -263,7 +263,7 @@ export async function izracunajPoredak(
   doTrenutka: Date,
   izvrsitelj?: IzvrsiteljPoretka,
 ): Promise<Poredak> {
-  const minimumIgara = minimumIgaraZaRazdoblje(razdoblje);
+  const minimumIgara = minimumIgaraZaMetriku(metrika, razdoblje);
   const minimumPoteza = metrika === 'najbrzi_igraci' ? minimumPrihvacenihPotezaZaRazdoblje(razdoblje) : null;
   const izvor = izvrsitelj ?? (baza as unknown as IzvrsiteljPoretka);
   const redci = await izvor.execute(upitPoretka(mod, metrika, od, doTrenutka, minimumIgara, minimumPoteza));

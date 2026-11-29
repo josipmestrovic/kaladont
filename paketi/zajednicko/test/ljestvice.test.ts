@@ -9,6 +9,7 @@ import {
   METRIKE_LJESTVICA,
   METRIKE_NAPRETKA_LJESTVICA,
   METRIKE_VREMENSKE_LJESTVICA,
+  minimumIgaraZaMetriku,
   minimumIgaraZaRazdoblje,
   minimumPrihvacenihPotezaZaRazdoblje,
   odaberiSazetakLjestvice,
@@ -147,6 +148,15 @@ describe('registri metrika', () => {
     expect(minimumIgaraZaRazdoblje('tjedno')).toBe(10);
     expect(minimumPrihvacenihPotezaZaRazdoblje('dnevno')).toBe(30);
     expect(minimumPrihvacenihPotezaZaRazdoblje('svih_vremena')).toBe(50);
+  });
+
+  it('niz pobjeda traži jednu partiju; ostale vremenske metrike zadržavaju prag razdoblja', () => {
+    for (const razdoblje of ['dnevno', 'tjedno', 'mjesecno', 'godisnje', 'svih_vremena'] as const) {
+      expect(minimumIgaraZaMetriku('niz_pobjeda', razdoblje)).toBe(1);
+      expect(minimumIgaraZaMetriku('prosjek_bodova', razdoblje)).toBe(minimumIgaraZaRazdoblje(razdoblje));
+      expect(minimumIgaraZaMetriku('najbrzi_igraci', razdoblje)).toBe(minimumIgaraZaRazdoblje(razdoblje));
+      expect(minimumIgaraZaMetriku('niz_rijeci', razdoblje)).toBe(minimumIgaraZaRazdoblje(razdoblje));
+    }
   });
 
   it('gradi deep link bez razdoblja za napredak', () => {

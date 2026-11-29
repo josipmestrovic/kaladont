@@ -361,6 +361,15 @@ export function minimumIgaraZaRazdoblje(razdoblje: RazdobljeLjestvice): number {
   return razdoblje === 'dnevno' ? 5 : 10;
 }
 
+/** Niz pobjeda: dovoljna je jedna završena partija; ostale vremenske metrike zadržavaju prag razdoblja. */
+export function minimumIgaraZaMetriku(
+  metrika: MetrikaVremenskaLjestvice,
+  razdoblje: RazdobljeLjestvice,
+): number {
+  if (metrika === 'niz_pobjeda') return 1;
+  return minimumIgaraZaRazdoblje(razdoblje);
+}
+
 /** Dodatni prag prihvaćenih poteza za ljestvicu brzine. */
 export function minimumPrihvacenihPotezaZaRazdoblje(razdoblje: RazdobljeLjestvice): number {
   return razdoblje === 'dnevno' ? 30 : 50;
