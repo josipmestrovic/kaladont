@@ -339,7 +339,8 @@
           - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight)
           - parseFloat(stil.borderLeftWidth) - parseFloat(stil.borderRightWidth);
         const tekst = element.querySelector('strong');
-        const osnovnaVelicina = matchMedia('(min-width: 1000px)').matches ? 22 : 18;
+        // Mora pratiti .rijec-oblak CSS (22 mobitel / 26 desktop); inače inline prepisuje stil.
+        const osnovnaVelicina = matchMedia('(min-width: 1000px)').matches ? 26 : 22;
         for (let velicina = osnovnaVelicina; velicina >= 12; velicina -= 1) {
           element.style.fontSize = `${velicina}px`;
           if (!tekst || tekst.getBoundingClientRect().width <= sirina) break;
