@@ -4959,7 +4959,7 @@
 
     .reakcija-oblak {
       max-width: 360px;
-      font-size: 20px;
+      font-size: 22px;
     }
   }
   .rijec-oblak {
@@ -5090,7 +5090,7 @@
     .rang-razina { font-size: 14px; }
     .red-label { font-size: 18px; min-height: 45px; }
     .trenutna-rijec { font-size: 20px; }
-    .rijec-oblak { font-size: 22px; }
+    .rijec-oblak { font-size: 20px; }
   }
   @media (max-height: 500px) and (min-width: 500px) {
     .igraci-red { grid-template-columns: repeat(4, minmax(0, 1fr)); }
