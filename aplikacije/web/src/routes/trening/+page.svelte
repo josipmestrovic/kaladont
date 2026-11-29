@@ -27,7 +27,7 @@
 
 <main class="trening-setup" data-testid="trening-setup">
   <header class="uvod">
-    <h1>Trening</h1>
+    <h1 class="page-title">Trening</h1>
     <p class="podnaslov">Odaberi težinu i broj botova.</p>
   </header>
 
@@ -116,13 +116,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-
-  h1 {
-    font-family: var(--font-naslov);
-    font-size: clamp(28px, 4.5vw, 40px);
-    line-height: 1.15;
-    margin: 0;
   }
 
   .podnaslov {

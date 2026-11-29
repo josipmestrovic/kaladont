@@ -82,7 +82,7 @@
 <main class="povratne-informacije">
   <header>
     <p class="nadnaslov">Pomozi poboljšati igru</p>
-    <h1>Povratne informacije</h1>
+    <h1 class="page-title">Povratne informacije</h1>
     <p>Opiši što ti se sviđa, što ne ili što bi promijenio.</p>
   </header>
 
@@ -132,7 +132,6 @@
 <style>
   .povratne-informacije { width: min(680px, 100%); margin: 0 auto; padding: 36px 0 64px; }
   header { margin-bottom: 28px; }
-  h1 { margin: 0; }
   header p:last-child { color: var(--boja-tekst-sekundarni); }
   .nadnaslov { margin: 0 0 5px; color: var(--boja-akcent); font-size: var(--tekst-sitni); font-weight: 800; text-transform: uppercase; }
   form { display: grid; gap: 12px; }

@@ -64,7 +64,7 @@
 
 <main class="pomoc">
   <header class="zaglavlje">
-    <h1>Pravila igre</h1>
+    <h1 class="page-title">Pravila igre</h1>
     <p class="uvod">
       Cilj je jednostavan: nastavi niz na zadnja dva slova i ostani zadnji za stolom!
     </p>
@@ -144,8 +144,7 @@
   .pomoc { width: min(780px, 100%); margin: 0 auto; padding: 0 4px 64px; }
   .pregled-igre .tablica-mobilni-retci tbody th { color: var(--boja-tekst-osnovni); font-weight: 700; }
   .zaglavlje { margin-bottom: 8px; }
-  h1, h3 { font-family: var(--font-naslov); color: var(--boja-tekst-naslov); }
-  h1 { margin: 0; font-size: var(--naslov-1); }
+  h3 { font-family: var(--font-naslov); color: var(--boja-tekst-naslov); }
   .uvod { margin: 12px 0 0; color: var(--boja-tekst-sekundarni); line-height: 1.6; }
   #sadrzaj-pomoci { scroll-margin-top: 16px; outline: none; }
   .sadrzaj { padding: 8px 0 22px; }
@@ -273,7 +272,6 @@
   }
   @media (max-width: 999px) {
     .pomoc { padding-top: 0; }
-    h1 { font-size: 28px; }
     h3 { font-size: 22px; }
     .tablica-omotac { overflow-x: visible; }
     .tablica-mobilni-retci thead { display: none; }

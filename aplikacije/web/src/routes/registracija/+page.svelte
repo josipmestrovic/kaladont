@@ -57,7 +57,7 @@
 </svelte:head>
 
 <main class="registracija">
-  <h1>Registriraj se u Kaladontu</h1>
+  <h1 class="page-title">Registriraj se u Kaladontu</h1>
 
   {#if korak === 1}
     <div class="uvod">
@@ -145,12 +145,6 @@
     gap: 16px;
     text-align: left;
     padding: 24px 0;
-  }
-
-  h1 {
-    font-family: var(--font-naslov);
-    line-height: 1.15;
-    margin: 0;
   }
 
   .uvod {

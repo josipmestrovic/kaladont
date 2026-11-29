@@ -87,7 +87,7 @@
 </svelte:head>
 
 <main id="postavke" class="postavke-stranica">
-  <h1>Postavke</h1>
+  <h1 class="page-title">Postavke</h1>
 
   <section class="sekcija">
     <h2>Zvuk i glasnoća</h2>
@@ -167,12 +167,6 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
-  }
-
-  h1 {
-    font-family: var(--font-naslov);
-    margin: 0;
-    line-height: 1.1;
   }
 
   .sekcija {

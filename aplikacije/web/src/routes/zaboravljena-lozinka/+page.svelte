@@ -23,7 +23,7 @@
 </svelte:head>
 
 <main>
-  <h1>Reset lozinke</h1>
+  <h1 class="page-title">Reset lozinke</h1>
   {#if poslano}
     <p>Ako račun postoji, poslali smo upute na unesenu email adresu.</p>
     <p>

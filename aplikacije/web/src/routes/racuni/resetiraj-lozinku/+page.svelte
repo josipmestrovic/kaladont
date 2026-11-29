@@ -27,7 +27,7 @@
 </svelte:head>
 
 <main>
-  <h1>Postavi novu lozinku</h1>
+  <h1 class="page-title">Postavi novu lozinku</h1>
   {#if !token}
     <p role="alert">Poveznica za reset nije ispravna.</p>
   {:else if gotovo}

@@ -38,7 +38,7 @@
 </svelte:head>
 
 <main class="prijava">
-  <h1>Prijava</h1>
+  <h1 class="page-title">Prijava</h1>
 
   <form onsubmit={posalji}>
     <label class="labela">
@@ -77,12 +77,6 @@
     gap: 16px;
     text-align: left;
     padding: 24px 0;
-  }
-
-  h1 {
-    font-family: var(--font-naslov);
-    line-height: 1.15;
-    margin: 0;
   }
 
   form {

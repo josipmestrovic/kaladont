@@ -91,7 +91,7 @@
     <p role="alert" class="greska">{greskaUcitavanja}</p>
   {:else if jeGost}
     <section class="gost-gate" aria-labelledby="avatar-gost-naslov">
-      <h1 id="avatar-gost-naslov">Avatar za registrirane igrače</h1>
+      <h1 id="avatar-gost-naslov" class="page-title">Avatar za registrirane igrače</h1>
       <p>
         Promjena avatara dostupna je samo registriranim igračima. Prijavi se ili otvori račun da urediš svoj izgled.
       </p>
@@ -146,11 +146,6 @@
     border: 1px solid var(--boja-obrub);
     border-radius: 10px;
     background: var(--boja-povrsina-2);
-  }
-
-  .gost-gate h1 {
-    margin: 0;
-    font-size: 1.35rem;
   }
 
   .gost-gate p {

@@ -174,7 +174,7 @@
 
 <main class="kreiraj-sobu">
   <header class="uvod">
-    <h1>Nova privatna soba</h1>
+    <h1 class="page-title">Nova privatna soba</h1>
     <p class="podnaslov">
       Odaberi pravila i pozovi do 8 igrača. Poveznicu za pozivanje dobit ćeš nakon stvaranja sobe.
     </p>
@@ -391,13 +391,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-
-  h1 {
-    font-family: var(--font-naslov);
-    font-size: clamp(28px, 4.5vw, 40px);
-    line-height: 1.15;
-    margin: 0;
   }
 
   .podnaslov {

@@ -304,6 +304,16 @@ h1 {
   font-size: var(--naslov-1);
 }
 
+/* Namjenska klasa za glavne naslove odabranih stranica (ne svi H1 u aplikaciji). */
+.page-title {
+  margin: 0;
+  font-family: var(--font-naslov);
+  font-size: clamp(28px, 4.5vw, 40px);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--boja-tekst-naslov);
+}
+
 h2 {
   font-size: var(--naslov-2);
 }

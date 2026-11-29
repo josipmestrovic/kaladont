@@ -357,7 +357,7 @@
 
 <section class="editor" aria-labelledby="avatar-editor-naslov" aria-busy={spremanje}>
   <div class="editor-zaglavlje">
-    <h1 id="avatar-editor-naslov">{naslov}</h1>
+    <h1 id="avatar-editor-naslov" class="page-title">{naslov}</h1>
   </div>
 
   <div class="radni-prostor">
@@ -596,13 +596,6 @@
 
   .editor-zaglavlje {
     margin-bottom: 4px;
-  }
-
-  h1 {
-    margin: 0;
-    color: var(--boja-tekst-naslov);
-    font-family: var(--font-naslov);
-    font-size: clamp(1.35rem, 2vw, 1.75rem);
   }
 
   h2 {
