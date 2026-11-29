@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Horizontalna progress crta + sekunde za mobilni fokus unos.
+   * Timer za mobilni fokus: `zaglavlje` = fill pozadine + sekunde desno;
+   * `obicni` = horizontalna crta + sekunde.
    * Ista vremenska logika i pred-istek SFX kao TimerPrsten (#177).
    */
   import { pustiAudio } from '$lib/audio-manager.js';
@@ -16,7 +17,7 @@
     istekIso: string;
     serverVrijemeIso: string;
     trajanjeSek: number;
-    /** `zaglavlje`: sekunde gore desno + tanka crta ispod (mobilni fokus). */
+    /** `zaglavlje`: fill cijelog reda + sekunde desno (bez crte). */
     raspored?: 'obicni' | 'zaglavlje';
     partijaId?: string;
     turnToken?: string | null;
@@ -59,6 +60,7 @@
 
   const preostaloMs = $derived(preostaliUdio * Math.max(1, trajanjeSek * 1000));
   const pulsira = $derived(preostaloMs > 0 && preostaloMs < 5_000);
+  const jeZaglavlje = $derived(raspored === 'zaglavlje');
 
   $effect(() => {
     if (!pulsira || !partijaId || !turnToken) return;
@@ -73,20 +75,30 @@
   });
 </script>
 
-<div
-  class="timer-crta"
-  class:timer-crta--zaglavlje={raspored === 'zaglavlje'}
-  class:pulsira
-  role="timer"
-  aria-label={`Preostalo vrijeme: ${preostaleSekunde} sekundi`}
->
-  <div class="timer-crta-staza" aria-hidden="true">
-    <div class="timer-crta-napredak" style={`transform: scaleX(${preostaliUdio})`}></div>
-  </div>
-  <strong class="timer-crta-sekunde"
-    >{preostaleSekunde}{raspored === 'zaglavlje' ? ' s' : ''}</strong
+{#if jeZaglavlje}
+  <div
+    class="timer-crta timer-crta--zaglavlje"
+    class:pulsira
+    role="timer"
+    aria-label={`Preostalo vrijeme: ${preostaleSekunde} sekundi`}
   >
-</div>
+    <div class="timer-crta-punjenje" aria-hidden="true" style={`transform: scaleX(${preostaliUdio})`}
+    ></div>
+    <strong class="timer-crta-sekunde">{preostaleSekunde} s</strong>
+  </div>
+{:else}
+  <div
+    class="timer-crta"
+    class:pulsira
+    role="timer"
+    aria-label={`Preostalo vrijeme: ${preostaleSekunde} sekundi`}
+  >
+    <div class="timer-crta-staza" aria-hidden="true">
+      <div class="timer-crta-napredak" style={`transform: scaleX(${preostaliUdio})`}></div>
+    </div>
+    <strong class="timer-crta-sekunde">{preostaleSekunde}</strong>
+  </div>
+{/if}
 
 <style>
   .timer-crta {
@@ -96,20 +108,29 @@
     width: 100%;
   }
   .timer-crta--zaglavlje {
+    position: absolute;
+    inset: 0;
     display: block;
-    position: relative;
-    width: 100%;
+    width: auto;
+    gap: 0;
+    pointer-events: none;
+  }
+  .timer-crta-punjenje {
+    position: absolute;
+    inset: 0;
+    transform-origin: left center;
+    background: var(--boja-isticanje-slova);
+    transition: transform 0.2s linear, background-color 180ms ease;
   }
   .timer-crta--zaglavlje .timer-crta-sekunde {
     position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
+    top: 50%;
+    right: 12px;
+    z-index: 1;
+    transform: translateY(-50%);
     min-width: 3.2ch;
-    font-size: 16px;
-  }
-  .timer-crta--zaglavlje .timer-crta-staza {
-    width: 100%;
-    height: 3px;
+    font-size: 15px;
+    pointer-events: auto;
   }
   .timer-crta-staza {
     flex: 1;
@@ -139,13 +160,28 @@
     text-align: right;
     transition: color 180ms ease;
   }
-  .timer-crta.pulsira .timer-crta-napredak {
-    background: var(--boja-crvena);
-  }
-  .timer-crta.pulsira .timer-crta-sekunde {
-    color: var(--boja-crvena);
+  .timer-crta--zaglavlje .timer-crta-sekunde {
+    /* Isti kontrastni tretman kao TVOJ RED preko žutog / crvenog fill-a. */
+    color: var(--boja-krem);
+    text-shadow:
+      -1px -1px 0 #0f3b31,
+      1px -1px 0 #0f3b31,
+      -1px 1px 0 #0f3b31,
+      1px 1px 0 #0f3b31,
+      0 0 3px rgb(15 59 49 / 75%);
   }
   .timer-crta.pulsira .timer-crta-napredak,
+  .timer-crta.pulsira .timer-crta-punjenje {
+    background: var(--boja-crvena);
+  }
+  .timer-crta.pulsira:not(.timer-crta--zaglavlje) .timer-crta-sekunde {
+    color: var(--boja-crvena);
+  }
+  .timer-crta.pulsira.timer-crta--zaglavlje .timer-crta-sekunde {
+    color: var(--boja-krem);
+  }
+  .timer-crta.pulsira .timer-crta-napredak,
+  .timer-crta.pulsira .timer-crta-punjenje,
   .timer-crta.pulsira .timer-crta-sekunde {
     animation: timer-crta-puls 0.6s ease-in-out infinite;
   }
@@ -160,6 +196,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .timer-crta.pulsira .timer-crta-napredak,
+    .timer-crta.pulsira .timer-crta-punjenje,
     .timer-crta.pulsira .timer-crta-sekunde {
       animation: none;
     }

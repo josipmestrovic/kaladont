@@ -162,6 +162,264 @@ for (const brojSjedala of [2, 3, 4, 8]) {
   });
 }
 
+test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#191)', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const igraci = await dodajIgrace(browser, 3);
+  const stranica = igraci[0]!.stranica;
+  try {
+    await stranica.setViewportSize({ width: 390, height: 844 });
+    await stranica.addInitScript(() => {
+      const viewport = Object.assign(new EventTarget(), {
+        width: innerWidth,
+        height: innerHeight,
+        offsetTop: 0,
+        offsetLeft: 0,
+        scale: 1,
+      });
+      Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+    });
+    await udjiUJavniRed(igraci);
+    await cekajIstuPartiju(igraci);
+
+    const injektirajStanje = async (opcije: { sTimerom: boolean }) => {
+      await stranica.evaluate(async (sTimerom) => {
+        const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
+        const putanjaSocketa = '/src/lib/socket.ts';
+        const { dohvatiStanjeIgre } = await import(putanjaStanja);
+        const { dohvatiSocket } = await import(putanjaSocketa);
+        const stanje = dohvatiStanjeIgre();
+        const sjedalo = stanje.sjedala.find(
+          (igrac: { igracId: string }) => igrac.igracId === stanje.mojIgracId,
+        );
+        const lokalna = stanje.verzijaStanja ?? 0;
+        const sada = new Date().toISOString();
+        dohvatiSocket().emitEvent([
+          'partija:stanje',
+          {
+            ...JSON.parse(JSON.stringify(stanje)),
+            sjedala: [
+              { ...sjedalo, igracId: stanje.mojIgracId, nadimak: 'Igrac0' },
+              { ...sjedalo, igracId: 'protivnik-1', nadimak: 'Igrac1' },
+            ],
+            naPotezuId: stanje.mojIgracId,
+            sustavBiraRijec: false,
+            zadnjaRijec: 'arkada',
+            zadnjaRijecIgracId: 'protivnik-1',
+            zadnjaRijecVrsta: 'rijec',
+            trazenaSlova: 'da',
+            serverVrijemeIso: sada,
+            istekPotezaIso: sTimerom ? new Date(Date.now() + 30_000).toISOString() : '',
+            trajanjePotezaSek: sTimerom ? 30 : null,
+            eliminacije: [],
+            statusSpremanja: 'nije_zavrsena',
+            verzijaStanja: lokalna + 1,
+          },
+        ]);
+      }, opcije.sTimerom);
+    };
+
+    await injektirajStanje({ sTimerom: false });
+    const unos = stranica.getByRole('textbox', { name: 'Dovrši riječ na DA' });
+    await expect(unos).toBeVisible();
+    await expect(unos).toBeFocused();
+    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
+    await expect(stranica.locator('.mobilni-zaglavlje')).toBeVisible();
+    await expect(stranica.locator('.mobilni-zaglavlje')).not.toHaveClass(/mobilni-zaglavlje--timer/);
+    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveText('TVOJ RED');
+    await expect(stranica.locator('.mobilni-timer-crta')).toHaveCount(0);
+
+    await injektirajStanje({ sTimerom: true });
+    await expect(stranica.locator('.mobilni-zaglavlje')).toHaveClass(/mobilni-zaglavlje--timer/);
+    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveText('TVOJ RED');
+    await expect(stranica.locator('.mobilni-timer-crta [role="timer"]')).toBeVisible();
+    await expect(stranica.locator('.mobilni-timer-crta .timer-crta-punjenje')).toBeVisible();
+    await expect(stranica.locator('.mobilni-timer-crta .timer-crta-staza')).toHaveCount(0);
+
+    await expect(stranica.locator('.mobilna-trenutna-rijec')).toHaveText('arkada');
+    const yUnosaPrije = (await unos.boundingBox())!.y;
+    const posalji = stranica.locator('.posalji-gumb');
+    const slot = stranica.locator('.poruka-poteza-slot');
+
+    await expect(slot).toHaveCount(1);
+    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
+
+    await unos.fill('vbj');
+    await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      const izvorno = socket.emit;
+      socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
+        if (dogadaj === 'potez:rijec') return socket;
+        return izvorno.call(socket, dogadaj, ...argumenti);
+      };
+      (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+      socket.emit = izvorno;
+      dohvatiSocket().emitEvent([
+        'potez:odbijen',
+        { kod: 'RIJEC_NE_POSTOJI', poruka: 'Ta riječ ne postoji u rječniku.' },
+      ]);
+    });
+
+    await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
+    await expect(posalji).toHaveText('Riječ ne postoji');
+    await expect(posalji).toHaveClass(/posalji-rijec-ne-postoji/);
+    await expect(posalji).toBeDisabled();
+    await expect(unos).toHaveValue('vbj');
+    await expect(unos).toHaveAttribute('aria-invalid', 'true');
+    await expect(unos).toHaveAttribute('aria-describedby', 'greska-rijec-ne-postoji');
+    await expect(stranica.locator('#greska-rijec-ne-postoji')).toContainText('davbj');
+    await expect(stranica.locator('.unos-rijeci')).toHaveClass(/unos-ima-gresku/);
+    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
+    await expect(unos).toBeFocused();
+    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
+
+    const yUnosaPoslije = (await unos.boundingBox())!.y;
+    expect(Math.abs(yUnosaPoslije - yUnosaPrije)).toBeLessThanOrEqual(2);
+
+    // Blokada ponovnog slanja nepromijenjene riječi (gumb + Enter/submit).
+    const pokusajiIstog = await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      let broj = 0;
+      const izvorno = socket.emit;
+      socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
+        if (dogadaj === 'potez:rijec') {
+          broj += 1;
+          return socket;
+        }
+        return izvorno.call(socket, dogadaj, ...argumenti);
+      };
+      const forma = document.querySelector('.zona-poteza') as HTMLFormElement;
+      forma.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      (document.querySelector('.posalji-gumb') as HTMLButtonElement).click();
+      socket.emit = izvorno;
+      return broj;
+    });
+    expect(pokusajiIstog).toBe(0);
+
+    // Samo normalizacija (isti sadržaj) ne skida grešku.
+    await unos.evaluate((el) => {
+      (el as HTMLInputElement).value = 'VBJ';
+      el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+    await expect(posalji).toHaveText('Riječ ne postoji');
+    await expect(posalji).toBeDisabled();
+
+    await unos.fill('vb');
+    await expect(posalji).toContainText('Pošalji');
+    await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
+    await expect(posalji).toBeEnabled();
+    await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
+    await expect(unos).toBeFocused();
+
+    // Druga validacijska poruka i dalje koristi slot u normalnom toku.
+    await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      dohvatiSocket().emitEvent([
+        'potez:odbijen',
+        { kod: 'RIJEC_ISKORISTENA', poruka: 'Ta riječ je već bila.' },
+      ]);
+    });
+    await expect(stranica.locator('.poruka-poteza')).toBeVisible();
+    await expect(stranica.locator('.poruka-poteza')).toContainText('već');
+    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeGreaterThan(8);
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
+
+test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const igraci = await dodajIgrace(browser, 3);
+  const stranica = igraci[0]!.stranica;
+  try {
+    await stranica.setViewportSize({ width: 1280, height: 800 });
+    await udjiUJavniRed(igraci);
+    await cekajIstuPartiju(igraci);
+
+    await stranica.evaluate(async () => {
+      const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
+      const putanjaSocketa = '/src/lib/socket.ts';
+      const { dohvatiStanjeIgre } = await import(putanjaStanja);
+      const { dohvatiSocket } = await import(putanjaSocketa);
+      const stanje = dohvatiStanjeIgre();
+      const sjedalo = stanje.sjedala.find(
+        (igrac: { igracId: string }) => igrac.igracId === stanje.mojIgracId,
+      );
+      const lokalna = stanje.verzijaStanja ?? 0;
+      const sada = new Date().toISOString();
+      dohvatiSocket().emitEvent([
+        'partija:stanje',
+        {
+          ...JSON.parse(JSON.stringify(stanje)),
+          sjedala: [
+            { ...sjedalo, igracId: stanje.mojIgracId, nadimak: 'Igrac0' },
+            { ...sjedalo, igracId: 'protivnik-1', nadimak: 'Igrac1' },
+          ],
+          naPotezuId: stanje.mojIgracId,
+          sustavBiraRijec: false,
+          zadnjaRijec: 'arkada',
+          zadnjaRijecIgracId: 'protivnik-1',
+          zadnjaRijecVrsta: 'rijec',
+          trazenaSlova: 'da',
+          serverVrijemeIso: sada,
+          istekPotezaIso: '',
+          trajanjePotezaSek: null,
+          eliminacije: [],
+          statusSpremanja: 'nije_zavrsena',
+          verzijaStanja: lokalna + 1,
+        },
+      ]);
+    });
+
+    const unos = stranica.getByRole('textbox', { name: 'Dovrši riječ na DA' });
+    const posalji = stranica.locator('.posalji-gumb');
+    await expect(unos).toBeVisible();
+    await expect(stranica.locator('.zona-poteza')).not.toHaveClass(/mobilni-potez/);
+
+    await unos.fill('vbj');
+    await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      const izvorno = socket.emit;
+      socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
+        if (dogadaj === 'potez:rijec') return socket;
+        return izvorno.call(socket, dogadaj, ...argumenti);
+      };
+      (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+      socket.emit = izvorno;
+      dohvatiSocket().emitEvent([
+        'potez:odbijen',
+        { kod: 'RIJEC_NE_POSTOJI', poruka: 'Ta riječ ne postoji u rječniku.' },
+      ]);
+    });
+
+    await expect(stranica.locator('.poruka-poteza')).toBeVisible();
+    await expect(stranica.locator('.poruka-poteza')).toContainText('davbj');
+    await expect(stranica.locator('.poruka-poteza')).toContainText('ne postoji');
+    await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
+    await expect(posalji).toContainText('Pošalji');
+    await expect(posalji).toBeDisabled();
+    await expect(unos).toHaveAttribute('aria-invalid', 'true');
+    await expect(stranica.locator('.unos-rijeci')).toHaveClass(/unos-ima-gresku/);
+
+    await unos.fill('vb');
+    await expect(posalji).toBeEnabled();
+    await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
+
 test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser }) => {
   test.setTimeout(60_000);
   const igraci = await dodajIgrace(browser, 3);
