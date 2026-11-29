@@ -26,14 +26,16 @@
   <title>Nova lozinka | Kaladont</title>
 </svelte:head>
 
-<main>
+<main class="auth-stranica">
   <h1 class="page-title">Postavi novu lozinku</h1>
   {#if !token}
-    <p role="alert">Poveznica za reset nije ispravna.</p>
+    <p role="alert" class="auth-greska">Poveznica za reset nije ispravna.</p>
+    <p class="auth-link"><a href="/zaboravljena-lozinka">Zatraži novu poveznicu</a></p>
   {:else if gotovo}
-    <p>Lozinka je promijenjena.</p>
+    <p class="auth-opis">Lozinka je promijenjena.</p>
     <button
       type="button"
+      class="auth-gumb"
       onclick={() => {
         zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'reset_lozinke' });
         void goto('/prijava');
@@ -45,5 +47,5 @@
       <button type="submit" disabled={lozinka.length < 8}>Spremi novu lozinku</button>
     </form>
   {/if}
-  {#if poruka}<p role="alert">{poruka}</p>{/if}
+  {#if poruka}<p role="alert" class="auth-greska">{poruka}</p>{/if}
 </main>

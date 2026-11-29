@@ -113,9 +113,9 @@
   .izbor-akcija {
     margin-top: 32px;
     padding: 24px;
-    border: 1px solid #e5ddc8;
+    border: 1px solid var(--boja-obrub);
     border-radius: var(--radijus-kartica);
-    background: rgb(255 255 255 / 88%);
+    background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     text-align: left;
   }
@@ -147,14 +147,14 @@
   }
 
   .glavna-akcija {
-    border: 1px solid var(--boja-pozadina-primarna);
-    background: var(--boja-pozadina-primarna);
-    color: white;
+    border: 1px solid var(--boja-cta-pozadina);
+    background: var(--boja-cta-pozadina);
+    color: var(--boja-cta-tekst);
   }
 
   .sporedna-akcija {
-    border: 1px solid #e5ddc8;
-    background: var(--boja-krem);
+    border: 1px solid var(--boja-obrub);
+    background: var(--boja-povrsina-2);
     color: var(--boja-tekst-naslov);
   }
 

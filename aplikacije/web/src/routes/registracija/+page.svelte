@@ -56,11 +56,11 @@
   <title>Registracija | Kaladont</title>
 </svelte:head>
 
-<main class="registracija">
+<main class="auth-stranica">
   <h1 class="page-title">Registriraj se u Kaladontu</h1>
 
   {#if korak === 1}
-    <div class="uvod">
+    <div class="auth-opis uvod">
       <p>
         Kada se registriraš, statistika će biti trajno pohranjena i moći ćeš pristupiti svom računu s bilo kojeg uređaja.
       </p>
@@ -93,7 +93,7 @@
       </button>
     </form>
   {:else}
-    <p class="napomena">
+    <p class="auth-opis">
       Email koristimo za potvrdu računa i oporavak lozinke. Obavijesti u igri (sandučic) ostaju unutar aplikacije — ne šaljemo marketinške emailove.
     </p>
 
@@ -122,7 +122,6 @@
 
       <button
         type="submit"
-        class="glavni-gumb"
         disabled={!email || lozinka.length < 8 || !potvrdaDob16 || !prihvacamUvjete || slanjeUTijeku}
       >
         {slanjeUTijeku ? 'Stvaram račun…' : 'Registriraj se'}
@@ -131,87 +130,19 @@
   {/if}
 
   {#if poruka}
-    <p role="alert" class="greska">{poruka}</p>
+    <p role="alert" class="auth-greska">{poruka}</p>
   {/if}
 </main>
 
 <style>
-  .registracija {
-    max-width: 440px;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    text-align: left;
-    padding: 24px 0;
-  }
-
   .uvod {
-    color: var(--boja-tekst-sekundarni);
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
 
-  .uvod p, .napomena {
+  .uvod p {
     margin: 0;
-    color: var(--boja-tekst-sekundarni);
-  }
-
-  .uvod a {
-    color: var(--boja-tekst-naslov);
-    text-decoration: underline;
-    font-weight: 700;
-  }
-
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    width: 100%;
-  }
-
-  .labela {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-weight: 600;
-    font-size: var(--tekst-sitni);
-  }
-
-  input {
-    font-size: 18px;
-    padding: 12px 16px;
-    border-radius: var(--radijus-kartica);
-    border: 2px solid var(--boja-obrub);
-    background: var(--boja-povrsina-3);
-    color: var(--boja-tekst-osnovni);
-    width: 100%;
-  }
-
-  button {
-    font-family: var(--font-naslov);
-    font-size: 22px;
-    letter-spacing: 1.5px;
-    font-weight: 700;
-    border: none;
-    border-radius: var(--radijus-kontrola);
-    padding: 14px 32px;
-    background: var(--boja-cta-pozadina);
-    color: var(--boja-cta-tekst);
-    cursor: pointer;
-  }
-
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  .greska {
-    color: var(--boja-poraz-tekst);
-    margin: 0;
-    font-weight: 600;
   }
 
   .checkbox-redak {
