@@ -373,8 +373,6 @@
           rang={mjesto.jeBot ? null : mjesto.rang}
           gost={mjesto.jeGost}
           velicina={84}
-          razinaVatre={mjesto.jeBot ? 0 : mjesto.razinaVatre}
-          nizPobjeda={mjesto.jeBot ? 0 : mjesto.trenutniNiz}
           vanjskaSlika={mjesto.jeBot ? putanjaBotAvatara({ jeBot: true, nadimak: mjesto.nadimak, igracId: mjesto.igracId }) : null}
           opisSlike={mjesto.jeBot ? `Bot: ${formatirajNadimakBota(mjesto.nadimak)}` : null}
         />

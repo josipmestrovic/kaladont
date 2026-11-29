@@ -4,7 +4,7 @@
   import Avatar from '$lib/komponente/Avatar.svelte';
   import DostignucaIstaknuta from '$lib/komponente/DostignucaIstaknuta.svelte';
   import StilIgrePojasnjenje from '$lib/komponente/StilIgrePojasnjenje.svelte';
-  import { formaTroboja, type JavniDioProfila } from './tipovi.js';
+  import { type JavniDioProfila } from './tipovi.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let {
@@ -18,7 +18,6 @@
   } = $props();
 
   let velicinaAvatara = $state(120);
-  const forma = $derived(formaTroboja(profil));
   const jeGost = $derived(!('email' in profil) ? false : !(profil as { email?: string | null }).email);
 
   onMount(() => {
@@ -51,8 +50,6 @@
           rang={profil.rang === 'Piskaralo' ? null : profil.rang}
           gost={jeGost}
           velicina={velicinaAvatara}
-          razinaVatre={forma?.razinaVatre ?? 0}
-          nizPobjeda={forma?.trenutniNiz ?? 0}
         />
         <span class="ikona-uredi" aria-hidden="true">
           <Pencil size={20} strokeWidth={2.2} />
@@ -67,8 +64,6 @@
           rang={profil.rang === 'Piskaralo' ? null : profil.rang}
           gost={false}
           velicina={velicinaAvatara}
-          razinaVatre={forma?.razinaVatre ?? 0}
-          nizPobjeda={forma?.trenutniNiz ?? 0}
         />
       </div>
     {/if}
