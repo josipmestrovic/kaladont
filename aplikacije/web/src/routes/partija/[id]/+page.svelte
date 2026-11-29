@@ -4760,6 +4760,8 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
+    /* Optički: underline / kap-height čine riječ previsokom; lagani pomak dolje. */
+    padding-top: 0.85rem;
     min-height: 0;
     font-size: 16px;
     line-height: 1.2;
