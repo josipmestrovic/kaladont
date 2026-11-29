@@ -239,6 +239,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
 
     await expect(stranica.locator('.mobilna-trenutna-rijec')).toHaveText('arkada');
     const yUnosaPrije = (await unos.boundingBox())!.y;
+    const posalji = stranica.locator('.posalji-gumb');
 
     await unos.fill('vbj');
     await stranica.evaluate(async () => {
@@ -258,43 +259,19 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       ]);
     });
 
-    const poruka = stranica.locator('.poruka-poteza');
-    await expect(poruka).toBeVisible();
-    await expect(poruka).toContainText('davbj');
+    await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
+    await expect(posalji).toHaveText('Riječ ne postoji');
+    await expect(posalji).toHaveClass(/posalji-rijec-ne-postoji/);
+    await expect(unos).toHaveValue('vbj');
     await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
     await expect(unos).toBeFocused();
 
     const yUnosaPoslije = (await unos.boundingBox())!.y;
     expect(Math.abs(yUnosaPoslije - yUnosaPrije)).toBeLessThanOrEqual(2);
 
-    const sijekuSe = await stranica.evaluate(() => {
-      const porukaEl = document.querySelector('.poruka-poteza');
-      const rijecEl = document.querySelector('.mobilna-trenutna-rijec');
-      if (!porukaEl || !rijecEl) return true;
-      const a = porukaEl.getBoundingClientRect();
-      const b = rijecEl.getBoundingClientRect();
-      return !(
-        a.right <= b.left ||
-        b.right <= a.left ||
-        a.bottom <= b.top ||
-        b.bottom <= a.top
-      );
-    });
-    expect(sijekuSe).toBe(false);
-
-    const dugaPoruka = `${'x'.repeat(80)} ${'y'.repeat(80)} ${'z'.repeat(80)}`;
-    await stranica.evaluate(async (porukaTekst) => {
-      const putanja = '/src/lib/socket.ts';
-      const { dohvatiSocket } = await import(putanja);
-      dohvatiSocket().emitEvent([
-        'potez:odbijen',
-        { kod: 'RIJEC_NE_POSTOJI', poruka: porukaTekst },
-      ]);
-    }, dugaPoruka);
-    await expect(poruka).toContainText(dugaPoruka.slice(0, 40));
-    expect(
-      await stranica.locator('.poruka-poteza-slot').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-    ).toBe(true);
+    await unos.fill('vb');
+    await expect(posalji).toContainText('Pošalji');
+    await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
     await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
     await expect(unos).toBeFocused();
   } finally {

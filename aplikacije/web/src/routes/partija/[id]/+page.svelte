@@ -165,7 +165,8 @@
   ]);
   let izbornikPrijaveIgracaId = $state<string | null>(null);
   let porukaPoteza = $state<string | null>(null);
-  let nepostojecaRijec = $state<string | null>(null);
+  /** RIJEC_NE_POSTOJI: umjesto poruke iznad unosa, narančasti tekst na gumbu dok se unos ne promijeni. */
+  let greskaRijecNePostoji = $state(false);
   let iskoristenaRijec = $state<string | null>(null);
   let iskoristeniOblik = $state<string | null>(null);
   const [uvodPorukeOblika = '', krajPorukeOblika = ''] = PORUKE.rijecIskoristenaOblik('{oblik}').split('{oblik}');
@@ -297,7 +298,7 @@
     aktivnaGrupaObavijestiId = null;
     obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
     porukaPoteza = null;
-    nepostojecaRijec = null;
+    greskaRijecNePostoji = false;
     iskoristenaRijec = null;
     iskoristeniOblik = null;
     vlastitoImeRijec = null;
@@ -419,20 +420,7 @@
     }, TRAJANJE_ODBIJANJA_GUMBA_MS);
   }
 
-  function prikaziGreskuPoteza(
-    poruka: string,
-    rijecKojaNePostoji: string | null = null,
-    odbijenoVlastitoIme: string | null = null,
-    vecIskoristenaRijec: string | null = null,
-    vecIskoristeniOblik: string | null = null,
-  ) {
-    nepostojecaRijec = rijecKojaNePostoji;
-    iskoristenaRijec = vecIskoristenaRijec;
-    iskoristeniOblik = vecIskoristeniOblik;
-    vlastitoImeRijec = odbijenoVlastitoIme;
-    porukaPoteza = poruka;
-    brojGreskeUnosa += 1;
-    pokreniAnimacijuOdbijanjaGumba();
+  function vratiFokusNaUnosNakonGreske() {
     void tick().then(() => {
       // #156: ne vraćaj fokus nakon isteka/eliminacije (kasni potez:odbijen).
       if (!jeNaPotezu) return;
@@ -440,6 +428,32 @@
       if (document.activeElement === unosInput) return;
       unosInput?.focus({ preventScroll: true });
     });
+  }
+
+  function prikaziGreskuRijecNePostoji() {
+    porukaPoteza = null;
+    iskoristenaRijec = null;
+    iskoristeniOblik = null;
+    vlastitoImeRijec = null;
+    greskaRijecNePostoji = true;
+    brojGreskeUnosa += 1;
+    vratiFokusNaUnosNakonGreske();
+  }
+
+  function prikaziGreskuPoteza(
+    poruka: string,
+    odbijenoVlastitoIme: string | null = null,
+    vecIskoristenaRijec: string | null = null,
+    vecIskoristeniOblik: string | null = null,
+  ) {
+    greskaRijecNePostoji = false;
+    iskoristenaRijec = vecIskoristenaRijec;
+    iskoristeniOblik = vecIskoristeniOblik;
+    vlastitoImeRijec = odbijenoVlastitoIme;
+    porukaPoteza = poruka;
+    brojGreskeUnosa += 1;
+    pokreniAnimacijuOdbijanjaGumba();
+    vratiFokusNaUnosNakonGreske();
   }
 
   async function otvoriIzbornikReakcija(_event: MouseEvent) {
@@ -941,6 +955,7 @@
     const kraj = element.selectionEnd;
     const vrijednost = element.value;
     const pretvori = (tekst: string) => tekst.normalize('NFC').toLocaleLowerCase('hr-HR');
+    if (greskaRijecNePostoji) greskaRijecNePostoji = false;
     unosNastavkaRijeci = pretvori(vrijednost);
     if (element.value === unosNastavkaRijeci) return;
     element.value = unosNastavkaRijeci;
@@ -1058,7 +1073,7 @@
     if (!jeNaPotezu) {
       korisnikJeFokusiraoUnos = false;
       porukaPoteza = null;
-      nepostojecaRijec = null;
+      greskaRijecNePostoji = false;
       iskoristenaRijec = null;
       iskoristeniOblik = null;
       vlastitoImeRijec = null;
@@ -2287,7 +2302,16 @@
       zadnjaPoslanaRijec = null;
       // #156: kasni odbijen nakon gubitka poteza ne smije ponovno otvoriti fokus.
       if (!jeNaPotezu) return;
-      prikaziGreskuPoteza(poruka, kod === 'RIJEC_NE_POSTOJI' ? odbijenaRijec : null, kod === 'VLASTITO_IME' ? odbijenaRijec : null, kod === 'RIJEC_ISKORISTENA' ? odbijenaRijec : null, oblik);
+      if (kod === 'RIJEC_NE_POSTOJI') {
+        prikaziGreskuRijecNePostoji();
+        return;
+      }
+      prikaziGreskuPoteza(
+        poruka,
+        kod === 'VLASTITO_IME' ? odbijenaRijec : null,
+        kod === 'RIJEC_ISKORISTENA' ? odbijenaRijec : null,
+        oblik,
+      );
     };
     const naGresku = ({ poruka }: { poruka: string }) => {
       if (!jeAktualnaPartija() || !kontrolerSlanja.slanjeUTijeku()) return;
@@ -2414,9 +2438,7 @@
   <p class="poruka-poteza" role="alert">
     <CircleAlert class="poruka-poteza__ikona" size={18} strokeWidth={2.5} aria-hidden="true" />
     <span class="poruka-poteza__tekst">
-      {#if nepostojecaRijec}
-        <strong class="odbijena-rijec">{nepostojecaRijec}</strong> ne postoji u našem rječniku.
-      {:else if iskoristeniOblik}
+      {#if iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
       {:else if iskoristenaRijec}
         <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bilo.
@@ -3363,16 +3385,21 @@
                 type="submit"
                 class="posalji-gumb"
                 class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
+                class:posalji-rijec-ne-postoji={greskaRijecNePostoji && jeNaPotezu && !posaljiOdbijen}
                 disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen}
                 onmousedown={(e) => e.preventDefault()}
                 aria-label={!jeNaPotezu
                   ? `Pošalji (nije tvoj red), niz bez greške: ${stanje.trenutniStreak}`
                   : posaljiOdbijen
                     ? 'Odbijeno'
-                    : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
+                    : greskaRijecNePostoji
+                      ? 'Riječ ne postoji'
+                      : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
               >
                 {#if posaljiOdbijen && jeNaPotezu}
                   Odbijeno
+                {:else if greskaRijecNePostoji && jeNaPotezu}
+                  Riječ ne postoji
                 {:else if slanjeUTijeku && jeNaPotezu}
                   {porukaCekanjaPotvrde ? 'Provjera…' : 'Šaljemo…'}
                 {:else}
@@ -4946,6 +4973,11 @@
   .potez-gumbi button.posalji-gumb.posalji-odbijen:disabled {
     opacity: 1;
     cursor: default;
+  }
+  .potez-gumbi button.posalji-gumb.posalji-rijec-ne-postoji {
+    background: color-mix(in srgb, var(--boja-akcent) 22%, var(--boja-povrsina-3));
+    border: 1px solid var(--boja-akcent);
+    color: var(--boja-akcent-tekst);
   }
   form button:disabled,
   .unos-rijeci:has(input:disabled) {
