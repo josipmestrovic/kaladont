@@ -1127,6 +1127,17 @@
     zadnjiKljucOciscenogUnosa = kljucPoteza;
     unosNastavkaRijeci = '';
     korisnikJeFokusiraoUnos = false;
+    // Novi turnToken (i isti igrač na potezu): ne prenosi odbijenu riječ u drugi potez/partiju.
+    porukaPoteza = null;
+    odbijenaNepostojecaRijec = null;
+    iskoristenaRijec = null;
+    iskoristeniOblik = null;
+    vlastitoImeRijec = null;
+    posaljiOdbijen = false;
+    if (odbijanjeGumbaTimeout) {
+      clearTimeout(odbijanjeGumbaTimeout);
+      odbijanjeGumbaTimeout = null;
+    }
     if (trebaAutofokusPoteza()) {
       queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
     }
@@ -3424,7 +3435,7 @@
                   ? `Pošalji (nije tvoj red), niz bez greške: ${stanje.trenutniStreak}`
                   : posaljiOdbijen
                     ? 'Odbijeno'
-                    : greskaRijecNePostoji
+                    : greskaNePostojiNaGumbu
                       ? 'Riječ ne postoji'
                       : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
               >
