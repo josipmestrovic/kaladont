@@ -2519,7 +2519,7 @@
     <p>Ovu partiju više nije moguće nastaviti. Vrati se na naslovnu i započni novu igru.</p>
     <a href="/" class="igraj-opet-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
   </section>
-{:else if prikazRutePartije === 'rezultati'}
+{:else if prikazRutePartije === 'rezultati' && stanje.kraj}
   <div class="zavrsni-header"><Header /></div>
   {#if jeIzazov}
     {#if RezultatIzazovaKomponenta}
@@ -5098,7 +5098,8 @@
     z-index: 1000;
     margin-top: 4px;
     max-width: min(260px, calc(100vw - 32px));
-    font-size: 18px;
+    /* Manji od rijec-oblaka: reakcija je sporedni signal. */
+    font-size: 14px;
     font-weight: 700;
     line-height: 1.25;
     white-space: nowrap;
@@ -5113,7 +5114,7 @@
 
     .reakcija-oblak {
       max-width: 360px;
-      font-size: 22px;
+      font-size: 16px;
     }
   }
   .rijec-oblak {
@@ -5130,7 +5131,8 @@
     background: #1a1815;
     color: var(--boja-krem);
     font-family: var(--font-naslov);
-    font-size: 18px;
+    /* Veći od reakcija-oblaka: trenutna riječ je glavni signal. */
+    font-size: 22px;
     font-weight: 700;
     line-height: 1.2;
     text-align: center;
@@ -5244,7 +5246,7 @@
     .rang-razina { font-size: 14px; }
     .red-label { font-size: 18px; min-height: 45px; }
     .trenutna-rijec { font-size: 20px; }
-    .rijec-oblak { font-size: 20px; }
+    .rijec-oblak { font-size: 26px; }
   }
   @media (max-height: 500px) and (min-width: 500px) {
     .igraci-red { grid-template-columns: repeat(4, minmax(0, 1fr)); }
