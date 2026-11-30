@@ -98,7 +98,7 @@
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, NagradaZaRijec, NovoDostignuceTijekomPartije, OdbijenPotez, OtkljucavanjeRijeci, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StavkaIskustva, StanjePartije } from 'zajednicko';
 
   const stanje = dohvatiStanjeIgre();
@@ -171,8 +171,6 @@
    */
   let odbijenaNepostojecaRijec = $state<string | null>(null);
   let iskoristenaRijec = $state<string | null>(null);
-  let iskoristeniOblik = $state<string | null>(null);
-  const [uvodPorukeOblika = '', krajPorukeOblika = ''] = PORUKE.rijecIskoristenaOblik('{oblik}').split('{oblik}');
   let vlastitoImeRijec = $state<string | null>(null);
   let zadnjaPoslanaRijec = $state<string | null>(null);
   /** True dok forma ima klasu mobilni-potez (pratiMobilniUnos). */
@@ -310,7 +308,6 @@
     obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
     porukaPoteza = null;
     iskoristenaRijec = null;
-    iskoristeniOblik = null;
     vlastitoImeRijec = null;
     zadnjaPoslanaRijec = rijec;
     // #161: ne prazni unos tijekom validacije — iOS tipkovnica ostaje; briše se tek na prihvaćanju.
@@ -443,7 +440,6 @@
   function prikaziGreskuRijecNePostoji(odbijenaRijec: string) {
     porukaPoteza = null;
     iskoristenaRijec = null;
-    iskoristeniOblik = null;
     vlastitoImeRijec = null;
     odbijenaNepostojecaRijec = odbijenaRijec;
     // Ako je igrač već promijenio unos prije serverskog odbijanja, ne forsiraj UI greške.
@@ -452,11 +448,10 @@
     vratiFokusNaUnosNakonGreske();
   }
 
-  /** Ista sticky UX kao RIJEC_NE_POSTOJI: na mobitelu tekst u gumbu, bez „Odbijeno” bouncea. */
+  /** Ista sticky UX kao RIJEC_NE_POSTOJI (točna riječ ili oblik): na mobitelu tekst u gumbu. */
   function prikaziGreskuRijecIskoristena(vecIskoristena: string) {
     porukaPoteza = null;
     odbijenaNepostojecaRijec = null;
-    iskoristeniOblik = null;
     vlastitoImeRijec = null;
     iskoristenaRijec = vecIskoristena;
     if (normalizirajRijecPoteza(unosNastavkaRijeci) !== vecIskoristena) return;
@@ -464,15 +459,9 @@
     vratiFokusNaUnosNakonGreske();
   }
 
-  function prikaziGreskuPoteza(
-    poruka: string,
-    odbijenoVlastitoIme: string | null = null,
-    vecIskoristenaRijec: string | null = null,
-    vecIskoristeniOblik: string | null = null,
-  ) {
+  function prikaziGreskuPoteza(poruka: string, odbijenoVlastitoIme: string | null = null) {
     odbijenaNepostojecaRijec = null;
-    iskoristenaRijec = vecIskoristenaRijec;
-    iskoristeniOblik = vecIskoristeniOblik;
+    iskoristenaRijec = null;
     vlastitoImeRijec = odbijenoVlastitoIme;
     porukaPoteza = poruka;
     brojGreskeUnosa += 1;
@@ -963,9 +952,7 @@
     odbijenaNepostojecaRijec !== null && trenutnaNormaliziranaRijec === odbijenaNepostojecaRijec,
   );
   const greskaRijecIskoristena = $derived(
-    iskoristenaRijec !== null &&
-      iskoristeniOblik === null &&
-      trenutnaNormaliziranaRijec === iskoristenaRijec,
+    iskoristenaRijec !== null && trenutnaNormaliziranaRijec === iskoristenaRijec,
   );
   /** Na mobilnom fokusu greška ide na gumb; na desktopu ostaje klasična poruka iznad unosa. */
   const greskaNePostojiNaGumbu = $derived(greskaRijecNePostoji && uMobilnomFokusu);
@@ -1124,7 +1111,6 @@
       porukaPoteza = null;
       odbijenaNepostojecaRijec = null;
       iskoristenaRijec = null;
-      iskoristeniOblik = null;
       vlastitoImeRijec = null;
       posaljiOdbijen = false;
       if (odbijanjeGumbaTimeout) {
@@ -1156,7 +1142,6 @@
     porukaPoteza = null;
     odbijenaNepostojecaRijec = null;
     iskoristenaRijec = null;
-    iskoristeniOblik = null;
     vlastitoImeRijec = null;
     posaljiOdbijen = false;
     if (odbijanjeGumbaTimeout) {
@@ -2352,9 +2337,6 @@
       if (!jeAktualnaPartija()) return;
       kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
       const odbijenaRijec = kod === 'RIJEC_NE_POSTOJI' || kod === 'RIJEC_ISKORISTENA' || kod === 'VLASTITO_IME' ? zadnjaPoslanaRijec : null;
-      const oblik = kod === 'RIJEC_ISKORISTENA' && poruka.startsWith(uvodPorukeOblika) && poruka.endsWith(krajPorukeOblika)
-        ? poruka.slice(uvodPorukeOblika.length, poruka.length - krajPorukeOblika.length) || null
-        : null;
       if (KODOVI_ODBIJENE_ZA_PRIJAVU.has(kod) && zadnjaPoslanaRijec) {
         dodajOdbijenuRijec(zadnjaPoslanaRijec);
         if (jeIzazov) odbijenaRijecZaIzazov = zadnjaPoslanaRijec;
@@ -2366,16 +2348,11 @@
         if (odbijenaRijec) prikaziGreskuRijecNePostoji(odbijenaRijec);
         return;
       }
-      if (kod === 'RIJEC_ISKORISTENA' && odbijenaRijec && !oblik) {
-        prikaziGreskuRijecIskoristena(odbijenaRijec);
+      if (kod === 'RIJEC_ISKORISTENA') {
+        if (odbijenaRijec) prikaziGreskuRijecIskoristena(odbijenaRijec);
         return;
       }
-      prikaziGreskuPoteza(
-        poruka,
-        kod === 'VLASTITO_IME' ? odbijenaRijec : null,
-        kod === 'RIJEC_ISKORISTENA' ? odbijenaRijec : null,
-        oblik,
-      );
+      prikaziGreskuPoteza(poruka, kod === 'VLASTITO_IME' ? odbijenaRijec : null);
     };
     const naGresku = ({ poruka }: { poruka: string }) => {
       if (!jeAktualnaPartija() || !kontrolerSlanja.slanjeUTijeku()) return;
@@ -2505,10 +2482,6 @@
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku.
       {:else if greskaIskoristenaKaoPoruka && iskoristenaRijec}
-        <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bila.
-      {:else if iskoristeniOblik}
-        {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
-      {:else if iskoristenaRijec}
         <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bila.
       {:else if vlastitoImeRijec}
         <strong class="odbijena-rijec">{vlastitoImeRijec}</strong> — Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.
