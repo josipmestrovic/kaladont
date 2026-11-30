@@ -169,6 +169,11 @@ test('#208: rezultati → Obavijesti → Back vodi na naslovnicu', async ({ brow
     await stranica.goBack();
     await expect(stranica).toHaveURL(/\/(?:$|\?)/, { timeout: 10_000 });
     await expect(stranica.getByTestId('partija-zavrsena-info')).toHaveCount(0);
+    // Daljnji Back ne smije ponovno otvoriti završenu partiju.
+    await stranica.goBack();
+    await expect
+      .poll(async () => stranica.url(), { timeout: 8_000 })
+      .not.toMatch(/\/partija\//);
   } finally {
     await zatvoriIgrace(igraci);
   }
