@@ -128,17 +128,36 @@ export function izracunajObracunIskustva(
   bonusOcjenaIgre = 0,
 ): ObracunIskustva {
   const prije = stanjeIskustva(ukupnoPrije);
-  const subtotal = stavkeBezStreaka.reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
+  // #194: XP pobjede protiv botova je fiksna matrica — ne množi se streakom ni ocjenom igre.
+  const fiksne = stavkeBezStreaka.filter((s) => s.vrsta === 'pobjeda_protiv_botova');
+  const mnozive = stavkeBezStreaka.filter((s) => s.vrsta !== 'pobjeda_protiv_botova');
+  const subtotalMnozivih = mnozive.reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
+  const fiksniZbroj = fiksne.reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
   const mnoziteljStreaka = mnoziteljZaStreak(najboljiStreak);
-  const brutoBezOcjene = Math.round(subtotal * mnoziteljStreaka);
-  const bonusIskustva = Math.round(brutoBezOcjene * bonusOcjenaIgre / 100);
-  const brutoIskustvo = brutoBezOcjene + bonusIskustva;
+  const brutoMnozivih = Math.round(subtotalMnozivih * mnoziteljStreaka);
+  const bonusIskustva = Math.round(brutoMnozivih * bonusOcjenaIgre / 100);
+  const brutoIskustvo = brutoMnozivih + bonusIskustva + fiksniZbroj;
   const osvojenoIskustvo = Math.max(0, Math.min(brutoIskustvo, MAKSIMALNO_ISKUSTVO - prije.ukupno));
-  const bonusStreaka = brutoBezOcjene - subtotal;
+  const bonusStreaka = brutoMnozivih - subtotalMnozivih;
   const postotakStreaka = Math.round((mnoziteljStreaka - 1) * 100);
-  const stavke: StavkaIskustva[] = bonusStreaka > 0
-    ? [...stavkeBezStreaka, { vrsta: 'streak', naziv: `Prihvaćene riječi za redom +${postotakStreaka} %`, kolicina: najboljiStreak, poStavci: null, iskustvo: bonusStreaka }]
-    : [...stavkeBezStreaka];
-  if (bonusIskustva > 0) stavke.push({ vrsta: 'streak', naziv: `Ocjena igre +${bonusOcjenaIgre} %`, kolicina: 1, poStavci: null, iskustvo: bonusIskustva });
+  const stavke: StavkaIskustva[] = [...mnozive, ...fiksne];
+  if (bonusStreaka > 0) {
+    stavke.push({
+      vrsta: 'streak',
+      naziv: `Prihvaćene riječi za redom +${postotakStreaka} %`,
+      kolicina: najboljiStreak,
+      poStavci: null,
+      iskustvo: bonusStreaka,
+    });
+  }
+  if (bonusIskustva > 0) {
+    stavke.push({
+      vrsta: 'streak',
+      naziv: `Ocjena igre +${bonusOcjenaIgre} %`,
+      kolicina: 1,
+      poStavci: null,
+      iskustvo: bonusIskustva,
+    });
+  }
   return { prije, poslije: stanjeIskustva(prije.ukupno + osvojenoIskustvo), stavke, najboljiStreak, mnoziteljStreaka, brutoIskustvo, osvojenoIskustvo, bonusOcjenaIgre };
 }

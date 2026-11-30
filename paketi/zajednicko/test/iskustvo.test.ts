@@ -80,6 +80,23 @@ describe('iskustvo', () => {
     expect(obracun.osvojenoIskustvo).toBe(18);
   });
 
+  it('#194: XP pobjede protiv botova ne množi se streakom', () => {
+    const obracun = izracunajObracunIskustva(0, [
+      { vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1, poStavci: 10, iskustvo: 10 },
+      {
+        vrsta: 'pobjeda_protiv_botova',
+        naziv: 'Pobjeda protiv 1 iskusnog bota',
+        kolicina: 1,
+        poStavci: null,
+        iskustvo: 50,
+      },
+    ], 6);
+    expect(mnoziteljZaStreak(6)).toBe(1.6);
+    // streak samo na 10 → +6; bot XP ostaje 50
+    expect(obracun.osvojenoIskustvo).toBe(66);
+    expect(obracun.stavke.find((s) => s.vrsta === 'pobjeda_protiv_botova')?.iskustvo).toBe(50);
+  });
+
   it('#207/#194: Pogođena riječ različitih duljina imaju različite ključeve (kao server)', () => {
     const kratka: StavkaIskustva = {
       vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1,

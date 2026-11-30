@@ -59,6 +59,7 @@ export async function uskladiPovezaneLekseme(db: Izvrsitelj = baza): Promise<
   if (vec) return { preskoceno: true };
 
   let azurirano = 0;
+  let parovaSPodacima = 0;
   for (const par of POVEZANE_LEKSEME_V1) {
     const kandidati = await db
       .select({
@@ -75,8 +76,12 @@ export async function uskladiPovezaneLekseme(db: Izvrsitelj = baza): Promise<
         sql`${par.kljucIzvorneGrupe} = ANY(${rijeci.grupe})`,
       ));
 
-    for (const red of kandidati) {
-      if (!red.aktivna) continue;
+    const aktivni = kandidati.filter((red) => red.aktivna);
+    // Bez aktivnih oblika (rječnik još nije učitan) — ne pečatiraj ključ; ponovi pri sljedećem bootu.
+    if (aktivni.length === 0) continue;
+    parovaSPodacima += 1;
+
+    for (const red of aktivni) {
       const grupe = unija(red.grupe, par.kljucGrupe);
       const rucno = unija(red.rucnoDodaneGrupe, par.kljucGrupe);
       if (grupe.length === red.grupe.length && rucno.length === red.rucnoDodaneGrupe.length) {
@@ -90,9 +95,13 @@ export async function uskladiPovezaneLekseme(db: Izvrsitelj = baza): Promise<
     }
   }
 
+  if (parovaSPodacima === 0) {
+    return { preskoceno: false, azurirano: 0 };
+  }
+
   await db.insert(operativnePrimjene).values({
     kljuc: KLJUC_POVEZANIH_LEKSEMA,
-    napomena: `parova=${POVEZANE_LEKSEME_V1.length};azurirano=${azurirano}`,
+    napomena: `parova=${POVEZANE_LEKSEME_V1.length};sPodacima=${parovaSPodacima};azurirano=${azurirano}`,
   }).onConflictDoNothing();
 
   return { preskoceno: false, azurirano };
