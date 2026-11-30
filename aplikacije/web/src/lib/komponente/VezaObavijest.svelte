@@ -63,25 +63,15 @@
     }
     const ocekivaniId = $page.params.id;
     // #192 / #187: potvrđeno završena ili valjani kraj — ne prikazuj „server restart” banner.
+    // Bez 3 s heuristike: spor reconnect/sync ne proglašava nedostupnost.
+    // Autoritativno: postaviSpremnostPartije('nedostupna') nakon NEMA_PARTIJE.
     if (
       (ocekivaniId && jePartijaPoznatoZavrsena(ocekivaniId)) ||
-      (stanjeIgre.kraj && stanjeIgre.kraj.partijaId === ocekivaniId)
+      (stanjeIgre.kraj && stanjeIgre.kraj.partijaId === ocekivaniId) ||
+      zavrsenaRutaBezNedostupnosti
     ) {
       stanjeVeze.partijaNedostupna = false;
-      return;
     }
-    // Reagiraj i kad sync naknadno digne zastavicu dok je ruta završena (derived već skriva).
-    if (stanjeVeze.partijaNedostupna && zavrsenaRutaBezNedostupnosti) {
-      stanjeVeze.partijaNedostupna = false;
-      return;
-    }
-    if (stanjeVeze.stanje !== 'spremno') return;
-    const timer = window.setTimeout(() => {
-      if (!ocekivaniId || stanjeIgre.partijaId === ocekivaniId) return;
-      if (jePartijaPoznatoZavrsena(ocekivaniId) || stanjeIgre.kraj?.partijaId === ocekivaniId) return;
-      stanjeVeze.partijaNedostupna = true;
-    }, 3_000);
-    return () => window.clearTimeout(timer);
   });
 
   const naslov = $derived(

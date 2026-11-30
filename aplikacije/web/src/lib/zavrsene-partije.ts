@@ -157,3 +157,19 @@ export function trebaOcistitiStorePriNavigaciji(ulaz: {
   if (!ulaz.odredistePathname) return true;
   return ulaz.odredistePathname !== '/obavijesti';
 }
+
+/**
+ * #187: klijentska heuristika (npr. 3 s neslaganja ruta↔store) ne smije
+ * proglasiti partiju nedostupnom — to radi samo autoritativni sync ACK
+ * (`postaviSpremnostPartije('nedostupna')` / NEMA_PARTIJE).
+ */
+export function smijeHeuristikaRuteProglasitiNedostupnom(ulaz: {
+  ocekivaniId: string | undefined;
+  stanjePartijaId: string | null;
+  socketSpremno: boolean;
+  /** Sync još traje ili se tek očekuje nakon reconnecta. */
+  syncUTijekuIliOcekivan?: boolean;
+}): boolean {
+  void ulaz;
+  return false;
+}

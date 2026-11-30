@@ -6,6 +6,7 @@ import {
   odlukaPrikazaRutePartije,
   oznaciPartijuZavrsenom,
   resetirajZavrsenePartijeZaTestove,
+  smijeHeuristikaRuteProglasitiNedostupnom,
   trebaOcistitiStorePriNavigaciji,
   trebaPostavitiPartijuNedostupnu,
 } from './zavrsene-partije.js';
@@ -204,5 +205,29 @@ describe('trebaOcistitiStorePriNavigaciji (#200)', () => {
 
   it('nepoznato odredište čisti store', () => {
     expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: null })).toBe(true);
+  });
+});
+
+describe('smijeHeuristikaRuteProglasitiNedostupnom (#187)', () => {
+  it('neslaganje rute i storea uz spreman socket ne proglašava nedostupnost (spori sync)', () => {
+    expect(
+      smijeHeuristikaRuteProglasitiNedostupnom({
+        ocekivaniId: 'p1',
+        stanjePartijaId: null,
+        socketSpremno: true,
+        syncUTijekuIliOcekivan: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('čak i bez sync-a u tijeku heuristika sama ne smije proglasiti nedostupnost', () => {
+    expect(
+      smijeHeuristikaRuteProglasitiNedostupnom({
+        ocekivaniId: 'p1',
+        stanjePartijaId: 'druga',
+        socketSpremno: true,
+        syncUTijekuIliOcekivan: false,
+      }),
+    ).toBe(false);
   });
 });
