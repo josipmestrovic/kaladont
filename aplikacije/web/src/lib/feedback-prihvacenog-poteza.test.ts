@@ -63,6 +63,7 @@ function obradiPotez(
     stripOtkljucavanjeZaProtivnika?: boolean;
   },
   sadaMs: number,
+  vidjeniDogadaji: Set<string> = new Set(),
 ): { toast: StanjeKontroleraToastaNagrade; feedback: FeedbackPrihvacenogPoteza | null; efekt: ReturnType<typeof odrediEfektPrihvacenogPoteza> } {
   const otkljucavanjePayload =
     !ulaz.mojPotez || ulaz.stripOtkljucavanjeZaProtivnika
@@ -77,7 +78,13 @@ function obradiPotez(
     iskustvo: ulaz.iskustvo ?? [],
     otkljucavanje: otkljucavanjePayload,
   });
-  const noviToast = prijaviFeedbackToastaNagrade(toast, feedback, false, sadaMs);
+  const noviToast = prijaviFeedbackToastaNagrade(
+    toast,
+    feedback,
+    false,
+    sadaMs,
+    vidjeniDogadaji,
+  );
   const efekt =
     ulaz.mojPotez
       ? odrediEfektPrihvacenogPoteza(ulaz.rijec, ulaz.iskustvo ?? [], ulaz.nagrada ?? null, {
@@ -123,6 +130,7 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
   });
 
   it('protivnikov potez ne otvara toast niti burst iz vlastitih podataka', () => {
+    const vidjeni = new Set<string>();
     let stanje = praznoStanjeToastaNagrade();
     // Prvo vlastiti potez — toast ostaje na ekranu.
     ({ toast: stanje } = obradiPotez(
@@ -135,6 +143,7 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
         otkljucavanje: otkljucavanje({ oblik: 'stol' }),
       },
       0,
+      vidjeni,
     ));
     const istekPrije = stanje.istekMs;
     const sadrzajPrije = stanje.sadrzaj;
@@ -152,6 +161,7 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
         stripOtkljucavanjeZaProtivnika: true,
       },
       500,
+      vidjeni,
     );
 
     expect(rezultat.feedback).toBeNull();
@@ -162,6 +172,7 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
   });
 
   it('ponovljeni potez:prihvacen ne resetira trajanje toasta niti drugi burst', () => {
+    const vidjeni = new Set<string>();
     let stanje = praznoStanjeToastaNagrade();
     const payload = {
       mojPotez: true as const,
@@ -172,14 +183,14 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
       otkljucavanje: otkljucavanje({ oblik: 'prepoznavanje', dugaKategorija: 'duga' }),
     };
 
-    let prvi = obradiPotez(stanje, payload, 1_000);
+    let prvi = obradiPotez(stanje, payload, 1_000, vidjeni);
     stanje = prvi.toast;
     expect(stanje.istekMs).toBe(1_000 + TRAJANJE_TOASTA_NAGRADE_MS);
     expect(prvi.efekt?.intenzitetKonfeta).toBe('mali');
 
     // Replay istog dogadajId — toast ne mijenja istek; efekt bi i dalje bio isti,
     // ali trebamJednokratniEfekt na klijentu sprječava drugi burst (simuliramo: ne zovemo efekt ponovno).
-    const drugi = prijaviFeedbackToastaNagrade(stanje, prvi.feedback, false, 3_000);
+    const drugi = prijaviFeedbackToastaNagrade(stanje, prvi.feedback, false, 3_000, vidjeni);
     expect(drugi.istekMs).toBe(stanje.istekMs);
     expect(drugi.sadrzaj).toEqual(stanje.sadrzaj);
   });

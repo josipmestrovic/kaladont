@@ -213,6 +213,8 @@
   /** #189: toast iz autoritativnog potez:prihvacen (dogadajId, bez coalesce). */
   let toastNagrade = $state<StanjeKontroleraToastaNagrade>(praznoStanjeToastaNagrade());
   let toastNagradeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Dedup toasta po dogadajId tijekom cijele partije (i nakon isteka 5 s). */
+  let vidjeniDogadajiToastaNagrade = new Set<string>();
   let prethodnaPartijaToastaNagrade: string | null | undefined;
   let prethodniMobilniFokusZaToast = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
@@ -609,7 +611,13 @@
     });
     if (!feedback) return;
     primijeniToastNagrade(
-      prijaviFeedbackToastaNagrade(toastNagrade, feedback, uMobilnomFokusu, Date.now()),
+      prijaviFeedbackToastaNagrade(
+        toastNagrade,
+        feedback,
+        uMobilnomFokusu,
+        Date.now(),
+        vidjeniDogadajiToastaNagrade,
+      ),
     );
   }
 
@@ -617,6 +625,7 @@
     if (stanje.partijaId !== prethodnaPartijaToastaNagrade) {
       prethodnaPartijaToastaNagrade = stanje.partijaId;
       prethodniMobilniFokusZaToast = uMobilnomFokusu;
+      vidjeniDogadajiToastaNagrade = new Set<string>();
       primijeniToastNagrade(praznoStanjeToastaNagrade());
     }
   });

@@ -1,7 +1,7 @@
 /**
  * Kontrola prikaza toast-a nagrade tijekom partije (#189):
  * odgoda dok traje mobilni fokus, 5 s od stvarnog prikaza, pauza pri ponovnom fokusu.
- * Isti dogadajId ne resetira trajanje; novi potez zamjenjuje sadržaj.
+ * Dedup po dogadajId (trebamJednokratniEfekt) traje cijelu partiju, i nakon isteka prikaza.
  */
 import {
   toastNagradeSmijeBitVidljiv,
@@ -9,6 +9,7 @@ import {
   type SadrzajToastaNagrade,
 } from 'zajednicko';
 import type { FeedbackPrihvacenogPoteza } from './feedback-prihvacenog-poteza.js';
+import { trebamJednokratniEfekt } from './verzija-stanja-partije.js';
 
 export type StanjeKontroleraToastaNagrade = {
   sadrzaj: SadrzajToastaNagrade | null;
@@ -41,17 +42,18 @@ export function toastNagradeJeVidljiv(stanje: StanjeKontroleraToastaNagrade): bo
 
 /**
  * Prijavi feedback iz jednog autoritativnog poteza.
- * Ponovljeni dogadajId ne mijenja sadržaj niti resetira trajanje.
+ * Isti dogadajId u istoj partiji (vidjeni set) ne prikazuje se ponovno niti produljuje trajanje.
  */
 export function prijaviFeedbackToastaNagrade(
   stanje: StanjeKontroleraToastaNagrade,
   feedback: FeedbackPrihvacenogPoteza | null,
   uMobilnomFokusu: boolean,
   sadaMs: number,
+  vidjeniDogadaji: Set<string>,
   trajanjeMs = TRAJANJE_TOASTA_NAGRADE_MS,
 ): StanjeKontroleraToastaNagrade {
   if (!feedback) return stanje;
-  if (stanje.dogadajId === feedback.dogadajId && stanje.sadrzaj) {
+  if (!trebamJednokratniEfekt(vidjeniDogadaji, feedback.dogadajId)) {
     return stanje;
   }
 
