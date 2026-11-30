@@ -163,8 +163,8 @@ test('#208: rezultati → Obavijesti → Back vodi na naslovnicu', async ({ brow
     await expect(stranica.getByRole('link', { name: 'Povratak na naslovnu' })).toBeVisible({
       timeout: 15_000,
     });
-    // goto je stabilniji od klika na badge (gost/registriran UI varira).
-    await stranica.goto('/obavijesti');
+    // Klijentski klik (ne page.goto) — inače full reload zaobiđe layout popstate politiku.
+    await stranica.getByRole('banner').getByRole('link', { name: 'Obavijesti' }).click();
     await expect(stranica).toHaveURL(/\/obavijesti/, { timeout: 10_000 });
     await stranica.goBack();
     await expect(stranica).toHaveURL(/\/(?:$|\?)/, { timeout: 10_000 });
@@ -208,15 +208,23 @@ test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browse
       )
       .toBeGreaterThanOrEqual(1);
 
-    // Pričekaj svoj potez ili forsaj lokalno da input prima fokus.
+    // Forsiraj lokalni potez — jeNaPotezu gleda naPotezuId (ne sljedeciNaPotezuId).
     await stranica.evaluate(async () => {
       const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
       const stanje = dohvatiStanjeIgre();
-      if (stanje.mojIgracId) stanje.sljedeciNaPotezuId = stanje.mojIgracId;
+      if (!stanje.mojIgracId) return;
+      stanje.naPotezuId = stanje.mojIgracId;
+      stanje.sljedeciNaPotezuId = stanje.mojIgracId;
+      stanje.sustavBiraRijec = false;
+      stanje.kraj = null;
+      stanje.statusSpremanja = 'nije_zavrsena';
     });
 
-    const unos = stranica.locator('input[aria-label^="Dovrši"], input[aria-label^="Dokaži"]').first();
+    const unos = stranica.locator('.unos-rijeci input[type="text"]').first();
     await expect(unos).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(async () => unos.getAttribute('aria-label'), { timeout: 10_000 })
+      .toMatch(/^(Dovrši|Dokaži)/);
 
     const duljinaPrije = await stranica.evaluate(() => history.length);
     for (let i = 0; i < 4; i += 1) {
@@ -229,7 +237,7 @@ test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browse
     // Blur radi history.back() — net rast ne smije biti linearan s brojem ciklusa.
     expect(duljinaPoslije - duljinaPrije).toBeLessThanOrEqual(1);
 
-    // Back iz aktivne igre i dalje nudi potvrdu napuštanja (ne petlja).
+    // Back zatvara fokus / ostaje na partiji (ne petlja na naslovnicu).
     await unos.focus();
     await stranica.goBack();
     await expect(stranica).toHaveURL(new RegExp(`/partija/${partijaId}`), { timeout: 5_000 });
