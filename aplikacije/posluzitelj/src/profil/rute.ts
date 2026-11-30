@@ -633,7 +633,9 @@ async function dohvatiDostignucaZaIgraca(igracId: string, iskustvoUkupno: number
       vrijednost,
       sljedeciPrag: definicija.pragovi[razina] ?? null,
       novo: razina > 0 && jeDostignuceNovo(zapis?.zadnjeOtkljucavanje ?? null),
-      ostvarenostGlobalno: postotakZaPrikazKartice(globalnaOstvarenost, definicija.id, razina),
+      ostvarenostGlobalno: globalnaOstvarenost
+        ? postotakZaPrikazKartice(globalnaOstvarenost, definicija.id, razina)
+        : null,
     };
   });
   const sazetak = izracunajSazetakZvjezdicaDostignuca({

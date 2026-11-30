@@ -664,7 +664,8 @@ describe('odabir riječi bota', () => {
         turnToken: 't-obicna',
         poolovi,
         jeIgrivaRijec: (r) => {
-          poolSken += 1;
+          // Broji samo pool sken (marmor); običan put također zove jeIgriva (#199).
+          if (r === 'marmor') poolSken += 1;
           return kandidati.includes(r) || r === 'marmor';
         },
       },

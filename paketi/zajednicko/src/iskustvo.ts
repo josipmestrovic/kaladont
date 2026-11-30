@@ -31,6 +31,11 @@ export interface StavkaIskustva {
   iskustvo: number;
 }
 
+/** Isti ključ kao serversko grupiranje u motoru (vrsta + naziv + poStavci). */
+export function kljucStavkeIskustva(stavka: Pick<StavkaIskustva, 'vrsta' | 'naziv' | 'poStavci'>): string {
+  return `${stavka.vrsta}-${stavka.naziv}-${stavka.poStavci ?? 'null'}`;
+}
+
 export interface ObracunIskustva {
   prije: StanjeIskustva;
   poslije: StanjeIskustva;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ObracunIskustva, StanjeIskustva, UkupnoIskustvoIshoda } from 'zajednicko';
+  import { kljucStavkeIskustva, type ObracunIskustva, type StanjeIskustva, type UkupnoIskustvoIshoda } from 'zajednicko';
 
   let {
     obracun = null,
@@ -106,7 +106,7 @@
     {/if}
     {#if obracun}
       <ul>
-        {#each obracun.stavke as stavka (`${stavka.vrsta}-${stavka.naziv}`)}
+        {#each obracun.stavke as stavka (kljucStavkeIskustva(stavka))}
           <li>
             <span>{stavka.naziv}{stavka.poStavci !== null ? ` ${stavka.kolicina} × ${stavka.poStavci}` : ''}</span>
             <strong>+{stavka.iskustvo}</strong>

@@ -168,6 +168,31 @@ describe('validirajPotez', () => {
     expect(rezultat.valjano).toBe(true);
   });
 
+  it('#199: njegovatelj → njegovateljice (množina) odbijena', () => {
+    const rezultat = validirajPotez({
+      rijec: 'njegovateljice',
+      trazenaSlova: 'nje',
+      iskoristeneGrupe: new Set(['imenica:njegovatelj']),
+      potrosioGrupu: new Map([['imenica:njegovatelj', 'njegovatelj']]),
+      rjecnik,
+    });
+    expect(rezultat.kod).toBe('RIJEC_ISKORISTENA');
+  });
+
+  it('#199: njegovateljice → njegovatelja (padež) odbijena', () => {
+    const rezultat = validirajPotez({
+      rijec: 'njegovatelja',
+      trazenaSlova: 'nje',
+      iskoristeneGrupe: new Set(['imenica:njegovateljica', 'imenica:njegovatelj']),
+      potrosioGrupu: new Map([
+        ['imenica:njegovateljica', 'njegovateljice'],
+        ['imenica:njegovatelj', 'njegovateljice'],
+      ]),
+      rjecnik,
+    });
+    expect(rezultat.kod).toBe('RIJEC_ISKORISTENA');
+  });
+
   it('RS-28: komparativ je zasebna grupa - "bolji" prolazi nakon "dobar"', () => {
     const rezultat = validirajPotez({
       rijec: 'bolji',

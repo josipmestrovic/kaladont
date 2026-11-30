@@ -6,6 +6,11 @@
 export const OCEKIVANI_BROJ_POOL1 = 226;
 export const OCEKIVANI_BROJ_POOL2 = 174;
 
+/** Samo riječi dodane u r4 — za inkrementalni seed postojećih baza (ne dira admin brisanja). */
+export const SEED_POOL1_DOPUNA_R4: readonly string[] = [
+  'njegovatelj', 'tangens', 'kotangens', 'emigrant', 'imigrant',
+] as const;
+
 /** Pool 1 — kandidati za instant eliminaciju (urednička kategorija). */
 export const SEED_POOL1_RIJECI: readonly string[] = [
   "videa", "dokument", "student", "argument", "element", "parlament", "talent", "segment",
@@ -37,7 +42,7 @@ export const SEED_POOL1_RIJECI: readonly string[] = [
   "alarm", "šarm", "grm", "strm", "brz", "žeđ", "smeđ", "tamnosmeđ",
   "svjetlosmeđ", "smuđ", "žanr", "podžanr", "imidž",
   // #172: potvrđeni Pool 1 kandidati (ns/nt = 0 nastavaka; elj nastavci samo PROPN)
-  "njegovatelj", "tangens", "kotangens", "emigrant", "imigrant"
+  ...SEED_POOL1_DOPUNA_R4,
 ] as const;
 
 /** Pool 2 — jako teške riječi (urednička kategorija). */

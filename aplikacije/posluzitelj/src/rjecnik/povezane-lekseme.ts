@@ -1,29 +1,32 @@
 /**
  * Ciljane poveznice leksemskih grupa (#199).
  * Bez širokog stemanja — samo potvrđeni parovi koji u hrLexu imaju različite leme,
- * a u igri se trebaju trošiti zajedno.
+ * a u igri se trebaju trošiti zajedno (svi aktivni oblici obje grupe).
  */
-import { eq, inArray } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { operativnePrimjene, rijeci } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 
 /** Bump ključa = ponovna idempotentna dopuna na postojećim bazama. */
-export const KLJUC_POVEZANIH_LEKSEMA = 'rjecnik-povezane-lekseme-v1';
+export const KLJUC_POVEZANIH_LEKSEMA = 'rjecnik-povezane-lekseme-v2';
 
 /**
- * Oblik dobiva zajedničku grupu leme (rucno + grupe).
- * Igra leme troši tu grupu → oblik je blokiran; igra oblika troši i lemu → lema blokirana.
+ * Ciljna grupa (`kljucGrupe`) se dodaje svim aktivnim oblicima koji pripadaju
+ * lemi ili povezanoj lemi (`kljucIzvorneGrupe`), uključujući padeže/množine.
  */
 export const POVEZANE_LEKSEME_V1: readonly {
   lemaOblik: string;
   povezaniOblik: string;
   kljucGrupe: string;
+  /** Izvorna hrLex grupa povezanog oblika (npr. imenica:njegovateljica). */
+  kljucIzvorneGrupe: string;
 }[] = [
   {
     lemaOblik: 'njegovatelj',
     povezaniOblik: 'njegovateljica',
     kljucGrupe: 'imenica:njegovatelj',
+    kljucIzvorneGrupe: 'imenica:njegovateljica',
   },
 ];
 
@@ -32,6 +35,17 @@ type Izvrsitelj = MisijeTx | typeof baza;
 function unija(lista: readonly string[], kljuc: string): string[] {
   if (lista.includes(kljuc)) return [...lista];
   return [...lista, kljuc];
+}
+
+/** Treba li oblik dobiti zajednički ključ (po riječi ili postojećim grupama). */
+export function trebaDodatiPoveznicu(
+  rijec: string,
+  postojeceGrupe: readonly string[],
+  par: (typeof POVEZANE_LEKSEME_V1)[number],
+): boolean {
+  if (postojeceGrupe.includes(par.kljucGrupe)) return false;
+  if (rijec === par.lemaOblik || rijec === par.povezaniOblik) return true;
+  return postojeceGrupe.includes(par.kljucIzvorneGrupe) || postojeceGrupe.includes(par.kljucGrupe);
 }
 
 export async function uskladiPovezaneLekseme(db: Izvrsitelj = baza): Promise<
@@ -44,9 +58,9 @@ export async function uskladiPovezaneLekseme(db: Izvrsitelj = baza): Promise<
     .limit(1);
   if (vec) return { preskoceno: true };
 
-  const oblici = [...new Set(POVEZANE_LEKSEME_V1.flatMap((p) => [p.lemaOblik, p.povezaniOblik]))];
-  const redovi = oblici.length
-    ? await db
+  let azurirano = 0;
+  for (const par of POVEZANE_LEKSEME_V1) {
+    const kandidati = await db
       .select({
         rijec: rijeci.rijec,
         grupe: rijeci.grupe,
@@ -54,38 +68,25 @@ export async function uskladiPovezaneLekseme(db: Izvrsitelj = baza): Promise<
         aktivna: rijeci.aktivna,
       })
       .from(rijeci)
-      .where(inArray(rijeci.rijec, oblici))
-    : [];
-  const poRijeci = new Map(redovi.map((r) => [r.rijec, r]));
+      .where(or(
+        eq(rijeci.rijec, par.lemaOblik),
+        eq(rijeci.rijec, par.povezaniOblik),
+        sql`${par.kljucGrupe} = ANY(${rijeci.grupe})`,
+        sql`${par.kljucIzvorneGrupe} = ANY(${rijeci.grupe})`,
+      ));
 
-  let azurirano = 0;
-  for (const par of POVEZANE_LEKSEME_V1) {
-    const lema = poRijeci.get(par.lemaOblik);
-    const oblik = poRijeci.get(par.povezaniOblik);
-    if (!lema?.aktivna || !oblik?.aktivna) continue;
-
-    // Lema mora sadržavati kanonski ključ (obično već ima).
-    if (!lema.grupe.includes(par.kljucGrupe) || !lema.rucnoDodaneGrupe.includes(par.kljucGrupe)) {
-      const grupe = unija(lema.grupe, par.kljucGrupe);
-      const rucno = unija(lema.rucnoDodaneGrupe, par.kljucGrupe);
-      if (grupe.length !== lema.grupe.length || rucno.length !== lema.rucnoDodaneGrupe.length) {
-        await db.update(rijeci).set({ grupe, rucnoDodaneGrupe: rucno }).where(eq(rijeci.rijec, par.lemaOblik));
-        azurirano += 1;
-        lema.grupe = grupe;
-        lema.rucnoDodaneGrupe = rucno;
+    for (const red of kandidati) {
+      if (!red.aktivna) continue;
+      const grupe = unija(red.grupe, par.kljucGrupe);
+      const rucno = unija(red.rucnoDodaneGrupe, par.kljucGrupe);
+      if (grupe.length === red.grupe.length && rucno.length === red.rucnoDodaneGrupe.length) {
+        continue;
       }
-    }
-
-    const grupeOblik = unija(oblik.grupe, par.kljucGrupe);
-    const rucnoOblik = unija(oblik.rucnoDodaneGrupe, par.kljucGrupe);
-    if (grupeOblik.length !== oblik.grupe.length || rucnoOblik.length !== oblik.rucnoDodaneGrupe.length) {
       await db
         .update(rijeci)
-        .set({ grupe: grupeOblik, rucnoDodaneGrupe: rucnoOblik })
-        .where(eq(rijeci.rijec, par.povezaniOblik));
+        .set({ grupe, rucnoDodaneGrupe: rucno })
+        .where(eq(rijeci.rijec, red.rijec));
       azurirano += 1;
-      oblik.grupe = grupeOblik;
-      oblik.rucnoDodaneGrupe = rucnoOblik;
     }
   }
 
@@ -105,7 +106,7 @@ export function grupeNakonPoveznice(
 ): string[] {
   let rezultat = [...postojece];
   for (const par of parovi) {
-    if (rijec === par.lemaOblik || rijec === par.povezaniOblik) {
+    if (trebaDodatiPoveznicu(rijec, rezultat, par) || rezultat.includes(par.kljucIzvorneGrupe)) {
       rezultat = unija(rezultat, par.kljucGrupe);
     }
   }

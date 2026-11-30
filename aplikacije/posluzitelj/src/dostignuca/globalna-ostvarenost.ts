@@ -5,6 +5,8 @@
  * Isključeni: gosti, botovi, poznati lokalni seed nadimci (`Testni igrač …`).
  * Brojnik po (dostignuće, razina): igrači s efektivnom razinom ≥ ciljane zvjezdice
  * (max spremljene i izračunate iz brojača — isto kao profil).
+ *
+ * Greška agregacije: vrati posljednju valjanu snimku ili `null` (profil ostaje dostupan).
  */
 import { and, eq, gte, inArray, isNull, like, not } from 'drizzle-orm';
 import {
@@ -24,6 +26,8 @@ import {
 
 const TTL_MS = 5 * 60 * 1000;
 const PREFIKS_TESTNOG_NADIMKA = 'Testni igrač ';
+/** Drizzle/PG prag za velike IN liste — jednostavni chunk bez N+1 po igraču. */
+const VELICINA_CHUNKA_ID = 500;
 
 export type SnimkaGlobalneOstvarenosti = {
   nazivnik: number;
@@ -33,21 +37,33 @@ export type SnimkaGlobalneOstvarenosti = {
 };
 
 let cache: SnimkaGlobalneOstvarenosti | null = null;
-let uTijeku: Promise<SnimkaGlobalneOstvarenosti> | null = null;
+let uTijeku: Promise<SnimkaGlobalneOstvarenosti | null> | null = null;
 
 export function resetirajCacheGlobalneOstvarenostiZaTest(): void {
   cache = null;
   uTijeku = null;
 }
 
-export async function dohvatiGlobalnuOstvarenost(): Promise<SnimkaGlobalneOstvarenosti> {
+/** Samo za testove: postavi snimku kao da je uspješno izračunata. */
+export function postaviCacheGlobalneOstvarenostiZaTest(snimka: SnimkaGlobalneOstvarenosti | null): void {
+  cache = snimka;
+}
+
+export async function dohvatiGlobalnuOstvarenost(
+  izracunaj: () => Promise<SnimkaGlobalneOstvarenosti> = izracunajGlobalnuOstvarenost,
+): Promise<SnimkaGlobalneOstvarenosti | null> {
   const sada = Date.now();
   if (cache && sada - cache.izracunatoU < TTL_MS) return cache;
   if (uTijeku) return uTijeku;
-  uTijeku = izracunajGlobalnuOstvarenost()
+  const prethodni = cache;
+  uTijeku = izracunaj()
     .then((snimka) => {
       cache = snimka;
       return snimka;
+    })
+    .catch((greska) => {
+      console.error('Globalna ostvarenost dostignuća nije dostupna:', greska);
+      return prethodni;
     })
     .finally(() => {
       uTijeku = null;
@@ -65,6 +81,19 @@ export function postotakZaPrikazKartice(
   if (!razine || snimka.nazivnik <= 0) return null;
   const cilj = razinaZaGlobalnuOstvarenost(razinaIgraca);
   return razine[cilj] ?? null;
+}
+
+async function dohvatiUChunkovima<T>(
+  ids: readonly string[],
+  dohvati: (chunk: string[]) => Promise<T[]>,
+): Promise<T[]> {
+  if (ids.length === 0) return [];
+  if (ids.length <= VELICINA_CHUNKA_ID) return dohvati([...ids]);
+  const rezultat: T[] = [];
+  for (let i = 0; i < ids.length; i += VELICINA_CHUNKA_ID) {
+    rezultat.push(...await dohvati(ids.slice(i, i + VELICINA_CHUNKA_ID) as string[]));
+  }
+  return rezultat;
 }
 
 async function izracunajGlobalnuOstvarenost(): Promise<SnimkaGlobalneOstvarenosti> {
@@ -94,16 +123,19 @@ async function izracunajGlobalnuOstvarenost(): Promise<SnimkaGlobalneOstvarenost
 
   const ids = bazaIgraca.map((i) => i.id);
   const [napreci, otkljucana, nizovi] = await Promise.all([
-    baza.select().from(napredakDostignucaIgraca).where(inArray(napredakDostignucaIgraca.igracId, ids)),
-    baza.select({
-      igracId: dostignucaIgraca.igracId,
-      dostignuceId: dostignucaIgraca.dostignuceId,
-      razina: dostignucaIgraca.razina,
-    }).from(dostignucaIgraca).where(inArray(dostignucaIgraca.igracId, ids)),
-    baza.select({
-      igracId: nizAktivnostiIgraca.igracId,
-      najboljiNiz: nizAktivnostiIgraca.najboljiNiz,
-    }).from(nizAktivnostiIgraca).where(inArray(nizAktivnostiIgraca.igracId, ids)),
+    dohvatiUChunkovima(ids, (chunk) =>
+      baza.select().from(napredakDostignucaIgraca).where(inArray(napredakDostignucaIgraca.igracId, chunk))),
+    dohvatiUChunkovima(ids, (chunk) =>
+      baza.select({
+        igracId: dostignucaIgraca.igracId,
+        dostignuceId: dostignucaIgraca.dostignuceId,
+        razina: dostignucaIgraca.razina,
+      }).from(dostignucaIgraca).where(inArray(dostignucaIgraca.igracId, chunk))),
+    dohvatiUChunkovima(ids, (chunk) =>
+      baza.select({
+        igracId: nizAktivnostiIgraca.igracId,
+        najboljiNiz: nizAktivnostiIgraca.najboljiNiz,
+      }).from(nizAktivnostiIgraca).where(inArray(nizAktivnostiIgraca.igracId, chunk))),
   ]);
 
   const napredakMap = new Map(napreci.map((n) => [n.igracId, n]));

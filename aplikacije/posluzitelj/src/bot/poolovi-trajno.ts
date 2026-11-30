@@ -1,15 +1,21 @@
 /**
  * Trajno stanje taktičkih poolova u bazi (seed, članstvo, rješenje).
  */
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, like, ne } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { botPoolClanovi, operativnePrimjene, rijeci } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 import type { KategorijaPoola } from './poolovi.js';
-import { normalizirajPoolRijec, pripremiSeedClanove } from './poolovi.js';
+import { normalizirajPoolRijec, pripremiSeedClanove, pripremiSeedDopunuR4 } from './poolovi.js';
 
-/** Bump pri dopuni SEED_POOL* — insert onConflictDoNothing ne dira admin brisanja. */
+/**
+ * Bump pri dopuni SEED_POOL*.
+ * Postojeće baze (raniji seed ključ): samo delta r4.
+ * Nove baze: kompletan seed.
+ * onConflictDoNothing ne vraća admin-obrisana članstva izvan delte.
+ */
 export const KLJUC_SEEDA = 'bot-poolovi-v8-seed-r4';
+export const PREFIKS_SEED_KLJUCA = 'bot-poolovi-v8-seed-';
 
 type Izvrsitelj = MisijeTx | typeof baza;
 
@@ -21,7 +27,7 @@ export type PoolClanRed = {
 };
 
 export async function seedajPooloveAkoTreba(db: Izvrsitelj): Promise<
-  { preskoceno: true } | { preskoceno: false; uneseno: number }
+  { preskoceno: true } | { preskoceno: false; uneseno: number; nacin: 'puni' | 'dopuna' }
 > {
   const [vecPrimijenjen] = await db
     .select({ kljuc: operativnePrimjene.kljuc })
@@ -30,7 +36,17 @@ export async function seedajPooloveAkoTreba(db: Izvrsitelj): Promise<
     .limit(1);
   if (vecPrimijenjen) return { preskoceno: true };
 
-  const { pool1, pool2 } = pripremiSeedClanove();
+  const [ranijiSeed] = await db
+    .select({ kljuc: operativnePrimjene.kljuc })
+    .from(operativnePrimjene)
+    .where(and(
+      like(operativnePrimjene.kljuc, `${PREFIKS_SEED_KLJUCA}%`),
+      ne(operativnePrimjene.kljuc, KLJUC_SEEDA),
+    ))
+    .limit(1);
+
+  const nacin = ranijiSeed ? 'dopuna' as const : 'puni' as const;
+  const { pool1, pool2 } = nacin === 'dopuna' ? pripremiSeedDopunuR4() : pripremiSeedClanove();
   const sveRijeci = [...pool1, ...pool2];
   const aktivneURjecniku = sveRijeci.length
     ? await db
@@ -63,10 +79,10 @@ export async function seedajPooloveAkoTreba(db: Izvrsitelj): Promise<
 
   await db.insert(operativnePrimjene).values({
     kljuc: KLJUC_SEEDA,
-    napomena: `pool1=${pool1.length};pool2=${pool2.length}`,
+    napomena: `nacin=${nacin};pool1=${pool1.length};pool2=${pool2.length}`,
   }).onConflictDoNothing();
 
-  return { preskoceno: false, uneseno: vrijednosti.length };
+  return { preskoceno: false, uneseno: vrijednosti.length, nacin };
 }
 
 export async function ucitajPoolClanove(db: Izvrsitelj): Promise<PoolClanRed[]> {

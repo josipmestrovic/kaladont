@@ -6,10 +6,12 @@ import {
   izracunajObracunIskustva,
   iskustvoDoIduceRazina,
   iskustvoZaPrihvacenuRijec,
+  kljucStavkeIskustva,
   mnoziteljZaStreak,
   stanjeIskustva,
   tierDuljineIskustva,
   tierRijetkostiIskustva,
+  type StavkaIskustva,
 } from '../src/iskustvo.js';
 
 describe('iskustvo', () => {
@@ -76,6 +78,23 @@ describe('iskustvo', () => {
       expect.objectContaining({ naziv: 'Rijetka riječ', iskustvo: 15 }),
     ]);
     expect(obracun.osvojenoIskustvo).toBe(18);
+  });
+
+  it('#207/#194: Pogođena riječ različitih duljina imaju različite ključeve (kao server)', () => {
+    const kratka: StavkaIskustva = {
+      vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1,
+      poStavci: iskustvoZaPrihvacenuRijec('konj'), iskustvo: 3,
+    };
+    const duga: StavkaIskustva = {
+      vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1,
+      poStavci: iskustvoZaPrihvacenuRijec('njegovatelj'), iskustvo: 9,
+    };
+    expect(kljucStavkeIskustva(kratka)).not.toBe(kljucStavkeIskustva(duga));
+    expect(kljucStavkeIskustva(kratka)).toBe('potezi-Pogođena riječ-3');
+    expect(kljucStavkeIskustva(duga)).toBe('potezi-Pogođena riječ-9');
+    const obracun = izracunajObracunIskustva(0, [kratka, duga], 1);
+    expect(obracun.stavke.filter((s) => s.naziv === 'Pogođena riječ')).toHaveLength(2);
+    expect(obracun.osvojenoIskustvo).toBe(12);
   });
 
   it('#207: streak množi zbroj stavki uključujući grafemski osnovni XP', () => {

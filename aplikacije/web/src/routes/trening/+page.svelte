@@ -28,7 +28,7 @@
 <main class="trening-setup" data-testid="trening-setup">
   <header class="uvod">
     <h1 class="page-title">Trening</h1>
-    <p class="podnaslov">Odaberi težinu i broj botova.</p>
+    <p class="podnaslov">Odaberi težinu i broj botova. Pobjeda donosi XP: Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 (1/2/3 bota).</p>
   </header>
 
   <div class="postavke">

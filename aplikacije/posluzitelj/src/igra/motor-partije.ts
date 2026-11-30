@@ -32,6 +32,7 @@ import {
   type TierDuljineIskustva,
   type TierRijetkostiIskustva,
   iskustvoZaPrihvacenuRijec,
+  kljucStavkeIskustva,
   iskustvoPobjedeProtivBotova,
   nazivStavkePobjedeProtivBotova,
   jePoznatiProfilBota,
@@ -796,7 +797,8 @@ export function stvoriUpraviteljPartija(
   function dodajStavkuIskustva(stanje: StanjeStola, igracId: string, stavka: StavkaIskustva): void {
     if (!stanje.politika.dajeNapredak) return;
     const postojece = stanje.stavkeIskustva.get(igracId) ?? [];
-    const ista = postojece.find((postojeca) => postojeca.vrsta === stavka.vrsta && postojeca.naziv === stavka.naziv && postojeca.poStavci === stavka.poStavci);
+    const kljuc = kljucStavkeIskustva(stavka);
+    const ista = postojece.find((postojeca) => kljucStavkeIskustva(postojeca) === kljuc);
     if (ista) {
       ista.kolicina += stavka.kolicina;
       ista.iskustvo += stavka.iskustvo;
