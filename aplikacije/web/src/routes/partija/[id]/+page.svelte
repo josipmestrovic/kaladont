@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { beforeNavigate, goto, pushState } from '$app/navigation';
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
@@ -1560,7 +1560,8 @@
     if (typeof history === 'undefined') return;
     if (!opcije?.sviZasloni && !mobilniZaslon()) return;
     if (zastitaPovijesti === razina) return;
-    history.pushState({ [KLJUC_ZASTITE]: razina }, '');
+    // SvelteKit pushState — ne dirati history.pushState (kvari router state).
+    pushState('', { [KLJUC_ZASTITE]: razina });
     zastitaPovijesti = razina;
   }
 
@@ -1608,7 +1609,7 @@
         zastitaPovijesti = 'nema';
         return;
       }
-      history.pushState({ [KLJUC_ZASTITE]: 'igra' }, '');
+      pushState('', { [KLJUC_ZASTITE]: 'igra' });
       // Drugi Back dok je dijalog otvoren = potvrda izlaska.
       if (napustiDijalog) {
         potvrdiNapustanje();

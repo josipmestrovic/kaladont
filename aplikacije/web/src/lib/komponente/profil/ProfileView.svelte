@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/stores';
+  import { get } from 'svelte/store';
   import { api } from '$lib/api.js';
   import AktivnostPartije from '$lib/komponente/AktivnostPartije.svelte';
   import KolekcijaRijeci from '$lib/komponente/KolekcijaRijeci.svelte';
@@ -47,8 +50,11 @@
     if (azurirajHash && typeof window !== 'undefined') {
       const cilj = hashZaPogled(pogled);
       if (window.location.hash !== cilj) {
-        // Zadrži SvelteKit router state — null bi razbio Back / klijentsku navigaciju.
-        history.replaceState(history.state, '', `${window.location.pathname}${window.location.search}${cilj}`);
+        // SvelteKit replaceState zadržava router indekse (ne raw history.replaceState).
+        replaceState(
+          `${window.location.pathname}${window.location.search}${cilj}`,
+          get(page).state,
+        );
       }
     }
   }
