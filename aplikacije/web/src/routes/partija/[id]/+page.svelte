@@ -297,6 +297,7 @@
     // Prefiks-only (prazan nastavak) je valjana riječ od točno trazenaSlova — RS-05/RS-06.
     if (!rijec || rijec.length < prefiksRijeci.length || !kontrolerSlanja.mozePokrenuti()) return;
     if (odbijenaNepostojecaRijec !== null && rijec === odbijenaNepostojecaRijec) return;
+    if (iskoristenaRijec !== null && rijec === iskoristenaRijec) return;
     if (!stanje.partijaId || !stanje.turnToken) return;
     const zahtjev = kontrolerSlanja.pokreniZahtjev({
       partijaId: stanje.partijaId,
@@ -447,6 +448,18 @@
     odbijenaNepostojecaRijec = odbijenaRijec;
     // Ako je igrač već promijenio unos prije serverskog odbijanja, ne forsiraj UI greške.
     if (normalizirajRijecPoteza(unosNastavkaRijeci) !== odbijenaRijec) return;
+    brojGreskeUnosa += 1;
+    vratiFokusNaUnosNakonGreske();
+  }
+
+  /** Ista sticky UX kao RIJEC_NE_POSTOJI: na mobitelu tekst u gumbu, bez „Odbijeno” bouncea. */
+  function prikaziGreskuRijecIskoristena(vecIskoristena: string) {
+    porukaPoteza = null;
+    odbijenaNepostojecaRijec = null;
+    iskoristeniOblik = null;
+    vlastitoImeRijec = null;
+    iskoristenaRijec = vecIskoristena;
+    if (normalizirajRijecPoteza(unosNastavkaRijeci) !== vecIskoristena) return;
     brojGreskeUnosa += 1;
     vratiFokusNaUnosNakonGreske();
   }
@@ -949,12 +962,24 @@
   const greskaRijecNePostoji = $derived(
     odbijenaNepostojecaRijec !== null && trenutnaNormaliziranaRijec === odbijenaNepostojecaRijec,
   );
+  const greskaRijecIskoristena = $derived(
+    iskoristenaRijec !== null &&
+      iskoristeniOblik === null &&
+      trenutnaNormaliziranaRijec === iskoristenaRijec,
+  );
   /** Na mobilnom fokusu greška ide na gumb; na desktopu ostaje klasična poruka iznad unosa. */
   const greskaNePostojiNaGumbu = $derived(greskaRijecNePostoji && uMobilnomFokusu);
   const greskaNePostojiKaoPoruka = $derived(greskaRijecNePostoji && !uMobilnomFokusu);
-  const imaPorukuPoteza = $derived(porukaPoteza !== null || greskaNePostojiKaoPoruka);
+  const greskaIskoristenaNaGumbu = $derived(greskaRijecIskoristena && uMobilnomFokusu);
+  const greskaIskoristenaKaoPoruka = $derived(greskaRijecIskoristena && !uMobilnomFokusu);
+  const greskaRijeciNaGumbu = $derived(greskaNePostojiNaGumbu || greskaIskoristenaNaGumbu);
+  const imaPorukuPoteza = $derived(
+    porukaPoteza !== null || greskaNePostojiKaoPoruka || greskaIskoristenaKaoPoruka,
+  );
   const unosImaGresku = $derived(
-    jeNaPotezu && brojGreskeUnosa > 0 && (porukaPoteza !== null || greskaRijecNePostoji),
+    jeNaPotezu &&
+      brojGreskeUnosa > 0 &&
+      (porukaPoteza !== null || greskaRijecNePostoji || greskaRijecIskoristena),
   );
   /** Broj ikona vatre: uvijek barem 1; na 10+ dvije, na 20+ tri. Na streaku 0 prikaz je siv. */
   const brojVatriUGumbu = $derived(
@@ -2341,6 +2366,10 @@
         if (odbijenaRijec) prikaziGreskuRijecNePostoji(odbijenaRijec);
         return;
       }
+      if (kod === 'RIJEC_ISKORISTENA' && odbijenaRijec && !oblik) {
+        prikaziGreskuRijecIskoristena(odbijenaRijec);
+        return;
+      }
       prikaziGreskuPoteza(
         poruka,
         kod === 'VLASTITO_IME' ? odbijenaRijec : null,
@@ -2475,10 +2504,12 @@
     <span class="poruka-poteza__tekst">
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku.
+      {:else if greskaIskoristenaKaoPoruka && iskoristenaRijec}
+        <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bila.
       {:else if iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
       {:else if iskoristenaRijec}
-        <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bilo.
+        <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bila.
       {:else if vlastitoImeRijec}
         <strong class="odbijena-rijec">{vlastitoImeRijec}</strong> — Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.
       {:else}
@@ -3355,6 +3386,10 @@
               <span id="greska-rijec-ne-postoji" class="sr-only" role="alert">
                 {odbijenaNepostojecaRijec} ne postoji u našem rječniku.
               </span>
+            {:else if greskaIskoristenaNaGumbu && iskoristenaRijec}
+              <span id="greska-rijec-iskoristena" class="sr-only" role="alert">
+                {iskoristenaRijec} je već bila.
+              </span>
             {/if}
             <div class="desktop-unos-omot">
               <div class="unos-rijeci" class:unos-ima-gresku={unosImaGresku}>
@@ -3408,7 +3443,11 @@
                       ? `Dokaži nastavak na ${prefiksRijeci.toUpperCase()}`
                       : `Dovrši riječ na ${prefiksRijeci.toUpperCase()}`}
                   aria-invalid={unosImaGresku}
-                  aria-describedby={greskaNePostojiNaGumbu && odbijenaNepostojecaRijec ? 'greska-rijec-ne-postoji' : undefined}
+                  aria-describedby={greskaNePostojiNaGumbu && odbijenaNepostojecaRijec
+                    ? 'greska-rijec-ne-postoji'
+                    : greskaIskoristenaNaGumbu && iskoristenaRijec
+                      ? 'greska-rijec-iskoristena'
+                      : undefined}
                   aria-busy={jeNaPotezu && slanjeUTijeku}
                   disabled={!jeNaPotezu || !vezaSpremna}
                 />
@@ -3428,8 +3467,8 @@
                 type="submit"
                 class="posalji-gumb"
                 class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
-                class:posalji-rijec-ne-postoji={greskaNePostojiNaGumbu && jeNaPotezu && !posaljiOdbijen}
-                disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji}
+                class:posalji-rijec-ne-postoji={greskaRijeciNaGumbu && jeNaPotezu && !posaljiOdbijen}
+                disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena}
                 onmousedown={(e) => e.preventDefault()}
                 aria-label={!jeNaPotezu
                   ? `Pošalji (nije tvoj red), niz bez greške: ${stanje.trenutniStreak}`
@@ -3437,12 +3476,16 @@
                     ? 'Odbijeno'
                     : greskaNePostojiNaGumbu
                       ? 'Riječ ne postoji'
-                      : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
+                      : greskaIskoristenaNaGumbu
+                        ? 'Riječ već bila'
+                        : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
               >
                 {#if posaljiOdbijen && jeNaPotezu}
                   Odbijeno
                 {:else if greskaNePostojiNaGumbu && jeNaPotezu}
                   Riječ ne postoji
+                {:else if greskaIskoristenaNaGumbu && jeNaPotezu}
+                  Riječ već bila
                 {:else if slanjeUTijeku && jeNaPotezu}
                   {porukaCekanjaPotvrde ? 'Provjera…' : 'Šaljemo…'}
                 {:else}
