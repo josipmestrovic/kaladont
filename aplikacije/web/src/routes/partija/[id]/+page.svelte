@@ -101,17 +101,18 @@
   } from '$lib/najava-prvog-igraca.js';
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
+  import { izracunajFeedbackPrihvacenogPoteza } from '$lib/feedback-prihvacenog-poteza.js';
   import {
     istekToastaNagrade,
     nastaviToastNagradeNakonFokusa,
     pauzirajToastNagradeZaFokus,
     praznoStanjeToastaNagrade,
-    prijaviSadrzajToastaNagrade,
+    prijaviFeedbackToastaNagrade,
     toastNagradeJeVidljiv,
     type StanjeKontroleraToastaNagrade,
   } from '$lib/toast-nagrade-poteza.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, sastaviToastNagradePoteza, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
 
   const stanje = dohvatiStanjeIgre();
@@ -209,15 +210,9 @@
   let prethodnaRijecStola = $state<string | null>(null);
   let prethodnoIzgovorenaRijec: { id: number; rijec: string } | null = null;
   let prikaziRezultate = $state(false);
-  /** #189: toast za potez / duge-rijetke / kolekciju (5 s, odgoda na mobilnom fokusu). */
+  /** #189: toast iz autoritativnog potez:prihvacen (dogadajId, bez coalesce). */
   let toastNagrade = $state<StanjeKontroleraToastaNagrade>(praznoStanjeToastaNagrade());
   let toastNagradeTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Kratki coalesce: rijec:otkljucana često stigne prije/poslije potez:prihvacen. */
-  let toastNagradeCoalesceTimer: ReturnType<typeof setTimeout> | null = null;
-  let prethodnaNagradaToast: typeof stanje.zadnjaNagrada = null;
-  let prethodnaOznakaPrihvacenogPotezaToast = -1;
-  let prethodnaOznakaStavkiToast = -1;
-  let prethodnaOznakaOtkljucavanjaToast = -1;
   let prethodnaPartijaToastaNagrade: string | null | undefined;
   let prethodniMobilniFokusZaToast = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
@@ -585,13 +580,6 @@
     }
   }
 
-  function ocistiCoalesceToastaNagrade(): void {
-    if (toastNagradeCoalesceTimer) {
-      clearTimeout(toastNagradeCoalesceTimer);
-      toastNagradeCoalesceTimer = null;
-    }
-  }
-
   function rasporediIstekToastaNagrade(stanjeToasta: StanjeKontroleraToastaNagrade): void {
     ocistiTimerToastaNagrade();
     if (!toastNagradeJeVidljiv(stanjeToasta) || stanjeToasta.istekMs == null) return;
@@ -607,63 +595,27 @@
     rasporediIstekToastaNagrade(stanjeToasta);
   }
 
-  /** Jedan prikaz nakon što stignu i otključavanje i prihvaćeni potez (isti frame / ~50 ms). */
-  function zakaziToastNagradeZaVlastitiPotez(noviPotez: boolean): void {
-    ocistiCoalesceToastaNagrade();
-    toastNagradeCoalesceTimer = setTimeout(() => {
-      toastNagradeCoalesceTimer = null;
-      if (!jeAktualnaPartija()) return;
-      const sadrzaj = sastaviToastNagradePoteza({
-        nagrada: stanje.zadnjaNagrada,
-        otkljucavanje: stanje.otkljucavanjeRijeci,
-        stavke: stanje.stavkeIskustva,
-      });
-      if (sadrzaj) {
-        primijeniToastNagrade(
-          prijaviSadrzajToastaNagrade(toastNagrade, sadrzaj, uMobilnomFokusu, Date.now(), {
-            noviPotez,
-          }),
-        );
-      } else if (noviPotez) {
-        primijeniToastNagrade(praznoStanjeToastaNagrade());
-      }
-    }, 50);
+  /** Toast samo iz payloada vlastitog potez:prihvacen — jedan dogadajId, bez globalnog stanja. */
+  function prijaviToastIzPrihvacenogPoteza(potez: PrihvacenPotez): void {
+    const feedback = izracunajFeedbackPrihvacenogPoteza({
+      mojPotez: potez.igracId === stanje.mojIgracId,
+      dozvvoliJednokratniEfekt: true,
+      dogadajId: potez.dogadajId,
+      nagrada: potez.nagrada,
+      iskustvo: potez.iskustvo,
+      otkljucavanje: potez.otkljucavanje,
+    });
+    if (!feedback) return;
+    primijeniToastNagrade(
+      prijaviFeedbackToastaNagrade(toastNagrade, feedback, uMobilnomFokusu, Date.now()),
+    );
   }
 
   $effect(() => {
     if (stanje.partijaId !== prethodnaPartijaToastaNagrade) {
       prethodnaPartijaToastaNagrade = stanje.partijaId;
-      prethodnaNagradaToast = stanje.zadnjaNagrada;
-      prethodnaOznakaPrihvacenogPotezaToast = stanje.oznakaPrihvacenogPoteza;
-      prethodnaOznakaStavkiToast = stanje.oznakaStavkiIskustva;
-      prethodnaOznakaOtkljucavanjaToast = stanje.oznakaOtkljucavanjaRijeci;
       prethodniMobilniFokusZaToast = uMobilnomFokusu;
-      ocistiCoalesceToastaNagrade();
       primijeniToastNagrade(praznoStanjeToastaNagrade());
-      return;
-    }
-    if (!jeAktualnaPartija()) return;
-
-    const noviPotez = stanje.oznakaPrihvacenogPoteza !== prethodnaOznakaPrihvacenogPotezaToast;
-    const noveStavke = stanje.oznakaStavkiIskustva !== prethodnaOznakaStavkiToast;
-    const novaNagrada = stanje.zadnjaNagrada !== prethodnaNagradaToast;
-    const novoOtkljucavanje = stanje.oznakaOtkljucavanjaRijeci !== prethodnaOznakaOtkljucavanjaToast;
-
-    prethodnaOznakaPrihvacenogPotezaToast = stanje.oznakaPrihvacenogPoteza;
-    prethodnaOznakaStavkiToast = stanje.oznakaStavkiIskustva;
-    prethodnaNagradaToast = stanje.zadnjaNagrada;
-    prethodnaOznakaOtkljucavanjaToast = stanje.oznakaOtkljucavanjaRijeci;
-
-    // Vlastiti potez: coalesce s rijec:otkljucana (često stiže prije prihvaćenog).
-    const vlastitiPotez = noviPotez && (noveStavke || novaNagrada || Boolean(stanje.zadnjaNagrada));
-    if (vlastitiPotez) {
-      zakaziToastNagradeZaVlastitiPotez(true);
-      return;
-    }
-
-    if (novoOtkljucavanje && stanje.otkljucavanjeRijeci) {
-      // Pričekaj kratko potez:prihvacen; ako ne stigne, prikaži otključavanje samo.
-      zakaziToastNagradeZaVlastitiPotez(false);
     }
   });
 
@@ -2286,6 +2238,8 @@
         kontrolerSlanja.zavrsiZahtjev('prihvacen', { partijaId });
         unosNastavkaRijeci = '';
       }
+      // #189: toast iz payloada poteza (ne iz globalnog stanja / rijec:otkljucana).
+      prijaviToastIzPrihvacenogPoteza(potez);
       // Red / prefiks / streak / nagrada: samo globalni listener (stanje-igre).
       prethodnaRijecStola = prikazanaRijec?.rijec ?? null;
       const lokalni: Potez = {

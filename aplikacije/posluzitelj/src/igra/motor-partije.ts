@@ -49,6 +49,7 @@ import {
   osnovnaRijecIzGrupe,
   type PocetakPartije,
   type PrihvacenPotez,
+  type OtkljucavanjeRijeci,
   type Eliminacija,
   type KrajPartije,
   type SustavBiraRijec,
@@ -3396,18 +3397,24 @@ export function stvoriUpraviteljPartija(
         : frekvencija <= 9
           ? 'srednje_rijetka'
           : frekvencija <= 99 ? 'rijetka' : null;
-    if (gamifikacijaAktivna && (noveOsnovneRijeci.length > 0 || dugaKategorija || rijetkaKategorija)) {
-      izvorniSocket?.emit('rijec:otkljucana', {
-        partijaId: stanje.partijaId,
-        oblik: rijecNormalizirana,
-        osnovneRijeci: noveOsnovneRijeci,
-        novaOsnovnaRijec: noveOsnovneRijeci.length > 0,
-        dugaKategorija,
-        rijetkaKategorija,
-        noviDugiOblik,
-        noviRijetkiOblik,
-        iskustvo: stavkePotezaIskustva,
-      });
+    // Privatni feedback autora ide na potez:prihvacen.otkljucavanje (ne broadcast).
+    // rijec:otkljucana ostaje samo autoru radi kompatibilnosti starijeg stanja klijenta.
+    const otkljucavanjeZaAutora: OtkljucavanjeRijeci | null =
+      gamifikacijaAktivna && (noveOsnovneRijeci.length > 0 || dugaKategorija || rijetkaKategorija)
+        ? {
+            partijaId: stanje.partijaId,
+            oblik: rijecNormalizirana,
+            osnovneRijeci: noveOsnovneRijeci,
+            novaOsnovnaRijec: noveOsnovneRijeci.length > 0,
+            dugaKategorija,
+            rijetkaKategorija,
+            noviDugiOblik,
+            noviRijetkiOblik,
+            iskustvo: stavkePotezaIskustva,
+          }
+        : null;
+    if (otkljucavanjeZaAutora) {
+      izvorniSocket?.emit('rijec:otkljucana', otkljucavanjeZaAutora);
     }
 
     potrosiGrupe(stanje, rijecNormalizirana);
@@ -3459,6 +3466,7 @@ export function stvoriUpraviteljPartija(
         streak: trenutniStreak,
         nagrada,
         iskustvo: stavkePotezaIskustva,
+        otkljucavanje: otkljucavanjeZaAutora,
       }, izvorniSocket);
       zakljuciDokazUspjehom(stanje);
       return;
@@ -3483,6 +3491,7 @@ export function stvoriUpraviteljPartija(
         streak: trenutniStreak,
         nagrada,
         iskustvo: stavkePotezaIskustva,
+        otkljucavanje: otkljucavanjeZaAutora,
       }, izvorniSocket);
       obradiKaladontEfekt(stanje, igracId, prethodniNapadacId, rijecNormalizirana, brojAktivnihPrije);
       return;
@@ -3528,6 +3537,7 @@ export function stvoriUpraviteljPartija(
           streak: trenutniStreak,
           nagrada,
           iskustvo: stavkePotezaIskustva,
+          otkljucavanje: otkljucavanjeZaAutora,
         }, izvorniSocket);
         eliminirajIgraca(stanje, zrtva, razlogMrtvihSlova, undefined, {
           uzrocnikId: metaMrtvih.uzrocnikId,
@@ -3559,6 +3569,7 @@ export function stvoriUpraviteljPartija(
       streak: trenutniStreak,
       nagrada,
       iskustvo: stavkePotezaIskustva,
+      otkljucavanje: otkljucavanjeZaAutora,
       trajanjePotezaSek: trajanjePotezaSekZaKlijenta(stanje),
     };
     emitirajPrihvacenPotezSvima(stanje, poruka, izvorniSocket);
@@ -3814,17 +3825,22 @@ export function stvoriUpraviteljPartija(
       povecajVerzijuStanja(stanje);
       Object.assign(poruka, metaDogadaja(stanje));
     }
+    // #189: otkljucavanje je privatno autoru — ostalima šaljemo payload bez tog polja.
+    const { otkljucavanje: _otkljucavanjePrivatno, ...javniPotez } = poruka;
     const poslaniSocketi = new Set<string>();
+    const emitZaIgraca = (socket: KaladontSocket, igracId: string) => {
+      const payload = igracId === poruka.igracId ? poruka : javniPotez;
+      socket.emit('potez:prihvacen', payload);
+      poslaniSocketi.add(socket.id);
+    };
     if (izvorniSocket) {
-      izvorniSocket.emit('potez:prihvacen', poruka);
-      poslaniSocketi.add(izvorniSocket.id);
+      emitZaIgraca(izvorniSocket, poruka.igracId);
     }
     for (const sudionik of stanje.sudionici) {
       if (partijaPoIgracu.get(sudionik.igracId) !== stanje.partijaId) continue;
       const socket = aktivneVeze.dohvatiSocket(sudionik.igracId);
       if (socket && !poslaniSocketi.has(socket.id)) {
-        socket.emit('potez:prihvacen', poruka);
-        poslaniSocketi.add(socket.id);
+        emitZaIgraca(socket, sudionik.igracId);
       }
     }
   }

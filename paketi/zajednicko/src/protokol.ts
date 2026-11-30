@@ -387,6 +387,11 @@ export interface PrihvacenPotez {
   nagrada: NagradaZaRijec | null;
   /** Autoritativne XP stavke koje je autor poteza upravo ostvario; nema konačnog obračuna. */
   iskustvo?: StavkaIskustva[];
+  /**
+   * Privatni feedback kolekcije/kategorija — samo lokalnom autoru poteza (#189).
+   * Protivnici ne smiju dobiti ovo polje.
+   */
+  otkljucavanje?: OtkljucavanjeRijeci | null;
   /** Efektivni rok sljedećeg igrača (posebno relevantno za Izazov 15/30). */
   trajanjePotezaSek?: number;
   /**

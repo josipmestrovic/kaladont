@@ -1,17 +1,18 @@
 /**
  * Kontrola prikaza toast-a nagrade tijekom partije (#189):
  * odgoda dok traje mobilni fokus, 5 s od stvarnog prikaza, pauza pri ponovnom fokusu.
- * Novi potez zamjenjuje stari sadržaj; isti potez spaja kasne događaje (kolekcija).
+ * Isti dogadajId ne resetira trajanje; novi potez zamjenjuje sadržaj.
  */
 import {
-  spojiSadrzajToastaNagrade,
   toastNagradeSmijeBitVidljiv,
   TRAJANJE_TOASTA_NAGRADE_MS,
   type SadrzajToastaNagrade,
 } from 'zajednicko';
+import type { FeedbackPrihvacenogPoteza } from './feedback-prihvacenog-poteza.js';
 
 export type StanjeKontroleraToastaNagrade = {
   sadrzaj: SadrzajToastaNagrade | null;
+  dogadajId: string | null;
   /** True dok toast postoji, ali ne smije biti na ekranu zbog mobilnog fokusa. */
   sakrivenZbogFokusa: boolean;
   /** Epoch ms isteka vidljivog prikaza; null dok je sakriven ili prazan. */
@@ -25,6 +26,7 @@ export type StanjeKontroleraToastaNagrade = {
 export function praznoStanjeToastaNagrade(): StanjeKontroleraToastaNagrade {
   return {
     sadrzaj: null,
+    dogadajId: null,
     sakrivenZbogFokusa: false,
     istekMs: null,
     pauziranoPreostaloMs: null,
@@ -37,31 +39,36 @@ export function toastNagradeJeVidljiv(stanje: StanjeKontroleraToastaNagrade): bo
   return Boolean(stanje.sadrzaj && !stanje.sakrivenZbogFokusa);
 }
 
-export function prijaviSadrzajToastaNagrade(
+/**
+ * Prijavi feedback iz jednog autoritativnog poteza.
+ * Ponovljeni dogadajId ne mijenja sadržaj niti resetira trajanje.
+ */
+export function prijaviFeedbackToastaNagrade(
   stanje: StanjeKontroleraToastaNagrade,
-  sadrzaj: SadrzajToastaNagrade | null,
+  feedback: FeedbackPrihvacenogPoteza | null,
   uMobilnomFokusu: boolean,
   sadaMs: number,
-  opcije?: { noviPotez?: boolean; trajanjeMs?: number },
+  trajanjeMs = TRAJANJE_TOASTA_NAGRADE_MS,
 ): StanjeKontroleraToastaNagrade {
-  if (!sadrzaj) return stanje;
-  const trajanjeMs = opcije?.trajanjeMs ?? TRAJANJE_TOASTA_NAGRADE_MS;
-  const baza = opcije?.noviPotez ? null : stanje.sadrzaj;
-  const spojeno = spojiSadrzajToastaNagrade(baza, sadrzaj);
-  if (!spojeno) return opcije?.noviPotez ? praznoStanjeToastaNagrade() : stanje;
+  if (!feedback) return stanje;
+  if (stanje.dogadajId === feedback.dogadajId && stanje.sadrzaj) {
+    return stanje;
+  }
 
   if (!toastNagradeSmijeBitVidljiv(uMobilnomFokusu)) {
     return {
-      sadrzaj: spojeno,
+      sadrzaj: feedback.sadrzaj,
+      dogadajId: feedback.dogadajId,
       sakrivenZbogFokusa: true,
       istekMs: null,
-      pauziranoPreostaloMs: opcije?.noviPotez ? null : stanje.pauziranoPreostaloMs,
+      pauziranoPreostaloMs: null,
       osvjezenTijekomFokusa: true,
     };
   }
 
   return {
-    sadrzaj: spojeno,
+    sadrzaj: feedback.sadrzaj,
+    dogadajId: feedback.dogadajId,
     sakrivenZbogFokusa: false,
     istekMs: sadaMs + trajanjeMs,
     pauziranoPreostaloMs: null,
@@ -80,6 +87,7 @@ export function pauzirajToastNagradeZaFokus(
   if (preostalo <= 0) return praznoStanjeToastaNagrade();
   return {
     sadrzaj: stanje.sadrzaj,
+    dogadajId: stanje.dogadajId,
     sakrivenZbogFokusa: true,
     istekMs: null,
     pauziranoPreostaloMs: preostalo,
@@ -102,6 +110,7 @@ export function nastaviToastNagradeNakonFokusa(
 
   return {
     sadrzaj: stanje.sadrzaj,
+    dogadajId: stanje.dogadajId,
     sakrivenZbogFokusa: false,
     istekMs: sadaMs + trajanje,
     pauziranoPreostaloMs: null,

@@ -187,8 +187,6 @@ let timerNovaDostignuca: ReturnType<typeof setTimeout> | null = null;
 let timerKonfetaIskustva: ReturnType<typeof setTimeout> | null = null;
 /** #142 C: dedup jednokratnih efekata (zvuk/XP/konfete) po dogadajId. */
 const vidjeniDogadajiEfekata = new Set<string>();
-/** #189: ne ponavljaj mali konfeti kolekcije za isti oblik u istoj partiji. */
-let zadnjiKonfetiKolekcijeKljuc: string | null = null;
 
 function ocistiDokazHold(): void {
   if (timerZadrziDokaz) clearTimeout(timerZadrziDokaz);
@@ -615,7 +613,6 @@ export function pokreniSlusateljeIgre(): void {
     stanje.turnToken = null;
     stanje.verzijaStanja = 0;
     vidjeniDogadajiEfekata.clear();
-    zadnjiKonfetiKolekcijeKljuc = null;
     stanje.naPotezuId = null;
     stanje.istekPotezaIso = null;
     stanje.runda = 0;
@@ -750,9 +747,10 @@ export function pokreniSlusateljeIgre(): void {
     let kaladontAplauz = false;
     if (mojPotez && dozvvoliEfekt) {
       prikaziStavkeIskustva(p.iskustvo ?? []);
-      // #159: nagradni efekti samo lokalnom autoru; Kaladont > duga/rijetka.
+      // #189: jedan burst iz autoritativnog potez:prihvacen (Kaladont > kategorija > kolekcija).
       const efekt = odrediEfektPrihvacenogPoteza(p.rijec, p.iskustvo ?? [], p.nagrada ?? null, {
         pravila: stanje.pravila,
+        novaOsnovnaRijec: Boolean(p.otkljucavanje?.novaOsnovnaRijec),
       });
       if (efekt) {
         pokreniKonfete(efekt.intenzitetKonfeta, efekt.vrsta === 'kaladont' ? 4_000 : 3_200);
@@ -990,18 +988,9 @@ export function pokreniSlusateljeIgre(): void {
 
   socket.on('rijec:otkljucana', (p) => {
     if (p.partijaId !== stanje.partijaId) return;
+    // Stanje za UI/kolekciju; toast i konfeti idu isključivo s potez:prihvacen (#189).
     stanje.otkljucavanjeRijeci = p;
     stanje.oznakaOtkljucavanjaRijeci += 1;
-    // #189: nova osnovna riječ — mali konfeti samo ako potez već nije okino jači/isti burst.
-    if (p.novaOsnovnaRijec) {
-      const kljuc = `${p.partijaId}:${p.oblik}`;
-      if (kljuc !== zadnjiKonfetiKolekcijeKljuc && !stanje.intenzitetKonfetaIskustva) {
-        zadnjiKonfetiKolekcijeKljuc = kljuc;
-        pokreniKonfete('mali');
-      } else if (kljuc !== zadnjiKonfetiKolekcijeKljuc) {
-        zadnjiKonfetiKolekcijeKljuc = kljuc;
-      }
-    }
     if (timerNagradePoteza) clearTimeout(timerNagradePoteza);
     timerNagradePoteza = setTimeout(() => {
       stanje.otkljucavanjeRijeci = null;
@@ -1111,7 +1100,6 @@ function spremiPendingReakciju(partijaId: string, igracId: string, poruka: BrzaP
 export function napustiLokalnuPartiju(): void {
   napustioPartiju = true;
   odsviranPocetakZaPartijuId = null;
-  zadnjiKonfetiKolekcijeKljuc = null;
   const stariId = stanje.partijaId ?? undefined;
   resetirajSatPartije();
   resetirajOdbrojavanjeZvukoveZaPartiju(stariId);
