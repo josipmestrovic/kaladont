@@ -13,7 +13,12 @@
     izvuciPartijaIdIzPutanje,
     jeProlaznaIgracRuta,
     odlukaPovratka,
+    strategijaPreusmjerenjaPovratka,
   } from '$lib/politika-povratka.js';
+  import {
+    ocistiBlokaduProlaznePovijesti,
+    oznaciBlokaduProlaznePovijesti,
+  } from '$lib/blokada-prolazne-povijesti.js';
   import { azurirajUlazPartijePriNavigaciji } from '$lib/ulaz-partije-povijest.js';
   import { inicijalizirajGostSesiju } from '$lib/identitet.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
@@ -65,7 +70,7 @@
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
   }
 
-  beforeNavigate(({ from, to, type, cancel }) => {
+  beforeNavigate(({ from, to, type }) => {
     if (from && to) prethodnaPutanja = from.url.pathname;
     if (!to) return;
 
@@ -105,13 +110,14 @@
         dopustiPopstatePartiju: false,
         izvuciPartijaId: izvuciPartijaIdIzPutanje,
       });
-      // /red /zagrijavanje: cancel prije join side-effecta.
+      // #208: cancel+replaceState utrkuju se s SK history restore — ne otkazuj.
+      // Dopusti popstate, blokiraj mount side-effect, zamijeni u afterNavigate.
       if (jeProlaznaIgracRuta(odrediste)) {
-        cancel();
-        setTimeout(() => {
-          void goto('/', { replaceState: true });
-        }, 0);
-        return;
+        if (strategijaPreusmjerenjaPovratka(odrediste) === 'dopusti_pa_zamijeni') {
+          oznaciBlokaduProlaznePovijesti();
+          preusmjeriNaslovnicuNakonPopstate = true;
+          return;
+        }
       }
       // Završena partija (Obavijesti → Back): cancel+goto ostaje na /obavijesti.
       // Dopusti popstate, ali makni lokalni kraj prije remounta — inače rezultati
@@ -136,8 +142,9 @@
     if (!to) return;
     if (preusmjeriNaslovnicuNakonPopstate) {
       preusmjeriNaslovnicuNakonPopstate = false;
-      // Macrotask: pusti SvelteKit da završi popstate commit prije zamjene.
+      // Macrotask: pusti mount da potroši blokadu, zatim SK restore, pa zamijeni history.
       setTimeout(() => {
+        ocistiBlokaduProlaznePovijesti();
         void goto('/', { replaceState: true });
       }, 0);
       return;

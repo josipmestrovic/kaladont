@@ -15,6 +15,7 @@
     type StanjePartije,
   } from 'zajednicko';
   import { parsajProfilIzQuery } from '$lib/igraj-rute.js';
+  import { potrosiBlokaduProlaznePovijesti } from '$lib/blokada-prolazne-povijesti.js';
   import TreningMeta from '$lib/komponente/TreningMeta.svelte';
 
   const igra = dohvatiStanjeIgre();
@@ -82,6 +83,10 @@
   }
 
   onMount(() => {
+    // #208: popstate na stari trening ne smije emitirati trening:zapocni.
+    if (potrosiBlokaduProlaznePovijesti()) {
+      return;
+    }
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
