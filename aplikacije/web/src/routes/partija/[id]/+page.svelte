@@ -1700,7 +1700,7 @@
   // #200: /obavijesti privremeno zadrži kraj u storeu (prikaz sandučića).
   // #208: Back s Obavijesti na završenu partiju hvata layout politika → naslovnica.
   // Lokalni popstate (fokus/igra/rezultati) rješava naPopstateZastite.
-  beforeNavigate(({ type, to, cancel }) => {
+  beforeNavigate(({ type, to }) => {
     if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
     const rutaId = partijaId;
     if (!rutaId) return;
@@ -1708,17 +1708,6 @@
       oznaciPartijuZavrsenom(rutaId);
     }
     if (!to || to.url.pathname.startsWith('/partija/')) return;
-    // #208: s rezultata u Obavijesti zamijeni shallow rezultati zapis — inače Back
-    // ostavlja /partija ispod naslovnice nakon layout preusmjerenja.
-    if (
-      to.url.pathname === '/obavijesti' &&
-      stanje.kraj?.partijaId === rutaId &&
-      type !== 'goto'
-    ) {
-      cancel();
-      void goto('/obavijesti', { replaceState: true });
-      return;
-    }
     if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
     const akcija = akcijaNakonPregledaZavrsenePartije({
       zavrsenaPartijaId: rutaId,
