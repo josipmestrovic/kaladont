@@ -601,6 +601,8 @@
       mojPotez: potez.igracId === stanje.mojIgracId,
       dozvvoliJednokratniEfekt: true,
       dogadajId: potez.dogadajId,
+      rijec: potez.rijec,
+      pravila: stanje.pravila,
       nagrada: potez.nagrada,
       iskustvo: potez.iskustvo,
       otkljucavanje: potez.otkljucavanje,
@@ -2884,6 +2886,7 @@
     >
       {#each toastNagrade.sadrzaj.retci as redak (`${redak.vrsta}-${redak.tekst}`)}
         <p
+          class:toast-nagrade-kaladont={redak.vrsta === 'kaladont'}
           class:toast-nagrade-kolekcija={redak.vrsta === 'kolekcija'}
           class:toast-nagrade-kategorija={redak.vrsta === 'kategorija'}
           class:toast-nagrade-potez={redak.vrsta === 'potez'}
@@ -3519,6 +3522,7 @@
   .toast-nagrade-poteza p + p {
     margin-top: 4px;
   }
+  .toast-nagrade-kaladont,
   .toast-nagrade-kolekcija {
     color: var(--boja-isticanje-tekst);
     font-size: var(--tekst-baza);
@@ -3530,11 +3534,16 @@
     font-size: var(--tekst-sitni);
     font-weight: 600;
   }
-  .toast-nagrade-poteza:not(:has(.toast-nagrade-kolekcija)) .toast-nagrade-kategorija,
-  .toast-nagrade-poteza:not(:has(.toast-nagrade-kolekcija)):not(:has(.toast-nagrade-kategorija)) .toast-nagrade-potez {
+  .toast-nagrade-poteza:not(:has(.toast-nagrade-kaladont)):not(:has(.toast-nagrade-kolekcija)) .toast-nagrade-kategorija,
+  .toast-nagrade-poteza:not(:has(.toast-nagrade-kaladont)):not(:has(.toast-nagrade-kolekcija)):not(:has(.toast-nagrade-kategorija)) .toast-nagrade-potez {
     color: var(--boja-isticanje-tekst);
     font-size: var(--tekst-baza);
     font-weight: 700;
+  }
+  .toast-nagrade-poteza:has(.toast-nagrade-kaladont) .toast-nagrade-kolekcija {
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+    font-weight: 600;
   }
   @keyframes ulaz-toasta-nagrade {
     0% { opacity: 0; transform: translateX(-50%) translateY(-16px); }

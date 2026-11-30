@@ -114,6 +114,54 @@ describe('sastaviToastNagradePoteza', () => {
   it('ne proizvodi toast bez sadržaja', () => {
     expect(sastaviToastNagradePoteza({})).toBeNull();
   });
+
+  it('kaladont: poseban caps toast s XP, ne jako rijetka', () => {
+    expect(
+      sastaviToastNagradePoteza({
+        rijec: 'kaladont',
+        nagrada: nagrada({ rijetkost: 'jako_rijetka' }),
+        stavke: [stavka('kaladont', 100)],
+        otkljucavanje: {
+          novaOsnovnaRijec: false,
+          oblik: 'kaladont',
+          osnovneRijeci: [],
+          dugaKategorija: null,
+          rijetkaKategorija: 'jako_rijetka',
+        },
+      }),
+    ).toEqual({
+      retci: [{ vrsta: 'kaladont', tekst: 'BRAVO! ODIGRAO SI KALADONT! +100 XP' }],
+    });
+  });
+
+  it('kalodont: isti posebni toast kao kaladont', () => {
+    expect(
+      sastaviToastNagradePoteza({
+        rijec: 'kalodont',
+        stavke: [stavka('kaladont', 100)],
+      }),
+    ).toEqual({
+      retci: [{ vrsta: 'kaladont', tekst: 'BRAVO! ODIGRAO SI KALADONT! +100 XP' }],
+    });
+  });
+
+  it('u dokazi_nastavak kaladont nije poseban toast', () => {
+    expect(
+      sastaviToastNagradePoteza({
+        rijec: 'kaladont',
+        pravila: 'dokazi_nastavak',
+        nagrada: nagrada({ rijetkost: 'jako_rijetka' }),
+        stavke: [stavka('potezi', 5), stavka('rijetke_rijeci', 50)],
+      }),
+    ).toEqual({
+      retci: [
+        {
+          vrsta: 'kategorija',
+          tekst: 'Bravo! Odigrana jako rijetka riječ donijela ti je +50 XP',
+        },
+      ],
+    });
+  });
 });
 
 describe('spojiSadrzajToastaNagrade', () => {

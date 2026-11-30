@@ -72,6 +72,7 @@ function obradiPotez(
     mojPotez: ulaz.mojPotez,
     dozvvoliJednokratniEfekt: true,
     dogadajId: ulaz.dogadajId,
+    rijec: ulaz.rijec,
     nagrada: ulaz.nagrada ?? null,
     iskustvo: ulaz.iskustvo ?? [],
     otkljucavanje: otkljucavanjePayload,
@@ -183,16 +184,20 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
     expect(drugi.sadrzaj).toEqual(stanje.sadrzaj);
   });
 
-  it('Kaladont ima prioritet nad kategorijom i kolekcijom — jedan veliki burst', () => {
+  it('Kaladont: caps toast + XP, ne kategorija; jedan veliki burst', () => {
     const { toast, efekt } = obradiPotez(
       praznoStanjeToastaNagrade(),
       {
         mojPotez: true,
         dogadajId: 'kaladont-1',
         rijec: 'kaladont',
-        nagrada: nagradaDuga,
-        iskustvo: [stavka('potezi', 5), stavka('duge_rijeci', 35), stavka('kaladont', 50)],
-        otkljucavanje: otkljucavanje({ oblik: 'kaladont', dugaKategorija: 'duga' }),
+        nagrada: { ...nagradaDuga, rijetkost: 'jako_rijetka' },
+        iskustvo: [stavka('kaladont', 100)],
+        otkljucavanje: otkljucavanje({
+          oblik: 'kaladont',
+          novaOsnovnaRijec: false,
+          rijetkaKategorija: 'jako_rijetka',
+        }),
       },
       0,
     );
@@ -202,9 +207,26 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
       intenzitetKonfeta: 'veliki',
       zvuk: 'aplauz-kaladont',
     });
-    // Toast i dalje jedan sadržaj (hijerarhija teksta neovisna o burstu).
-    expect(toast.sadrzaj?.retci.length).toBeGreaterThan(0);
+    expect(toast.sadrzaj?.retci).toEqual([
+      { vrsta: 'kaladont', tekst: 'BRAVO! ODIGRAO SI KALADONT! +100 XP' },
+    ]);
     expect(toast.dogadajId).toBe('kaladont-1');
+  });
+
+  it('kalodont: isti caps toast kao kaladont', () => {
+    const { toast } = obradiPotez(
+      praznoStanjeToastaNagrade(),
+      {
+        mojPotez: true,
+        dogadajId: 'kalodont-1',
+        rijec: 'kalodont',
+        iskustvo: [stavka('kaladont', 100)],
+      },
+      0,
+    );
+    expect(toast.sadrzaj?.retci).toEqual([
+      { vrsta: 'kaladont', tekst: 'BRAVO! ODIGRAO SI KALADONT! +100 XP' },
+    ]);
   });
 
   it('samo nova kolekcija: mali burst i „dodana je” iz istog payloada', () => {

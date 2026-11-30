@@ -19,6 +19,8 @@ export function izracunajFeedbackPrihvacenogPoteza(ulaz: {
   mojPotez: boolean;
   dozvvoliJednokratniEfekt: boolean;
   dogadajId: string | null | undefined;
+  rijec?: string | null;
+  pravila?: string | null;
   nagrada: NagradaZaRijec | null | undefined;
   iskustvo: readonly StavkaIskustva[] | null | undefined;
   otkljucavanje: OtkljucavanjeRijeci | null | undefined;
@@ -26,6 +28,8 @@ export function izracunajFeedbackPrihvacenogPoteza(ulaz: {
   if (!ulaz.mojPotez || !ulaz.dozvvoliJednokratniEfekt) return null;
   if (!ulaz.dogadajId) return null;
   const sadrzaj = sastaviToastNagradePoteza({
+    rijec: ulaz.rijec ?? null,
+    pravila: ulaz.pravila ?? null,
     nagrada: ulaz.nagrada ?? null,
     otkljucavanje: ulaz.otkljucavanje ?? null,
     stavke: ulaz.iskustvo ?? [],
