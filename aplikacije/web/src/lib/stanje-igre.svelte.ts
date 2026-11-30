@@ -1071,19 +1071,23 @@ export function zatraziSinkronizacijuPartije(opcije?: {
 }
 
 /**
- * Cold-open `/partija/[id]` bez lokalnog storea: korelirani sync po id-u rute.
- * NEMA_PARTIJE → partijaNedostupna (bez 3 s heuristike).
+ * Cold-open / neslaganje ruta↔store: korelirani sync po id-u rute.
+ * NEMA_PARTIJE / KRIVA_PARTIJA → partijaNedostupna (bez 3 s heuristike).
+ * Snimku primijeni samo ako store nema drugu živu partiju.
  */
 export function zatraziSinkronizacijuRutePartije(rutaPartijaId: string): void {
   if (!rutaPartijaId || napustioPartiju) return;
-  // Kad store već ima živu partiju, sync ide preko zatraziSinkronizacijuPartije.
-  if (stanje.partijaId) return;
+  if (stanje.partijaId === rutaPartijaId) return;
   const socket = dohvatiSocket();
+  const storePrije = stanje.partijaId;
   void sinkronizirajPartiju({
     socket,
     partijaId: rutaPartijaId,
     lokalniKrajPartijaId: stanje.kraj?.partijaId ?? null,
-    naSnimku: (snimka) => primijeniStanjePartije(snimka),
+    naSnimku: (snimka) => {
+      if (storePrije && storePrije !== snimka.partijaId) return;
+      primijeniStanjePartije(snimka);
+    },
   });
 }
 

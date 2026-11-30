@@ -237,6 +237,10 @@ export async function oznaciSavSanducicProcitanim(
       body: JSON.stringify({ doAt: doAt.toISOString() }),
       keepalive: true,
     });
+    // SPA izlazak: optimistično makni badge; socket/sazetak potvrđuje.
+    brojNeprocitanih = 0;
+    revizija += 1;
+    void osvjeziSazetakSanducica();
     return;
   }
   await api('/sanducic/procitano-sve', {

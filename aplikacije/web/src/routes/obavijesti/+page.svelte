@@ -178,17 +178,20 @@
     }
   }
 
+  async function ucitajIDeepLink(): Promise<void> {
+    const ok = await ucitaj();
+    if (!ok) return;
+    const id = $page.url.searchParams.get('id');
+    if (id) await obradiDeepLink(id);
+  }
+
   onMount(() => {
-    void (async () => {
-      const ok = await ucitaj();
-      if (!ok) return;
-      const id = $page.url.searchParams.get('id');
-      if (id) await obradiDeepLink(id);
-    })();
+    void ucitajIDeepLink();
   });
 
-  // Prije navigacije (SPA) i na unmountu (puni unload) — jednokratno uz flag.
-  beforeNavigate(() => {
+  // Označi samo pri stvarnom izlasku s /obavijesti (ne pri ?id= deep-linku na istoj ruti).
+  beforeNavigate(({ to }) => {
+    if (to?.url.pathname === '/obavijesti') return;
     oznaciPregledanePriIzlasku();
   });
 
@@ -227,7 +230,7 @@
   {#if greska}
     <div class="greska" role="alert">
       <p>{greska}</p>
-      <button type="button" onclick={() => void ucitaj()}>Pokušaj ponovno</button>
+      <button type="button" onclick={() => void ucitajIDeepLink()}>Pokušaj ponovno</button>
     </div>
   {:else if ucitavanje && prikazanePoruke.length === 0}
     <p class="stanje">Učitavanje…</p>

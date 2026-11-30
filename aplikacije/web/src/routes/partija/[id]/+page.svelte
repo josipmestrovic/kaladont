@@ -6,6 +6,7 @@
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
+  import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
     akcijaNakonPregledaZavrsenePartije,
     jePartijaPoznatoZavrsena,
@@ -1139,14 +1140,28 @@
     }),
   );
 
-  /** Cold-open bez store id-a: jedan korelirani sync po ruti (NEMA_PARTIJE → zavrsena_info). */
+  /**
+   * Cold-open / neslaganje ruta↔store: korelirani sync po id-u rute.
+   * Pri promjeni rute očisti naslijeđeni partijaNedostupna (ne curi između partija).
+   */
   let coldOpenSyncRutaId: string | null = null;
+  let prethodnaRutaZaNedostupnost: string | undefined;
+
+  $effect(() => {
+    const rutaId = partijaId;
+    if (prethodnaRutaZaNedostupnost !== rutaId) {
+      prethodnaRutaZaNedostupnost = rutaId;
+      coldOpenSyncRutaId = null;
+      if (stanjeVeze.partijaNedostupna) oznaciPartijuDostupnom();
+    }
+  });
 
   $effect(() => {
     const rutaId = partijaId;
     if (!rutaId) return;
     if (prikazRutePartije !== 'nepoznato') return;
-    if (stanje.partijaId) return;
+    // Prazan store ili druga živa partija u storeu — ne ostaj na „Učitavanje…”.
+    if (stanje.partijaId === rutaId) return;
     if (stanjeVeze.stanje !== 'spremno' && stanjeVeze.stanje !== 'nepoznato') return;
     if (!dohvatiSocket()?.connected) return;
     if (coldOpenSyncRutaId === rutaId) return;
