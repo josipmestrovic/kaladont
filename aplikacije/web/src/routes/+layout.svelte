@@ -7,6 +7,7 @@
   import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
   import {
     izvuciPartijaIdIzPutanje,
+    jeProlaznaIgracRuta,
     odlukaPovratka,
   } from '$lib/politika-povratka.js';
   import { azurirajUlazPartijePriNavigaciji } from '$lib/ulaz-partije-povijest.js';
@@ -53,6 +54,8 @@
   let indeksPovijesti = -1;
   let PadajuceRijeciKomponenta = $state<Component | null>(null);
   let CitanjeNaglasKomponenta = $state<Component | null>(null);
+  /** Popstate na završenu partiju: dopusti navigaciju pa zamijeni u afterNavigate. */
+  let preusmjeriNaslovnicuNakonPopstate = false;
 
   function putanja(dogadaj: { url: URL }): string {
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
@@ -91,7 +94,6 @@
       aktivnaPartijaId,
     });
     if (odluka === 'preusmjeri_naslovnica') {
-      cancel();
       azurirajUlazPartijePriNavigaciji({
         tip: type,
         fromPathname: fromPath,
@@ -99,11 +101,17 @@
         dopustiPopstatePartiju: false,
         izvuciPartijaId: izvuciPartijaIdIzPutanje,
       });
-      // Nakon cancel() popstatea goto u istom ticku može ostati na trenutnoj ruti
-      // (npr. Obavijesti → Back na završenu partiju). Odgodi na microtask.
-      queueMicrotask(() => {
-        void goto('/', { replaceState: true });
-      });
+      // /red i /zagrijavanje: cancel prije mount side-effecta (join).
+      if (jeProlaznaIgracRuta(odrediste)) {
+        cancel();
+        queueMicrotask(() => {
+          void goto('/', { replaceState: true });
+        });
+        return;
+      }
+      // Završena partija (npr. Obavijesti → Back): cancel+goto ostavlja stari URL.
+      // Dopusti popstate pa zamijeni naslovnicom u afterNavigate.
+      preusmjeriNaslovnicuNakonPopstate = true;
       return;
     }
     // #208 D: cross-route dopušteni popstate → marka; same-URL shallow ne bilježi.
@@ -118,6 +126,11 @@
 
   afterNavigate(({ to, type }) => {
     if (!to) return;
+    if (preusmjeriNaslovnicuNakonPopstate) {
+      preusmjeriNaslovnicuNakonPopstate = false;
+      void goto('/', { replaceState: true });
+      return;
+    }
     const novaPutanja = putanja(to);
     postaviPutanjuSanducica(to.url.pathname);
     if (povijestAplikacije.length === 0) {
