@@ -219,11 +219,17 @@ export async function oznaciSanducicProcitane(ids: string[]): Promise<void> {
   await osvjeziSazetakSanducica();
 }
 
-export async function oznaciSavSanducicProcitanim(doAt = new Date()): Promise<void> {
+export async function oznaciSavSanducicProcitanim(
+  doAt = new Date(),
+  opcije?: { keepalive?: boolean },
+): Promise<void> {
   await api('/sanducic/procitano-sve', {
     method: 'POST',
     body: JSON.stringify({ doAt: doAt.toISOString() }),
+    // onDestroy / unload: obični fetch se prekida — keepalive dovršava označavanje.
+    keepalive: opcije?.keepalive === true,
   });
+  if (opcije?.keepalive) return;
   await osvjeziSazetakSanducica();
 }
 

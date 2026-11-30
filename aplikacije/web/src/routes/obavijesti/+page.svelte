@@ -129,7 +129,7 @@
     }
     pregledVecOznacen = true;
     const doAt = new Date(granicaProcitanoNakonPregledaSanducica(granicaUlaska!));
-    void oznaciSavSanducicProcitanim(doAt).catch(() => {
+    void oznaciSavSanducicProcitanim(doAt, { keepalive: true }).catch(() => {
       /* izlazak ne smije blokirati navigaciju */
     });
   }

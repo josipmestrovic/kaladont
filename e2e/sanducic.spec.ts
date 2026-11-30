@@ -42,9 +42,9 @@ test('feed zadržava nepročitano do izlaska, zatim briše', async ({ page }) =>
 
   await page.goto('/');
   await expect(page.getByRole('banner').locator('.avatar')).toBeVisible({ timeout: 20_000 });
-  // Nakon izlaska iz sandučića poruke pregledane pri ulasku označene su pročitanima.
+  // Nakon izlaska: keepalive procitano-sve + sazetak na naslovnici — badge nestaje.
   await expect(page.getByRole('link', { name: 'Obavijesti', exact: true })).toBeVisible({
-    timeout: 15_000,
+    timeout: 20_000,
   });
   await expect(page.getByRole('link', { name: /Obavijesti,/ })).toHaveCount(0);
 

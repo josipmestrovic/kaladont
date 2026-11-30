@@ -132,14 +132,15 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
     const yPrijavaRijeci = await y(stranica.getByText('Prijavi riječ').first());
     const yPrijavaIgraca = await y(stranica.getByText('Prijavi igrača').first());
 
-    expect(yPoredak).toBeLessThan(yOcjena);
+    // #187/#200: primarne CTA odmah ispod poretka; ostatak sažetka ispod CTA.
+    expect(yPoredak).toBeLessThan(yAkcije);
+    expect(yAkcije).toBeLessThan(yOcjena);
     expect(yOcjena).toBeLessThan(yXp);
     expect(yXp).toBeLessThan(yPohvala);
     expect(yPohvala).toBeLessThan(yDostignuca);
     expect(yDostignuca).toBeLessThan(yForma);
     expect(yForma).toBeLessThan(yKolekcija);
-    expect(yKolekcija).toBeLessThan(yAkcije);
-    expect(yAkcije).toBeLessThan(yPrijavaRijeci);
+    expect(yKolekcija).toBeLessThan(yPrijavaRijeci);
     expect(yPrijavaRijeci).toBeLessThan(yPrijavaIgraca);
 
     const pohvale = stranica.getByRole('region', { name: 'Pohvale ove igre' });
