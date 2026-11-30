@@ -9,6 +9,14 @@ export type PorukaZaGranicuPregleda = {
   procitano: boolean;
 };
 
+/** Ne označavaj pročitanima ako feed nije uspješno učitan. */
+export function smijeOznacitiPregledSanducicaPriIzlasku(ulaz: {
+  ucitavanjeUspjelo: boolean;
+  granicaUlaska: Date | null;
+}): boolean {
+  return ulaz.ucitavanjeUspjelo && ulaz.granicaUlaska !== null;
+}
+
 /** ISO doAt za POST /sanducic/procitano-sve nakon izlaska. */
 export function granicaProcitanoNakonPregledaSanducica(trenutakUlaska: Date): string {
   return trenutakUlaska.toISOString();

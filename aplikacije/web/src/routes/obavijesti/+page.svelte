@@ -3,7 +3,10 @@
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import { relativnoVrijemeObavijesti } from '$lib/naslovnica-obavijesti.js';
-  import { granicaProcitanoNakonPregledaSanducica } from '$lib/sanducic-pregled.js';
+  import {
+    granicaProcitanoNakonPregledaSanducica,
+    smijeOznacitiPregledSanducicaPriIzlasku,
+  } from '$lib/sanducic-pregled.js';
   import {
     obrisiSavSanducic,
     oznaciSavSanducicProcitanim,
@@ -36,6 +39,7 @@
   let zahtjevGen = 0;
   /** #183: doAt pri izlasku — samo poruke postojeće u trenutku ulaska. */
   let granicaUlaska: Date | null = null;
+  let ucitavanjeUspjelo = false;
   let pregledVecOznacen = false;
 
   const prikazanePoruke = $derived.by(() => {
@@ -85,7 +89,7 @@
     );
   }
 
-  async function ucitaj(): Promise<void> {
+  async function ucitaj(): Promise<boolean> {
     const gen = ++zahtjevGen;
     ucitavanje = true;
     greska = null;
@@ -95,15 +99,21 @@
       const odgovor = await api<{ ok: true; poruke: SanducicPorukaDetalj[]; sljedeciCursor: string | null }>(
         `/sanducic?${params.toString()}`,
       );
-      if (gen !== zahtjevGen) return;
+      if (gen !== zahtjevGen) return false;
       poruke = odgovor.poruke;
       if (ciljanaPoruka && poruke.some((p) => p.id === ciljanaPoruka!.id)) {
         ciljanaPoruka = null;
       }
+      // Granica tek nakon uspješnog učitavanja — inače izlazak ne smije označiti pročitano.
+      if (!granicaUlaska) granicaUlaska = new Date();
+      ucitavanjeUspjelo = true;
+      return true;
     } catch {
-      if (gen !== zahtjevGen) return;
+      if (gen !== zahtjevGen) return false;
       greska = 'Ne mogu učitati obavijesti.';
       poruke = [];
+      ucitavanjeUspjelo = false;
+      return false;
     } finally {
       if (gen === zahtjevGen) ucitavanje = false;
     }
@@ -111,9 +121,14 @@
 
   /** #183: trajno označavanje tek pri izlasku; lokalni popis se ne mutira tijekom posjeta. */
   function oznaciPregledanePriIzlasku(): void {
-    if (pregledVecOznacen || !granicaUlaska) return;
+    if (
+      pregledVecOznacen
+      || !smijeOznacitiPregledSanducicaPriIzlasku({ ucitavanjeUspjelo, granicaUlaska })
+    ) {
+      return;
+    }
     pregledVecOznacen = true;
-    const doAt = new Date(granicaProcitanoNakonPregledaSanducica(granicaUlaska));
+    const doAt = new Date(granicaProcitanoNakonPregledaSanducica(granicaUlaska!));
     void oznaciSavSanducicProcitanim(doAt).catch(() => {
       /* izlazak ne smije blokirati navigaciju */
     });
@@ -164,9 +179,8 @@
 
   onMount(() => {
     void (async () => {
-      await ucitaj();
-      // Granica ulaska nakon učitavanja: poruke stigle tijekom posjeta ostaju nepročitane.
-      granicaUlaska = new Date();
+      const ok = await ucitaj();
+      if (!ok) return;
       const id = $page.url.searchParams.get('id');
       if (id) await obradiDeepLink(id);
     })();
