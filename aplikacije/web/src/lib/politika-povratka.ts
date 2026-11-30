@@ -51,6 +51,18 @@ export function odlukaPovratka(ulaz: {
 }
 
 /**
+ * Kako layout zamjenjuje zabranjeni popstate (#208).
+ * `otkazi_pa_zamijeni` (cancel + odgođeni replaceState) utrkuju se s SK restore
+ * history zapisa i mogu ostaviti stari `/red` u stacku — ne koristiti.
+ * Prolazne rute i završene partije: dopusti popstate, pa afterNavigate + replaceState.
+ */
+export type StrategijaPreusmjerenjaPovratka = 'dopusti_pa_zamijeni' | 'otkazi_pa_zamijeni';
+
+export function strategijaPreusmjerenjaPovratka(): StrategijaPreusmjerenjaPovratka {
+  return 'dopusti_pa_zamijeni';
+}
+
+/**
  * Header „Nazad”: ako bi prethodna putanja bila blokirana, idi na naslovnicu.
  */
 export function odlukaAplikacijskogPovratka(ulaz: {

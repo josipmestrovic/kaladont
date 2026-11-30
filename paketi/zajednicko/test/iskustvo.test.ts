@@ -5,10 +5,13 @@ import {
   MAKSIMALNA_RAZINA,
   izracunajObracunIskustva,
   iskustvoDoIduceRazina,
+  iskustvoZaPrihvacenuRijec,
+  kljucStavkeIskustva,
   mnoziteljZaStreak,
   stanjeIskustva,
   tierDuljineIskustva,
   tierRijetkostiIskustva,
+  type StavkaIskustva,
 } from '../src/iskustvo.js';
 
 describe('iskustvo', () => {
@@ -54,16 +57,71 @@ describe('iskustvo', () => {
     expect(tierRijetkostiIskustva(100, 2)).toBeNull();
   });
 
-  it('razdvaja osnovni XP poteza od bonusa rijetke riječi', () => {
+  it('#207: osnovni XP = broj grafema (nj/lj/dž = 1)', () => {
+    expect(iskustvoZaPrihvacenuRijec('na')).toBe(2);
+    expect(iskustvoZaPrihvacenuRijec('konj')).toBe(3);
+    expect(iskustvoZaPrihvacenuRijec('džep')).toBe(3);
+    expect(iskustvoZaPrihvacenuRijec('ljubav')).toBe(5);
+    expect(iskustvoZaPrihvacenuRijec('kaladont')).toBe(8);
+    expect(iskustvoZaPrihvacenuRijec('njegovatelj')).toBe(9);
+    expect(iskustvoZaPrihvacenuRijec('enciklopedija')).toBe(13);
+  });
+
+  it('razdvaja osnovni XP poteza (po grafemima) od bonusa rijetke riječi', () => {
+    const osnovni = iskustvoZaPrihvacenuRijec('konj'); // 3
     const obracun = izracunajObracunIskustva(0, [
-      { vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1, poStavci: 5, iskustvo: 5 },
+      { vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1, poStavci: osnovni, iskustvo: osnovni },
       { vrsta: 'rijetke_rijeci', naziv: 'Rijetka riječ', kolicina: 1, poStavci: 15, iskustvo: 15 },
     ], 1);
     expect(obracun.stavke).toEqual([
-      expect.objectContaining({ naziv: 'Pogođena riječ', iskustvo: 5 }),
+      expect.objectContaining({ naziv: 'Pogođena riječ', iskustvo: 3 }),
       expect.objectContaining({ naziv: 'Rijetka riječ', iskustvo: 15 }),
     ]);
-    expect(obracun.osvojenoIskustvo).toBe(20);
+    expect(obracun.osvojenoIskustvo).toBe(18);
+  });
+
+  it('#194: XP pobjede protiv botova ne množi se streakom', () => {
+    const obracun = izracunajObracunIskustva(0, [
+      { vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1, poStavci: 10, iskustvo: 10 },
+      {
+        vrsta: 'pobjeda_protiv_botova',
+        naziv: 'Pobjeda protiv 1 iskusnog bota',
+        kolicina: 1,
+        poStavci: null,
+        iskustvo: 50,
+      },
+    ], 6);
+    expect(mnoziteljZaStreak(6)).toBe(1.6);
+    // streak samo na 10 → +6; bot XP ostaje 50
+    expect(obracun.osvojenoIskustvo).toBe(66);
+    expect(obracun.stavke.find((s) => s.vrsta === 'pobjeda_protiv_botova')?.iskustvo).toBe(50);
+  });
+
+  it('#207/#194: Pogođena riječ različitih duljina imaju različite ključeve (kao server)', () => {
+    const kratka: StavkaIskustva = {
+      vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1,
+      poStavci: iskustvoZaPrihvacenuRijec('konj'), iskustvo: 3,
+    };
+    const duga: StavkaIskustva = {
+      vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1,
+      poStavci: iskustvoZaPrihvacenuRijec('njegovatelj'), iskustvo: 9,
+    };
+    expect(kljucStavkeIskustva(kratka)).not.toBe(kljucStavkeIskustva(duga));
+    expect(kljucStavkeIskustva(kratka)).toBe('potezi-Pogođena riječ-3');
+    expect(kljucStavkeIskustva(duga)).toBe('potezi-Pogođena riječ-9');
+    const obracun = izracunajObracunIskustva(0, [kratka, duga], 1);
+    expect(obracun.stavke.filter((s) => s.naziv === 'Pogođena riječ')).toHaveLength(2);
+    expect(obracun.osvojenoIskustvo).toBe(12);
+  });
+
+  it('#207: streak množi zbroj stavki uključujući grafemski osnovni XP', () => {
+    const obracun = izracunajObracunIskustva(0, [
+      { vrsta: 'potezi', naziv: 'Pogođena riječ', kolicina: 1, poStavci: 9, iskustvo: 9 },
+      { vrsta: 'duge_rijeci', naziv: 'Duga riječ', kolicina: 1, poStavci: 10, iskustvo: 10 },
+    ], 3);
+    expect(mnoziteljZaStreak(3)).toBe(1.1);
+    expect(obracun.brutoIskustvo).toBe(21); // round(19 * 1.1)
+    expect(obracun.osvojenoIskustvo).toBe(21);
   });
 
   it('množi subtotal streakom i ograničava ga na plafon', () => {

@@ -15,6 +15,7 @@
     type StanjePartije,
   } from 'zajednicko';
   import { parsajProfilIzQuery } from '$lib/igraj-rute.js';
+  import { potrosiBlokaduProlaznePovijesti } from '$lib/blokada-prolazne-povijesti.js';
   import TreningMeta from '$lib/komponente/TreningMeta.svelte';
 
   const igra = dohvatiStanjeIgre();
@@ -82,6 +83,10 @@
   }
 
   onMount(() => {
+    // #208: popstate na stari trening ne smije emitirati trening:zapocni.
+    if (potrosiBlokaduProlaznePovijesti()) {
+      return;
+    }
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
@@ -130,7 +135,7 @@
   {:else}
     <h1 aria-live="polite">{tekstPripreme}</h1>
     <TreningMeta pravila={PRAVILNIK_TRENINGA} profileId={trazeniProfil} />
-    <p class="napomena">Ovo je trening. XP, kolekcija i dostignuća riječi se bilježe, ali bez bodova, ranga, forme i ljestvice. Registriranim igračima pobjeda broji dostignuće Zagrijan.</p>
+    <p class="napomena">Ovo je trening. XP za riječi i pobjedu protiv botova (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota), kolekcija i dostignuća se bilježe; bez bodova, ranga, forme i ljestvice. Registriranim igračima pobjeda broji Zagrijan i Utrenirani.</p>
     <a href="/" class="sporedni-gumb">Odustani</a>
   {/if}
 

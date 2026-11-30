@@ -131,6 +131,68 @@ describe('validirajPotez', () => {
     expect(rezultat.poruka).toBe(PORUKE.rijecIskoristenaOblik('dobar'));
   });
 
+  it('#199: njegovatelj → njegovateljica odbijena (zajednička leksemska grupa)', () => {
+    const rezultat = validirajPotez({
+      rijec: 'njegovateljica',
+      trazenaSlova: 'nje',
+      iskoristeneGrupe: new Set(['imenica:njegovatelj']),
+      potrosioGrupu: new Map([['imenica:njegovatelj', 'njegovatelj']]),
+      rjecnik,
+    });
+    expect(rezultat.kod).toBe('RIJEC_ISKORISTENA');
+    expect(rezultat.poruka).toBe(PORUKE.rijecIskoristenaOblik('njegovatelj'));
+  });
+
+  it('#199: njegovateljica → njegovatelj odbijena', () => {
+    const rezultat = validirajPotez({
+      rijec: 'njegovatelj',
+      trazenaSlova: 'nje',
+      iskoristeneGrupe: new Set(['imenica:njegovateljica', 'imenica:njegovatelj']),
+      potrosioGrupu: new Map([
+        ['imenica:njegovateljica', 'njegovateljica'],
+        ['imenica:njegovatelj', 'njegovateljica'],
+      ]),
+      rjecnik,
+    });
+    expect(rezultat.kod).toBe('RIJEC_ISKORISTENA');
+  });
+
+  it('#199: različita leksema na nje ostaje igriva nakon njegovatelj', () => {
+    const rezultat = validirajPotez({
+      rijec: 'injekcija',
+      trazenaSlova: 'in',
+      iskoristeneGrupe: new Set(['imenica:njegovatelj']),
+      potrosioGrupu: new Map([['imenica:njegovatelj', 'njegovatelj']]),
+      rjecnik,
+    });
+    expect(rezultat.valjano).toBe(true);
+  });
+
+  it('#199: njegovatelj → njegovateljice (množina) odbijena', () => {
+    const rezultat = validirajPotez({
+      rijec: 'njegovateljice',
+      trazenaSlova: 'nje',
+      iskoristeneGrupe: new Set(['imenica:njegovatelj']),
+      potrosioGrupu: new Map([['imenica:njegovatelj', 'njegovatelj']]),
+      rjecnik,
+    });
+    expect(rezultat.kod).toBe('RIJEC_ISKORISTENA');
+  });
+
+  it('#199: njegovateljice → njegovatelja (padež) odbijena', () => {
+    const rezultat = validirajPotez({
+      rijec: 'njegovatelja',
+      trazenaSlova: 'nje',
+      iskoristeneGrupe: new Set(['imenica:njegovateljica', 'imenica:njegovatelj']),
+      potrosioGrupu: new Map([
+        ['imenica:njegovateljica', 'njegovateljice'],
+        ['imenica:njegovatelj', 'njegovateljice'],
+      ]),
+      rjecnik,
+    });
+    expect(rezultat.kod).toBe('RIJEC_ISKORISTENA');
+  });
+
   it('RS-28: komparativ je zasebna grupa - "bolji" prolazi nakon "dobar"', () => {
     const rezultat = validirajPotez({
       rijec: 'bolji',

@@ -2,10 +2,16 @@ import { grafemi } from './grafemi.js';
 import { PRAGOVI_DULJINE } from './nagrada-za-rijec.js';
 
 export const MAKSIMALNA_RAZINA = 100;
+/** @deprecated #207: koristi `iskustvoZaPrihvacenuRijec(rijec)` (1 grafem = 1 XP). */
 export const ISKUSTVO_PRIHVACENA_RIJEC = 5;
 export const ISKUSTVO_KALADONT = 100;
 export const ISKUSTVO_ELIMINACIJA = 25;
 export const ISKUSTVO_POBJEDA = 50;
+
+/** Osnovni XP za prihvaćenu riječ: 1 hrvatski grafem = 1 XP (nj/lj/dž = 1). */
+export function iskustvoZaPrihvacenuRijec(rijec: string): number {
+  return grafemi(rijec).length;
+}
 
 export type TierDuljineIskustva = 'duga' | 'srednje_duga' | 'jako_duga';
 export type TierRijetkostiIskustva = 'rijetka' | 'srednje_rijetka' | 'jako_rijetka';
@@ -18,11 +24,16 @@ export interface StanjeIskustva {
 }
 
 export interface StavkaIskustva {
-  vrsta: 'potezi' | 'duge_rijeci' | 'rijetke_rijeci' | 'kaladont' | 'eliminacije' | 'pobjeda' | 'pobjednicki_niz' | 'streak';
+  vrsta: 'potezi' | 'duge_rijeci' | 'rijetke_rijeci' | 'kaladont' | 'eliminacije' | 'pobjeda' | 'pobjeda_protiv_botova' | 'pobjednicki_niz' | 'streak';
   naziv: string;
   kolicina: number;
   poStavci: number | null;
   iskustvo: number;
+}
+
+/** Isti ključ kao serversko grupiranje u motoru (vrsta + naziv + poStavci). */
+export function kljucStavkeIskustva(stavka: Pick<StavkaIskustva, 'vrsta' | 'naziv' | 'poStavci'>): string {
+  return `${stavka.vrsta}-${stavka.naziv}-${stavka.poStavci ?? 'null'}`;
 }
 
 export interface ObracunIskustva {
@@ -117,17 +128,36 @@ export function izracunajObracunIskustva(
   bonusOcjenaIgre = 0,
 ): ObracunIskustva {
   const prije = stanjeIskustva(ukupnoPrije);
-  const subtotal = stavkeBezStreaka.reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
+  // #194: XP pobjede protiv botova je fiksna matrica — ne množi se streakom ni ocjenom igre.
+  const fiksne = stavkeBezStreaka.filter((s) => s.vrsta === 'pobjeda_protiv_botova');
+  const mnozive = stavkeBezStreaka.filter((s) => s.vrsta !== 'pobjeda_protiv_botova');
+  const subtotalMnozivih = mnozive.reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
+  const fiksniZbroj = fiksne.reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
   const mnoziteljStreaka = mnoziteljZaStreak(najboljiStreak);
-  const brutoBezOcjene = Math.round(subtotal * mnoziteljStreaka);
-  const bonusIskustva = Math.round(brutoBezOcjene * bonusOcjenaIgre / 100);
-  const brutoIskustvo = brutoBezOcjene + bonusIskustva;
+  const brutoMnozivih = Math.round(subtotalMnozivih * mnoziteljStreaka);
+  const bonusIskustva = Math.round(brutoMnozivih * bonusOcjenaIgre / 100);
+  const brutoIskustvo = brutoMnozivih + bonusIskustva + fiksniZbroj;
   const osvojenoIskustvo = Math.max(0, Math.min(brutoIskustvo, MAKSIMALNO_ISKUSTVO - prije.ukupno));
-  const bonusStreaka = brutoBezOcjene - subtotal;
+  const bonusStreaka = brutoMnozivih - subtotalMnozivih;
   const postotakStreaka = Math.round((mnoziteljStreaka - 1) * 100);
-  const stavke: StavkaIskustva[] = bonusStreaka > 0
-    ? [...stavkeBezStreaka, { vrsta: 'streak', naziv: `Prihvaćene riječi za redom +${postotakStreaka} %`, kolicina: najboljiStreak, poStavci: null, iskustvo: bonusStreaka }]
-    : [...stavkeBezStreaka];
-  if (bonusIskustva > 0) stavke.push({ vrsta: 'streak', naziv: `Ocjena igre +${bonusOcjenaIgre} %`, kolicina: 1, poStavci: null, iskustvo: bonusIskustva });
+  const stavke: StavkaIskustva[] = [...mnozive, ...fiksne];
+  if (bonusStreaka > 0) {
+    stavke.push({
+      vrsta: 'streak',
+      naziv: `Prihvaćene riječi za redom +${postotakStreaka} %`,
+      kolicina: najboljiStreak,
+      poStavci: null,
+      iskustvo: bonusStreaka,
+    });
+  }
+  if (bonusIskustva > 0) {
+    stavke.push({
+      vrsta: 'streak',
+      naziv: `Ocjena igre +${bonusOcjenaIgre} %`,
+      kolicina: 1,
+      poStavci: null,
+      iskustvo: bonusIskustva,
+    });
+  }
   return { prije, poslije: stanjeIskustva(prije.ukupno + osvojenoIskustvo), stavke, najboljiStreak, mnoziteljStreaka, brutoIskustvo, osvojenoIskustvo, bonusOcjenaIgre };
 }

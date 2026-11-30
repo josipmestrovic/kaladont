@@ -4,6 +4,7 @@ import {
   jeProlaznaIgracRuta,
   odlukaAplikacijskogPovratka,
   odlukaPovratka,
+  strategijaPreusmjerenjaPovratka,
 } from './politika-povratka.js';
 
 describe('jeProlaznaIgracRuta', () => {
@@ -115,6 +116,13 @@ describe('odlukaPovratka (#208)', () => {
         aktivnaPartijaId: null,
       }),
     ).toBe('dopusti');
+  });
+});
+
+describe('strategijaPreusmjerenjaPovratka (#208 prolazne)', () => {
+  it('ne koristi cancel+replaceState (utrka s SK history restore)', () => {
+    expect(strategijaPreusmjerenjaPovratka()).toBe('dopusti_pa_zamijeni');
+    expect(strategijaPreusmjerenjaPovratka()).not.toBe('otkazi_pa_zamijeni');
   });
 });
 

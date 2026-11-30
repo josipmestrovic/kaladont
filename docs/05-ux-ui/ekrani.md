@@ -133,7 +133,7 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 - Desetsekundni sažetak prije završnog poretka prikazuje se samo prvi put. Ako igrač nakon prikazanih rezultata ode na drugu stranicu i vrati se browser poviješću, ista partija odmah prikazuje završni poredak bez ponovnog odbrojavanja i zvuka završetka.
 - Prijava riječi je zatvoreni accordion; nakon otvaranja prikazuju se odigrane riječi i gumb „Prijavi riječ”.
 - Tipke: **Igraj opet** (u red), **Povratak**, a gostu i registracija za trajno čuvanje statistike.
-- **Kraj treninga** (kontekst `trening`): naslov „Kraj treninga”, obavijest da se trening ne bilježi kao partija i ne utječe na bodove, XP, rang, formu ni natjecateljsku statistiku. Registriranom pobjedniku može se prikazati novo dostignuće Zagrijan. Poredak ima oznaku Pobjeda/Poraz bez bodova; nema ocjene igre, XP-a, forme, DNK-a ni kolekcije. Tipke: **Igraj novi trening** (`/zagrijavanje`) i **Povratak na odabir igre**.
+- **Kraj treninga** (kontekst `trening`): naslov „Kraj treninga”, obavijest da trening nije natjecateljska partija (bez bodova, ranga, forme, DNK-a). Registrirani vide XP obračun (riječi + pobjeda protiv botova po matrici težina×format) i nova dostignuća (Zagrijan / Utrenirani). Poredak ima oznaku Pobjeda/Poraz bez bodova; nema ocjene igre ni forme. Tipke: **Igraj novi trening** (`/zagrijavanje`) i **Povratak na odabir igre**.
 
 ## 5. Prijava riječi (`/partija/:id/povijest`)
 

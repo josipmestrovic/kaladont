@@ -361,7 +361,7 @@
 <main class="izazovi-stranica">
   <header class="naslov">
     <h1 class="page-title">Izazovi</h1>
-    <p class="podnaslov">Pobijedi izazove i otključaj nove razine.</p>
+    <p class="podnaslov">Pobijedi izazove i otključaj nove razine. Pobjeda protiv botova donosi XP (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota), neovisno o posebnom uvjetu.</p>
   </header>
 
   {#if odgovor && !omogucen}

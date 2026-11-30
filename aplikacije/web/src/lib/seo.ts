@@ -127,7 +127,7 @@ export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
   {
     pitanje: 'Dobivam li u Zagrijavanju bodove i XP?',
     odgovor:
-      'Ne. Trening ne dira rang, XP, DNK ni formu. Registriranima pobjeda broji dostignuće Zagrijan.',
+      'Bodove, rang, DNK, formu i ljestvicu ne. XP za prihvaćene riječi i pobjedu protiv botova (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota) da. Registriranima pobjeda broji i Zagrijan / Utrenirani.',
   },
   {
     pitanje: 'Zašto piše Piskaralo?',

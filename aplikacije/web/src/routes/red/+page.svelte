@@ -36,6 +36,7 @@
     potrosiNamjeruUlaskaURed,
     smijeUcitiURed,
   } from '$lib/namjera-ulaska-u-red.js';
+  import { potrosiBlokaduProlaznePovijesti } from '$lib/blokada-prolazne-povijesti.js';
   import {
     izracunajPrijelazniTick,
     kljucOdbrojavanjeTicka,
@@ -239,13 +240,16 @@
       obavijestLegacy = 'Ovaj način više nije dostupan kao javna igra. Premješteni ste u Brzu igru.';
     }
 
-    // Layout već blokira popstate na /red. Cold-open / refresh / CTA smiju joinati.
+    // #208: popstate → layout označi blokadu; kratki mount ne smije emitirati red:udji.
+    const blokiranPovijesniPovratak = potrosiBlokaduProlaznePovijesti();
     const imaNamjeru = potrosiNamjeruUlaskaURed();
-    dopustenUlazakURed = smijeUcitiURed({
-      imaNamjeru,
-      imaAktivniPokusaj: imaAktivniPokusajReda(),
-      dopustiColdOpen: true,
-    });
+    dopustenUlazakURed =
+      !blokiranPovijesniPovratak &&
+      smijeUcitiURed({
+        imaNamjeru,
+        imaAktivniPokusaj: imaAktivniPokusajReda(),
+        dopustiColdOpen: true,
+      });
 
     // Odmah označi aktivni pokušaj — refresh prije ACK-a ne smije izgubiti join kontekst.
     if (dopustenUlazakURed) oznaciAktivniPokusajReda();

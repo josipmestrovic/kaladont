@@ -79,10 +79,11 @@ Postavke se učitavaju jednom pri pokretanju procesa. Ako trajni zapis još ne p
 - Trening / Izazovi: fiksna imena protivnika po težini (npr. Početnik → BOTINI/BOTULJAK/BOTONJA); oznake težina u UI ostaju Početnik/Iskusni/Majstor/Velemajstor. Privremeni `racunalo-*` ID-evi; ista imena dijele iste WebP ilustracije kao javni botovi. Dostupno gostima i registriranima.
 - Pokreće se odmah, bez javnog reda i bez trošenja javnog fonda botova. Igrač može imati samo jedan aktivni kontekst igranja (red, soba, partija ili trening).
 - Pravila valjanosti i eliminacije prate **Klasični** pravilnik ([ADR-019](../03-arhitektura/odluke/019-trening-samo-klasicni.md)); trening nema timer poteza. Bot odigrava nakon ~4 s (±0,3 s), kao i ostali botovi (tempo v5).
-- Trening ne bilježi partiju, poteze ni natjecateljski napredak: nema bodova, XP-a, ranga, forme, nizova, kolekcije riječi ni općih dostignuća. Gostu i privremenom botu ne sprema se ništa.
-- Registrirani čovjek koji prirodno pobijedi dobiva napredak dostignuća **Zagrijan** na 1, 5, 20, 50 i 100 trening pobjeda. Ne dodjeljuje se pri izlasku, porazu, tehničkom prekidu ili neaktivnosti. Gosti nemaju dostignuće Zagrijan.
+- Trening ne bilježi natjecateljski napredak: nema bodova, ranga, forme, nizova ni ljestvice. Gostu i privremenom botu ne sprema se ništa.
+- Registrirani čovjek dobiva XP za prihvaćene riječi, kolekciju i **pobjedu protiv botova** prema težini × formatu (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota; vidi [bodovanje-i-rangovi.md](./bodovanje-i-rangovi.md)). Isto vrijedi u Izazovima; bonus se ne množi drugim multiplikatorima.
+- Registrirani čovjek koji prirodno pobijedi dobiva napredak dostignuća **Zagrijan** (1/5/20/50/100 pobjeda) i **Utrenirani** (jedna zvjezdica po različitoj težini). Ne dodjeljuje se pri izlasku, porazu, tehničkom prekidu ili neaktivnosti. Gosti nemaju ta dostignuća.
 - Neaktivni trening upozorava nakon 4 minute i tehnički se zatvara nakon 5 minuta bez ljudskog prihvaćenog poteza ili izričitog nastavka. Otkucaji veze i potezi Računala ne resetiraju neaktivnost. Zatvaranje nije pobjeda ni poraz.
-- Završni ekran jasno navodi da se trening ne bilježi kao partija i ne utječe na natjecateljske statistike, XP, rang, formu ni kolekciju; može prikazati novu razinu dostignuća Zagrijanog.
+- Završni ekran jasno navodi da trening nije natjecateljska partija (bez bodova/ranga/forme/DNK), ali prikazuje XP obračun i nova dostignuća kad postoje.
 - Poslužitelj ograničava broj aktivnih treninga odvojeno od javnih partija; pri zauzeću prikazuje jasnu poruku.
 
 ## Provjera pod opterećenjem

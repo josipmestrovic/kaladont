@@ -56,6 +56,7 @@ import { porukaPotvrdeEmaila, pokusajPoslatiEmail } from '../email.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { izdajTokenPotvrdeEmaila } from '../racuni/tokeni.js';
 import { dohvatiNajboljiNizAktivnosti, dohvatiSažetakAktivnostiDana } from '../racuni/aktivnost-dana.js';
+import { dohvatiGlobalnuOstvarenost, postotakZaPrikazKartice } from '../dostignuca/globalna-ostvarenost.js';
 import {
   metrikeIzDnkPodataka,
   sastaviDnkProfil,
@@ -597,7 +598,7 @@ async function sastaviProfilDnkIFormate(igrac: {
 }
 
 async function dohvatiDostignucaZaIgraca(igracId: string, iskustvoUkupno: number) {
-  const [napredak, otkljucana, najboljiNizAktivnosti] = await Promise.all([
+  const [napredak, otkljucana, najboljiNizAktivnosti, globalnaOstvarenost] = await Promise.all([
     baza
       .select()
       .from(napredakDostignucaIgraca)
@@ -605,6 +606,7 @@ async function dohvatiDostignucaZaIgraca(igracId: string, iskustvoUkupno: number
       .limit(1),
     baza.select().from(dostignucaIgraca).where(eq(dostignucaIgraca.igracId, igracId)),
     dohvatiNajboljiNizAktivnosti(igracId),
+    dohvatiGlobalnuOstvarenost(),
   ]);
   const brojac = napredak[0];
   const razinaIskustva = stanjeIskustva(iskustvoUkupno).razina;
@@ -631,6 +633,9 @@ async function dohvatiDostignucaZaIgraca(igracId: string, iskustvoUkupno: number
       vrijednost,
       sljedeciPrag: definicija.pragovi[razina] ?? null,
       novo: razina > 0 && jeDostignuceNovo(zapis?.zadnjeOtkljucavanje ?? null),
+      ostvarenostGlobalno: globalnaOstvarenost
+        ? postotakZaPrikazKartice(globalnaOstvarenost, definicija.id, razina)
+        : null,
     };
   });
   const sazetak = izracunajSazetakZvjezdicaDostignuca({

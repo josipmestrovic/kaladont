@@ -16,6 +16,10 @@ export const RIJECNIK_TEST: readonly string[] = [
   'džamija',
   'ljubav',
   'njegovatelj',
+  'njegovatelja',
+  'njegovateljica',
+  'njegovateljice',
+  'njegovateljici',
   'injekcija',
   'konjunkcija',
   'uš',
@@ -58,6 +62,12 @@ const OBITELJI: Record<string, readonly string[]> = {
   ivan: ['vlastito_ime:ivan'],
   ivana: ['vlastito_ime:ivan', 'vlastito_ime:ivana'],
   ivanu: ['vlastito_ime:ivan', 'vlastito_ime:ivana'],
+  // #199: muški/ženski oblici + padeži — zajednička leksemska grupa
+  njegovatelj: ['imenica:njegovatelj'],
+  njegovatelja: ['imenica:njegovatelj'],
+  njegovateljica: ['imenica:njegovateljica', 'imenica:njegovatelj'],
+  njegovateljice: ['imenica:njegovateljica', 'imenica:njegovatelj'],
+  njegovateljici: ['imenica:njegovateljica', 'imenica:njegovatelj'],
 };
 
 /** Riječ -> grupe: obitelji gore, sve ostalo vlastita jednočlana grupa. */

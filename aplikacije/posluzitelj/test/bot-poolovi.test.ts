@@ -5,16 +5,36 @@ import {
   jeClanBiloKojegPoola,
   kandidatiPoola,
 } from '../src/bot/poolovi-indeks.js';
-import { normalizirajPoolRijec, pripremiSeedClanove, validirajBezPreklapanjaPoolova } from '../src/bot/poolovi.js';
-import { OCEKIVANI_BROJ_POOL1, OCEKIVANI_BROJ_POOL2 } from '../src/bot/poolovi-seed.js';
+import {
+  normalizirajPoolRijec,
+  pripremiSeedClanove,
+  pripremiSeedDopunuR4,
+  validirajBezPreklapanjaPoolova,
+} from '../src/bot/poolovi.js';
+import {
+  OCEKIVANI_BROJ_POOL1,
+  OCEKIVANI_BROJ_POOL2,
+  SEED_POOL1_DOPUNA_R4,
+} from '../src/bot/poolovi-seed.js';
 
 describe('taktički poolovi riječi', () => {
-  it('seed ima 221 + 174 jedinstvenih normiranih riječi', () => {
+  it('seed ima 226 + 174 jedinstvenih normiranih riječi', () => {
     const { pool1, pool2 } = pripremiSeedClanove();
     expect(pool1).toHaveLength(OCEKIVANI_BROJ_POOL1);
     expect(pool2).toHaveLength(OCEKIVANI_BROJ_POOL2);
-    expect(OCEKIVANI_BROJ_POOL1).toBe(221);
+    expect(OCEKIVANI_BROJ_POOL1).toBe(226);
     expect(OCEKIVANI_BROJ_POOL2).toBe(174);
+    expect(pool1).toEqual(
+      expect.arrayContaining(['njegovatelj', 'tangens', 'kotangens', 'emigrant', 'imigrant']),
+    );
+  });
+
+  it('r4 dopuna je samo 5 novih Pool1 riječi (ne dira stara admin brisanja)', () => {
+    const dopuna = pripremiSeedDopunuR4();
+    expect(dopuna.pool1).toEqual([...SEED_POOL1_DOPUNA_R4]);
+    expect(dopuna.pool2).toEqual([]);
+    expect(dopuna.pool1).not.toContain('videa');
+    expect(dopuna.pool1).toHaveLength(5);
   });
 
   it('digrafi: gležanj, imidž, konj nakon normalizacije', () => {

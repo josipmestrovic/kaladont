@@ -49,6 +49,8 @@ export interface Dostignuce {
   vrijednost: number;
   sljedeciPrag: number | null;
   novo?: boolean;
+  /** Udio igrača (0–100) koji su ostvarili prikazanu zvjezdicu; null = nedostupno. */
+  ostvarenostGlobalno?: number | null;
 }
 
 export interface OsobniRekordi {

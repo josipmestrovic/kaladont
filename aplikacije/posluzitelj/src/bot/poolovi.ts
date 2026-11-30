@@ -6,9 +6,12 @@ import { normalizirajRijecRjecnika } from '../rjecnik/administracija.js';
 import {
   OCEKIVANI_BROJ_POOL1,
   OCEKIVANI_BROJ_POOL2,
+  SEED_POOL1_DOPUNA_R4,
   SEED_POOL1_RIJECI,
   SEED_POOL2_RIJECI,
 } from './poolovi-seed.js';
+
+export { SEED_POOL1_DOPUNA_R4 } from './poolovi-seed.js';
 
 export type KategorijaPoola = 'pool_1' | 'pool_2';
 export type StanjePoolClana = 'nerazrijeseno' | 'razrijeseno';
@@ -58,4 +61,9 @@ export function pripremiSeedClanove(): { pool1: string[]; pool2: string[] } {
   }
 
   return { pool1, pool2 };
+}
+
+/** Samo r4 dopuna Pool 1 (postojeće baze s ranijim seedom). */
+export function pripremiSeedDopunuR4(): { pool1: string[]; pool2: string[] } {
+  return { pool1: deduplicirajNormirane(SEED_POOL1_DOPUNA_R4), pool2: [] };
 }
