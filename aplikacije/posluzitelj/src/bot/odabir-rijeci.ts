@@ -647,9 +647,11 @@ function pripremiObicnePoznate(ctx: KontekstOdabira): {
   klasifikacija: KlasifikacijaSkupa;
 } {
   const poolSnimka = ctx.ulaz.poolovi;
+  // #199: ista potrošnja grupa kao motor — ne oslanjaj se samo na pretfilter kontrolera.
+  const legalni = ctx.sviKandidati.filter((rijec) => jeIgriva(ctx.ulaz, rijec, ctx.iskoristene));
   const obicniKandidati = poolSnimka
-    ? ctx.sviKandidati.filter((rijec) => !jeClanBiloKojegPoola(poolSnimka, rijec))
-    : ctx.sviKandidati;
+    ? legalni.filter((rijec) => !jeClanBiloKojegPoola(poolSnimka, rijec))
+    : legalni;
   const klasifikacija = klasificirajPoznatiSkup(
     obicniKandidati,
     ctx.ulaz.frekvencijaZa,

@@ -23,6 +23,7 @@ import {
   type SnimkaPoolova,
 } from '../bot/poolovi-indeks.js';
 import { uskladiPoolovePriPokretanju } from '../bot/poolovi-trajno.js';
+import { uskladiPovezaneLekseme } from './povezane-lekseme.js';
 import { ocistiMemorijuNajopasnijihRijeci } from '../ljestvice/najopasnije-rijeci.js';
 
 const VELICINA_STRANICE = 50_000; // keyset paginacija - 1,2 M redaka ne materijalizirati odjednom
@@ -370,6 +371,16 @@ export async function ucitajRjecnik(opcije?: OpcijeUcitavanjaRjecnika): Promise<
       kanon.set(vrijednost, vrijednost);
       return vrijednost;
     };
+
+    // #199: prije učitavanja u memoriju — ciljane leksemske poveznice (idempotentno).
+    try {
+      const ishod = await uskladiPovezaneLekseme();
+      if (!ishod.preskoceno) {
+        console.info(`Povezane lekseme: ažurirano ${ishod.azurirano} oblika`);
+      }
+    } catch (greska) {
+      console.warn('Usklađivanje povezanih leksema nije uspjelo; nastavljam s postojećim grupama.', greska);
+    }
 
     const propnRetci = await baza.select({ rijec: vlastitaImena.rijec, leme: vlastitaImena.leme, frekvencija: vlastitaImena.frekvencija }).from(vlastitaImena);
     for (const redak of propnRetci) {

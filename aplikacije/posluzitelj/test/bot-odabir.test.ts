@@ -272,6 +272,89 @@ describe('odabir riječi bota', () => {
     expect(samoStrucne).toEqual({ vrsta: 'odustani', razlog: 'nema_rijeci' });
   });
 
+  it('#199: bot ne bira njegovateljicu kad je njegovatelj već potrošen (pool + repertoar)', () => {
+    const grupeZa = (r: string) =>
+      r === 'njegovateljica'
+        ? ['imenica:njegovateljica', 'imenica:njegovatelj']
+        : r === 'njegovatelj'
+          ? ['imenica:njegovatelj']
+          : r === 'njemacka'
+            ? ['imenica:njemacka']
+            : [`imenica:${r}`];
+    const jeIgrivaRijec = (rijec: string, potrosene: ReadonlySet<string>) =>
+      grupeZa(rijec).every((g) => !potrosene.has(g));
+    const potrosene = new Set(['imenica:njegovatelj']);
+    const poolovi = izgradiSnimkuPoolova({
+      clanovi: [
+        { rijec: 'njegovatelj', kategorija: 'pool_1', stanje: 'razrijeseno' },
+        { rijec: 'njegovateljica', kategorija: 'pool_1', stanje: 'razrijeseno' },
+      ],
+      jeAktivnaURjecnika: () => true,
+      verzijaRjecnika: 1,
+      generacija: 1,
+    });
+    const konfig: KonfiguracijaBota = {
+      ...konfigBezPropusta,
+      vjerojatnostAgresivnosti: 1,
+      vjerojatnostShielda: 0,
+      prioritetPoolova: 'p1_p2',
+    };
+    const odlukaPool = odaberiPotez({
+      trazenaSlova: 'nje',
+      kandidati: ['njemacka'],
+      frekvencijaZa: () => 500,
+      grupeZa,
+      iskoristeneGrupe: potrosene,
+      brojAktivnih: 2,
+      turnToken: 't-199-pool',
+      pravila: 'klasicni',
+      poolovi,
+      jeIgrivaRijec,
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(odlukaPool.vrsta).toBe('rijec');
+    if (odlukaPool.vrsta === 'rijec') {
+      expect(odlukaPool.rijec).not.toBe('njegovatelj');
+      expect(odlukaPool.rijec).not.toBe('njegovateljica');
+    }
+
+    const odlukaRep = odaberiPotez({
+      trazenaSlova: 'nje',
+      kandidati: ['njegovateljica', 'njemacka'],
+      frekvencijaZa: (r) => (r === 'njemacka' ? 800 : 500),
+      grupeZa,
+      iskoristeneGrupe: potrosene,
+      brojAktivnih: 2,
+      turnToken: 't-199-rep',
+      pravila: 'klasicni',
+      poolovi: PRAZNI_POOLOVI,
+      jeIgrivaRijec,
+    }, stvoriStanjeBota(konfigBezPropusta, () => 0), konfigBezPropusta, () => 0);
+    expect(odlukaRep).toMatchObject({ vrsta: 'rijec', rijec: 'njemacka' });
+  });
+
+  it('#199: bot ne bira njegovatelj kad je njegovateljica potrošila zajedničku grupu', () => {
+    const grupeZa = (r: string) =>
+      r === 'njegovateljica'
+        ? ['imenica:njegovateljica', 'imenica:njegovatelj']
+        : r === 'njegovatelj'
+          ? ['imenica:njegovatelj']
+          : [`imenica:${r}`];
+    const potrosene = new Set(['imenica:njegovateljica', 'imenica:njegovatelj']);
+    const odluka = odaberiPotez({
+      trazenaSlova: 'nje',
+      kandidati: ['njegovatelj', 'njemacka'],
+      frekvencijaZa: () => 800,
+      grupeZa,
+      iskoristeneGrupe: potrosene,
+      brojAktivnih: 2,
+      turnToken: 't-199-rev',
+      pravila: 'klasicni',
+      poolovi: PRAZNI_POOLOVI,
+      jeIgrivaRijec: (rijec, pot) => grupeZa(rijec).every((g) => !pot.has(g)),
+    }, stvoriStanjeBota(konfigBezPropusta, () => 0), konfigBezPropusta, () => 0);
+    expect(odluka).toMatchObject({ vrsta: 'rijec', rijec: 'njemacka' });
+  });
+
   it('objedinjena analiza nastavka: jedan iterator po pozivu, rani izlaz kad je popunjen budžet čestih', () => {
     let skenirano = 0;
     const poznatiKandidatiNa = () => ({

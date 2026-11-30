@@ -16,6 +16,7 @@ export const RIJECNIK_TEST: readonly string[] = [
   'džamija',
   'ljubav',
   'njegovatelj',
+  'njegovateljica',
   'injekcija',
   'konjunkcija',
   'uš',
@@ -58,6 +59,9 @@ const OBITELJI: Record<string, readonly string[]> = {
   ivan: ['vlastito_ime:ivan'],
   ivana: ['vlastito_ime:ivan', 'vlastito_ime:ivana'],
   ivanu: ['vlastito_ime:ivan', 'vlastito_ime:ivana'],
+  // #199: muški/ženski oblik — zajednička leksemska grupa (hrLex inače razdvaja leme)
+  njegovatelj: ['imenica:njegovatelj'],
+  njegovateljica: ['imenica:njegovateljica', 'imenica:njegovatelj'],
 };
 
 /** Riječ -> grupe: obitelji gore, sve ostalo vlastita jednočlana grupa. */
