@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DefinicijaDostignuca } from 'zajednicko';
+  import { tekstOstvarenostiIgraca } from 'zajednicko';
   import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
 
   interface Dostignuce extends DefinicijaDostignuca {
@@ -7,6 +8,7 @@
     vrijednost: number;
     sljedeciPrag: number | null;
     novo?: boolean;
+    ostvarenostGlobalno?: number | null;
   }
 
   let {
@@ -26,6 +28,7 @@
       ? 100
       : Math.min(100, dostignuce.vrijednost / dostignuce.sljedeciPrag * 100),
   );
+  const tekstOstvarenosti = $derived(tekstOstvarenostiIgraca(dostignuce.ostvarenostGlobalno));
 </script>
 
 <article class:otkljucano={dostignuce.razina > 0} class:novo={pokaziNovo} class="dostignuce-kartica">
@@ -52,6 +55,9 @@
       {/each}
     </div>
     <p class="opis">{dostignuce.opis}</p>
+    {#if tekstOstvarenosti}
+      <p class="ostvarenost">{tekstOstvarenosti}</p>
+    {/if}
     {#if jeStalnoSiTu && trenutniNiz !== null}
       <p class="cilj">Trenutni niz: {trenutniNiz} {trenutniNiz === 1 ? 'dan' : 'dana'}</p>
     {/if}
@@ -124,7 +130,8 @@
   .razina { white-space: nowrap; color: var(--boja-isticanje-tekst); font-variant-numeric: tabular-nums; }
   .zvjezdice { display: flex; gap: 3px; margin: 10px 0 7px; }
   .zvjezdice img { width: 1.1rem; height: 1.1rem; object-fit: contain; }
-  .opis, .cilj { margin: 0; color: var(--boja-tekst-sekundarni); font-size: var(--tekst-mali); }
+  .opis, .cilj, .ostvarenost { margin: 0; color: var(--boja-tekst-sekundarni); font-size: var(--tekst-mali); }
+  .ostvarenost { margin-top: 6px; }
   .cilj { margin-top: 10px; color: var(--boja-tekst-osnovni); font-weight: 700; }
   .cilj span { color: var(--boja-tekst-sekundarni); font-weight: 400; }
   .traka { height: 6px; margin-top: 7px; overflow: hidden; border-radius: 3px; background: var(--boja-obrub); }

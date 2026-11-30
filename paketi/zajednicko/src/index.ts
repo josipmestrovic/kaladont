@@ -14,6 +14,7 @@ export * from './iskustvo-pobjede-botova.js';
 export * from './trening-tezine.js';
 export * from './oznake-novih-rijeci.js';
 export * from './dostignuca.js';
+export * from './ostvarenost-dostignuca.js';
 export * from './misije.js';
 export * from './pohvale-igre.js';
 export * from './dnk.js';
