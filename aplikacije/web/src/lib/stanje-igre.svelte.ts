@@ -714,7 +714,7 @@ export function pokreniSlusateljeIgre(): void {
     const prijelazBezPoteza = jePrijelazBezPoteza({
       predajePotez: p.predajePotez,
       timerAktivan,
-      trajanjePotezaSek: stanje.trajanjePotezaSek,
+      trajanjePotezaSek: p.trajanjePotezaSek ?? stanje.trajanjePotezaSek ?? 0,
       istekPotezaIso: rok,
     });
     // Red na mene = id match; prijelazBezPoteza samo sprečava lažni tvoj-red na ubojitoj riječi.

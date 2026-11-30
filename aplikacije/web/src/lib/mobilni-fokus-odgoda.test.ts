@@ -89,7 +89,6 @@ describe('smijeIzvrsitiOdgodeniAutofokus', () => {
     rutaPartijaId: 'p1',
     naPotezu: true,
     dijalogOtvoren: false,
-    odgodaKonfigMs: 2000,
     preostaloMs: 15_000 as number | null,
   };
 
@@ -97,12 +96,20 @@ describe('smijeIzvrsitiOdgodeniAutofokus', () => {
     expect(smijeIzvrsitiOdgodeniAutofokus(baza)).toBe(true);
   });
 
-  it('odbija pri promjeni poteza, rute, dijalogu ili kratkom roku', () => {
+  it('dopušta nakon potrošene odgode i kad je preostalo ispod konfig+margine', () => {
+    // Zakazivanje je već prošlo efektivnaOdgodaMs; recheck ne smije ponovno blokirati.
+    expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, preostaloMs: 2500 })).toBe(true);
+    expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, preostaloMs: 1001 })).toBe(true);
+    expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, preostaloMs: null })).toBe(true);
+  });
+
+  it('odbija pri promjeni poteza, rute, dijalogu ili roku na isteku', () => {
     expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, turnToken: 'drugi' })).toBe(false);
     expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, rutaPartijaId: 'druga' })).toBe(false);
     expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, naPotezu: false })).toBe(false);
     expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, dijalogOtvoren: true })).toBe(false);
-    expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, preostaloMs: 2500 })).toBe(false);
+    expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, preostaloMs: 1000 })).toBe(false);
+    expect(smijeIzvrsitiOdgodeniAutofokus({ ...baza, preostaloMs: 500 })).toBe(false);
   });
 });
 
@@ -200,6 +207,21 @@ describe('stvoriUpraviteljOdgodeFokusa lifecycle', () => {
     upravitelj.otkazi();
     vi.advanceTimersByTime(5000);
     expect(naIzvrsenje).not.toHaveBeenCalled();
+  });
+
+  it('otkaz ne označava potez obrađenim (flicker ne smije forsirati odmah)', () => {
+    const upravitelj = stvoriUpraviteljOdgodeFokusa();
+    upravitelj.zakazi({
+      partijaId: 'p1',
+      turnToken: 't1',
+      odgodaMs: 2000,
+      prijelazOdProtivnika: true,
+      naIzvrsenje: vi.fn(),
+    });
+    expect(upravitelj.jeZakazan()).toBe(true);
+    upravitelj.otkazi();
+    expect(upravitelj.jeZakazan()).toBe(false);
+    expect(upravitelj.jeObradeno(kljucOdgodeFokusa('p1', 't1'))).toBe(false);
   });
 
   it('reconnect bez prijelaza ne pokreće punu odgodu za već obrađen potez', () => {

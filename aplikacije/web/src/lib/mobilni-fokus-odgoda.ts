@@ -57,7 +57,11 @@ export function efektivnaOdgodaMs(konfigMs: number, preostaloMs: number | null):
   return konfigMs;
 }
 
-/** Ponovna provjera neposredno prije izvršenja zakazanog fokusa. */
+/**
+ * Ponovna provjera neposredno prije izvršenja zakazanog fokusa.
+ * Ne ponavlja `efektivnaOdgodaMs` (ta je već potrošila 2 s) — samo odbija
+ * fokus kad je red nestao, dijalog otvoren ili je rok već na samom isteku.
+ */
 export function smijeIzvrsitiOdgodeniAutofokus(ulaz: {
   zakazaniKljuc: string;
   partijaId: string | null | undefined;
@@ -65,14 +69,20 @@ export function smijeIzvrsitiOdgodeniAutofokus(ulaz: {
   rutaPartijaId: string | null | undefined;
   naPotezu: boolean;
   dijalogOtvoren: boolean;
-  odgodaKonfigMs: number;
   preostaloMs: number | null;
 }): boolean {
   if (!ulaz.naPotezu || ulaz.dijalogOtvoren) return false;
   if (!ulaz.partijaId || !ulaz.turnToken) return false;
   if (ulaz.rutaPartijaId && ulaz.rutaPartijaId !== ulaz.partijaId) return false;
   if (kljucOdgodeFokusa(ulaz.partijaId, ulaz.turnToken) !== ulaz.zakazaniKljuc) return false;
-  return efektivnaOdgodaMs(ulaz.odgodaKonfigMs, ulaz.preostaloMs) > 0;
+  // Nakon potrošene odgode: još uvijek treba ostati smislena rezerva do isteka.
+  if (
+    ulaz.preostaloMs != null &&
+    ulaz.preostaloMs <= MOBILNI_FOKUS_ODGODA_MARGINA_ISTEKA_MS
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function prijelazOdgodePoklapaPotez(

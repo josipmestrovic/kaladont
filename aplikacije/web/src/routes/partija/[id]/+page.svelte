@@ -53,6 +53,7 @@
   import { dohvatiPomakSataMs, preostaloDoIsoSesije } from '$lib/klijentski-sat.js';
   import {
     efektivnaOdgodaMs,
+    kljucOdgodeFokusa,
     odgodaMobilnogFokusaMs,
     prijelazOdgodePoklapaPotez,
     smijeIzvrsitiOdgodeniAutofokus,
@@ -1117,16 +1118,17 @@
 
   function zakaziIliPokreniAutofokus() {
     if (!trebaAutofokusPoteza()) return;
-    const partijaId = stanje.partijaId;
+    // Ne sjenčaj route `partijaId` ($page.params.id) — rutaPartijaId mora vidjeti URL.
+    const stanjePartijaId = stanje.partijaId;
     const turnToken = stanje.turnToken;
-    if (!partijaId || !turnToken) {
+    if (!stanjePartijaId || !turnToken) {
       queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
       return;
     }
     const odgodaKonfig = odgodaMobilnogFokusaMs($page.data.okruzenje);
     const prijelazOdProtivnika = prijelazOdgodePoklapaPotez(
       stanje.odgodaFokusaPotez,
-      partijaId,
+      stanjePartijaId,
       turnToken,
     );
     // Potroši signal odmah — reconnect/snapshot ne smiju ponoviti punu odgodu.
@@ -1142,20 +1144,19 @@
       : 0;
 
     const ishod = upraviteljOdgodeFokusa.zakazi({
-      partijaId,
+      partijaId: stanjePartijaId,
       turnToken,
       odgodaMs: trebaOdgoditi ? odgodaMs : 0,
       prijelazOdProtivnika: trebaOdgoditi && odgodaMs > 0,
       naIzvrsenje: () => {
         if (
           !smijeIzvrsitiOdgodeniAutofokus({
-            zakazaniKljuc: `${partijaId}|${turnToken}`,
+            zakazaniKljuc: kljucOdgodeFokusa(stanjePartijaId, turnToken),
             partijaId: stanje.partijaId,
             turnToken: stanje.turnToken,
             rutaPartijaId: partijaId,
             naPotezu: jeNaPotezu,
             dijalogOtvoren: neZnamDijalog || napustiDijalog,
-            odgodaKonfigMs: odgodaKonfig,
             preostaloMs: preostaloZaOdgoduFokusa(),
           })
         ) {
@@ -1172,7 +1173,8 @@
 
   $effect(() => {
     if (!jeNaPotezu) {
-      otkaziAutofokusOdgodu();
+      // Ne otkazuj #203 odgodu na kratki jeNaPotezu flicker — callback već čuva naPotezu,
+      // a isti ključ inače forsira trenutni fokus i zaobilazi eksperiment.
       korisnikJeFokusiraoUnos = false;
       porukaPoteza = null;
       odbijenaNepostojecaRijec = null;
