@@ -121,20 +121,24 @@
   }
 
   /** #183: trajno označavanje tek pri izlasku; lokalni popis se ne mutira tijekom posjeta. */
-  function oznaciPregledanePriIzlasku(opcije?: { keepalive?: boolean }): void {
-    if (
-      pregledVecOznacen
-      || !smijeOznacitiPregledSanducicaPriIzlasku({ ucitavanjeUspjelo, granicaUlaska })
-    ) {
+  function oznaciPregledanePriIzlasku(opcije?: { osvjeziBadge?: boolean }): void {
+    if (!smijeOznacitiPregledSanducicaPriIzlasku({ ucitavanjeUspjelo, granicaUlaska })) {
       return;
     }
-    pregledVecOznacen = true;
     const doAt = new Date(granicaProcitanoNakonPregledaSanducica(granicaUlaska!));
-    // SPA: obični POST + osvjeziSazetak (novije od doAt ostaju u badgeu).
-    // Unload: keepalive bez await auth.
-    void oznaciSavSanducicProcitanim(doAt, { keepalive: opcije?.keepalive === true }).catch(() => {
-      /* izlazak ne smije blokirati navigaciju */
-    });
+    // Keepalive prvi — preživi hard unload; idempotentan doAt.
+    if (!pregledVecOznacen) {
+      pregledVecOznacen = true;
+      void oznaciSavSanducicProcitanim(doAt, { keepalive: true }).catch(() => {
+        /* izlazak ne smije blokirati navigaciju */
+      });
+    }
+    // SPA: await PUT + sazetak (novije od doAt ostaju u badgeu; bez optimističnog brisanja).
+    if (opcije?.osvjeziBadge) {
+      void oznaciSavSanducicProcitanim(doAt).catch(() => {
+        /* badge se može osvježiti kasnije socketom */
+      });
+    }
   }
 
   async function obrisiSve(): Promise<void> {
@@ -194,11 +198,12 @@
   // Označi samo pri stvarnom izlasku s /obavijesti (ne pri ?id= deep-linku na istoj ruti).
   beforeNavigate(({ to }) => {
     if (to?.url.pathname === '/obavijesti') return;
-    oznaciPregledanePriIzlasku({ keepalive: false });
+    oznaciPregledanePriIzlasku({ osvjeziBadge: true });
   });
 
   onDestroy(() => {
-    oznaciPregledanePriIzlasku({ keepalive: true });
+    // Rezerva za hard unload (tab close) ako beforeNavigate nije stigao.
+    oznaciPregledanePriIzlasku();
   });
 </script>
 

@@ -1146,7 +1146,8 @@
   );
 
   /**
-   * Cold-open samo uz prazan store. Pri promjeni rute očisti naslijeđeni partijaNedostupna.
+   * Cold-open uz prazan store ili završeni ostatak; živa druga partija ide u izlazni UI.
+   * Pri promjeni rute očisti naslijeđeni partijaNedostupna.
    */
   let coldOpenSyncRutaId: string | null = null;
   let prethodnaRutaZaNedostupnost: string | undefined;
@@ -1164,7 +1165,8 @@
     const rutaId = partijaId;
     if (!rutaId) return;
     if (prikazRutePartije !== 'nepoznato') return;
-    if (stanje.partijaId) return;
+    // Živa druga partija: ne syncaj (storeDrugaZivaPartija već diže izlazni UI).
+    if (stanje.partijaId && !stanje.kraj) return;
     if (stanjeVeze.stanje !== 'spremno' && stanjeVeze.stanje !== 'nepoznato') return;
     if (!dohvatiSocket()?.connected) return;
     if (coldOpenSyncRutaId === rutaId) return;

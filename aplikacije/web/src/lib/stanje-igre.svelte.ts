@@ -1071,13 +1071,15 @@ export function zatraziSinkronizacijuPartije(opcije?: {
 }
 
 /**
- * Cold-open `/partija/[id]` bez lokalnog storea: korelirani sync po id-u rute.
+ * Cold-open `/partija/[id]` kad store nema tu partiju: korelirani sync po id-u rute.
  * NEMA_PARTIJE → partijaNedostupna (bez 3 s heuristike).
- * Ne zvati dok store drži drugu živu partiju — to bi prekinulo aktivni sync.
+ * Ne zvati dok store drži drugu živu (bez kraja) partiju — to bi prekinulo aktivni sync.
+ * Završeni ostatak u storeu smije syncati drugu rutu.
  */
 export function zatraziSinkronizacijuRutePartije(rutaPartijaId: string): void {
   if (!rutaPartijaId || napustioPartiju) return;
-  if (stanje.partijaId) return;
+  if (stanje.partijaId === rutaPartijaId) return;
+  if (stanje.partijaId && !stanje.kraj) return;
   const socket = dohvatiSocket();
   void sinkronizirajPartiju({
     socket,

@@ -122,6 +122,19 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
     ).toBe('zavrsena_info');
   });
 
+  it('završeni ostatak druge partije ostaje nepoznato dok cold-open sync ne odluči', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'A',
+        stanjePartijaId: 'B',
+        krajPartijaId: 'B',
+        prikaziRezultate: false,
+        poznatoZavrsena: false,
+        partijaNedostupna: false,
+      }),
+    ).toBe('nepoznato');
+  });
+
   it('poznato završena ima prednost nad zastavicom nedostupnosti', () => {
     expect(
       odlukaPrikazaRutePartije({
