@@ -386,6 +386,8 @@ interface StanjeStola {
   izborUToku: boolean; // true dok sustav bira rijec za otvaranje runde (RS: nitko ne moze igrati)
   izborHandle: SatHandle | null;
   istekIzboraIso: string | null;
+  /** #188: tko će biti na potezu nakon otvaranja runde (null kad nema najave / izvan izbora). */
+  sljedeciNaPotezuId: string | null;
   /** Trening/Izazov: Client Ready prije početnog odbrojavanja (#177). */
   fazaPocetka: FazaPocetkaPartije;
   /** Jednom true nakon objave autoritativnog pocetakIso — sprječava ponovni start. */
@@ -1178,6 +1180,9 @@ export function stvoriUpraviteljPartija(
       eliminacije: stanje.eliminacije,
       sustavBiraRijec: stanje.izborUToku,
       istekIzboraIso: stanje.istekIzboraIso,
+      ...(stanje.izborUToku && stanje.sljedeciNaPotezuId
+        ? { sljedeciNaPotezuId: stanje.sljedeciNaPotezuId }
+        : {}),
       ...(stanje.kontekst === 'trening' || stanje.kontekst === 'izazov'
         ? { fazaPocetka: stanje.fazaPocetka }
         : {}),
@@ -1396,6 +1401,9 @@ export function stvoriUpraviteljPartija(
               prazneCinjenice(),
             ),
           }
+        : {}),
+      ...(stanje.sljedeciNaPotezuId
+        ? { sljedeciNaPotezuId: stanje.sljedeciNaPotezuId }
         : {}),
     };
   }
@@ -1742,6 +1750,7 @@ export function stvoriUpraviteljPartija(
       izborUToku: true, // do prve riječi sustava potezi nisu mogući
       izborHandle: null,
       istekIzboraIso: null,
+      sljedeciNaPotezuId: prviIgracId,
       fazaPocetka: kontekst === 'trening' || kontekst === 'izazov' ? 'priprema' : 'odbrojavanje',
       pocetakOdbrojavanjaObjavljen: false,
       clientReadyPrihvatljiv: false,
@@ -2539,6 +2548,11 @@ export function stvoriUpraviteljPartija(
     if (stanje.timerHandle) sat.otkazi(stanje.timerHandle);
     stanje.timerHandle = null;
     if (stanje.izborHandle) sat.otkazi(stanje.izborHandle); // moze se dogoditi ako netko napusti partiju dok sustav vec bira
+    // #188: izračunaj sljedećeg prije brisanja napadača — ista formula kao objaviRijecSustava.
+    const kandidatSljedeceg = napadac
+      ? (sljedeciAktivni(stanje, napadac) ?? napadac)
+      : stanje.naPotezuId;
+    stanje.sljedeciNaPotezuId = stanje.aktivni.size >= 2 ? kandidatSljedeceg : null;
     stanje.izborUToku = true;
     stanje.napadacId = null;
     stanje.istekIzboraIso = izvorniRok || new Date(sat.sada() + trajanje).toISOString();
@@ -2546,6 +2560,9 @@ export function stvoriUpraviteljPartija(
     const poruka: SustavBiraRijec = {
       istekIzboraIso: stanje.istekIzboraIso,
       serverVrijemeIso: new Date(sat.sada()).toISOString(),
+      ...(stanje.sljedeciNaPotezuId
+        ? { sljedeciNaPotezuId: stanje.sljedeciNaPotezuId }
+        : {}),
       ...metaDogadaja(stanje),
     };
     io.to(SOBA_PARTIJE(stanje.partijaId)).emit('partija:sustav-bira-rijec', poruka);
@@ -2651,6 +2668,7 @@ export function stvoriUpraviteljPartija(
     stanje.zadnjaRijecVrsta = 'sustav_rijec';
     stanje.izborUToku = false;
     stanje.istekIzboraIso = null;
+    stanje.sljedeciNaPotezuId = null;
 
     stanje.redniBroj += 1;
     spremiPotezAkoTreba(stanje, {
@@ -4450,6 +4468,7 @@ export function stvoriUpraviteljPartija(
       izborUToku: true,
       izborHandle: null,
       istekIzboraIso: null,
+      sljedeciNaPotezuId: prviIgracId,
       fazaPocetka: 'odbrojavanje',
       pocetakOdbrojavanjaObjavljen: false,
       clientReadyPrihvatljiv: true,

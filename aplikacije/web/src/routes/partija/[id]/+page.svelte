@@ -95,6 +95,10 @@
   import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
   import { stvoriKontrolerSlanjaPoteza, TRAJANJE_CEKANJA_POTVRDE_MS } from '$lib/kontroler-slanja-poteza.js';
   import { trebaAutofokusPoteza } from '$lib/postavke-autofokus-poteza.js';
+  import {
+    trebaPrikazatiNajavuPrvogIgraca,
+    tekstNajavePrvogIgraca,
+  } from '$lib/najava-prvog-igraca.js';
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
@@ -1193,6 +1197,31 @@
   );
 
   const stagingOkruzenje = $derived($page.data.okruzenje === 'staging');
+  const brojAktivnihIgraca = $derived(
+    stanje.sjedala.filter((s) => !stanje.eliminacije.some((e) => e.igracId === s.igracId)).length,
+  );
+  const tekstNajavePrvog = $derived.by(() => {
+    const igracId = stanje.sljedeciNaPotezuId;
+    if (!igracId) return null;
+    if (
+      !trebaPrikazatiNajavuPrvogIgraca({
+        okruzenje: String($page.data.okruzenje ?? 'production'),
+        brojAktivnih: brojAktivnihIgraca,
+        zavrsena: Boolean(stanje.kraj) || stanje.statusSpremanja !== 'nije_zavrsena',
+      })
+    ) {
+      return null;
+    }
+    const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
+    const nadimak = sjedalo
+      ? (sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak)
+      : imeIgraca(igracId);
+    return tekstNajavePrvogIgraca({
+      igracId,
+      mojIgracId: stanje.mojIgracId,
+      nadimak,
+    });
+  });
   const botDebugKontekstOk = $derived(
     stanje.kontekst === 'javna' || stanje.kontekst === 'trening' || stanje.kontekst === 'izazov',
   );
@@ -3289,7 +3318,11 @@
           <p class="odbrojavanje-najava">Spremanje rezultata…</p>
         </div>
       {:else if jePocetnoOdbrojavanje && rokPocetnogOdbrojavanja}
-        <PocetnoOdbrojavanje rokIso={rokPocetnogOdbrojavanja} partijaId={stanje.partijaId ?? ''} />
+        <PocetnoOdbrojavanje
+          rokIso={rokPocetnogOdbrojavanja}
+          partijaId={stanje.partijaId ?? ''}
+          tekstNajave={tekstNajavePrvog}
+        />
       {:else if jePripremaPocetka}
         <p
           class="priprema-partije"
@@ -3304,6 +3337,9 @@
             <p class="sustav-bira-obrazlozenje">
               {sazetakEliminacije(stanje.zadnjaEliminacija)}
             </p>
+          {/if}
+          {#if tekstNajavePrvog}
+            <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
           {/if}
           <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
         </div>
@@ -4662,6 +4698,13 @@
   .igrac-bod {
     display: inline;
     color: var(--boja-isticanje-slova);
+  }
+  .sustav-bira-najava {
+    margin: 0;
+    color: var(--boja-tekst-osnovni);
+    font-family: var(--font-naslov);
+    font-size: calc(var(--tekst-baza) * 1.2);
+    font-weight: 700;
   }
   .sustav-bira-tekst {
     margin: 0;

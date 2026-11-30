@@ -252,6 +252,8 @@ export interface PocetakPartije {
   izazov?: import('./izazovi.js').IzazovPartijaMeta;
   /** Početni napredak ciljeva (prazne činjenice) — UI uvjeta odmah pri startu. */
   goalProgress?: import('./izazovi.js').GoalProgressIzazova | null;
+  /** #188: tko igra prvi nakon otvaranja runde (najava tijekom odbrojavanja). */
+  sljedeciNaPotezuId?: string | null;
 }
 
 /**
@@ -303,6 +305,8 @@ export interface StanjePartije {
   eliminacije: Eliminacija[];
   sustavBiraRijec: boolean;
   istekIzboraIso: string | null;
+  /** #188: tko će biti na potezu nakon otvaranja runde (dok sustav bira / početni countdown). */
+  sljedeciNaPotezuId?: string | null;
   /** Reconnect: priprema dok nema roka početnog odbrojavanja (Trening/Izazov). */
   fazaPocetka?: FazaPocetkaPartije;
   zadnjaRijec: string | null;
@@ -578,6 +582,8 @@ export interface SustavBiraRijec {
   istekIzboraIso: string;
   /** Serverski wall-clock u trenutku emitiranja (#177). */
   serverVrijemeIso: string;
+  /** #188: najava — tko će biti na potezu nakon dodjele riječi (izostanak = nema najave). */
+  sljedeciNaPotezuId?: string | null;
   partijaId?: string;
   dogadajId?: string;
   verzijaStanja?: number;

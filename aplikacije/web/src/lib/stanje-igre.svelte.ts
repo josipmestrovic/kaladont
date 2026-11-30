@@ -67,6 +67,8 @@ interface StanjeIgre {
   obracunIskustva: ObracunIskustvaTijekomPartije | null;
   sustavBiraRijec: boolean;
   istekIzboraIso: string | null;
+  /** #188: tko će biti na potezu nakon otvaranja runde (najava). */
+  sljedeciNaPotezuId: string | null;
   /** Trening/Izazov Client Ready (#177). */
   fazaPocetka: 'priprema' | 'odbrojavanje' | null;
   zadnjaRijec: string | null;
@@ -131,6 +133,7 @@ const stanje = $state<StanjeIgre>({
   obracunIskustva: null,
   sustavBiraRijec: false,
   istekIzboraIso: null,
+  sljedeciNaPotezuId: null,
   fazaPocetka: null,
   zadnjaRijec: null,
   zadnjaRijecIgracId: null,
@@ -328,6 +331,11 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.zadnjaEliminacija = p.eliminacije.at(-1) ?? null;
   stanje.sustavBiraRijec = p.sustavBiraRijec;
   stanje.istekIzboraIso = p.istekIzboraIso;
+  if (p.sustavBiraRijec) {
+    stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId ?? stanje.sljedeciNaPotezuId;
+  } else {
+    stanje.sljedeciNaPotezuId = null;
+  }
   if (p.fazaPocetka) {
     stanje.fazaPocetka = p.fazaPocetka;
   } else if (p.runda === 0 && !p.istekIzboraIso && (p.kontekst === 'trening' || p.kontekst === 'izazov')) {
@@ -578,6 +586,7 @@ export function pokreniSlusateljeIgre(): void {
     }
     stanje.sustavBiraRijec = true;
     stanje.faza = 'sustav_bira';
+    if (p.sljedeciNaPotezuId) stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId;
     stanje.mod = p.mod ?? null;
     stanje.pravila = p.pravila ?? null;
     stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
@@ -852,6 +861,7 @@ export function pokreniSlusateljeIgre(): void {
     if (napustioPartiju) return;
     stanje.zadnjaNagrada = null;
     stanje.istekIzboraIso = p.istekIzboraIso;
+    if (p.sljedeciNaPotezuId) stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId;
     if (p.serverVrijemeIso) {
       stanje.serverVrijemeIso = p.serverVrijemeIso;
       biljeziPasivniServerVrijeme(p.serverVrijemeIso);
@@ -918,6 +928,7 @@ export function pokreniSlusateljeIgre(): void {
     stanje.sustavBiraRijec = false;
     stanje.pocetakPartijeIso = null;
     stanje.istekIzboraIso = null;
+    stanje.sljedeciNaPotezuId = null;
     stanje.turnToken = p.turnToken ?? null;
     stanje.naPotezuId = p.naPotezuId;
     stanje.trazenaSlova = p.trazenaSlova;
@@ -949,6 +960,7 @@ export function pokreniSlusateljeIgre(): void {
     stanje.ponistenaPoruka = null;
     stanje.statusSpremanja = 'rezultati_spremljeni';
     stanje.pocetakPartijeIso = null;
+    stanje.sljedeciNaPotezuId = null;
     // Dohvati izazovTerminal / konačni goalProgress za rezultatski ekran.
     if (p.kontekst === 'izazov') socket.emit('partija:stanje');
   });
@@ -1108,6 +1120,7 @@ export function napustiLokalnuPartiju(): void {
   stanje.obracunIskustva = null;
   stanje.sustavBiraRijec = false;
   stanje.istekIzboraIso = null;
+  stanje.sljedeciNaPotezuId = null;
   stanje.fazaPocetka = null;
   stanje.zadnjaRijec = null;
   stanje.zadnjaRijecIgracId = null;
