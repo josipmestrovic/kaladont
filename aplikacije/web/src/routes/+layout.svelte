@@ -1,9 +1,14 @@
 <script lang="ts">
   import '../app.css';
   import { onMount } from 'svelte';
-  import { afterNavigate, beforeNavigate } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { navigating, page } from '$app/stores';
-  import { pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
+  import { pokreniSlusateljeIgre, dohvatiStanjeIgre } from '$lib/stanje-igre.svelte.js';
+  import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
+  import {
+    izvuciPartijaIdIzPutanje,
+    odlukaPovratka,
+  } from '$lib/politika-povratka.js';
   import { inicijalizirajGostSesiju } from '$lib/identitet.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
   import { pokreniObavijestiDostignuca } from '$lib/obavijesti-dostignuca.svelte.js';
@@ -52,8 +57,28 @@
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
   }
 
-  beforeNavigate(({ from, to }) => {
+  beforeNavigate(({ from, to, type, cancel }) => {
     if (from && to) prethodnaPutanja = from.url.pathname;
+
+    // #208: presretni povijesni povratak prije mount side-effecta (/red join, interstitial).
+    if (!to || type !== 'popstate') return;
+    const igra = dohvatiStanjeIgre();
+    const odrediste = to.url.pathname;
+    const partijaId = izvuciPartijaIdIzPutanje(odrediste);
+    const aktivnaPartijaId =
+      igra.partijaId && !igra.kraj && igra.statusSpremanja === 'nije_zavrsena'
+        ? igra.partijaId
+        : null;
+    const odluka = odlukaPovratka({
+      tip: type,
+      odredistePathname: odrediste,
+      poznatoZavrsenaPartija: partijaId ? jePartijaPoznatoZavrsena(partijaId) : false,
+      aktivnaPartijaId,
+    });
+    if (odluka === 'preusmjeri_naslovnica') {
+      cancel();
+      void goto('/', { replaceState: true });
+    }
   });
 
   afterNavigate(({ to, type }) => {

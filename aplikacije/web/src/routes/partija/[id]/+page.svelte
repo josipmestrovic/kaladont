@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { beforeNavigate, goto, pushState } from '$app/navigation';
+  import { beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
@@ -1683,8 +1683,9 @@
   });
 
   // Linkovi s rezultata ove rute: zapamti kraj; očisti store samo ako je to ista partija.
-  // #200: /obavijesti je privremeni izlet — zadrži kraj za Back na rezultate.
-  // Back rješava naPopstateZastite — ne cancelati popstate ovdje.
+  // #200: /obavijesti privremeno zadrži kraj u storeu (prikaz sandučića).
+  // #208: Back s Obavijesti na završenu partiju hvata layout politika → naslovnica.
+  // Lokalni popstate (fokus/igra/rezultati) rješava naPopstateZastite.
   beforeNavigate(({ type, to }) => {
     if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
     const rutaId = partijaId;
@@ -3381,15 +3382,14 @@
                       queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
                       return;
                     }
-                    // Ručni blur (tipkovnica zatvorena): skini fokus entry s history stacka.
+                    // Ručni blur (tipkovnica zatvorena): zamijeni fokus entry SvelteKit API-jem (#208).
                     if (
                       mobilniZaslon() &&
                       zastitaPovijesti === 'fokus' &&
                       !zatvaramFokusBezPovijesti
                     ) {
-                      ignorirajSljedeciPopstate = true;
                       zastitaPovijesti = 'igra';
-                      history.back();
+                      replaceState('', { [KLJUC_ZASTITE]: 'igra' });
                     }
                   }}
                   oninput={(event) => { if (!(event instanceof InputEvent) || !event.isComposing) normalizirajUnos(event.currentTarget); }}
