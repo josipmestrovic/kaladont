@@ -1604,13 +1604,6 @@
     if (typeof history === 'undefined') return;
     if (!opcije?.sviZasloni && !mobilniZaslon()) return;
     if (zastitaPovijesti === razina) return;
-    // #208: rezultati ne guraju shallow zapis — inače Obavijesti→Back→naslovnica
-    // ostavlja /partija ispod home (layout replaceState zamijeni samo gornji zapis).
-    // Back sa rezultata hvata layout politika (poznato završena → naslovnica).
-    if (razina === 'rezultati') {
-      zastitaPovijesti = razina;
-      return;
-    }
     // SvelteKit pushState — ne dirati history.pushState (kvari router state).
     pushState('', { [KLJUC_ZASTITE]: razina });
     zastitaPovijesti = razina;

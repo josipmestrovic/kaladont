@@ -136,7 +136,10 @@
     if (!to) return;
     if (preusmjeriNaslovnicuNakonPopstate) {
       preusmjeriNaslovnicuNakonPopstate = false;
-      void goto('/', { replaceState: true });
+      // Macrotask: pusti SvelteKit da završi popstate commit prije zamjene.
+      setTimeout(() => {
+        void goto('/', { replaceState: true });
+      }, 0);
       return;
     }
     const novaPutanja = putanja(to);
