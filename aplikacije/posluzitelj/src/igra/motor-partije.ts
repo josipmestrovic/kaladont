@@ -3253,6 +3253,8 @@ export function stvoriUpraviteljPartija(
       if (stop && stop.zaustavi) stanje.izazovPendingStopRazlog = stop.razlog;
     }
     const rijetkaTier = frekvencija === 0 && brojGrafema >= 4 ? 0 : typeof frekvencija === 'number' && frekvencija <= 9 ? 1 : typeof frekvencija === 'number' && frekvencija <= 99 ? 2 : null;
+    // Snapshot prije upisa — inače izracunajNagraduZaRijec ne vidi nove grupe (#189).
+    const vecNagradeneGrupePrijePoteza = new Set(grupeIgraca.keys());
     for (const grupa of noveGrupe) grupeIgraca.set(grupa, rijetkaTier);
     const duljinaZaOznaku = tierDuljineIskustva(rijecNormalizirana);
     const rijetkostZaOznaku = tierRijetkostiIskustva(frekvencija, brojGrafema);
@@ -3339,7 +3341,12 @@ export function stvoriUpraviteljPartija(
     }
 
     if (kolekcijaAktivna && typeof frekvencija === 'number') {
-      nagrada = izracunajNagraduZaRijec(rijecNormalizirana, frekvencija, grupe, new Set(grupeIgraca.keys()));
+      nagrada = izracunajNagraduZaRijec(
+        rijecNormalizirana,
+        frekvencija,
+        grupe,
+        vecNagradeneGrupePrijePoteza,
+      );
       if (nagrada) {
         nagrada.otkljucano = [...grupeIgraca.values()].filter((vrijednost) => vrijednost !== null).length;
         nagrada.ukupno = nagrada.kategorija === 'rijetke'

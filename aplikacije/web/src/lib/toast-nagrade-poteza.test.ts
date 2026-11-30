@@ -9,8 +9,12 @@ import {
   toastNagradeJeVidljiv,
 } from './toast-nagrade-poteza.js';
 
-const sadrzaj = { retci: ['Bravo! Odigrao si dugu riječ!'] };
-const kolekcija = { retci: ['Riječ ‘x’ dodana je u tvoju kolekciju!'] };
+const sadrzaj = {
+  retci: [{ vrsta: 'kategorija' as const, tekst: 'Bravo! Odigrao si dugu riječ!' }],
+};
+const kolekcija = {
+  retci: [{ vrsta: 'kolekcija' as const, tekst: 'Riječ ‘x’ dodana je u tvoju kolekciju!' }],
+};
 
 describe('kontroler toast-a nagrade', () => {
   it('prikazuje odmah izvan mobilnog fokusa i traje 5 s', () => {
@@ -51,8 +55,8 @@ describe('kontroler toast-a nagrade', () => {
     stanje = pauzirajToastNagradeZaFokus(stanje, t0 + 1_000);
     stanje = prijaviSadrzajToastaNagrade(stanje, kolekcija, true, t0 + 1_500);
     expect(stanje.sadrzaj?.retci).toEqual([
-      'Bravo! Odigrao si dugu riječ!',
-      'Riječ ‘x’ dodana je u tvoju kolekciju!',
+      { vrsta: 'kolekcija', tekst: 'Riječ ‘x’ dodana je u tvoju kolekciju!' },
+      { vrsta: 'kategorija', tekst: 'Bravo! Odigrao si dugu riječ!' },
     ]);
     expect(stanje.osvjezenTijekomFokusa).toBe(true);
 

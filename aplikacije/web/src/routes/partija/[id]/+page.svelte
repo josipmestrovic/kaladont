@@ -2888,8 +2888,8 @@
       aria-live="polite"
       data-testid="toast-nagrade-poteza"
     >
-      {#each toastNagrade.sadrzaj.retci as redak, indeks (`${indeks}-${redak}`)}
-        <p>{redak}</p>
+      {#each toastNagrade.sadrzaj.retci as redak (`${redak.vrsta}-${redak.tekst}`)}
+        <p class:toast-nagrade-kolekcija={redak.vrsta === 'kolekcija'} class:toast-nagrade-kategorija={redak.vrsta === 'kategorija'}>{redak.tekst}</p>
       {/each}
     </div>
   {/if}
@@ -3511,9 +3511,6 @@
     border-radius: 10px;
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
-    color: var(--boja-isticanje-tekst);
-    font-size: var(--tekst-baza);
-    font-weight: 700;
     text-align: center;
     pointer-events: none;
     animation: ulaz-toasta-nagrade 320ms cubic-bezier(.2, .8, .2, 1);
@@ -3523,9 +3520,21 @@
   }
   .toast-nagrade-poteza p + p {
     margin-top: 4px;
-    color: var(--boja-tekst-osnovni);
+  }
+  .toast-nagrade-kolekcija {
+    color: var(--boja-isticanje-tekst);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
+  }
+  .toast-nagrade-kategorija {
+    color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-sitni);
     font-weight: 600;
+  }
+  .toast-nagrade-poteza:not(:has(.toast-nagrade-kolekcija)) .toast-nagrade-kategorija {
+    color: var(--boja-isticanje-tekst);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
   }
   @keyframes ulaz-toasta-nagrade {
     0% { opacity: 0; transform: translateX(-50%) translateY(-16px); }
