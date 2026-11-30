@@ -126,3 +126,34 @@ export function akcijaNakonPregledaZavrsenePartije(ulaz: {
     emitirajIzadji: storeJeOvaPartija,
   };
 }
+
+/**
+ * #187: prazan sync (NEMA_PARTIJE) ne smije dignuti „Igra više nije dostupna”
+ * kad već imamo lokalni kraj ili sesijski zapis završene partije.
+ */
+export function trebaPostavitiPartijuNedostupnu(ulaz: {
+  syncPartijaId: string;
+  lokalniKrajPartijaId?: string | null;
+  /** Ako je zadano, ne čitaj session; inače koristi jePartijaPoznatoZavrsena. */
+  poznatoZavrsena?: boolean;
+}): boolean {
+  if (!ulaz.syncPartijaId) return true;
+  if (ulaz.lokalniKrajPartijaId === ulaz.syncPartijaId) return false;
+  const poznato =
+    ulaz.poznatoZavrsena !== undefined
+      ? ulaz.poznatoZavrsena
+      : jePartijaPoznatoZavrsena(ulaz.syncPartijaId);
+  if (poznato) return false;
+  return true;
+}
+
+/**
+ * #200: privremeni izlet u Obavijesti ne smije obrisati `stanje.kraj`.
+ * Ostali odlasci zadržavaju postojeće čišćenje.
+ */
+export function trebaOcistitiStorePriNavigaciji(ulaz: {
+  odredistePathname: string | null | undefined;
+}): boolean {
+  if (!ulaz.odredistePathname) return true;
+  return ulaz.odredistePathname !== '/obavijesti';
+}

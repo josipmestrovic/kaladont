@@ -11,6 +11,7 @@
     jePartijaPoznatoZavrsena,
     odlukaPrikazaRutePartije,
     oznaciPartijuZavrsenom,
+    trebaOcistitiStorePriNavigaciji,
   } from '$lib/zavrsene-partije.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
@@ -1627,6 +1628,7 @@
   });
 
   // Linkovi s rezultata ove rute: zapamti kraj; očisti store samo ako je to ista partija.
+  // #200: /obavijesti je privremeni izlet — zadrži kraj za Back na rezultate.
   // Back rješava naPopstateZastite — ne cancelati popstate ovdje.
   beforeNavigate(({ type, to }) => {
     if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
@@ -1636,6 +1638,7 @@
       oznaciPartijuZavrsenom(rutaId);
     }
     if (!to || to.url.pathname.startsWith('/partija/')) return;
+    if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
     const akcija = akcijaNakonPregledaZavrsenePartije({
       zavrsenaPartijaId: rutaId,
       stanjePartijaId: stanje.partijaId,
@@ -2595,6 +2598,31 @@
       </li>
     {/each}
   </ol>
+  {#if jeTrening}
+    <div class="kraj-akcije">
+      <a
+        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
+        class="igraj-opet-gumb"
+        onclick={() => napustiNakonZavrsetka(partijaId)}
+      >Igraj novi trening</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
+    </div>
+  {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
+    {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
+    <div class="kraj-akcije">
+      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={() => napustiNakonZavrsetka(partijaId)}>Igraj ponovno</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
+    </div>
+  {:else}
+    <div class="kraj-akcije">
+      <a
+        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
+        class="igraj-opet-gumb"
+        onclick={() => napustiNakonZavrsetka(partijaId)}
+      >Igraj opet</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
+    </div>
+  {/if}
   {#if !jeTrening}
   <section class="ocjena-igre-zavrsna" aria-label="Ocjena igre">
     {#if stanje.kraj.jePrivatna || stanje.jePrivatna}
@@ -2788,31 +2816,6 @@
       <span>{tekstZavrsnogSazetka(brojSanducicSazetka)}</span>
       <a href="/obavijesti">Otvori</a>
     </p>
-  {/if}
-  {#if jeTrening}
-    <div class="kraj-akcije">
-      <a
-        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
-        class="igraj-opet-gumb"
-        onclick={() => napustiNakonZavrsetka(partijaId)}
-      >Igraj novi trening</a>
-      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
-    </div>
-  {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
-    {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
-    <div class="kraj-akcije">
-      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={() => napustiNakonZavrsetka(partijaId)}>Igraj ponovno</a>
-      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
-    </div>
-  {:else}
-    <div class="kraj-akcije">
-      <a
-        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
-        class="igraj-opet-gumb"
-        onclick={() => napustiNakonZavrsetka(partijaId)}
-      >Igraj opet</a>
-      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
-    </div>
   {/if}
   {#if !jeRegistriranKorisnik() && !stanje.kraj.jePrivatna && !stanje.jePrivatna && !jeTrening}
     <p class="gost-poruka">

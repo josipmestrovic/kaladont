@@ -27,6 +27,10 @@ import {
   sljedecaSpremnostPartije,
 } from './spremnost-partije.js';
 import { postaviSpremnostPartije, stanjeVeze } from './stanje-veze.svelte.js';
+import {
+  jePartijaPoznatoZavrsena,
+  trebaPostavitiPartijuNedostupnu,
+} from './zavrsene-partije.js';
 
 export type OdgovorPartijaStanje = {
   snimka: StanjePartije | null;
@@ -73,6 +77,8 @@ export async function sinkronizirajPartiju(ulaz: {
   partijaId: string;
   requestId?: string;
   aktivniTurnToken?: string | null;
+  /** #187: lokalni kraj iste partije — NEMA_PARTIJE nije „nedostupna”. */
+  lokalniKrajPartijaId?: string | null;
   naSnimku?: (snimka: StanjePartije) => void;
   naPotvrdu?: (potvrda: PotvrdaNaredbePoteza) => void;
   naOcistiNaredbu?: () => void;
@@ -144,7 +150,16 @@ export async function sinkronizirajPartiju(ulaz: {
         return { ok: false, odluka: null, odgovor };
       }
       if (odlukaAck.spremnost === 'nedostupna') {
-        postaviSpremnostPartije('nedostupna');
+        // #187: završeni lokalni rezultat / sesijski zapis ≠ stvarno nedostupna igra.
+        if (
+          trebaPostavitiPartijuNedostupnu({
+            syncPartijaId: ulaz.partijaId,
+            lokalniKrajPartijaId: ulaz.lokalniKrajPartijaId,
+            poznatoZavrsena: jePartijaPoznatoZavrsena(ulaz.partijaId),
+          })
+        ) {
+          postaviSpremnostPartije('nedostupna');
+        }
       } else {
         postaviSpremnostPartije(sljedecaSpremnostPartije({
           trenutna: stanjeVeze.spremnostPartije,

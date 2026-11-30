@@ -6,6 +6,8 @@ import {
   odlukaPrikazaRutePartije,
   oznaciPartijuZavrsenom,
   resetirajZavrsenePartijeZaTestove,
+  trebaOcistitiStorePriNavigaciji,
+  trebaPostavitiPartijuNedostupnu,
 } from './zavrsene-partije.js';
 
 describe('odlukaPrikazaRutePartije (#192)', () => {
@@ -152,5 +154,55 @@ describe('oznaciPartijuZavrsenom', () => {
     expect(jePartijaPoznatoZavrsena('p-4')).toBe(false);
     expect(jePartijaPoznatoZavrsena('p-5')).toBe(true);
     expect(jePartijaPoznatoZavrsena('p-44')).toBe(true);
+  });
+});
+
+describe('trebaPostavitiPartijuNedostupnu (#187)', () => {
+  afterEach(() => {
+    resetirajZavrsenePartijeZaTestove();
+  });
+
+  it('NEMA_PARTIJE uz lokalni kraj → ne nedostupna', () => {
+    expect(
+      trebaPostavitiPartijuNedostupnu({
+        syncPartijaId: 'p1',
+        lokalniKrajPartijaId: 'p1',
+        poznatoZavrsena: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('NEMA_PARTIJE uz sesijski zapis završene → ne nedostupna', () => {
+    oznaciPartijuZavrsenom('p1');
+    expect(
+      trebaPostavitiPartijuNedostupnu({
+        syncPartijaId: 'p1',
+        lokalniKrajPartijaId: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('stvarno nedostupna bez kraja → nedostupna', () => {
+    expect(
+      trebaPostavitiPartijuNedostupnu({
+        syncPartijaId: 'p1',
+        lokalniKrajPartijaId: null,
+        poznatoZavrsena: false,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('trebaOcistitiStorePriNavigaciji (#200)', () => {
+  it('odlazak na /obavijesti ne čisti store', () => {
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/obavijesti' })).toBe(false);
+  });
+
+  it('odlazak na naslovnu čisti store', () => {
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/' })).toBe(true);
+  });
+
+  it('nepoznato odredište čisti store', () => {
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: null })).toBe(true);
   });
 });
