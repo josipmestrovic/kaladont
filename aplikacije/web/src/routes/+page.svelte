@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { BROJ_AKTIVNIH_IZAZOVA } from 'zajednicko';
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
@@ -113,14 +113,8 @@
     }
     zagrijGameplayZvukove();
     postaviNamjeruUlaskaURed();
-    // #208: potroši ?igraj=1 iz historyja prije ulaska u red — Back ne smije ponoviti matchmaking.
-    if (opcije.izQueryja && $page.url.searchParams.get('igraj') === '1') {
-      const cista = new URL($page.url);
-      cista.searchParams.delete('igraj');
-      const putanja = `${cista.pathname}${cista.search}${cista.hash}` || '/';
-      replaceState(putanja, {});
-    }
-    void goto(putanjaBrzeIgre());
+    // #208: iz ?igraj=1 zamijeni history zapis — Back ne smije ponoviti deep-link matchmaking.
+    void goto(putanjaBrzeIgre(), opcije.izQueryja ? { replaceState: true } : undefined);
   }
 
   function naTreningKlik() {
@@ -159,17 +153,28 @@
     }
   }
 
+  let igrajQueryPotrosen = false;
+  function pokreniIgrajQueryAkoTreba() {
+    if (igrajQueryPotrosen) return;
+    if ($page.url.pathname !== '/') return;
+    if ($page.url.searchParams.get('igraj') !== '1') return;
+    igrajQueryPotrosen = true;
+    idiUBrzuIgru({ izQueryja: true });
+  }
+
   afterNavigate(({ from, to }) => {
     if (!to || to.url.pathname !== '/') return;
     // Povratak na `/` iz druge rute — forsaj da badgei nisu zastarjeli (npr. nakon prijave).
     if (from && from.url.pathname !== '/') {
       void osvjeziNaslovnicu({ forsaj: true });
     }
+    // ?igraj=1 i nakon klijentske navigacije na naslovnicu.
+    pokreniIgrajQueryAkoTreba();
   });
 
   onMount(() => {
     // ?igraj=1 → izravno Troboj / Brza igra (bez modala).
-    if ($page.url.searchParams.get('igraj') === '1') idiUBrzuIgru({ izQueryja: true });
+    pokreniIgrajQueryAkoTreba();
 
     const naIdentitet = () => {
       invalidirajNaslovnicaSazetak();
