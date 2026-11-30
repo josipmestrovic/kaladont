@@ -212,6 +212,8 @@
   /** #189: toast za potez / duge-rijetke / kolekciju (5 s, odgoda na mobilnom fokusu). */
   let toastNagrade = $state<StanjeKontroleraToastaNagrade>(praznoStanjeToastaNagrade());
   let toastNagradeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Kratki coalesce: rijec:otkljucana često stigne prije/poslije potez:prihvacen. */
+  let toastNagradeCoalesceTimer: ReturnType<typeof setTimeout> | null = null;
   let prethodnaNagradaToast: typeof stanje.zadnjaNagrada = null;
   let prethodnaOznakaPrihvacenogPotezaToast = -1;
   let prethodnaOznakaStavkiToast = -1;
@@ -583,6 +585,13 @@
     }
   }
 
+  function ocistiCoalesceToastaNagrade(): void {
+    if (toastNagradeCoalesceTimer) {
+      clearTimeout(toastNagradeCoalesceTimer);
+      toastNagradeCoalesceTimer = null;
+    }
+  }
+
   function rasporediIstekToastaNagrade(stanjeToasta: StanjeKontroleraToastaNagrade): void {
     ocistiTimerToastaNagrade();
     if (!toastNagradeJeVidljiv(stanjeToasta) || stanjeToasta.istekMs == null) return;
@@ -598,6 +607,29 @@
     rasporediIstekToastaNagrade(stanjeToasta);
   }
 
+  /** Jedan prikaz nakon što stignu i otključavanje i prihvaćeni potez (isti frame / ~50 ms). */
+  function zakaziToastNagradeZaVlastitiPotez(noviPotez: boolean): void {
+    ocistiCoalesceToastaNagrade();
+    toastNagradeCoalesceTimer = setTimeout(() => {
+      toastNagradeCoalesceTimer = null;
+      if (!jeAktualnaPartija()) return;
+      const sadrzaj = sastaviToastNagradePoteza({
+        nagrada: stanje.zadnjaNagrada,
+        otkljucavanje: stanje.otkljucavanjeRijeci,
+        stavke: stanje.stavkeIskustva,
+      });
+      if (sadrzaj) {
+        primijeniToastNagrade(
+          prijaviSadrzajToastaNagrade(toastNagrade, sadrzaj, uMobilnomFokusu, Date.now(), {
+            noviPotez,
+          }),
+        );
+      } else if (noviPotez) {
+        primijeniToastNagrade(praznoStanjeToastaNagrade());
+      }
+    }, 50);
+  }
+
   $effect(() => {
     if (stanje.partijaId !== prethodnaPartijaToastaNagrade) {
       prethodnaPartijaToastaNagrade = stanje.partijaId;
@@ -606,6 +638,7 @@
       prethodnaOznakaStavkiToast = stanje.oznakaStavkiIskustva;
       prethodnaOznakaOtkljucavanjaToast = stanje.oznakaOtkljucavanjaRijeci;
       prethodniMobilniFokusZaToast = uMobilnomFokusu;
+      ocistiCoalesceToastaNagrade();
       primijeniToastNagrade(praznoStanjeToastaNagrade());
       return;
     }
@@ -621,40 +654,16 @@
     prethodnaNagradaToast = stanje.zadnjaNagrada;
     prethodnaOznakaOtkljucavanjaToast = stanje.oznakaOtkljucavanjaRijeci;
 
-    // Vlastiti potez: oznaka poteza + stavke (prikaz XP-a) ili nagrada.
+    // Vlastiti potez: coalesce s rijec:otkljucana (često stiže prije prihvaćenog).
     const vlastitiPotez = noviPotez && (noveStavke || novaNagrada || Boolean(stanje.zadnjaNagrada));
     if (vlastitiPotez) {
-      const sadrzaj = sastaviToastNagradePoteza({
-        nagrada: stanje.zadnjaNagrada,
-        otkljucavanje: novoOtkljucavanje ? stanje.otkljucavanjeRijeci : null,
-        stavke: noveStavke ? stanje.stavkeIskustva : [],
-      });
-      if (sadrzaj) {
-        primijeniToastNagrade(
-          prijaviSadrzajToastaNagrade(toastNagrade, sadrzaj, uMobilnomFokusu, Date.now(), {
-            noviPotez: true,
-          }),
-        );
-      } else {
-        primijeniToastNagrade(praznoStanjeToastaNagrade());
-      }
+      zakaziToastNagradeZaVlastitiPotez(true);
       return;
     }
 
-    // Kasni rijec:otkljucana istog poteza — spoji u postojeći toast, ne gomilaj prethodne.
     if (novoOtkljucavanje && stanje.otkljucavanjeRijeci) {
-      const sadrzaj = sastaviToastNagradePoteza({
-        otkljucavanje: stanje.otkljucavanjeRijeci,
-        stavke: stanje.stavkeIskustva,
-        nagrada: stanje.zadnjaNagrada,
-      });
-      if (sadrzaj) {
-        primijeniToastNagrade(
-          prijaviSadrzajToastaNagrade(toastNagrade, sadrzaj, uMobilnomFokusu, Date.now(), {
-            noviPotez: false,
-          }),
-        );
-      }
+      // Pričekaj kratko potez:prihvacen; ako ne stigne, prikaži otključavanje samo.
+      zakaziToastNagradeZaVlastitiPotez(false);
     }
   });
 
@@ -2401,6 +2410,7 @@
 
   onDestroy(() => {
     if (odbijanjeGumbaTimeout) clearTimeout(odbijanjeGumbaTimeout);
+    ocistiCoalesceToastaNagrade();
     ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();
