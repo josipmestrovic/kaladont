@@ -252,6 +252,8 @@ export interface PocetakPartije {
   izazov?: import('./izazovi.js').IzazovPartijaMeta;
   /** Početni napredak ciljeva (prazne činjenice) — UI uvjeta odmah pri startu. */
   goalProgress?: import('./izazovi.js').GoalProgressIzazova | null;
+  /** #188: tko igra prvi nakon otvaranja runde (najava tijekom odbrojavanja). */
+  sljedeciNaPotezuId?: string | null;
 }
 
 /**
@@ -303,6 +305,8 @@ export interface StanjePartije {
   eliminacije: Eliminacija[];
   sustavBiraRijec: boolean;
   istekIzboraIso: string | null;
+  /** #188: tko će biti na potezu nakon otvaranja runde (dok sustav bira / početni countdown). */
+  sljedeciNaPotezuId?: string | null;
   /** Reconnect: priprema dok nema roka početnog odbrojavanja (Trening/Izazov). */
   fazaPocetka?: FazaPocetkaPartije;
   zadnjaRijec: string | null;
@@ -383,8 +387,19 @@ export interface PrihvacenPotez {
   nagrada: NagradaZaRijec | null;
   /** Autoritativne XP stavke koje je autor poteza upravo ostvario; nema konačnog obračuna. */
   iskustvo?: StavkaIskustva[];
+  /**
+   * Privatni feedback kolekcije/kategorija — samo lokalnom autoru poteza (#189).
+   * Protivnici ne smiju dobiti ovo polje.
+   */
+  otkljucavanje?: OtkljucavanjeRijeci | null;
   /** Efektivni rok sljedećeg igrača (posebno relevantno za Izazov 15/30). */
   trajanjePotezaSek?: number;
+  /**
+   * false = prihvaćena riječ bez igrivog poteza (mrtva/Kaladont/dokaz).
+   * true = stvarna predaja poteza sljedećem igraču.
+   * Nedostaje u starim payloadima — klijent tada koristi postojeću heuristiku.
+   */
+  predajePotez?: boolean;
   /** #142: izolacija partije / dedup efekata. */
   partijaId?: string;
   dogadajId?: string;
@@ -572,6 +587,8 @@ export interface SustavBiraRijec {
   istekIzboraIso: string;
   /** Serverski wall-clock u trenutku emitiranja (#177). */
   serverVrijemeIso: string;
+  /** #188: najava — tko će biti na potezu nakon dodjele riječi (izostanak = nema najave). */
+  sljedeciNaPotezuId?: string | null;
   partijaId?: string;
   dogadajId?: string;
   verzijaStanja?: number;

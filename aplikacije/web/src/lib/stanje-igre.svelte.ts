@@ -36,12 +36,13 @@ import {
   sinkronizirajPartiju,
 } from './sinkronizacija-partije.js';
 import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
-import { normalizirajIstekPotezaIso, timerAktivanIzSnimke } from './timer-poteza.js';
+import { jePrijelazBezPoteza, normalizirajIstekPotezaIso, timerAktivanIzSnimke } from './timer-poteza.js';
 import {
   dogadajPripadaAktivnojPartiji,
   trebamJednokratniEfekt,
   trebaPrimijenitiSnimku,
 } from './verzija-stanja-partije.js';
+import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 
 interface StanjeIgre {
   partijaId: string | null;
@@ -67,6 +68,8 @@ interface StanjeIgre {
   obracunIskustva: ObracunIskustvaTijekomPartije | null;
   sustavBiraRijec: boolean;
   istekIzboraIso: string | null;
+  /** #188: tko će biti na potezu nakon otvaranja runde (najava). */
+  sljedeciNaPotezuId: string | null;
   /** Trening/Izazov Client Ready (#177). */
   fazaPocetka: 'priprema' | 'odbrojavanje' | null;
   zadnjaRijec: string | null;
@@ -131,6 +134,7 @@ const stanje = $state<StanjeIgre>({
   obracunIskustva: null,
   sustavBiraRijec: false,
   istekIzboraIso: null,
+  sljedeciNaPotezuId: null,
   fazaPocetka: null,
   zadnjaRijec: null,
   zadnjaRijecIgracId: null,
@@ -288,9 +292,11 @@ function primijeniStanjePartije(p: StanjePartije): void {
   }
   if (odluka === 'ista_verzija') {
     // C05: ista verzija ne smije dirati turnToken/prefiks (unos); osvježi sat i terminal.
+    // #188: eliminacija + snimka mogu dijeliti verziju — ipak osvježi najavu.
     stanje.serverVrijemeIso = p.serverVrijemeIso;
     biljeziPasivniServerVrijeme(p.serverVrijemeIso);
     stanje.statusSpremanja = p.statusSpremanja;
+    osvjeziNajavuNaIstojVerziji(stanje, p);
     if (p.zavrsena) primijeniFazuIzSnimke(p);
     if (p.goalProgress) stanje.goalProgress = p.goalProgress;
     if (p.izazovTerminal) stanje.izazovTerminal = p.izazovTerminal;
@@ -328,6 +334,10 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.zadnjaEliminacija = p.eliminacije.at(-1) ?? null;
   stanje.sustavBiraRijec = p.sustavBiraRijec;
   stanje.istekIzboraIso = p.istekIzboraIso;
+  // Nedostajuće polje briše staru najavu — ne zadržavaj id iz prethodne runde/partije.
+  stanje.sljedeciNaPotezuId = p.sustavBiraRijec
+    ? (p.sljedeciNaPotezuId ?? null)
+    : null;
   if (p.fazaPocetka) {
     stanje.fazaPocetka = p.fazaPocetka;
   } else if (p.runda === 0 && !p.istekIzboraIso && (p.kontekst === 'trening' || p.kontekst === 'izazov')) {
@@ -578,6 +588,7 @@ export function pokreniSlusateljeIgre(): void {
     }
     stanje.sustavBiraRijec = true;
     stanje.faza = 'sustav_bira';
+    stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId ?? null;
     stanje.mod = p.mod ?? null;
     stanje.pravila = p.pravila ?? null;
     stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
@@ -703,7 +714,13 @@ export function pokreniSlusateljeIgre(): void {
       trajanjePotezaSek: p.trajanjePotezaSek ?? stanje.trajanjePotezaSek,
       faza: stanje.faza,
     });
-    const prijelazBezPoteza = !timerAktivan && stanje.trajanjePotezaSek !== 0 && rok === null;
+    // #178: predajePotez ima prednost; bez polja ostaje #142 F heuristika (timer ≠ 0).
+    const prijelazBezPoteza = jePrijelazBezPoteza({
+      predajePotez: p.predajePotez,
+      timerAktivan,
+      trajanjePotezaSek: p.trajanjePotezaSek ?? stanje.trajanjePotezaSek ?? 0,
+      istekPotezaIso: rok,
+    });
     // Red na mene = id match; prijelazBezPoteza samo sprečava lažni tvoj-red na ubojitoj riječi.
     const redDolaziNaMene = p.sljedeciId === stanje.mojIgracId;
     const mojSljedeciRed = redDolaziNaMene && !prijelazBezPoteza;
@@ -730,9 +747,10 @@ export function pokreniSlusateljeIgre(): void {
     let kaladontAplauz = false;
     if (mojPotez && dozvvoliEfekt) {
       prikaziStavkeIskustva(p.iskustvo ?? []);
-      // #159: nagradni efekti samo lokalnom autoru; Kaladont > duga/rijetka.
+      // #189: jedan burst iz autoritativnog potez:prihvacen (Kaladont > kategorija > kolekcija).
       const efekt = odrediEfektPrihvacenogPoteza(p.rijec, p.iskustvo ?? [], p.nagrada ?? null, {
         pravila: stanje.pravila,
+        novaOsnovnaRijec: Boolean(p.otkljucavanje?.novaOsnovnaRijec),
       });
       if (efekt) {
         pokreniKonfete(efekt.intenzitetKonfeta, efekt.vrsta === 'kaladont' ? 4_000 : 3_200);
@@ -844,8 +862,23 @@ export function pokreniSlusateljeIgre(): void {
 
   socket.on('partija:sustav-bira-rijec', (p) => {
     if (napustioPartiju) return;
+    if (
+      !smijePrimijenitiSustavBiraNajavu({
+        aktivnaPartijaId: stanje.partijaId,
+        dogadajPartijaId: p.partijaId,
+        lokalnaVerzija: stanje.verzijaStanja,
+        dogadajVerzija: p.verzijaStanja,
+      })
+    ) {
+      return;
+    }
+    if (p.verzijaStanja != null && p.verzijaStanja > stanje.verzijaStanja) {
+      stanje.verzijaStanja = p.verzijaStanja;
+    }
     stanje.zadnjaNagrada = null;
     stanje.istekIzboraIso = p.istekIzboraIso;
+    // Nedostajući id briše staru najavu (ne zadržavaj iz prethodne runde).
+    stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId ?? null;
     if (p.serverVrijemeIso) {
       stanje.serverVrijemeIso = p.serverVrijemeIso;
       biljeziPasivniServerVrijeme(p.serverVrijemeIso);
@@ -912,6 +945,7 @@ export function pokreniSlusateljeIgre(): void {
     stanje.sustavBiraRijec = false;
     stanje.pocetakPartijeIso = null;
     stanje.istekIzboraIso = null;
+    stanje.sljedeciNaPotezuId = null;
     stanje.turnToken = p.turnToken ?? null;
     stanje.naPotezuId = p.naPotezuId;
     stanje.trazenaSlova = p.trazenaSlova;
@@ -943,6 +977,7 @@ export function pokreniSlusateljeIgre(): void {
     stanje.ponistenaPoruka = null;
     stanje.statusSpremanja = 'rezultati_spremljeni';
     stanje.pocetakPartijeIso = null;
+    stanje.sljedeciNaPotezuId = null;
     // Dohvati izazovTerminal / konačni goalProgress za rezultatski ekran.
     if (p.kontekst === 'izazov') socket.emit('partija:stanje');
   });
@@ -953,6 +988,7 @@ export function pokreniSlusateljeIgre(): void {
 
   socket.on('rijec:otkljucana', (p) => {
     if (p.partijaId !== stanje.partijaId) return;
+    // Stanje za UI/kolekciju; toast i konfeti idu isključivo s potez:prihvacen (#189).
     stanje.otkljucavanjeRijeci = p;
     stanje.oznakaOtkljucavanjaRijeci += 1;
     if (timerNagradePoteza) clearTimeout(timerNagradePoteza);
@@ -978,26 +1014,36 @@ export function pokreniSlusateljeIgre(): void {
       partijaId: stanje.partijaId,
       requestId,
       aktivniTurnToken: stanje.turnToken,
+      lokalniKrajPartijaId: stanje.kraj?.partijaId ?? null,
       naSnimku: (snimka) => primijeniStanjePartije(snimka),
     });
   }
 
+  /** #187: nakon lokalnog kraja ne syncaj radi NEMA_PARTIJE bannera. */
+  function smijeSinkroniziratiZivuPartiju(): boolean {
+    if (!stanje.partijaId || napustioPartiju) return false;
+    if (stanje.kraj?.partijaId === stanje.partijaId) return false;
+    return true;
+  }
+
   socket.on('connect', () => {
     // Korelirani sync umjesto golog emita (#142 D); stari put ostaje na serveru.
-    if (stanje.partijaId) {
+    if (smijeSinkroniziratiZivuPartiju()) {
       oznaciSatZaOsvjezavanje();
       pokreniSinkronizacijuPartije();
-    } else socket.emit('partija:stanje');
+    } else if (!stanje.partijaId) {
+      socket.emit('partija:stanje');
+    }
   });
   if (socket.connected) {
-    if (stanje.partijaId) pokreniSinkronizacijuPartije();
-    else socket.emit('partija:stanje');
+    if (smijeSinkroniziratiZivuPartiju()) pokreniSinkronizacijuPartije();
+    else if (!stanje.partijaId) socket.emit('partija:stanje');
   }
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
-      if (!stanje.partijaId || napustioPartiju) return;
+      if (!smijeSinkroniziratiZivuPartiju()) return;
       if (!socket.connected) return; // ne ubijaj zdravu vezu; čekaj connect
       oznaciSatZaOsvjezavanje();
       pokreniSinkronizacijuPartije();
@@ -1021,6 +1067,25 @@ export function zatraziSinkronizacijuPartije(opcije?: {
     naSnimku: (snimka) => primijeniStanjePartije(snimka),
     naPotvrdu: opcije?.naPotvrdu,
     naOcistiNaredbu: opcije?.naOcistiNaredbu,
+  });
+}
+
+/**
+ * Cold-open `/partija/[id]` kad store nema tu partiju: korelirani sync po id-u rute.
+ * NEMA_PARTIJE → partijaNedostupna (bez 3 s heuristike).
+ * Ne zvati dok store drži drugu živu (bez kraja) partiju — to bi prekinulo aktivni sync.
+ * Završeni ostatak u storeu smije syncati drugu rutu.
+ */
+export function zatraziSinkronizacijuRutePartije(rutaPartijaId: string): void {
+  if (!rutaPartijaId || napustioPartiju) return;
+  if (stanje.partijaId === rutaPartijaId) return;
+  if (stanje.partijaId && !stanje.kraj) return;
+  const socket = dohvatiSocket();
+  void sinkronizirajPartiju({
+    socket,
+    partijaId: rutaPartijaId,
+    lokalniKrajPartijaId: stanje.kraj?.partijaId ?? null,
+    naSnimku: (snimka) => primijeniStanjePartije(snimka),
   });
 }
 
@@ -1102,6 +1167,7 @@ export function napustiLokalnuPartiju(): void {
   stanje.obracunIskustva = null;
   stanje.sustavBiraRijec = false;
   stanje.istekIzboraIso = null;
+  stanje.sljedeciNaPotezuId = null;
   stanje.fazaPocetka = null;
   stanje.zadnjaRijec = null;
   stanje.zadnjaRijecIgracId = null;

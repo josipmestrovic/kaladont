@@ -89,6 +89,8 @@ export function odlukaPrikazaRutePartije(ulaz: {
   krajPartijaId: string | null | undefined;
   prikaziRezultate: boolean;
   poznatoZavrsena: boolean;
+  /** Autoritativni NEMA_PARTIJE — napusti beskonačno „Učitavanje…”. */
+  partijaNedostupna?: boolean;
 }): PrikazRutePartije {
   const ruta = ulaz.rutaPartijaId;
   if (!ruta) return 'nepoznato';
@@ -99,6 +101,9 @@ export function odlukaPrikazaRutePartije(ulaz: {
   }
 
   if (ulaz.poznatoZavrsena) return 'zavrsena_info';
+
+  // Cold-open / nestala partija: autoritativni sync, ne klijentska heuristika.
+  if (ulaz.partijaNedostupna) return 'zavrsena_info';
 
   if (ulaz.stanjePartijaId === ruta) return 'aktivna';
 
@@ -125,4 +130,51 @@ export function akcijaNakonPregledaZavrsenePartije(ulaz: {
     ocistiLokalno: storeJeOvaPartija,
     emitirajIzadji: storeJeOvaPartija,
   };
+}
+
+/**
+ * #187: prazan sync (NEMA_PARTIJE) ne smije dignuti „Igra više nije dostupna”
+ * kad već imamo lokalni kraj ili sesijski zapis završene partije.
+ */
+export function trebaPostavitiPartijuNedostupnu(ulaz: {
+  syncPartijaId: string;
+  lokalniKrajPartijaId?: string | null;
+  /** Ako je zadano, ne čitaj session; inače koristi jePartijaPoznatoZavrsena. */
+  poznatoZavrsena?: boolean;
+}): boolean {
+  if (!ulaz.syncPartijaId) return true;
+  if (ulaz.lokalniKrajPartijaId === ulaz.syncPartijaId) return false;
+  const poznato =
+    ulaz.poznatoZavrsena !== undefined
+      ? ulaz.poznatoZavrsena
+      : jePartijaPoznatoZavrsena(ulaz.syncPartijaId);
+  if (poznato) return false;
+  return true;
+}
+
+/**
+ * #200: privremeni izlet u Obavijesti ne smije obrisati `stanje.kraj`.
+ * Ostali odlasci zadržavaju postojeće čišćenje.
+ */
+export function trebaOcistitiStorePriNavigaciji(ulaz: {
+  odredistePathname: string | null | undefined;
+}): boolean {
+  if (!ulaz.odredistePathname) return true;
+  return ulaz.odredistePathname !== '/obavijesti';
+}
+
+/**
+ * #187: klijentska heuristika (npr. 3 s neslaganja ruta↔store) ne smije
+ * proglasiti partiju nedostupnom — to radi samo autoritativni sync ACK
+ * (`postaviSpremnostPartije('nedostupna')` / NEMA_PARTIJE).
+ */
+export function smijeHeuristikaRuteProglasitiNedostupnom(ulaz: {
+  ocekivaniId: string | undefined;
+  stanjePartijaId: string | null;
+  socketSpremno: boolean;
+  /** Sync još traje ili se tek očekuje nakon reconnecta. */
+  syncUTijekuIliOcekivan?: boolean;
+}): boolean {
+  void ulaz;
+  return false;
 }

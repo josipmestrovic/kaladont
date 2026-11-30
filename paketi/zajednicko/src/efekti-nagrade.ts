@@ -32,14 +32,14 @@ export function normalizirajRijecZaEfekt(rijec: string): string {
 
 /**
  * Jedan nagradni efekt za potvrđeni potez lokalnog autora.
- * Kaladont ima prednost nad dugom/rijetkom (bez duplog okidanja).
+ * Kaladont > duga/rijetka > nova kolekcija (jedan burst, bez duplog okidanja).
  * U `dokazi_nastavak` riječ kaladont nije posebna — nema pljeska/konfeta Kaladonta.
  */
 export function odrediEfektPrihvacenogPoteza(
   rijec: string,
   stavke: readonly StavkaIskustva[],
   nagrada: NagradaZaRijec | null,
-  opcije?: { pravila?: string | null },
+  opcije?: { pravila?: string | null; novaOsnovnaRijec?: boolean },
 ): NagradniEfektPoteza | null {
   const normalizirana = normalizirajRijecZaEfekt(rijec);
   const kaladontNaPotezu =
@@ -58,8 +58,13 @@ export function odrediEfektPrihvacenogPoteza(
   if (nagrada?.intenzitet) {
     intenzitet = intenzitet ? jaciIntenzitet(intenzitet, nagrada.intenzitet) : nagrada.intenzitet;
   }
-  if (!intenzitet) return null;
-  return { vrsta: 'duza_rijetka', intenzitetKonfeta: intenzitet, zvuk: null };
+  if (intenzitet) {
+    return { vrsta: 'duza_rijetka', intenzitetKonfeta: intenzitet, zvuk: null };
+  }
+  if (opcije?.novaOsnovnaRijec) {
+    return { vrsta: 'duza_rijetka', intenzitetKonfeta: 'mali', zvuk: null };
+  }
+  return null;
 }
 
 /** Pljesak pobjede samo kad je lokalni ljudski igrač prvi. */

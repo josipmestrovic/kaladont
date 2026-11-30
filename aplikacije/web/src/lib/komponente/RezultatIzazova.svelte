@@ -299,6 +299,62 @@
     </section>
   {/if}
 
+  <div class="akcije kraj-akcije" class:ceka={navigacijaUTijeku}>
+    {#if uspjeh && sljedeci}
+      <a
+        class="igraj-opet-gumb"
+        class:onesposobljen={navigacijaUTijeku}
+        href={`/izazovi?zapocni=${sljedeci.id}&level=${sljedeci.level}`}
+        data-testid="izazov-sljedeci"
+        aria-disabled={navigacijaUTijeku}
+        tabindex={navigacijaUTijeku ? -1 : undefined}
+        onclick={(e) => {
+          if (navigacijaUTijeku) {
+            e.preventDefault();
+            return;
+          }
+          naNavigaciju();
+        }}
+      >
+        Igraj sljedeći izazov
+        <span class="podtekst">{sljedeci.naziv}</span>
+      </a>
+      <a class="sporedni-gumb" href={mapaHref} data-testid="izazov-odaberi" onclick={naNavigaciju}
+        >Svi izazovi</a
+      >
+      {#if challengeId && levelOdigranog != null}
+        <a
+          class="tercijarni"
+          href={`/izazovi?zapocni=${challengeId}&level=${levelOdigranog}`}
+          data-testid="izazov-ponovo"
+          onclick={naNavigaciju}>Igraj ponovno</a
+        >
+      {/if}
+    {:else if challengeId && levelOdigranog != null && !uspjeh}
+      <a
+        class="igraj-opet-gumb"
+        href={`/izazovi?zapocni=${challengeId}&level=${levelOdigranog}`}
+        data-testid="izazov-ponovo"
+        onclick={naNavigaciju}>Pokušaj ponovno</a
+      >
+      <a class="sporedni-gumb" href={mapaHref} data-testid="izazov-odaberi" onclick={naNavigaciju}
+        >Svi izazovi</a
+      >
+    {:else}
+      <a class="igraj-opet-gumb" href={mapaHref} data-testid="izazov-odaberi" onclick={naNavigaciju}
+        >Svi izazovi</a
+      >
+      {#if challengeId && levelOdigranog != null}
+        <a
+          class="sporedni-gumb"
+          href={`/izazovi?zapocni=${challengeId}&level=${levelOdigranog}`}
+          data-testid="izazov-ponovo"
+          onclick={naNavigaciju}>Igraj ponovno</a
+        >
+      {/if}
+    {/if}
+  </div>
+
   {#if goalProgress}
     <div class="uvjeti" data-testid="izazov-uvjeti-prelazak">
       <h3 class="uvjeti-naslov">Uvjeti za prelazak izazova</h3>
@@ -480,62 +536,6 @@
       <a href="/obavijesti">Otvori</a>
     </p>
   {/if}
-
-  <div class="akcije kraj-akcije" class:ceka={navigacijaUTijeku}>
-    {#if uspjeh && sljedeci}
-      <a
-        class="igraj-opet-gumb"
-        class:onesposobljen={navigacijaUTijeku}
-        href={`/izazovi?zapocni=${sljedeci.id}&level=${sljedeci.level}`}
-        data-testid="izazov-sljedeci"
-        aria-disabled={navigacijaUTijeku}
-        tabindex={navigacijaUTijeku ? -1 : undefined}
-        onclick={(e) => {
-          if (navigacijaUTijeku) {
-            e.preventDefault();
-            return;
-          }
-          naNavigaciju();
-        }}
-      >
-        Igraj sljedeći izazov
-        <span class="podtekst">{sljedeci.naziv}</span>
-      </a>
-      <a class="sporedni-gumb" href={mapaHref} data-testid="izazov-odaberi" onclick={naNavigaciju}
-        >Svi izazovi</a
-      >
-      {#if challengeId && levelOdigranog != null}
-        <a
-          class="tercijarni"
-          href={`/izazovi?zapocni=${challengeId}&level=${levelOdigranog}`}
-          data-testid="izazov-ponovo"
-          onclick={naNavigaciju}>Igraj ponovno</a
-        >
-      {/if}
-    {:else if challengeId && levelOdigranog != null && !uspjeh}
-      <a
-        class="igraj-opet-gumb"
-        href={`/izazovi?zapocni=${challengeId}&level=${levelOdigranog}`}
-        data-testid="izazov-ponovo"
-        onclick={naNavigaciju}>Pokušaj ponovno</a
-      >
-      <a class="sporedni-gumb" href={mapaHref} data-testid="izazov-odaberi" onclick={naNavigaciju}
-        >Svi izazovi</a
-      >
-    {:else}
-      <a class="igraj-opet-gumb" href={mapaHref} data-testid="izazov-odaberi" onclick={naNavigaciju}
-        >Svi izazovi</a
-      >
-      {#if challengeId && levelOdigranog != null}
-        <a
-          class="sporedni-gumb"
-          href={`/izazovi?zapocni=${challengeId}&level=${levelOdigranog}`}
-          data-testid="izazov-ponovo"
-          onclick={naNavigaciju}>Igraj ponovno</a
-        >
-      {/if}
-    {/if}
-  </div>
 
   {#if !jeRegistriranKorisnik()}
     <div class="gost" data-testid="izazov-gost-cta">

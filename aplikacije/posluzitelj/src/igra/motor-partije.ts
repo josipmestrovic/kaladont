@@ -49,6 +49,7 @@ import {
   osnovnaRijecIzGrupe,
   type PocetakPartije,
   type PrihvacenPotez,
+  type OtkljucavanjeRijeci,
   type Eliminacija,
   type KrajPartije,
   type SustavBiraRijec,
@@ -105,6 +106,7 @@ import {
   odrediMetuPosebneRijeci,
   sljedeciAktivniIza,
   trebaOtvoritiDokaz,
+  uskladiSljedeciNaPotezuNakonIspadanja,
   zrtvaMrtvihSlova,
 } from './odluke-pravila.js';
 import {
@@ -386,6 +388,8 @@ interface StanjeStola {
   izborUToku: boolean; // true dok sustav bira rijec za otvaranje runde (RS: nitko ne moze igrati)
   izborHandle: SatHandle | null;
   istekIzboraIso: string | null;
+  /** #188: tko će biti na potezu nakon otvaranja runde (null kad nema najave / izvan izbora). */
+  sljedeciNaPotezuId: string | null;
   /** Trening/Izazov: Client Ready prije početnog odbrojavanja (#177). */
   fazaPocetka: FazaPocetkaPartije;
   /** Jednom true nakon objave autoritativnog pocetakIso — sprječava ponovni start. */
@@ -1178,6 +1182,9 @@ export function stvoriUpraviteljPartija(
       eliminacije: stanje.eliminacije,
       sustavBiraRijec: stanje.izborUToku,
       istekIzboraIso: stanje.istekIzboraIso,
+      ...(stanje.izborUToku && stanje.sljedeciNaPotezuId
+        ? { sljedeciNaPotezuId: stanje.sljedeciNaPotezuId }
+        : {}),
       ...(stanje.kontekst === 'trening' || stanje.kontekst === 'izazov'
         ? { fazaPocetka: stanje.fazaPocetka }
         : {}),
@@ -1396,6 +1403,9 @@ export function stvoriUpraviteljPartija(
               prazneCinjenice(),
             ),
           }
+        : {}),
+      ...(stanje.sljedeciNaPotezuId
+        ? { sljedeciNaPotezuId: stanje.sljedeciNaPotezuId }
         : {}),
     };
   }
@@ -1742,6 +1752,7 @@ export function stvoriUpraviteljPartija(
       izborUToku: true, // do prve riječi sustava potezi nisu mogući
       izborHandle: null,
       istekIzboraIso: null,
+      sljedeciNaPotezuId: prviIgracId,
       fazaPocetka: kontekst === 'trening' || kontekst === 'izazov' ? 'priprema' : 'odbrojavanje',
       pocetakOdbrojavanjaObjavljen: false,
       clientReadyPrihvatljiv: false,
@@ -2539,6 +2550,11 @@ export function stvoriUpraviteljPartija(
     if (stanje.timerHandle) sat.otkazi(stanje.timerHandle);
     stanje.timerHandle = null;
     if (stanje.izborHandle) sat.otkazi(stanje.izborHandle); // moze se dogoditi ako netko napusti partiju dok sustav vec bira
+    // #188: izračunaj sljedećeg prije brisanja napadača — ista formula kao objaviRijecSustava.
+    const kandidatSljedeceg = napadac
+      ? (sljedeciAktivni(stanje, napadac) ?? napadac)
+      : stanje.naPotezuId;
+    stanje.sljedeciNaPotezuId = stanje.aktivni.size >= 2 ? kandidatSljedeceg : null;
     stanje.izborUToku = true;
     stanje.napadacId = null;
     stanje.istekIzboraIso = izvorniRok || new Date(sat.sada() + trajanje).toISOString();
@@ -2546,6 +2562,9 @@ export function stvoriUpraviteljPartija(
     const poruka: SustavBiraRijec = {
       istekIzboraIso: stanje.istekIzboraIso,
       serverVrijemeIso: new Date(sat.sada()).toISOString(),
+      ...(stanje.sljedeciNaPotezuId
+        ? { sljedeciNaPotezuId: stanje.sljedeciNaPotezuId }
+        : {}),
       ...metaDogadaja(stanje),
     };
     io.to(SOBA_PARTIJE(stanje.partijaId)).emit('partija:sustav-bira-rijec', poruka);
@@ -2651,6 +2670,7 @@ export function stvoriUpraviteljPartija(
     stanje.zadnjaRijecVrsta = 'sustav_rijec';
     stanje.izborUToku = false;
     stanje.istekIzboraIso = null;
+    stanje.sljedeciNaPotezuId = null;
 
     stanje.redniBroj += 1;
     spremiPotezAkoTreba(stanje, {
@@ -2729,6 +2749,18 @@ export function stvoriUpraviteljPartija(
     stanje.aktivni.delete(igracId);
     stanje.eliminirani.push(igracId);
     stanje.razloziEliminacije.set(igracId, razlog);
+
+    // #188: najavljeni igrač napustio tijekom izbora — uskladi s tko će otvoriti rundu.
+    if (stanje.izborUToku) {
+      stanje.sljedeciNaPotezuId = uskladiSljedeciNaPotezuNakonIspadanja({
+        izborUToku: true,
+        aktivni: stanje.aktivni,
+        poredak: stanje.sudionici.map((s) => s.igracId),
+        trenutniSljedeci: stanje.sljedeciNaPotezuId,
+        ispaoId: igracId,
+        naPotezuId: stanje.naPotezuId,
+      });
+    }
 
     if (razlog === 'kaladont') {
       dodajNapredakDostignuca(stanje, igracId, { kaladontZrtve: 1 });
@@ -2880,6 +2912,9 @@ export function stvoriUpraviteljPartija(
       if (sljedeci) {
         stanje.naPotezuId = sljedeci;
         noviTurnToken(stanje);
+        if (stanje.izborUToku && stanje.aktivni.size >= 2) {
+          stanje.sljedeciNaPotezuId = sljedeci;
+        }
         if (!stanje.izborUToku) postaviTimer(stanje);
         posaljiStanjeSvima(stanje);
         objaviPromjenuPoteza(stanje);
@@ -2887,7 +2922,11 @@ export function stvoriUpraviteljPartija(
       return;
     }
 
-    if (odluka.vrsta === 'nista') return;
+    if (odluka.vrsta === 'nista') {
+      // Najava se mogla promijeniti (napuštanje najavljenog tijekom izbora) — pošalji snimku.
+      if (stanje.izborUToku) posaljiStanjeSvima(stanje);
+      return;
+    }
 
     // otvoriRundu — sidro je uzročnik ili žrtva; objaviRijecSustava radi sljedeciAktivni.
     if (stanje.timerHandle) {
@@ -3215,6 +3254,8 @@ export function stvoriUpraviteljPartija(
       if (stop && stop.zaustavi) stanje.izazovPendingStopRazlog = stop.razlog;
     }
     const rijetkaTier = frekvencija === 0 && brojGrafema >= 4 ? 0 : typeof frekvencija === 'number' && frekvencija <= 9 ? 1 : typeof frekvencija === 'number' && frekvencija <= 99 ? 2 : null;
+    // Snapshot prije upisa — inače izracunajNagraduZaRijec ne vidi nove grupe (#189).
+    const vecNagradeneGrupePrijePoteza = new Set(grupeIgraca.keys());
     for (const grupa of noveGrupe) grupeIgraca.set(grupa, rijetkaTier);
     const duljinaZaOznaku = tierDuljineIskustva(rijecNormalizirana);
     const rijetkostZaOznaku = tierRijetkostiIskustva(frekvencija, brojGrafema);
@@ -3301,7 +3342,12 @@ export function stvoriUpraviteljPartija(
     }
 
     if (kolekcijaAktivna && typeof frekvencija === 'number') {
-      nagrada = izracunajNagraduZaRijec(rijecNormalizirana, frekvencija, grupe, new Set(grupeIgraca.keys()));
+      nagrada = izracunajNagraduZaRijec(
+        rijecNormalizirana,
+        frekvencija,
+        grupe,
+        vecNagradeneGrupePrijePoteza,
+      );
       if (nagrada) {
         nagrada.otkljucano = [...grupeIgraca.values()].filter((vrijednost) => vrijednost !== null).length;
         nagrada.ukupno = nagrada.kategorija === 'rijetke'
@@ -3351,18 +3397,24 @@ export function stvoriUpraviteljPartija(
         : frekvencija <= 9
           ? 'srednje_rijetka'
           : frekvencija <= 99 ? 'rijetka' : null;
-    if (gamifikacijaAktivna && (noveOsnovneRijeci.length > 0 || dugaKategorija || rijetkaKategorija)) {
-      izvorniSocket?.emit('rijec:otkljucana', {
-        partijaId: stanje.partijaId,
-        oblik: rijecNormalizirana,
-        osnovneRijeci: noveOsnovneRijeci,
-        novaOsnovnaRijec: noveOsnovneRijeci.length > 0,
-        dugaKategorija,
-        rijetkaKategorija,
-        noviDugiOblik,
-        noviRijetkiOblik,
-        iskustvo: stavkePotezaIskustva,
-      });
+    // Privatni feedback autora ide na potez:prihvacen.otkljucavanje (ne broadcast).
+    // rijec:otkljucana ostaje samo autoru radi kompatibilnosti starijeg stanja klijenta.
+    const otkljucavanjeZaAutora: OtkljucavanjeRijeci | null =
+      gamifikacijaAktivna && (noveOsnovneRijeci.length > 0 || dugaKategorija || rijetkaKategorija)
+        ? {
+            partijaId: stanje.partijaId,
+            oblik: rijecNormalizirana,
+            osnovneRijeci: noveOsnovneRijeci,
+            novaOsnovnaRijec: noveOsnovneRijeci.length > 0,
+            dugaKategorija,
+            rijetkaKategorija,
+            noviDugiOblik,
+            noviRijetkiOblik,
+            iskustvo: stavkePotezaIskustva,
+          }
+        : null;
+    if (otkljucavanjeZaAutora) {
+      izvorniSocket?.emit('rijec:otkljucana', otkljucavanjeZaAutora);
     }
 
     potrosiGrupe(stanje, rijecNormalizirana);
@@ -3408,11 +3460,13 @@ export function stvoriUpraviteljPartija(
         sljedeciId: cekateljId,
         turnToken: stanje.turnToken,
         istekPotezaIso: null,
+        predajePotez: false,
         serverVrijemeIso: new Date(sat.sada()).toISOString(),
         brojIskoristenih: stanje.brojOdigranih,
         streak: trenutniStreak,
         nagrada,
         iskustvo: stavkePotezaIskustva,
+        otkljucavanje: otkljucavanjeZaAutora,
       }, izvorniSocket);
       zakljuciDokazUspjehom(stanje);
       return;
@@ -3431,11 +3485,13 @@ export function stvoriUpraviteljPartija(
         sljedeciId: sljedeci,
         turnToken: stanje.turnToken,
         istekPotezaIso: null,
+        predajePotez: false,
         serverVrijemeIso: new Date(sat.sada()).toISOString(),
         brojIskoristenih: stanje.brojOdigranih,
         streak: trenutniStreak,
         nagrada,
         iskustvo: stavkePotezaIskustva,
+        otkljucavanje: otkljucavanjeZaAutora,
       }, izvorniSocket);
       obradiKaladontEfekt(stanje, igracId, prethodniNapadacId, rijecNormalizirana, brojAktivnihPrije);
       return;
@@ -3475,11 +3531,13 @@ export function stvoriUpraviteljPartija(
           sljedeciId: zrtva,
           turnToken: stanje.turnToken,
           istekPotezaIso: null,
+          predajePotez: false,
           serverVrijemeIso: new Date(sat.sada()).toISOString(),
           brojIskoristenih: stanje.brojOdigranih,
           streak: trenutniStreak,
           nagrada,
           iskustvo: stavkePotezaIskustva,
+          otkljucavanje: otkljucavanjeZaAutora,
         }, izvorniSocket);
         eliminirajIgraca(stanje, zrtva, razlogMrtvihSlova, undefined, {
           uzrocnikId: metaMrtvih.uzrocnikId,
@@ -3505,11 +3563,13 @@ export function stvoriUpraviteljPartija(
       turnToken: stanje.turnToken,
       istekPotezaIso: istekPotezaIso(stanje),
       timerAktivan: timerAktivanZaStol(stanje),
+      predajePotez: true,
       serverVrijemeIso: new Date(sat.sada()).toISOString(),
       brojIskoristenih: stanje.brojOdigranih,
       streak: trenutniStreak,
       nagrada,
       iskustvo: stavkePotezaIskustva,
+      otkljucavanje: otkljucavanjeZaAutora,
       trajanjePotezaSek: trajanjePotezaSekZaKlijenta(stanje),
     };
     emitirajPrihvacenPotezSvima(stanje, poruka, izvorniSocket);
@@ -3765,17 +3825,23 @@ export function stvoriUpraviteljPartija(
       povecajVerzijuStanja(stanje);
       Object.assign(poruka, metaDogadaja(stanje));
     }
+    // #189: otkljucavanje je privatno autoru — ostalima šaljemo payload bez tog polja.
+    const { otkljucavanje: _otkljucavanjePrivatno, ...javniPotez } = poruka;
+    void _otkljucavanjePrivatno;
     const poslaniSocketi = new Set<string>();
+    const emitZaIgraca = (socket: KaladontSocket, igracId: string) => {
+      const payload = igracId === poruka.igracId ? poruka : javniPotez;
+      socket.emit('potez:prihvacen', payload);
+      poslaniSocketi.add(socket.id);
+    };
     if (izvorniSocket) {
-      izvorniSocket.emit('potez:prihvacen', poruka);
-      poslaniSocketi.add(izvorniSocket.id);
+      emitZaIgraca(izvorniSocket, poruka.igracId);
     }
     for (const sudionik of stanje.sudionici) {
       if (partijaPoIgracu.get(sudionik.igracId) !== stanje.partijaId) continue;
       const socket = aktivneVeze.dohvatiSocket(sudionik.igracId);
       if (socket && !poslaniSocketi.has(socket.id)) {
-        socket.emit('potez:prihvacen', poruka);
-        poslaniSocketi.add(socket.id);
+        emitZaIgraca(socket, sudionik.igracId);
       }
     }
   }
@@ -4446,6 +4512,7 @@ export function stvoriUpraviteljPartija(
       izborUToku: true,
       izborHandle: null,
       istekIzboraIso: null,
+      sljedeciNaPotezuId: prviIgracId,
       fazaPocetka: 'odbrojavanje',
       pocetakOdbrojavanjaObjavljen: false,
       clientReadyPrihvatljiv: true,

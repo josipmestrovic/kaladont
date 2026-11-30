@@ -4,7 +4,8 @@
  */
 import { tekstSanducicToasta, type SanducicPorukaSazetak } from 'zajednicko';
 import { api } from './api.js';
-import { osigurajAuthToken } from './identitet.js';
+import { apiUrl } from './api-url.js';
+import { dohvatiAuthToken, osigurajAuthToken } from './identitet.js';
 import { dohvatiSocket } from './socket.js';
 
 const TRAJANJE_TOASTA_MS = 6000;
@@ -219,7 +220,27 @@ export async function oznaciSanducicProcitane(ids: string[]): Promise<void> {
   await osvjeziSazetakSanducica();
 }
 
-export async function oznaciSavSanducicProcitanim(doAt = new Date()): Promise<void> {
+export async function oznaciSavSanducicProcitanim(
+  doAt = new Date(),
+  opcije?: { keepalive?: boolean },
+): Promise<void> {
+  // onDestroy/unload: ne awaitaj osigurajAuthToken — inače fetch nikad ne krene.
+  // Ne diraj brojNeprocitanih ovdje — doAt može ostaviti novije poruke nepročitanima;
+  // badge osvježava sanducic:promjena / idući sazetak.
+  if (opcije?.keepalive) {
+    const token = dohvatiAuthToken();
+    if (!token) return;
+    void fetch(apiUrl('/sanducic/procitano-sve'), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ doAt: doAt.toISOString() }),
+      keepalive: true,
+    });
+    return;
+  }
   await api('/sanducic/procitano-sve', {
     method: 'POST',
     body: JSON.stringify({ doAt: doAt.toISOString() }),

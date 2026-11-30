@@ -6,6 +6,9 @@ import {
   odlukaPrikazaRutePartije,
   oznaciPartijuZavrsenom,
   resetirajZavrsenePartijeZaTestove,
+  smijeHeuristikaRuteProglasitiNedostupnom,
+  trebaOcistitiStorePriNavigaciji,
+  trebaPostavitiPartijuNedostupnu,
 } from './zavrsene-partije.js';
 
 describe('odlukaPrikazaRutePartije (#192)', () => {
@@ -92,6 +95,58 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
       }),
     ).toBe('aktivna');
   });
+
+  it('autoritativna nedostupnost napušta nepoznato učitavanje (#187 cold-open)', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'p1',
+        stanjePartijaId: null,
+        krajPartijaId: null,
+        prikaziRezultate: false,
+        poznatoZavrsena: false,
+        partijaNedostupna: true,
+      }),
+    ).toBe('zavrsena_info');
+  });
+
+  it('druga živa partija u storeu (kao partijaNedostupna) ne ostaje na učitavanju', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'A',
+        stanjePartijaId: 'B',
+        krajPartijaId: null,
+        prikaziRezultate: false,
+        poznatoZavrsena: false,
+        partijaNedostupna: true,
+      }),
+    ).toBe('zavrsena_info');
+  });
+
+  it('završeni ostatak druge partije ostaje nepoznato dok cold-open sync ne odluči', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'A',
+        stanjePartijaId: 'B',
+        krajPartijaId: 'B',
+        prikaziRezultate: false,
+        poznatoZavrsena: false,
+        partijaNedostupna: false,
+      }),
+    ).toBe('nepoznato');
+  });
+
+  it('poznato završena ima prednost nad zastavicom nedostupnosti', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'p1',
+        stanjePartijaId: null,
+        krajPartijaId: null,
+        prikaziRezultate: false,
+        poznatoZavrsena: true,
+        partijaNedostupna: true,
+      }),
+    ).toBe('zavrsena_info');
+  });
 });
 
 describe('akcijaNakonPregledaZavrsenePartije (#192)', () => {
@@ -152,5 +207,79 @@ describe('oznaciPartijuZavrsenom', () => {
     expect(jePartijaPoznatoZavrsena('p-4')).toBe(false);
     expect(jePartijaPoznatoZavrsena('p-5')).toBe(true);
     expect(jePartijaPoznatoZavrsena('p-44')).toBe(true);
+  });
+});
+
+describe('trebaPostavitiPartijuNedostupnu (#187)', () => {
+  afterEach(() => {
+    resetirajZavrsenePartijeZaTestove();
+  });
+
+  it('NEMA_PARTIJE uz lokalni kraj → ne nedostupna', () => {
+    expect(
+      trebaPostavitiPartijuNedostupnu({
+        syncPartijaId: 'p1',
+        lokalniKrajPartijaId: 'p1',
+        poznatoZavrsena: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('NEMA_PARTIJE uz sesijski zapis završene → ne nedostupna', () => {
+    oznaciPartijuZavrsenom('p1');
+    expect(
+      trebaPostavitiPartijuNedostupnu({
+        syncPartijaId: 'p1',
+        lokalniKrajPartijaId: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('stvarno nedostupna bez kraja → nedostupna', () => {
+    expect(
+      trebaPostavitiPartijuNedostupnu({
+        syncPartijaId: 'p1',
+        lokalniKrajPartijaId: null,
+        poznatoZavrsena: false,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('trebaOcistitiStorePriNavigaciji (#200)', () => {
+  it('odlazak na /obavijesti ne čisti store', () => {
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/obavijesti' })).toBe(false);
+  });
+
+  it('odlazak na naslovnu čisti store', () => {
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/' })).toBe(true);
+  });
+
+  it('nepoznato odredište čisti store', () => {
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: null })).toBe(true);
+  });
+});
+
+describe('smijeHeuristikaRuteProglasitiNedostupnom (#187)', () => {
+  it('neslaganje rute i storea uz spreman socket ne proglašava nedostupnost (spori sync)', () => {
+    expect(
+      smijeHeuristikaRuteProglasitiNedostupnom({
+        ocekivaniId: 'p1',
+        stanjePartijaId: null,
+        socketSpremno: true,
+        syncUTijekuIliOcekivan: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('čak i bez sync-a u tijeku heuristika sama ne smije proglasiti nedostupnost', () => {
+    expect(
+      smijeHeuristikaRuteProglasitiNedostupnom({
+        ocekivaniId: 'p1',
+        stanjePartijaId: 'druga',
+        socketSpremno: true,
+        syncUTijekuIliOcekivan: false,
+      }),
+    ).toBe(false);
   });
 });

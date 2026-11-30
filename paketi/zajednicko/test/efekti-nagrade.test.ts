@@ -84,6 +84,26 @@ describe('odrediEfektPrihvacenogPoteza', () => {
       zvuk: null,
     });
   });
+
+  it('nova osnovna riječ bez kategorije daje mali burst', () => {
+    expect(odrediEfektPrihvacenogPoteza('stol', [], null, { novaOsnovnaRijec: true })).toEqual({
+      vrsta: 'duza_rijetka',
+      intenzitetKonfeta: 'mali',
+      zvuk: null,
+    });
+  });
+
+  it('kategorija ima prednost nad samom kolekcijom (jedan burst)', () => {
+    expect(
+      odrediEfektPrihvacenogPoteza('carevina', [stavka('duge_rijeci', 20)], null, {
+        novaOsnovnaRijec: true,
+      }),
+    ).toEqual({
+      vrsta: 'duza_rijetka',
+      intenzitetKonfeta: 'srednji',
+      zvuk: null,
+    });
+  });
 });
 
 describe('trebaPljesakPobjede', () => {

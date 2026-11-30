@@ -1,9 +1,15 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { page } from '$app/stores';
   import { dohvatiSocket } from '$lib/socket.js';
   import Zanimljivosti from '$lib/komponente/Zanimljivosti.svelte';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
+  import {
+    igracAktivanZaNajavu,
+    trebaPrikazatiNajavuPrvogIgraca,
+    tekstNajavePrvogIgraca,
+  } from '$lib/najava-prvog-igraca.js';
   import {
     aktivirajAudio,
     otkaziZvukoveOdbrojavanja,
@@ -63,6 +69,34 @@
   const stanjeUskladjeno = $derived(stanje.mod === trazeneMod);
   const naslovLobbyja = 'Brza igra · Klasična pravila';
   const objasnjenjeLobbyja = 'Igra utječe na rang i mjesto na ljestvici.';
+  /** #188: ista najava kao na /partija — flag + serverski sljedeciNaPotezuId. */
+  const tekstNajavePrvog = $derived.by(() => {
+    if (countdown === null) return null;
+    const igracId = igra.sljedeciNaPotezuId;
+    if (!igracId) return null;
+    if (!igracAktivanZaNajavu(igracId, igra.eliminacije.map((e) => e.igracId))) return null;
+    const brojAktivnih = igra.sjedala.filter(
+      (s) => !igra.eliminacije.some((e) => e.igracId === s.igracId),
+    ).length;
+    if (
+      !trebaPrikazatiNajavuPrvogIgraca({
+        okruzenje: String($page.data.okruzenje ?? 'production'),
+        brojAktivnih: brojAktivnih > 0 ? brojAktivnih : brojIgraca,
+        zavrsena: Boolean(igra.kraj),
+      })
+    ) {
+      return null;
+    }
+    const sjedalo = igra.sjedala.find((s) => s.igracId === igracId);
+    const nadimak = sjedalo
+      ? (sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak)
+      : igracId;
+    return tekstNajavePrvogIgraca({
+      igracId,
+      mojIgracId: igra.mojIgracId,
+      nadimak,
+    });
+  });
 
   function najavaPocetkaZastarjela(pocetakIso: string): boolean {
     const delta = deltaDoIsoSesije(pocetakIso, performance.now());
@@ -341,6 +375,9 @@
 <main class="red-sadrzaj">
 {#if countdown !== null}
   <h1 aria-live="polite">Svi igrači su tu! Igra kreće za {countdown}…</h1>
+  {#if tekstNajavePrvog}
+    <p class="najava-prvog-igraca" data-testid="najava-prvog-igraca" aria-live="polite">{tekstNajavePrvog}</p>
+  {/if}
 {:else}
   <h1>Čekamo još {preostaloIgraca} {preostaloIgraca === 1 ? 'igrač' : 'igrača'}...</h1>
 {/if}
@@ -407,6 +444,12 @@
 {/if}
 
 <style>
+  .najava-prvog-igraca {
+    margin: 0 0 8px;
+    color: var(--boja-tekst-osnovni);
+    font-weight: 700;
+    text-align: center;
+  }
   .mjesta {
     list-style: none;
     padding: 0;

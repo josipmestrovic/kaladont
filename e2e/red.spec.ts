@@ -132,14 +132,15 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
     const yPrijavaRijeci = await y(stranica.getByText('Prijavi riječ').first());
     const yPrijavaIgraca = await y(stranica.getByText('Prijavi igrača').first());
 
-    expect(yPoredak).toBeLessThan(yOcjena);
+    // #187/#200: primarne CTA odmah ispod poretka; ostatak sažetka ispod CTA.
+    expect(yPoredak).toBeLessThan(yAkcije);
+    expect(yAkcije).toBeLessThan(yOcjena);
     expect(yOcjena).toBeLessThan(yXp);
     expect(yXp).toBeLessThan(yPohvala);
     expect(yPohvala).toBeLessThan(yDostignuca);
     expect(yDostignuca).toBeLessThan(yForma);
     expect(yForma).toBeLessThan(yKolekcija);
-    expect(yKolekcija).toBeLessThan(yAkcije);
-    expect(yAkcije).toBeLessThan(yPrijavaRijeci);
+    expect(yKolekcija).toBeLessThan(yPrijavaRijeci);
     expect(yPrijavaRijeci).toBeLessThan(yPrijavaIgraca);
 
     const pohvale = stranica.getByRole('region', { name: 'Pohvale ove igre' });
@@ -908,6 +909,7 @@ test('eliminator nakon kaladonta ostaje interaktivan i dobiva formu u novoj rund
             sljedeciId: zrtvaId,
             turnToken: 'test-token',
             istekPotezaIso: '',
+            predajePotez: false,
             serverVrijemeIso: new Date().toISOString(),
             brojIskoristenih: 3,
             streak: 2,
@@ -966,6 +968,96 @@ test('eliminator nakon kaladonta ostaje interaktivan i dobiva formu u novoj rund
     await expect(stranica.locator('.zona-poteza')).toBeVisible();
     await expect(stranica.getByRole('textbox', { name: /Dovrši riječ na/ })).toBeEnabled();
     await expect(stranica.locator('.igraci-red li.naPotezu .avatar-omot')).toBeVisible();
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
+
+test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', async ({ browser }) => {
+  const igraci = await stvoriIgrace(browser, 3);
+  try {
+    const stranica = igraci[0]!.stranica;
+    await stranica.setViewportSize({ width: 390, height: 844 });
+    await udjiUJavniRed(igraci);
+    await cekajIstuPartiju(igraci);
+
+    const mojIgracId = await stranica.evaluate(async () => {
+      const putanja = '/src/lib/stanje-igre.svelte.ts';
+      const { dohvatiStanjeIgre } = await import(putanja);
+      const stanje = dohvatiStanjeIgre();
+      // Reproducira timer-0 rupu: bez predajePotez bi heuristika propustila lažni red.
+      stanje.trajanjePotezaSek = 0;
+      stanje.naPotezuId = null;
+      return stanje.mojIgracId as string;
+    });
+
+    await stranica.evaluate(async (zrtvaId) => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      dohvatiSocket().emitEvent([
+        'potez:prihvacen',
+        {
+          igracId: 'protivnik-ubojita',
+          rijec: 'kaladont',
+          trazenaSlova: 'ka',
+          sljedeciId: zrtvaId,
+          turnToken: 'ubojita-token',
+          istekPotezaIso: null,
+          predajePotez: false,
+          trajanjePotezaSek: 0,
+          serverVrijemeIso: new Date().toISOString(),
+          brojIskoristenih: 4,
+          streak: 1,
+          nagrada: null,
+          dogadajId: 'e2e-178-prihvacen',
+          verzijaStanja: 9_001,
+        },
+      ]);
+    }, mojIgracId);
+
+    const prolazno = await stranica.evaluate(async () => {
+      const putanja = '/src/lib/stanje-igre.svelte.ts';
+      const { dohvatiStanjeIgre } = await import(putanja);
+      const stanje = dohvatiStanjeIgre();
+      return {
+        naPotezuId: stanje.naPotezuId,
+        mojIgracId: stanje.mojIgracId,
+        zadnjaRijec: stanje.zadnjaRijec,
+      };
+    });
+    expect(prolazno.naPotezuId).toBeNull();
+    expect(prolazno.zadnjaRijec).toBe('kaladont');
+    await expect(stranica.locator('.zona-poteza')).not.toHaveClass(/mobilni-potez/);
+    const unos = stranica.getByRole('textbox', { name: /Dovrši riječ|Pričekaj svoj red|Ispao si/ });
+    if (await unos.count()) {
+      await expect(unos.first()).not.toBeFocused();
+    }
+
+    await stranica.evaluate(async (zrtvaId) => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      socket.emitEvent([
+        'partija:eliminacija',
+        {
+          igracId: zrtvaId,
+          plasman: 3,
+          razlog: 'kaladont',
+          bodZa: 'protivnik-ubojita',
+          slova: null,
+          rijecUzrok: 'kaladont',
+          dogadajId: 'e2e-178-elim',
+          verzijaStanja: 9_002,
+        },
+      ]);
+      socket.emitEvent([
+        'partija:sustav-bira-rijec',
+        { istekIzboraIso: new Date(Date.now() + 8_000).toISOString() },
+      ]);
+    }, mojIgracId);
+
+    await expect(stranica.getByText(/Nova runda za:/)).toBeVisible();
+    await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
   } finally {
     await zatvoriIgrace(igraci);
   }

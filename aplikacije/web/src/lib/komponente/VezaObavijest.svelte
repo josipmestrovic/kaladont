@@ -12,8 +12,26 @@
   const prikaziIstekSesije = $derived(
     stanjeVeze.obavijestIstekaSesije || stanjeVeze.stanje === 'sesija_istekla',
   );
+
+  /** #187 / #192: završena ruta s rezultatom ili sesijskim zapisom — ne „nedostupna”. */
+  const zavrsenaRutaBezNedostupnosti = $derived((() => {
+    if (!$page.url.pathname.startsWith('/partija/') || $page.url.pathname.startsWith('/partija/arhiva/')) {
+      return false;
+    }
+    const ocekivaniId = $page.params.id;
+    if (!ocekivaniId) return false;
+    return (
+      jePartijaPoznatoZavrsena(ocekivaniId) ||
+      stanjeIgre.kraj?.partijaId === ocekivaniId
+    );
+  })());
+
+  const stvarnaPartijaNedostupna = $derived(
+    stanjeVeze.partijaNedostupna && !zavrsenaRutaBezNedostupnosti,
+  );
+
   const obavijestAktivna = $derived(
-    stanjeVeze.partijaNedostupna || prikaziIstekSesije || prikazivaStanja.includes(stanjeVeze.stanje),
+    stvarnaPartijaNedostupna || prikaziIstekSesije || prikazivaStanja.includes(stanjeVeze.stanje),
   );
   let obavijestZatvorena = $state(false);
   let obavijest: HTMLElement | undefined = $state();
@@ -45,24 +63,19 @@
     }
     const ocekivaniId = $page.params.id;
     // #192 / #187: potvrđeno završena ili valjani kraj — ne prikazuj „server restart” banner.
+    // Bez 3 s heuristike: spor reconnect/sync ne proglašava nedostupnost.
+    // Autoritativno: postaviSpremnostPartije('nedostupna') nakon NEMA_PARTIJE.
     if (
       (ocekivaniId && jePartijaPoznatoZavrsena(ocekivaniId)) ||
-      (stanjeIgre.kraj && stanjeIgre.kraj.partijaId === ocekivaniId)
+      (stanjeIgre.kraj && stanjeIgre.kraj.partijaId === ocekivaniId) ||
+      zavrsenaRutaBezNedostupnosti
     ) {
       stanjeVeze.partijaNedostupna = false;
-      return;
     }
-    if (stanjeVeze.stanje !== 'spremno') return;
-    const timer = window.setTimeout(() => {
-      if (!ocekivaniId || stanjeIgre.partijaId === ocekivaniId) return;
-      if (jePartijaPoznatoZavrsena(ocekivaniId) || stanjeIgre.kraj?.partijaId === ocekivaniId) return;
-      stanjeVeze.partijaNedostupna = true;
-    }, 3_000);
-    return () => window.clearTimeout(timer);
   });
 
   const naslov = $derived(
-    stanjeVeze.partijaNedostupna
+    stvarnaPartijaNedostupna
       ? 'Igra više nije dostupna.'
       : prikaziIstekSesije
       ? 'Sesija je istekla.'
@@ -74,7 +87,7 @@
   );
 
   const opis = $derived(
-    stanjeVeze.partijaNedostupna
+    stvarnaPartijaNedostupna
       ? 'Vjerojatno je došlo do ponovnog pokretanja poslužitelja.'
       : prikaziIstekSesije
       ? 'Možeš nastaviti kao gost; prijavi se ponovno za svoj račun.'
@@ -98,7 +111,7 @@
       <span>{opis}</span>
     </div>
     <button type="button" class="zatvori" aria-label="Zatvori obavijest" onclick={zatvoriObavijest}>×</button>
-    {#if stanjeVeze.partijaNedostupna}
+    {#if stvarnaPartijaNedostupna}
       <button type="button" onclick={() => void goto('/')}>Na početnu</button>
     {:else if prikaziIstekSesije}
       <button type="button" onclick={prijaviSe}>Prijavi se</button>

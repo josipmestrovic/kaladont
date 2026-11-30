@@ -21,7 +21,12 @@
   import { ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
 
   /** Autoritativni rok prve runde (ISO). */
-  let { rokIso, partijaId = '' }: { rokIso: string; partijaId?: string } = $props();
+  let {
+    rokIso,
+    partijaId = '',
+    /** #188: tekst najave prvog igrača; undefined/null = bez najave (flag off / <2 aktivna). */
+    tekstNajave = null,
+  }: { rokIso: string; partijaId?: string; tekstNajave?: string | null } = $props();
 
   let broj = $state<number | null>(null);
   let intervalId: ReturnType<typeof setInterval> | null = null;
@@ -180,6 +185,9 @@
 
 {#if broj !== null}
   <div class="pocetno-odbrojavanje" data-testid="pocetno-odbrojavanje" aria-live="polite">
+    {#if tekstNajave}
+      <p class="pocetno-odbrojavanje-najava" data-testid="najava-prvog-igraca">{tekstNajave}</p>
+    {/if}
     <p class="pocetno-odbrojavanje-naslov">Igra počinje za</p>
     <p class="pocetno-odbrojavanje-broj">{broj}</p>
   </div>
@@ -197,6 +205,12 @@
     min-height: 120px;
     padding: 16px 0;
     text-align: center;
+  }
+  .pocetno-odbrojavanje-najava {
+    margin: 0;
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
   }
   .pocetno-odbrojavanje-naslov {
     margin: 0;

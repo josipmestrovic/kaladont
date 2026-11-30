@@ -5,6 +5,7 @@ import {
   odrediMetuPosebneRijeci,
   sljedeciAktivniIza,
   trebaOtvoritiDokaz,
+  uskladiSljedeciNaPotezuNakonIspadanja,
   zrtvaMrtvihSlova,
 } from '../src/igra/odluke-pravila.js';
 
@@ -14,6 +15,45 @@ describe('odluke-pravila', () => {
   it('sljedeciAktivniIza preskače neaktivna sjedala', () => {
     expect(sljedeciAktivniIza(poredak, new Set(['A', 'C', 'D']), 'A')).toBe('C');
     expect(sljedeciAktivniIza(poredak, new Set(['A', 'C']), 'C')).toBe('A');
+  });
+
+  it('#188: napuštanje najavljenog tijekom izbora prebacuje najavu na sljedećeg', () => {
+    expect(
+      uskladiSljedeciNaPotezuNakonIspadanja({
+        izborUToku: true,
+        aktivni: new Set(['A', 'C', 'D']),
+        poredak,
+        trenutniSljedeci: 'B',
+        ispaoId: 'B',
+        naPotezuId: 'A',
+      }),
+    ).toBe('C');
+  });
+
+  it('#188: <2 aktivna briše najavu', () => {
+    expect(
+      uskladiSljedeciNaPotezuNakonIspadanja({
+        izborUToku: true,
+        aktivni: new Set(['A']),
+        poredak,
+        trenutniSljedeci: 'B',
+        ispaoId: 'B',
+        naPotezuId: 'A',
+      }),
+    ).toBeNull();
+  });
+
+  it('#188: izvan izbora ne dira najavu', () => {
+    expect(
+      uskladiSljedeciNaPotezuNakonIspadanja({
+        izborUToku: false,
+        aktivni: new Set(['A', 'C']),
+        poredak,
+        trenutniSljedeci: 'B',
+        ispaoId: 'B',
+        naPotezuId: 'A',
+      }),
+    ).toBe('B');
   });
 
   it('odrediMetuPosebneRijeci (KA-ZNA) vraća autora prethodne riječi', () => {

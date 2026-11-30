@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import { relativnoVrijemeObavijesti } from '$lib/naslovnica-obavijesti.js';
+  import {
+    granicaProcitanoNakonPregledaSanducica,
+    smijeOznacitiPregledSanducicaPriIzlasku,
+  } from '$lib/sanducic-pregled.js';
   import {
     obrisiSavSanducic,
     oznaciSavSanducicProcitanim,
@@ -29,11 +34,14 @@
   let greska = $state<string | null>(null);
   let greskaAkcije = $state<string | null>(null);
   let brisanje = $state(false);
-  let oznacavanjeSve = $state(false);
   let istaknutiId = $state<string | null>(null);
   let ciljanaPoruka = $state<SanducicPorukaDetalj | null>(null);
   let ciljanaNedostupna = $state(false);
   let zahtjevGen = 0;
+  /** #183: doAt pri izlasku — samo poruke postojeće u trenutku ulaska. */
+  let granicaUlaska: Date | null = null;
+  let ucitavanjeUspjelo = false;
+  let pregledVecOznacen = false;
 
   const prikazanePoruke = $derived.by(() => {
     if (!ciljanaPoruka) return poruke;
@@ -82,7 +90,7 @@
     );
   }
 
-  async function ucitaj(): Promise<void> {
+  async function ucitaj(): Promise<boolean> {
     const gen = ++zahtjevGen;
     ucitavanje = true;
     greska = null;
@@ -92,39 +100,44 @@
       const odgovor = await api<{ ok: true; poruke: SanducicPorukaDetalj[]; sljedeciCursor: string | null }>(
         `/sanducic?${params.toString()}`,
       );
-      if (gen !== zahtjevGen) return;
+      if (gen !== zahtjevGen) return false;
       poruke = odgovor.poruke;
       if (ciljanaPoruka && poruke.some((p) => p.id === ciljanaPoruka!.id)) {
         ciljanaPoruka = null;
       }
+      // Granica tek nakon uspješnog učitavanja — inače izlazak ne smije označiti pročitano.
+      if (!granicaUlaska) granicaUlaska = new Date();
+      ucitavanjeUspjelo = true;
+      return true;
     } catch {
-      if (gen !== zahtjevGen) return;
+      if (gen !== zahtjevGen) return false;
       greska = 'Ne mogu učitati obavijesti.';
       poruke = [];
+      ucitavanjeUspjelo = false;
+      return false;
     } finally {
       if (gen === zahtjevGen) ucitavanje = false;
     }
   }
 
-  async function oznaciSve(): Promise<void> {
-    if (oznacavanjeSve) return;
-    oznacavanjeSve = true;
-    greskaAkcije = null;
-    const granica = new Date();
-    try {
-      await oznaciSavSanducicProcitanim(granica);
-      poruke = poruke.map((p) =>
-        !p.procitano && new Date(p.stvorenaAt).getTime() <= granica.getTime()
-          ? { ...p, procitano: true }
-          : p,
-      );
-      if (ciljanaPoruka && !ciljanaPoruka.procitano) {
-        ciljanaPoruka = { ...ciljanaPoruka, procitano: true };
-      }
-    } catch {
-      greskaAkcije = 'Ne mogu označiti sve obavijesti pročitanima.';
-    } finally {
-      oznacavanjeSve = false;
+  /** #183: trajno označavanje tek pri izlasku; lokalni popis se ne mutira tijekom posjeta. */
+  function oznaciPregledanePriIzlasku(opcije?: { osvjeziBadge?: boolean }): void {
+    if (!smijeOznacitiPregledSanducicaPriIzlasku({ ucitavanjeUspjelo, granicaUlaska })) {
+      return;
+    }
+    const doAt = new Date(granicaProcitanoNakonPregledaSanducica(granicaUlaska!));
+    // Keepalive prvi — preživi hard unload; idempotentan doAt.
+    if (!pregledVecOznacen) {
+      pregledVecOznacen = true;
+      void oznaciSavSanducicProcitanim(doAt, { keepalive: true }).catch(() => {
+        /* izlazak ne smije blokirati navigaciju */
+      });
+    }
+    // SPA: await PUT + sazetak (novije od doAt ostaju u badgeu; bez optimističnog brisanja).
+    if (opcije?.osvjeziBadge) {
+      void oznaciSavSanducicProcitanim(doAt).catch(() => {
+        /* badge se može osvježiti kasnije socketom */
+      });
     }
   }
 
@@ -161,7 +174,8 @@
     }
     try {
       const odgovor = await api<{ ok: true; poruka: SanducicPorukaDetalj }>(`/sanducic/${id}`);
-      ciljanaPoruka = { ...odgovor.poruka, procitano: true };
+      // #183: zadrži stvarni status pročitanosti — ne forsira pročitano pri deep-linku.
+      ciljanaPoruka = odgovor.poruka;
       ciljanaNedostupna = false;
       istakniPoruku(id);
     } catch {
@@ -170,14 +184,26 @@
     }
   }
 
+  async function ucitajIDeepLink(): Promise<void> {
+    const ok = await ucitaj();
+    if (!ok) return;
+    const id = $page.url.searchParams.get('id');
+    if (id) await obradiDeepLink(id);
+  }
+
   onMount(() => {
-    void (async () => {
-      await ucitaj();
-      const id = $page.url.searchParams.get('id');
-      // Ulazak na stranicu = sve pročitano (prije deep-linka da badge nestane odmah).
-      await oznaciSve();
-      if (id) await obradiDeepLink(id);
-    })();
+    void ucitajIDeepLink();
+  });
+
+  // Označi samo pri stvarnom izlasku s /obavijesti (ne pri ?id= deep-linku na istoj ruti).
+  beforeNavigate(({ to }) => {
+    if (to?.url.pathname === '/obavijesti') return;
+    oznaciPregledanePriIzlasku({ osvjeziBadge: true });
+  });
+
+  onDestroy(() => {
+    // Rezerva za hard unload (tab close) ako beforeNavigate nije stigao.
+    oznaciPregledanePriIzlasku();
   });
 </script>
 
@@ -211,7 +237,7 @@
   {#if greska}
     <div class="greska" role="alert">
       <p>{greska}</p>
-      <button type="button" onclick={() => void ucitaj()}>Pokušaj ponovno</button>
+      <button type="button" onclick={() => void ucitajIDeepLink()}>Pokušaj ponovno</button>
     </div>
   {:else if ucitavanje && prikazanePoruke.length === 0}
     <p class="stanje">Učitavanje…</p>

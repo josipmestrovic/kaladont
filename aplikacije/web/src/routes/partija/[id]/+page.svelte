@@ -1,16 +1,18 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { beforeNavigate, goto, pushState } from '$app/navigation';
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
-  import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije } from '$lib/stanje-igre.svelte.js';
+  import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
+  import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
     akcijaNakonPregledaZavrsenePartije,
     jePartijaPoznatoZavrsena,
     odlukaPrikazaRutePartije,
     oznaciPartijuZavrsenom,
+    trebaOcistitiStorePriNavigaciji,
   } from '$lib/zavrsene-partije.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
@@ -91,15 +93,34 @@
   } from '$lib/odaberi-zavrsne-chunkove.js';
   import type { Component } from 'svelte';
   import { profilIzNadimkaTreningBota, putanjaPonovneIgre } from '$lib/igraj-rute.js';
-  import { povuciScroll } from '$lib/povuci-klizac.js';
   import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
   import { stvoriKontrolerSlanjaPoteza, TRAJANJE_CEKANJA_POTVRDE_MS } from '$lib/kontroler-slanja-poteza.js';
   import { trebaAutofokusPoteza } from '$lib/postavke-autofokus-poteza.js';
+  import {
+    igracAktivanZaNajavu,
+    trebaPrikazatiNajavuPrvogIgraca,
+    tekstNajavePrvogIgraca,
+  } from '$lib/najava-prvog-igraca.js';
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
+  import { izracunajFeedbackPrihvacenogPoteza } from '$lib/feedback-prihvacenog-poteza.js';
+  import {
+    izvuciIskoristeniOblikIzPoruke,
+    krajPorukeIskoristenogOblika,
+    uvodPorukeIskoristenogOblika,
+  } from '$lib/iskoristena-rijec-poruka.js';
+  import {
+    istekToastaNagrade,
+    nastaviToastNagradeNakonFokusa,
+    pauzirajToastNagradeZaFokus,
+    praznoStanjeToastaNagrade,
+    prijaviFeedbackToastaNagrade,
+    toastNagradeJeVidljiv,
+    type StanjeKontroleraToastaNagrade,
+  } from '$lib/toast-nagrade-poteza.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
-  import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, NagradaZaRijec, NovoDostignuceTijekomPartije, OdbijenPotez, OtkljucavanjeRijeci, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StavkaIskustva, StanjePartije } from 'zajednicko';
+  import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
 
   const stanje = dohvatiStanjeIgre();
   const stanjeVeze = dohvatiStanjeVeze();
@@ -171,8 +192,10 @@
    */
   let odbijenaNepostojecaRijec = $state<string | null>(null);
   let iskoristenaRijec = $state<string | null>(null);
+  /** Prethodno odigrani oblik iz serverske poruke; samo desktop poruka iznad unosa. */
   let iskoristeniOblik = $state<string | null>(null);
-  const [uvodPorukeOblika = '', krajPorukeOblika = ''] = PORUKE.rijecIskoristenaOblik('{oblik}').split('{oblik}');
+  const uvodPorukeOblika = uvodPorukeIskoristenogOblika;
+  const krajPorukeOblika = krajPorukeIskoristenogOblika;
   let vlastitoImeRijec = $state<string | null>(null);
   let zadnjaPoslanaRijec = $state<string | null>(null);
   /** True dok forma ima klasu mobilni-potez (pratiMobilniUnos). */
@@ -195,25 +218,13 @@
   let prethodnaRijecStola = $state<string | null>(null);
   let prethodnoIzgovorenaRijec: { id: number; rijec: string } | null = null;
   let prikaziRezultate = $state(false);
-  interface SadrzajObavijestiNapretka {
-    nagrada: NagradaZaRijec | null;
-    stavke: StavkaIskustva[];
-    otkljucavanje: OtkljucavanjeRijeci | null;
-    dostignuca: NovoDostignuceTijekomPartije['dostignuca'];
-  }
-  type ObavijestNapretka = SadrzajObavijestiNapretka & { id: number };
-  let povijestObavijestiNapretka = $state<ObavijestNapretka[]>([]);
-  let odabranaObavijestNapretka = $state(-1);
-  let klizacObavijesti: HTMLDivElement | undefined = $state();
-  let sljedeciIdObavijestiNapretka = 0;
-  let aktivnaGrupaObavijestiId: number | null = null;
-  let obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
-  let prethodnaOznakaPrihvacenogPoteza = -1;
-  let prethodnaOznakaStavkiIskustva = -1;
-  let prethodnaOznakaDostignuca = -1;
-  let prethodnaOznakaOtkljucavanja = -1;
-  let prethodnaNagrada: NagradaZaRijec | null = null;
-  let prethodnaPartijaObavijesti: string | null | undefined;
+  /** #189: toast iz autoritativnog potez:prihvacen (dogadajId, bez coalesce). */
+  let toastNagrade = $state<StanjeKontroleraToastaNagrade>(praznoStanjeToastaNagrade());
+  let toastNagradeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Dedup toasta po dogadajId tijekom cijele partije (i nakon isteka 5 s). */
+  let vidjeniDogadajiToastaNagrade = new Set<string>();
+  let prethodnaPartijaToastaNagrade: string | null | undefined;
+  let prethodniMobilniFokusZaToast = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
   const jeIzazov = $derived(stanje.kontekst === 'izazov' || stanje.kraj?.kontekst === 'izazov');
   const izazovChallengeId = $derived(stanje.izazovChallengeId ?? procitajZadnjiChallengeId());
@@ -297,6 +308,7 @@
     // Prefiks-only (prazan nastavak) je valjana riječ od točno trazenaSlova — RS-05/RS-06.
     if (!rijec || rijec.length < prefiksRijeci.length || !kontrolerSlanja.mozePokrenuti()) return;
     if (odbijenaNepostojecaRijec !== null && rijec === odbijenaNepostojecaRijec) return;
+    if (iskoristenaRijec !== null && rijec === iskoristenaRijec) return;
     if (!stanje.partijaId || !stanje.turnToken) return;
     const zahtjev = kontrolerSlanja.pokreniZahtjev({
       partijaId: stanje.partijaId,
@@ -305,8 +317,6 @@
       rijec,
     });
     if (!zahtjev) return;
-    aktivnaGrupaObavijestiId = null;
-    obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
     porukaPoteza = null;
     iskoristenaRijec = null;
     iskoristeniOblik = null;
@@ -451,15 +461,29 @@
     vratiFokusNaUnosNakonGreske();
   }
 
-  function prikaziGreskuPoteza(
-    poruka: string,
-    odbijenoVlastitoIme: string | null = null,
-    vecIskoristenaRijec: string | null = null,
+  /**
+   * Sticky UX kao RIJEC_NE_POSTOJI.
+   * Mobitel (fokus): samo gumb „Riječ već bila”.
+   * Desktop: precizna poruka; oblik → koji je prethodno odigran.
+   */
+  function prikaziGreskuRijecIskoristena(
+    vecIskoristena: string,
     vecIskoristeniOblik: string | null = null,
   ) {
+    porukaPoteza = null;
     odbijenaNepostojecaRijec = null;
-    iskoristenaRijec = vecIskoristenaRijec;
+    vlastitoImeRijec = null;
+    iskoristenaRijec = vecIskoristena;
     iskoristeniOblik = vecIskoristeniOblik;
+    if (normalizirajRijecPoteza(unosNastavkaRijeci) !== vecIskoristena) return;
+    brojGreskeUnosa += 1;
+    vratiFokusNaUnosNakonGreske();
+  }
+
+  function prikaziGreskuPoteza(poruka: string, odbijenoVlastitoIme: string | null = null) {
+    odbijenaNepostojecaRijec = null;
+    iskoristenaRijec = null;
+    iskoristeniOblik = null;
     vlastitoImeRijec = odbijenoVlastitoIme;
     porukaPoteza = poruka;
     brojGreskeUnosa += 1;
@@ -529,14 +553,22 @@
     }
   }
 
-  function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
+  /**
+   * Čišćenje storea unmounta rezultate (i CTA link) — zato preventDefault + goto,
+   * inače href navigacija propadne kad se <a> makne iz DOM-a.
+   */
+  function napustiNakonZavrsetkaNaPutanju(putanja: string, event?: MouseEvent): void {
     event?.preventDefault();
     if (odlazakNakonZavrsetkaUTijeku) return;
     odlazakNakonZavrsetkaUTijeku = true;
     napustiNakonZavrsetka(partijaId);
-    void goto('/', { replaceState: true }).finally(() => {
+    void goto(putanja, { replaceState: true }).finally(() => {
       odlazakNakonZavrsetkaUTijeku = false;
     });
+  }
+
+  function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
+    napustiNakonZavrsetkaNaPutanju('/', event);
   }
 
   function zatvoriIzbornikKlikomIzvan(event: MouseEvent) {
@@ -559,142 +591,73 @@
       ?? igracId;
   }
 
-  function praznaSadrzajObavijesti(): SadrzajObavijestiNapretka {
-    return { nagrada: null, stavke: [], otkljucavanje: null, dostignuca: [] };
-  }
-
-  function imaSadrzajObavijesti(sadrzaj: SadrzajObavijestiNapretka): boolean {
-    return Boolean(sadrzaj.nagrada || sadrzaj.stavke.length || sadrzaj.otkljucavanje || sadrzaj.dostignuca.length);
-  }
-
-  function spojiSadrzajObavijesti(
-    cilj: SadrzajObavijestiNapretka,
-    izvor: SadrzajObavijestiNapretka,
-  ): void {
-    cilj.nagrada = izvor.nagrada ?? cilj.nagrada;
-    // Eliminacija nakon ubojite riječi ponovo šalje cijeli niz stavki (uključujući već
-    // prikazani kaladont/potez XP) — bez dedupa Svelte puca na each_key_duplicate i UI se zamrzne.
-    for (const stavka of izvor.stavke) {
-      if (cilj.stavke.some((postojeca) => postojeca.vrsta === stavka.vrsta && postojeca.naziv === stavka.naziv)) continue;
-      cilj.stavke = [...cilj.stavke, stavka];
+  function ocistiTimerToastaNagrade(): void {
+    if (toastNagradeTimer) {
+      clearTimeout(toastNagradeTimer);
+      toastNagradeTimer = null;
     }
-    cilj.otkljucavanje = izvor.otkljucavanje ?? cilj.otkljucavanje;
-    cilj.dostignuca = [...cilj.dostignuca, ...izvor.dostignuca];
   }
 
-  function dodajSadrzajGrupiNapretka(sadrzaj: SadrzajObavijestiNapretka): void {
-    if (!imaSadrzajObavijesti(sadrzaj)) return;
-    if (aktivnaGrupaObavijestiId === null) {
-      spojiSadrzajObavijesti(obavijestiNapretkaNaCekanju, sadrzaj);
-      return;
-    }
-
-    const indeks = povijestObavijestiNapretka.findIndex((obavijest) => obavijest.id === aktivnaGrupaObavijestiId);
-    if (indeks < 0) {
-      const obavijest: ObavijestNapretka = {
-        ...praznaSadrzajObavijesti(),
-        id: aktivnaGrupaObavijestiId,
-      };
-      spojiSadrzajObavijesti(obavijest, sadrzaj);
-      povijestObavijestiNapretka = [...povijestObavijestiNapretka, obavijest];
-      idiNaObavijest(povijestObavijestiNapretka.length - 1, 'instant');
-      return;
-    }
-
-    const povijest = [...povijestObavijestiNapretka];
-    const obavijest = { ...povijest[indeks], stavke: [...povijest[indeks].stavke], dostignuca: [...povijest[indeks].dostignuca] };
-    spojiSadrzajObavijesti(obavijest, sadrzaj);
-    povijest[indeks] = obavijest;
-    povijestObavijestiNapretka = povijest;
-    idiNaObavijest(indeks, 'instant');
+  function rasporediIstekToastaNagrade(stanjeToasta: StanjeKontroleraToastaNagrade): void {
+    ocistiTimerToastaNagrade();
+    if (!toastNagradeJeVidljiv(stanjeToasta) || stanjeToasta.istekMs == null) return;
+    const kasnjenje = Math.max(0, stanjeToasta.istekMs - Date.now());
+    toastNagradeTimer = setTimeout(() => {
+      toastNagradeTimer = null;
+      toastNagrade = istekToastaNagrade(toastNagrade, Date.now());
+    }, kasnjenje);
   }
 
-  function zapocniGrupuObavijestiPoteza(): void {
-    const obavijest: ObavijestNapretka = {
-      ...praznaSadrzajObavijesti(),
-      id: sljedeciIdObavijestiNapretka++,
-    };
-    spojiSadrzajObavijesti(obavijest, obavijestiNapretkaNaCekanju);
-    obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
-    aktivnaGrupaObavijestiId = obavijest.id;
-    if (!imaSadrzajObavijesti(obavijest)) return;
+  function primijeniToastNagrade(stanjeToasta: StanjeKontroleraToastaNagrade): void {
+    toastNagrade = stanjeToasta;
+    rasporediIstekToastaNagrade(stanjeToasta);
+  }
 
-    povijestObavijestiNapretka = [...povijestObavijestiNapretka, obavijest];
-    idiNaObavijest(povijestObavijestiNapretka.length - 1, 'instant');
+  /** Toast samo iz payloada vlastitog potez:prihvacen — jedan dogadajId, bez globalnog stanja. */
+  function prijaviToastIzPrihvacenogPoteza(potez: PrihvacenPotez): void {
+    const feedback = izracunajFeedbackPrihvacenogPoteza({
+      mojPotez: potez.igracId === stanje.mojIgracId,
+      dozvvoliJednokratniEfekt: true,
+      dogadajId: potez.dogadajId,
+      rijec: potez.rijec,
+      pravila: stanje.pravila,
+      nagrada: potez.nagrada,
+      iskustvo: potez.iskustvo,
+      otkljucavanje: potez.otkljucavanje,
+    });
+    if (!feedback) return;
+    primijeniToastNagrade(
+      prijaviFeedbackToastaNagrade(
+        toastNagrade,
+        feedback,
+        uMobilnomFokusu,
+        Date.now(),
+        vidjeniDogadajiToastaNagrade,
+      ),
+    );
   }
 
   $effect(() => {
-    if (stanje.partijaId !== prethodnaPartijaObavijesti) {
-      prethodnaPartijaObavijesti = stanje.partijaId;
-      povijestObavijestiNapretka = [];
-      odabranaObavijestNapretka = -1;
-      aktivnaGrupaObavijestiId = null;
-      obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
-      prethodnaOznakaPrihvacenogPoteza = stanje.oznakaPrihvacenogPoteza;
-      prethodnaNagrada = stanje.zadnjaNagrada;
-      prethodnaOznakaStavkiIskustva = stanje.oznakaStavkiIskustva;
-      prethodnaOznakaDostignuca = stanje.oznakaNovaDostignuca;
-      prethodnaOznakaOtkljucavanja = stanje.oznakaOtkljucavanjaRijeci;
-      return;
+    if (stanje.partijaId !== prethodnaPartijaToastaNagrade) {
+      prethodnaPartijaToastaNagrade = stanje.partijaId;
+      prethodniMobilniFokusZaToast = uMobilnomFokusu;
+      vidjeniDogadajiToastaNagrade = new Set<string>();
+      primijeniToastNagrade(praznoStanjeToastaNagrade());
     }
-    if (!jeAktualnaPartija()) return;
-
-    const noviSadrzaj = praznaSadrzajObavijesti();
-    if (stanje.zadnjaNagrada && stanje.zadnjaNagrada !== prethodnaNagrada) {
-      noviSadrzaj.nagrada = stanje.zadnjaNagrada;
-    }
-
-    const stavkeIskustvaPromijenjene = stanje.oznakaStavkiIskustva !== prethodnaOznakaStavkiIskustva;
-    const otkljucavanjePromijenjeno = stanje.oznakaOtkljucavanjaRijeci !== prethodnaOznakaOtkljucavanja;
-    if (stavkeIskustvaPromijenjene || otkljucavanjePromijenjeno) {
-      const stavke = stavkeIskustvaPromijenjene ? stanje.stavkeIskustva : [];
-      const otkljucavanje = otkljucavanjePromijenjeno ? stanje.otkljucavanjeRijeci : null;
-      if (stavke.length > 0 || otkljucavanje) {
-        noviSadrzaj.stavke = [...stavke];
-        noviSadrzaj.otkljucavanje = otkljucavanje;
-      }
-    }
-
-    if (stanje.oznakaNovaDostignuca !== prethodnaOznakaDostignuca) {
-      if (stanje.novaDostignucaTijekomPartije.length > 0) {
-        noviSadrzaj.dostignuca = [...stanje.novaDostignucaTijekomPartije];
-      }
-    }
-    prethodnaNagrada = stanje.zadnjaNagrada;
-    prethodnaOznakaStavkiIskustva = stanje.oznakaStavkiIskustva;
-    prethodnaOznakaDostignuca = stanje.oznakaNovaDostignuca;
-    prethodnaOznakaOtkljucavanja = stanje.oznakaOtkljucavanjaRijeci;
-
-    const noviPotez = stanje.oznakaPrihvacenogPoteza !== prethodnaOznakaPrihvacenogPoteza;
-    prethodnaOznakaPrihvacenogPoteza = stanje.oznakaPrihvacenogPoteza;
-    if (noviPotez) {
-      aktivnaGrupaObavijestiId = null;
-      zapocniGrupuObavijestiPoteza();
-    }
-    dodajSadrzajGrupiNapretka(noviSadrzaj);
   });
 
-  function idiNaObavijest(indeks: number, behavior: ScrollBehavior = 'smooth'): void {
-    const cilj = Math.max(0, Math.min(povijestObavijestiNapretka.length - 1, indeks));
-    odabranaObavijestNapretka = cilj;
-    void tick().then(() => {
-      if (!klizacObavijesti?.clientWidth || odabranaObavijestNapretka !== cilj) return;
-      const pomak = cilj * klizacObavijesti.clientWidth;
-      if (Math.abs(klizacObavijesti.scrollLeft - pomak) < 1) return;
-      klizacObavijesti.scrollTo({
-        left: pomak,
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : behavior,
-      });
-    });
-  }
-
-  function odaberiPrethodnuObavijest(): void {
-    idiNaObavijest(odabranaObavijestNapretka - 1);
-  }
-
-  function odaberiSljedecuObavijest(): void {
-    idiNaObavijest(odabranaObavijestNapretka + 1);
-  }
+  $effect(() => {
+    const fokus = uMobilnomFokusu;
+    if (fokus === prethodniMobilniFokusZaToast) return;
+    prethodniMobilniFokusZaToast = fokus;
+    if (!toastNagrade.sadrzaj) return;
+    const sada = Date.now();
+    primijeniToastNagrade(
+      fokus
+        ? pauzirajToastNagradeZaFokus(toastNagrade, sada)
+        : nastaviToastNagradeNakonFokusa(toastNagrade, sada),
+    );
+  });
 
   function jeAktualnaPartija(): boolean {
     return stanje.partijaId === partijaId;
@@ -949,12 +912,22 @@
   const greskaRijecNePostoji = $derived(
     odbijenaNepostojecaRijec !== null && trenutnaNormaliziranaRijec === odbijenaNepostojecaRijec,
   );
+  const greskaRijecIskoristena = $derived(
+    iskoristenaRijec !== null && trenutnaNormaliziranaRijec === iskoristenaRijec,
+  );
   /** Na mobilnom fokusu greška ide na gumb; na desktopu ostaje klasična poruka iznad unosa. */
   const greskaNePostojiNaGumbu = $derived(greskaRijecNePostoji && uMobilnomFokusu);
   const greskaNePostojiKaoPoruka = $derived(greskaRijecNePostoji && !uMobilnomFokusu);
-  const imaPorukuPoteza = $derived(porukaPoteza !== null || greskaNePostojiKaoPoruka);
+  const greskaIskoristenaNaGumbu = $derived(greskaRijecIskoristena && uMobilnomFokusu);
+  const greskaIskoristenaKaoPoruka = $derived(greskaRijecIskoristena && !uMobilnomFokusu);
+  const greskaRijeciNaGumbu = $derived(greskaNePostojiNaGumbu || greskaIskoristenaNaGumbu);
+  const imaPorukuPoteza = $derived(
+    porukaPoteza !== null || greskaNePostojiKaoPoruka || greskaIskoristenaKaoPoruka,
+  );
   const unosImaGresku = $derived(
-    jeNaPotezu && brojGreskeUnosa > 0 && (porukaPoteza !== null || greskaRijecNePostoji),
+    jeNaPotezu &&
+      brojGreskeUnosa > 0 &&
+      (porukaPoteza !== null || greskaRijecNePostoji || greskaRijecIskoristena),
   );
   /** Broj ikona vatre: uvijek barem 1; na 10+ dvije, na 20+ tri. Na streaku 0 prikaz je siv. */
   const brojVatriUGumbu = $derived(
@@ -1156,6 +1129,11 @@
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 999px)').matches;
   }
 
+  /** Store drži drugu živu partiju — bez synca (ne prekida aktivni sync); izlazni UI. */
+  const storeDrugaZivaPartija = $derived(
+    Boolean(partijaId && stanje.partijaId && stanje.partijaId !== partijaId && !stanje.kraj),
+  );
+
   const prikazRutePartije = $derived(
     odlukaPrikazaRutePartije({
       rutaPartijaId: partijaId,
@@ -1163,10 +1141,66 @@
       krajPartijaId: stanje.kraj?.partijaId,
       prikaziRezultate,
       poznatoZavrsena: jePartijaPoznatoZavrsena(partijaId),
+      partijaNedostupna: stanjeVeze.partijaNedostupna || storeDrugaZivaPartija,
     }),
   );
 
+  /**
+   * Cold-open uz prazan store ili završeni ostatak; živa druga partija ide u izlazni UI.
+   * Pri promjeni rute očisti naslijeđeni partijaNedostupna.
+   */
+  let coldOpenSyncRutaId: string | null = null;
+  let prethodnaRutaZaNedostupnost: string | undefined;
+
+  $effect(() => {
+    const rutaId = partijaId;
+    if (prethodnaRutaZaNedostupnost !== rutaId) {
+      prethodnaRutaZaNedostupnost = rutaId;
+      coldOpenSyncRutaId = null;
+      if (stanjeVeze.partijaNedostupna) oznaciPartijuDostupnom();
+    }
+  });
+
+  $effect(() => {
+    const rutaId = partijaId;
+    if (!rutaId) return;
+    if (prikazRutePartije !== 'nepoznato') return;
+    // Živa druga partija: ne syncaj (storeDrugaZivaPartija već diže izlazni UI).
+    if (stanje.partijaId && !stanje.kraj) return;
+    if (stanjeVeze.stanje !== 'spremno' && stanjeVeze.stanje !== 'nepoznato') return;
+    if (!dohvatiSocket()?.connected) return;
+    if (coldOpenSyncRutaId === rutaId) return;
+    coldOpenSyncRutaId = rutaId;
+    zatraziSinkronizacijuRutePartije(rutaId);
+  });
+
   const stagingOkruzenje = $derived($page.data.okruzenje === 'staging');
+  const brojAktivnihIgraca = $derived(
+    stanje.sjedala.filter((s) => !stanje.eliminacije.some((e) => e.igracId === s.igracId)).length,
+  );
+  const tekstNajavePrvog = $derived.by(() => {
+    const igracId = stanje.sljedeciNaPotezuId;
+    if (!igracId) return null;
+    if (!igracAktivanZaNajavu(igracId, stanje.eliminacije.map((e) => e.igracId))) return null;
+    if (
+      !trebaPrikazatiNajavuPrvogIgraca({
+        okruzenje: String($page.data.okruzenje ?? 'production'),
+        brojAktivnih: brojAktivnihIgraca,
+        zavrsena: Boolean(stanje.kraj) || stanje.statusSpremanja !== 'nije_zavrsena',
+      })
+    ) {
+      return null;
+    }
+    const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
+    const nadimak = sjedalo
+      ? (sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak)
+      : imeIgraca(igracId);
+    return tekstNajavePrvogIgraca({
+      igracId,
+      mojIgracId: stanje.mojIgracId,
+      nadimak,
+    });
+  });
   const botDebugKontekstOk = $derived(
     stanje.kontekst === 'javna' || stanje.kontekst === 'trening' || stanje.kontekst === 'izazov',
   );
@@ -1552,7 +1586,8 @@
     if (typeof history === 'undefined') return;
     if (!opcije?.sviZasloni && !mobilniZaslon()) return;
     if (zastitaPovijesti === razina) return;
-    history.pushState({ [KLJUC_ZASTITE]: razina }, '');
+    // SvelteKit pushState — ne dirati history.pushState (kvari router state).
+    pushState('', { [KLJUC_ZASTITE]: razina });
     zastitaPovijesti = razina;
   }
 
@@ -1600,7 +1635,7 @@
         zastitaPovijesti = 'nema';
         return;
       }
-      history.pushState({ [KLJUC_ZASTITE]: 'igra' }, '');
+      pushState('', { [KLJUC_ZASTITE]: 'igra' });
       // Drugi Back dok je dijalog otvoren = potvrda izlaska.
       if (napustiDijalog) {
         potvrdiNapustanje();
@@ -1644,6 +1679,7 @@
   });
 
   // Linkovi s rezultata ove rute: zapamti kraj; očisti store samo ako je to ista partija.
+  // #200: /obavijesti je privremeni izlet — zadrži kraj za Back na rezultate.
   // Back rješava naPopstateZastite — ne cancelati popstate ovdje.
   beforeNavigate(({ type, to }) => {
     if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
@@ -1653,6 +1689,7 @@
       oznaciPartijuZavrsenom(rutaId);
     }
     if (!to || to.url.pathname.startsWith('/partija/')) return;
+    if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
     const akcija = akcijaNakonPregledaZavrsenePartije({
       zavrsenaPartijaId: rutaId,
       stanjePartijaId: stanje.partijaId,
@@ -2266,6 +2303,8 @@
         kontrolerSlanja.zavrsiZahtjev('prihvacen', { partijaId });
         unosNastavkaRijeci = '';
       }
+      // #189: toast iz payloada poteza (ne iz globalnog stanja / rijec:otkljucana).
+      prijaviToastIzPrihvacenogPoteza(potez);
       // Red / prefiks / streak / nagrada: samo globalni listener (stanje-igre).
       prethodnaRijecStola = prikazanaRijec?.rijec ?? null;
       const lokalni: Potez = {
@@ -2327,9 +2366,8 @@
       if (!jeAktualnaPartija()) return;
       kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
       const odbijenaRijec = kod === 'RIJEC_NE_POSTOJI' || kod === 'RIJEC_ISKORISTENA' || kod === 'VLASTITO_IME' ? zadnjaPoslanaRijec : null;
-      const oblik = kod === 'RIJEC_ISKORISTENA' && poruka.startsWith(uvodPorukeOblika) && poruka.endsWith(krajPorukeOblika)
-        ? poruka.slice(uvodPorukeOblika.length, poruka.length - krajPorukeOblika.length) || null
-        : null;
+      // RS-28: oblik iz serverske poruke (ne prikazuj poslanu riječ kao „već bila”).
+      const oblik = kod === 'RIJEC_ISKORISTENA' ? izvuciIskoristeniOblikIzPoruke(poruka) : null;
       if (KODOVI_ODBIJENE_ZA_PRIJAVU.has(kod) && zadnjaPoslanaRijec) {
         dodajOdbijenuRijec(zadnjaPoslanaRijec);
         if (jeIzazov) odbijenaRijecZaIzazov = zadnjaPoslanaRijec;
@@ -2341,12 +2379,11 @@
         if (odbijenaRijec) prikaziGreskuRijecNePostoji(odbijenaRijec);
         return;
       }
-      prikaziGreskuPoteza(
-        poruka,
-        kod === 'VLASTITO_IME' ? odbijenaRijec : null,
-        kod === 'RIJEC_ISKORISTENA' ? odbijenaRijec : null,
-        oblik,
-      );
+      if (kod === 'RIJEC_ISKORISTENA') {
+        if (odbijenaRijec) prikaziGreskuRijecIskoristena(odbijenaRijec, oblik);
+        return;
+      }
+      prikaziGreskuPoteza(poruka, kod === 'VLASTITO_IME' ? odbijenaRijec : null);
     };
     const naGresku = ({ poruka }: { poruka: string }) => {
       if (!jeAktualnaPartija() || !kontrolerSlanja.slanjeUTijeku()) return;
@@ -2388,6 +2425,7 @@
 
   onDestroy(() => {
     if (odbijanjeGumbaTimeout) clearTimeout(odbijanjeGumbaTimeout);
+    ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();
     postaviZavrsniEkranSanducica(false);
@@ -2475,10 +2513,10 @@
     <span class="poruka-poteza__tekst">
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku.
-      {:else if iskoristeniOblik}
+      {:else if greskaIskoristenaKaoPoruka && iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
-      {:else if iskoristenaRijec}
-        <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bilo.
+      {:else if greskaIskoristenaKaoPoruka && iskoristenaRijec}
+        <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bila.
       {:else if vlastitoImeRijec}
         <strong class="odbijena-rijec">{vlastitoImeRijec}</strong> — Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.
       {:else}
@@ -2488,82 +2526,6 @@
   </p>
 {/snippet}
 
-{#snippet obavijestiNapretka()}
-{#if povijestObavijestiNapretka.length > 0 && odabranaObavijestNapretka >= 0}
-  <section class="preglednik-obavijesti" aria-label="Obavijesti tijekom igre">
-    <div
-      class="klizac-obavijesti"
-      bind:this={klizacObavijesti}
-      use:povuciScroll={{ jedanKorak: true }}
-      role="group"
-      aria-label="Povijest obavijesti tijekom igre"
-      onscroll={() => {
-        if (klizacObavijesti?.clientWidth) {
-          odabranaObavijestNapretka = Math.round(klizacObavijesti.scrollLeft / klizacObavijesti.clientWidth);
-        }
-      }}
-    >
-      {#each povijestObavijestiNapretka as obavijest, redniBroj (obavijest.id)}
-        <div
-          class="obavijest-napretka"
-          class:nagrada-za-rijec={obavijest.nagrada !== null}
-          class:nagrada-srednji={obavijest.nagrada?.intenzitet === 'srednji'}
-          class:nagrada-veliki={obavijest.nagrada?.intenzitet === 'veliki'}
-          role="status"
-          aria-live={redniBroj === odabranaObavijestNapretka ? 'polite' : 'off'}
-          aria-hidden={redniBroj !== odabranaObavijestNapretka}
-        >
-          {#if obavijest.nagrada}
-            <div class="obavijest-grupa">
-              <strong>{obavijest.nagrada.tekst}</strong>
-              {#if obavijest.nagrada.otkljucano !== null}
-                <span class="nagrada-napredak">{obavijest.nagrada.kategorija === 'rijetke' ? 'Rijetke riječi' : 'Duge riječi'}: {obavijest.nagrada.otkljucano} / {obavijest.nagrada.ukupno ?? '—'} otključano</span>
-              {/if}
-            </div>
-          {/if}
-          {#if obavijest.otkljucavanje}
-            <div class="obavijest-grupa">
-              {#if obavijest.otkljucavanje.novaOsnovnaRijec}
-                <strong>Dodano u kolekciju: {obavijest.otkljucavanje.osnovneRijeci.join(', ')}</strong>
-              {:else}
-                <strong>{obavijest.otkljucavanje.oblik}</strong>
-              {/if}
-              {#if obavijest.otkljucavanje.dugaKategorija || obavijest.otkljucavanje.rijetkaKategorija}
-                <span class="oznake-vrste-rijeci">
-                  {#if obavijest.otkljucavanje.dugaKategorija}
-                    <span class="oznaka-vrste-rijeci">Duga riječ</span>
-                  {/if}
-                  {#if obavijest.otkljucavanje.rijetkaKategorija}
-                    <span class="oznaka-vrste-rijeci">Rijetka riječ</span>
-                  {/if}
-                </span>
-              {/if}
-            </div>
-          {/if}
-          {#each obavijest.stavke as stavka, indeksStavke (`${obavijest.id}-${indeksStavke}-${stavka.vrsta}-${stavka.naziv}`)}
-            <span class="dobitak-iskustva-tekst">{stavka.naziv} <strong>+{stavka.iskustvo} XP</strong></span>
-          {/each}
-          {#if obavijest.dostignuca.length > 0}
-            <div class="obavijest-grupa dobitak-dostignuca">
-              <strong>Dostignuće otključano</strong>
-              {#each obavijest.dostignuca as dostignuce (`${obavijest.id}-${dostignuce.id}`)}
-                <span>{dostignuce.naziv} — razina {dostignuce.novaRazina}</span>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/each}
-    </div>
-    {#if povijestObavijestiNapretka.length > 1}
-      <nav class="navigacija-obavijesti" aria-label="Povijest obavijesti">
-        <button type="button" aria-label="Prethodna obavijest" disabled={odabranaObavijestNapretka === 0} onclick={odaberiPrethodnuObavijest}>←</button>
-        <span>{odabranaObavijestNapretka + 1} / {povijestObavijestiNapretka.length}</span>
-        <button type="button" aria-label="Sljedeća obavijest" disabled={odabranaObavijestNapretka === povijestObavijestiNapretka.length - 1} onclick={odaberiSljedecuObavijest}>→</button>
-      </nav>
-    {/if}
-  </section>
-{/if}
-{/snippet}
 {#if KonfetiKomponenta && stanje.intenzitetKonfetaIskustva}
   {#key stanje.oznakaKonfetaIskustva}
     <KonfetiKomponenta intenzitet={stanje.intenzitetKonfetaIskustva} />
@@ -2682,6 +2644,38 @@
       </li>
     {/each}
   </ol>
+  {#if jeTrening}
+    {@const putanjaTreninga = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
+    <div class="kraj-akcije">
+      <a
+        href={putanjaTreninga}
+        class="igraj-opet-gumb"
+        onclick={(event) => napustiNakonZavrsetkaNaPutanju(putanjaTreninga, event)}
+      >Igraj novi trening</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
+    </div>
+  {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
+    {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
+    {@const putanjaSobe = kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'}
+    <div class="kraj-akcije">
+      <a
+        href={putanjaSobe}
+        class="igraj-opet-gumb"
+        onclick={(event) => napustiNakonZavrsetkaNaPutanju(putanjaSobe, event)}
+      >Igraj ponovno</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
+    </div>
+  {:else}
+    {@const putanjaJavne = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
+    <div class="kraj-akcije">
+      <a
+        href={putanjaJavne}
+        class="igraj-opet-gumb"
+        onclick={(event) => napustiNakonZavrsetkaNaPutanju(putanjaJavne, event)}
+      >Igraj opet</a>
+      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
+    </div>
+  {/if}
   {#if !jeTrening}
   <section class="ocjena-igre-zavrsna" aria-label="Ocjena igre">
     {#if stanje.kraj.jePrivatna || stanje.jePrivatna}
@@ -2876,31 +2870,6 @@
       <a href="/obavijesti">Otvori</a>
     </p>
   {/if}
-  {#if jeTrening}
-    <div class="kraj-akcije">
-      <a
-        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
-        class="igraj-opet-gumb"
-        onclick={() => napustiNakonZavrsetka(partijaId)}
-      >Igraj novi trening</a>
-      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
-    </div>
-  {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
-    {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
-    <div class="kraj-akcije">
-      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={() => napustiNakonZavrsetka(partijaId)}>Igraj ponovno</a>
-      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
-    </div>
-  {:else}
-    <div class="kraj-akcije">
-      <a
-        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
-        class="igraj-opet-gumb"
-        onclick={() => napustiNakonZavrsetka(partijaId)}
-      >Igraj opet</a>
-      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
-    </div>
-  {/if}
   {#if !jeRegistriranKorisnik() && !stanje.kraj.jePrivatna && !stanje.jePrivatna && !jeTrening}
     <p class="gost-poruka">
       Ova statistika je spremljena lokalno u ovom pregledniku. Registriraj se da je zadržiš zauvijek!
@@ -2973,6 +2942,23 @@
     </button>
   {/if}
   <div class="aktivna-partija-sadrzaj">
+  {#if toastNagradeJeVidljiv(toastNagrade) && toastNagrade.sadrzaj}
+    <div
+      class="toast-nagrade-poteza"
+      role="status"
+      aria-live="polite"
+      data-testid="toast-nagrade-poteza"
+    >
+      {#each toastNagrade.sadrzaj.retci as redak (`${redak.vrsta}-${redak.tekst}`)}
+        <p
+          class:toast-nagrade-kaladont={redak.vrsta === 'kaladont'}
+          class:toast-nagrade-kolekcija={redak.vrsta === 'kolekcija'}
+          class:toast-nagrade-kategorija={redak.vrsta === 'kategorija'}
+          class:toast-nagrade-potez={redak.vrsta === 'potez'}
+        >{redak.tekst}</p>
+      {/each}
+    </div>
+  {/if}
   {#if jeIzazov && !prikaziRezultate}
     <NapredakCiljevaIzazova
       napredak={stanje.goalProgress}
@@ -3261,7 +3247,11 @@
           <p class="odbrojavanje-najava">Spremanje rezultata…</p>
         </div>
       {:else if jePocetnoOdbrojavanje && rokPocetnogOdbrojavanja}
-        <PocetnoOdbrojavanje rokIso={rokPocetnogOdbrojavanja} partijaId={stanje.partijaId ?? ''} />
+        <PocetnoOdbrojavanje
+          rokIso={rokPocetnogOdbrojavanja}
+          partijaId={stanje.partijaId ?? ''}
+          tekstNajave={tekstNajavePrvog}
+        />
       {:else if jePripremaPocetka}
         <p
           class="priprema-partije"
@@ -3276,6 +3266,9 @@
             <p class="sustav-bira-obrazlozenje">
               {sazetakEliminacije(stanje.zadnjaEliminacija)}
             </p>
+          {/if}
+          {#if tekstNajavePrvog}
+            <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
           {/if}
           <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
         </div>
@@ -3355,6 +3348,10 @@
               <span id="greska-rijec-ne-postoji" class="sr-only" role="alert">
                 {odbijenaNepostojecaRijec} ne postoji u našem rječniku.
               </span>
+            {:else if greskaIskoristenaNaGumbu}
+              <span id="greska-rijec-iskoristena" class="sr-only" role="alert">
+                Riječ već bila.
+              </span>
             {/if}
             <div class="desktop-unos-omot">
               <div class="unos-rijeci" class:unos-ima-gresku={unosImaGresku}>
@@ -3408,7 +3405,11 @@
                       ? `Dokaži nastavak na ${prefiksRijeci.toUpperCase()}`
                       : `Dovrši riječ na ${prefiksRijeci.toUpperCase()}`}
                   aria-invalid={unosImaGresku}
-                  aria-describedby={greskaNePostojiNaGumbu && odbijenaNepostojecaRijec ? 'greska-rijec-ne-postoji' : undefined}
+                  aria-describedby={greskaNePostojiNaGumbu && odbijenaNepostojecaRijec
+                    ? 'greska-rijec-ne-postoji'
+                    : greskaIskoristenaNaGumbu && iskoristenaRijec
+                      ? 'greska-rijec-iskoristena'
+                      : undefined}
                   aria-busy={jeNaPotezu && slanjeUTijeku}
                   disabled={!jeNaPotezu || !vezaSpremna}
                 />
@@ -3428,8 +3429,8 @@
                 type="submit"
                 class="posalji-gumb"
                 class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
-                class:posalji-rijec-ne-postoji={greskaNePostojiNaGumbu && jeNaPotezu && !posaljiOdbijen}
-                disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji}
+                class:posalji-rijec-ne-postoji={greskaRijeciNaGumbu && jeNaPotezu && !posaljiOdbijen}
+                disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena}
                 onmousedown={(e) => e.preventDefault()}
                 aria-label={!jeNaPotezu
                   ? `Pošalji (nije tvoj red), niz bez greške: ${stanje.trenutniStreak}`
@@ -3437,12 +3438,16 @@
                     ? 'Odbijeno'
                     : greskaNePostojiNaGumbu
                       ? 'Riječ ne postoji'
-                      : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
+                      : greskaIskoristenaNaGumbu
+                        ? 'Riječ već bila'
+                        : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
               >
                 {#if posaljiOdbijen && jeNaPotezu}
                   Odbijeno
                 {:else if greskaNePostojiNaGumbu && jeNaPotezu}
                   Riječ ne postoji
+                {:else if greskaIskoristenaNaGumbu && jeNaPotezu}
+                  Riječ već bila
                 {:else if slanjeUTijeku && jeNaPotezu}
                   {porukaCekanjaPotvrde ? 'Provjera…' : 'Šaljemo…'}
                 {:else}
@@ -3561,33 +3566,57 @@
     margin-top: 24px;
   }
 
-  .preglednik-obavijesti { display: none; }
-  .klizac-obavijesti { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; touch-action: none; border-radius: 8px; }
-  .klizac-obavijesti:global(.povlace) { scroll-snap-type: none; cursor: grabbing; user-select: none; }
-  .klizac-obavijesti::-webkit-scrollbar { display: none; }
-  .obavijest-napretka { display: flex; min-height: 42px; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px 16px; padding: 8px 12px; border-radius: 8px; background: var(--boja-povrsina); box-shadow: var(--sjena-suptilna); font-size: var(--tekst-sitni); scroll-snap-align: start; animation: ulaz-dobitka 380ms cubic-bezier(.2, .8, .2, 1); }
-  .obavijest-grupa { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px 16px; }
-  .obavijest-napretka strong { color: var(--boja-isticanje-tekst); font-size: var(--tekst-baza); }
-  .dobitak-iskustva-tekst { color: var(--boja-tekst-sekundarni); }
-  .oznake-vrste-rijeci { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-  .oznaka-vrste-rijeci {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
-    border-radius: var(--radijus-kontrola);
-    background: var(--boja-povrsina-2);
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-sitni);
+  .toast-nagrade-poteza {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1050;
+    width: min(520px, calc(100vw - 24px));
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--boja-povrsina);
+    box-shadow: var(--sjena-suptilna);
+    text-align: center;
+    pointer-events: none;
+    animation: ulaz-toasta-nagrade 320ms cubic-bezier(.2, .8, .2, 1);
+  }
+  .toast-nagrade-poteza p {
+    margin: 0;
+  }
+  .toast-nagrade-poteza p + p {
+    margin-top: 4px;
+  }
+  .toast-nagrade-kaladont,
+  .toast-nagrade-kolekcija {
+    color: var(--boja-isticanje-tekst);
+    font-size: var(--tekst-baza);
     font-weight: 700;
   }
-  .dobitak-dostignuca { color: var(--boja-zlato-tekst); }
-  .dobitak-dostignuca strong { color: var(--boja-zlato-tekst); }
-  .dobitak-dostignuca span { font-weight: 800; }
-  .navigacija-obavijesti { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--boja-tekst-sekundarni); font-size: var(--tekst-sitni); }
-  .navigacija-obavijesti button { min-width: 32px; min-height: 28px; border: 1px solid var(--boja-obrub-jaci); border-radius: var(--radijus-kontrola); background: var(--boja-povrsina); color: var(--boja-tekst-osnovni); font: inherit; cursor: pointer; }
-  .navigacija-obavijesti button:disabled { opacity: 0.45; cursor: default; }
-  @keyframes ulaz-dobitka { 0% { opacity: 0; transform: translateY(-28px) scale(.94); } 65% { opacity: 1; transform: translateY(2px) scale(1.04); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
-  @media (prefers-reduced-motion: reduce) { .obavijest-napretka { animation: none; } }
+  .toast-nagrade-kategorija,
+  .toast-nagrade-potez {
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+    font-weight: 600;
+  }
+  .toast-nagrade-poteza:not(:has(.toast-nagrade-kaladont)):not(:has(.toast-nagrade-kolekcija)) .toast-nagrade-kategorija,
+  .toast-nagrade-poteza:not(:has(.toast-nagrade-kaladont)):not(:has(.toast-nagrade-kolekcija)):not(:has(.toast-nagrade-kategorija)) .toast-nagrade-potez {
+    color: var(--boja-isticanje-tekst);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
+  }
+  .toast-nagrade-poteza:has(.toast-nagrade-kaladont) .toast-nagrade-kolekcija {
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+    font-weight: 600;
+  }
+  @keyframes ulaz-toasta-nagrade {
+    0% { opacity: 0; transform: translateX(-50%) translateY(-16px); }
+    100% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .toast-nagrade-poteza { animation: none; }
+  }
   @media (max-width: 999px) {
     /* Mora pobijediti .mobilni-potez { display: flex } inače overlay ostaje kad nije red. */
     .zona-poteza.zona-poteza-samo-desktop,
@@ -4622,6 +4651,13 @@
   .igrac-bod {
     display: inline;
     color: var(--boja-isticanje-slova);
+  }
+  .sustav-bira-najava {
+    margin: 0;
+    color: var(--boja-tekst-osnovni);
+    font-family: var(--font-naslov);
+    font-size: calc(var(--tekst-baza) * 1.2);
+    font-weight: 700;
   }
   .sustav-bira-tekst {
     margin: 0;
