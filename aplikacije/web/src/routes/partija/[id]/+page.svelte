@@ -50,7 +50,12 @@
     postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
-  import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
+  import { dohvatiPomakSataMs, preostaloDoIsoSesije } from '$lib/klijentski-sat.js';
+  import {
+    efektivnaOdgodaMs,
+    odgodaMobilnogFokusaMs,
+    trebaOdgoditiAutofokusNakonProtivnika,
+  } from '$lib/mobilni-fokus-odgoda.js';
   import {
     izracunajLokalniPrijelazniTick,
     izracunajPrijelazniTick,
@@ -1090,11 +1095,52 @@
   // Briši unos samo na stvarno novi potez (novi turnToken/prefiks).
   // Flicker jeNaPotezu (destroy forme + partija:stanje) ne smije obrisati tipkanje.
   // Autofokus je uvijek uključen (mobitel i desktop).
+  // #203: na mobitelu nakon protivničke riječi može se odgoditi automatski fokus.
   let zadnjiKljucOciscenogUnosa: string | null = null;
   // Preživljava remount inputa: activeElement se gubi, ali korisnik je već tipkao.
   let korisnikJeFokusiraoUnos = false;
+  let autofokusOdgodaHandle: ReturnType<typeof setTimeout> | null = null;
+
+  function otkaziAutofokusOdgodu() {
+    if (autofokusOdgodaHandle == null) return;
+    clearTimeout(autofokusOdgodaHandle);
+    autofokusOdgodaHandle = null;
+  }
+
+  function zakaziIliPokreniAutofokus(kljucPoteza: string) {
+    if (!trebaAutofokusPoteza()) return;
+    otkaziAutofokusOdgodu();
+    const odgodaKonfig = odgodaMobilnogFokusaMs($page.data.okruzenje);
+    const trebaOdgoditi = trebaOdgoditiAutofokusNakonProtivnika({
+      mobilni: mobilniZaslon(),
+      odgodaMs: odgodaKonfig,
+      zadnjaRijecVrsta: stanje.zadnjaRijecVrsta,
+    });
+    let preostaloMs: number | null = null;
+    if (stanje.istekPotezaIso && stanje.trajanjePotezaSek && stanje.trajanjePotezaSek > 0) {
+      preostaloMs = preostaloDoIsoSesije(
+        stanje.istekPotezaIso,
+        performance.now(),
+        dohvatiPomakSataMs(),
+      );
+    }
+    const odgodaMs = trebaOdgoditi ? efektivnaOdgodaMs(odgodaKonfig, preostaloMs) : 0;
+    if (odgodaMs <= 0) {
+      queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
+      return;
+    }
+    autofokusOdgodaHandle = setTimeout(() => {
+      autofokusOdgodaHandle = null;
+      const trenutniKljuc = `${stanje.turnToken ?? ''}|${prefiksRijeci}`;
+      if (trenutniKljuc !== kljucPoteza) return;
+      if (!jeNaPotezu) return;
+      unosInput?.focus({ preventScroll: true });
+    }, odgodaMs);
+  }
+
   $effect(() => {
     if (!jeNaPotezu) {
+      otkaziAutofokusOdgodu();
       korisnikJeFokusiraoUnos = false;
       porukaPoteza = null;
       odbijenaNepostojecaRijec = null;
@@ -1119,6 +1165,8 @@
     const kljucPoteza = `${stanje.turnToken ?? ''}|${prefiksRijeci}`;
     if (kljucPoteza === zadnjiKljucOciscenogUnosa) {
       // Flicker: forma se može unmountati; activeElement više nije unosInput.
+      // Dok traje #203 odgoda, ne forsiraj fokus (reconnect/rerender ne restarta punu odgodu).
+      if (autofokusOdgodaHandle != null) return;
       if (trebaAutofokusPoteza() || korisnikJeFokusiraoUnos) {
         queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
       }
@@ -1138,9 +1186,7 @@
       clearTimeout(odbijanjeGumbaTimeout);
       odbijanjeGumbaTimeout = null;
     }
-    if (trebaAutofokusPoteza()) {
-      queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
-    }
+    zakaziIliPokreniAutofokus(kljucPoteza);
   });
 
   /** Sustavski Back: fokus → blur; igra → dijalog; rezultati → naslovna (#192); drugi Back na dijalogu = potvrda. */
@@ -2387,6 +2433,7 @@
   });
 
   onDestroy(() => {
+    otkaziAutofokusOdgodu();
     if (odbijanjeGumbaTimeout) clearTimeout(odbijanjeGumbaTimeout);
     kontrolerSlanja.ocisti();
     zaustaviGovor();
@@ -3371,6 +3418,8 @@
                       unosInput?.blur();
                       return;
                     }
+                    // #203: ručni ulazak u fokus odmah preskače eksperimentalnu odgodu.
+                    otkaziAutofokusOdgodu();
                     korisnikJeFokusiraoUnos = true;
                     if (mobilniZaslon()) osigurajZastituPovijesti('fokus');
                   }}
