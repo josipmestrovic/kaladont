@@ -9,12 +9,15 @@ import { normalizirajPoolRijec, pripremiSeedClanove, validirajBezPreklapanjaPool
 import { OCEKIVANI_BROJ_POOL1, OCEKIVANI_BROJ_POOL2 } from '../src/bot/poolovi-seed.js';
 
 describe('taktički poolovi riječi', () => {
-  it('seed ima 221 + 174 jedinstvenih normiranih riječi', () => {
+  it('seed ima 226 + 174 jedinstvenih normiranih riječi', () => {
     const { pool1, pool2 } = pripremiSeedClanove();
     expect(pool1).toHaveLength(OCEKIVANI_BROJ_POOL1);
     expect(pool2).toHaveLength(OCEKIVANI_BROJ_POOL2);
-    expect(OCEKIVANI_BROJ_POOL1).toBe(221);
+    expect(OCEKIVANI_BROJ_POOL1).toBe(226);
     expect(OCEKIVANI_BROJ_POOL2).toBe(174);
+    expect(pool1).toEqual(
+      expect.arrayContaining(['njegovatelj', 'tangens', 'kotangens', 'emigrant', 'imigrant']),
+    );
   });
 
   it('digrafi: gležanj, imidž, konj nakon normalizacije', () => {

@@ -3,7 +3,7 @@
  * Izvor: kaladont-opasne-rijeci-v8.md rev. 3 — samo ćelije riječi, bez napomena.
  * Markdown nije runtime parser; ova konstanta je deterministički seed.
  */
-export const OCEKIVANI_BROJ_POOL1 = 221;
+export const OCEKIVANI_BROJ_POOL1 = 226;
 export const OCEKIVANI_BROJ_POOL2 = 174;
 
 /** Pool 1 — kandidati za instant eliminaciju (urednička kategorija). */
@@ -35,7 +35,9 @@ export const SEED_POOL1_RIJECI: readonly string[] = [
   "mladež", "crtež", "svjež", "svrbež", "jež", "kalež", "trulež", "palež",
   "stalež", "lavež", "dizajn", "redizajn", "kombajn", "šerif", "panoe", "sakoe",
   "alarm", "šarm", "grm", "strm", "brz", "žeđ", "smeđ", "tamnosmeđ",
-  "svjetlosmeđ", "smuđ", "žanr", "podžanr", "imidž"
+  "svjetlosmeđ", "smuđ", "žanr", "podžanr", "imidž",
+  // #172: potvrđeni Pool 1 kandidati (ns/nt = 0 nastavaka; elj nastavci samo PROPN)
+  "njegovatelj", "tangens", "kotangens", "emigrant", "imigrant"
 ] as const;
 
 /** Pool 2 — jako teške riječi (urednička kategorija). */

@@ -8,7 +8,8 @@ import type { MisijeTx } from '../misije/tipovi.js';
 import type { KategorijaPoola } from './poolovi.js';
 import { normalizirajPoolRijec, pripremiSeedClanove } from './poolovi.js';
 
-export const KLJUC_SEEDA = 'bot-poolovi-v8-seed-r3';
+/** Bump pri dopuni SEED_POOL* — insert onConflictDoNothing ne dira admin brisanja. */
+export const KLJUC_SEEDA = 'bot-poolovi-v8-seed-r4';
 
 type Izvrsitelj = MisijeTx | typeof baza;
 
