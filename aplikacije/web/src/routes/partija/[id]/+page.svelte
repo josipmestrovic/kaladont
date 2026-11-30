@@ -546,14 +546,22 @@
     }
   }
 
-  function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
+  /**
+   * Čišćenje storea unmounta rezultate (i CTA link) — zato preventDefault + goto,
+   * inače href navigacija propadne kad se <a> makne iz DOM-a.
+   */
+  function napustiNakonZavrsetkaNaPutanju(putanja: string, event?: MouseEvent): void {
     event?.preventDefault();
     if (odlazakNakonZavrsetkaUTijeku) return;
     odlazakNakonZavrsetkaUTijeku = true;
     napustiNakonZavrsetka(partijaId);
-    void goto('/', { replaceState: true }).finally(() => {
+    void goto(putanja, { replaceState: true }).finally(() => {
       odlazakNakonZavrsetkaUTijeku = false;
     });
+  }
+
+  function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
+    napustiNakonZavrsetkaNaPutanju('/', event);
   }
 
   function zatvoriIzbornikKlikomIzvan(event: MouseEvent) {
@@ -2599,26 +2607,33 @@
     {/each}
   </ol>
   {#if jeTrening}
+    {@const putanjaTreninga = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
     <div class="kraj-akcije">
       <a
-        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
+        href={putanjaTreninga}
         class="igraj-opet-gumb"
-        onclick={() => napustiNakonZavrsetka(partijaId)}
+        onclick={(event) => napustiNakonZavrsetkaNaPutanju(putanjaTreninga, event)}
       >Igraj novi trening</a>
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
     </div>
   {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
     {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
+    {@const putanjaSobe = kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'}
     <div class="kraj-akcije">
-      <a href={kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'} class="igraj-opet-gumb" onclick={() => napustiNakonZavrsetka(partijaId)}>Igraj ponovno</a>
+      <a
+        href={putanjaSobe}
+        class="igraj-opet-gumb"
+        onclick={(event) => napustiNakonZavrsetkaNaPutanju(putanjaSobe, event)}
+      >Igraj ponovno</a>
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {:else}
+    {@const putanjaJavne = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
     <div class="kraj-akcije">
       <a
-        href={putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
+        href={putanjaJavne}
         class="igraj-opet-gumb"
-        onclick={() => napustiNakonZavrsetka(partijaId)}
+        onclick={(event) => napustiNakonZavrsetkaNaPutanju(putanjaJavne, event)}
       >Igraj opet</a>
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
