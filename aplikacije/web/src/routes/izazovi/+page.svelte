@@ -37,6 +37,7 @@
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   function idiNaPartijuIzazova(partijaId: string, izvor: string, deadlineIso?: string) {
+    // Trajna ruta /izazovi ostaje u historyju — Back nakon igre vraća na izazove (#208).
     idiNaPartiju(partijaId, {
       izvor,
       ...(deadlineIso ? { deadlineIso } : {}),

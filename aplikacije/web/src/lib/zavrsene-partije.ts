@@ -153,7 +153,8 @@ export function trebaPostavitiPartijuNedostupnu(ulaz: {
 }
 
 /**
- * #200: privremeni izlet u Obavijesti ne smije obrisati `stanje.kraj`.
+ * #200: privremeni izlet u Obavijesti ne smije obrisati `stanje.kraj` tijekom posjeta.
+ * #208: Back s Obavijesti ne vraća na rezultate — to rješava politika-povratka (naslovnica).
  * Ostali odlasci zadržavaju postojeće čišćenje.
  */
 export function trebaOcistitiStorePriNavigaciji(ulaz: {

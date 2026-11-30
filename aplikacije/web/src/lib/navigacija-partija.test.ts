@@ -4,6 +4,7 @@ import {
   dohvatiPreloadStanjuZaTestove,
   idiNaPartiju,
   oslobodiNavigacijuPartije,
+  otkaziAktivnuNavigacijuPartije,
   postaviNavigacijaOvisnostiZaTestove,
   preloadKodaRutePartije,
   preloadRutePartije,
@@ -126,6 +127,30 @@ describe('životni ciklus idiNaPartiju', () => {
     expect(zapisi[1]?.deadlineIso).toBe(deadlineIso);
     expect(zapisi[0]?.traceId).toBe(zapisi[1]?.traceId);
     expect(zapisi[0]?.traceId).toBe(`p-diag|pocetak|${deadlineIso}`);
+  });
+
+  it('replaceState: true proslijedi opciju u goto (#208)', async () => {
+    const { goto } = mockApi();
+    idiNaPartiju('p-replace', { izvor: 'red_stanje', preload: false, replaceState: true });
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    expect(goto).toHaveBeenCalledWith('/partija/p-replace', { replaceState: true });
+  });
+
+  it('bez replaceState ne šalje opcije u goto', async () => {
+    const { goto } = mockApi();
+    idiNaPartiju('p-push', { izvor: 'bookmark', preload: false });
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    expect(goto).toHaveBeenCalledWith('/partija/p-push', undefined);
+  });
+
+  it('otkaziAktivnuNavigacijuPartije sprječava kasni goto (#208 B)', async () => {
+    const { goto } = mockApi();
+    idiNaPartiju('p-cancel', { izvor: 'red_stanje', preload: false, replaceState: true });
+    otkaziAktivnuNavigacijuPartije();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(goto).not.toHaveBeenCalled();
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()).toBeNull();
   });
 });
 

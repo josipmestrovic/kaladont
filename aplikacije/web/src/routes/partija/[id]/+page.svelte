@@ -14,6 +14,10 @@
     oznaciPartijuZavrsenom,
     trebaOcistitiStorePriNavigaciji,
   } from '$lib/zavrsene-partije.js';
+  import {
+    jeUlazPartijePopstate,
+    potrosiUlazPartijePopstate,
+  } from '$lib/ulaz-partije-povijest.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
@@ -93,6 +97,7 @@
   } from '$lib/odaberi-zavrsne-chunkove.js';
   import type { Component } from 'svelte';
   import { profilIzNadimkaTreningBota, putanjaPonovneIgre } from '$lib/igraj-rute.js';
+  import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
   import { stvoriKontrolerSlanjaPoteza, TRAJANJE_CEKANJA_POTVRDE_MS } from '$lib/kontroler-slanja-poteza.js';
   import { trebaAutofokusPoteza } from '$lib/postavke-autofokus-poteza.js';
@@ -562,6 +567,9 @@
     if (odlazakNakonZavrsetkaUTijeku) return;
     odlazakNakonZavrsetkaUTijeku = true;
     napustiNakonZavrsetka(partijaId);
+    if (putanja.startsWith('/red')) {
+      postaviNamjeruUlaskaURed();
+    }
     void goto(putanja, { replaceState: true }).finally(() => {
       odlazakNakonZavrsetkaUTijeku = false;
     });
@@ -1174,6 +1182,16 @@
     zatraziSinkronizacijuRutePartije(rutaId);
   });
 
+  // #208 D: povijesni ulazak + sync potvrdi završenu/nedostupnu → naslovnica (ne interstitial).
+  $effect(() => {
+    const rutaId = partijaId;
+    if (!rutaId || !jeUlazPartijePopstate(rutaId)) return;
+    if (prikazRutePartije !== 'zavrsena_info') return;
+    potrosiUlazPartijePopstate(rutaId);
+    oznaciPartijuZavrsenom(rutaId);
+    void goto('/', { replaceState: true });
+  });
+
   const stagingOkruzenje = $derived($page.data.okruzenje === 'staging');
   const brojAktivnihIgraca = $derived(
     stanje.sjedala.filter((s) => !stanje.eliminacije.some((e) => e.igracId === s.igracId)).length,
@@ -1679,8 +1697,9 @@
   });
 
   // Linkovi s rezultata ove rute: zapamti kraj; očisti store samo ako je to ista partija.
-  // #200: /obavijesti je privremeni izlet — zadrži kraj za Back na rezultate.
-  // Back rješava naPopstateZastite — ne cancelati popstate ovdje.
+  // #200: /obavijesti privremeno zadrži kraj u storeu (prikaz sandučića).
+  // #208: Back s Obavijesti na završenu partiju hvata layout politika → naslovnica.
+  // Lokalni popstate (fokus/igra/rezultati) rješava naPopstateZastite.
   beforeNavigate(({ type, to }) => {
     if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
     const rutaId = partijaId;
@@ -3377,7 +3396,7 @@
                       queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
                       return;
                     }
-                    // Ručni blur (tipkovnica zatvorena): skini fokus entry s history stacka.
+                    // Ručni blur: pop shallow fokus entry (ne replaceState — inače se gomilaju zapisi).
                     if (
                       mobilniZaslon() &&
                       zastitaPovijesti === 'fokus' &&
@@ -3614,10 +3633,20 @@
     0% { opacity: 0; transform: translateX(-50%) translateY(-16px); }
     100% { opacity: 1; transform: translateX(-50%) translateY(0); }
   }
+  @keyframes ulaz-toasta-nagrade-dolje {
+    0% { opacity: 0; transform: translateX(-50%) translateY(16px); }
+    100% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
   @media (prefers-reduced-motion: reduce) {
     .toast-nagrade-poteza { animation: none; }
   }
   @media (max-width: 999px) {
+    /* #206: mobilni toast na dnu, desktop ostaje gore. */
+    .toast-nagrade-poteza {
+      top: auto;
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      animation-name: ulaz-toasta-nagrade-dolje;
+    }
     /* Mora pobijediti .mobilni-potez { display: flex } inače overlay ostaje kad nije red. */
     .zona-poteza.zona-poteza-samo-desktop,
     .zona-poteza.zona-poteza-samo-desktop:global(.mobilni-potez) {

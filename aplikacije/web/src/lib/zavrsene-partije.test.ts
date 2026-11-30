@@ -246,8 +246,8 @@ describe('trebaPostavitiPartijuNedostupnu (#187)', () => {
   });
 });
 
-describe('trebaOcistitiStorePriNavigaciji (#200)', () => {
-  it('odlazak na /obavijesti ne čisti store', () => {
+describe('trebaOcistitiStorePriNavigaciji (#200 / #208)', () => {
+  it('odlazak na /obavijesti ne čisti store (forward izlet)', () => {
     expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/obavijesti' })).toBe(false);
   });
 

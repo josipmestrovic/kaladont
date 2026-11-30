@@ -6,6 +6,7 @@
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
   import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
+  import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import {
     defaultOpisIzazova,
     type PrikazIzazovaKartice,
@@ -111,7 +112,9 @@
       zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'naslovnica' });
     }
     zagrijGameplayZvukove();
-    void goto(putanjaBrzeIgre());
+    postaviNamjeruUlaskaURed();
+    // #208: iz ?igraj=1 zamijeni history zapis — Back ne smije ponoviti deep-link matchmaking.
+    void goto(putanjaBrzeIgre(), opcije.izQueryja ? { replaceState: true } : undefined);
   }
 
   function naTreningKlik() {
@@ -150,17 +153,28 @@
     }
   }
 
+  let igrajQueryPotrosen = false;
+  function pokreniIgrajQueryAkoTreba() {
+    if (igrajQueryPotrosen) return;
+    if ($page.url.pathname !== '/') return;
+    if ($page.url.searchParams.get('igraj') !== '1') return;
+    igrajQueryPotrosen = true;
+    idiUBrzuIgru({ izQueryja: true });
+  }
+
   afterNavigate(({ from, to }) => {
     if (!to || to.url.pathname !== '/') return;
     // Povratak na `/` iz druge rute — forsaj da badgei nisu zastarjeli (npr. nakon prijave).
     if (from && from.url.pathname !== '/') {
       void osvjeziNaslovnicu({ forsaj: true });
     }
+    // ?igraj=1 i nakon klijentske navigacije na naslovnicu.
+    pokreniIgrajQueryAkoTreba();
   });
 
   onMount(() => {
     // ?igraj=1 → izravno Troboj / Brza igra (bez modala).
-    if ($page.url.searchParams.get('igraj') === '1') idiUBrzuIgru({ izQueryja: true });
+    pokreniIgrajQueryAkoTreba();
 
     const naIdentitet = () => {
       invalidirajNaslovnicaSazetak();

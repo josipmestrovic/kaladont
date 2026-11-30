@@ -1,9 +1,20 @@
 <script lang="ts">
   import '../app.css';
   import { onMount } from 'svelte';
-  import { afterNavigate, beforeNavigate } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { navigating, page } from '$app/stores';
-  import { pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
+  import {
+    dohvatiStanjeIgre,
+    napustiLokalnuPartiju,
+    pokreniSlusateljeIgre,
+  } from '$lib/stanje-igre.svelte.js';
+  import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
+  import {
+    izvuciPartijaIdIzPutanje,
+    jeProlaznaIgracRuta,
+    odlukaPovratka,
+  } from '$lib/politika-povratka.js';
+  import { azurirajUlazPartijePriNavigaciji } from '$lib/ulaz-partije-povijest.js';
   import { inicijalizirajGostSesiju } from '$lib/identitet.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
   import { pokreniObavijestiDostignuca } from '$lib/obavijesti-dostignuca.svelte.js';
@@ -47,17 +58,90 @@
   let indeksPovijesti = -1;
   let PadajuceRijeciKomponenta = $state<Component | null>(null);
   let CitanjeNaglasKomponenta = $state<Component | null>(null);
+  /** Popstate na završenu partiju → afterNavigate zamjena naslovnicom. */
+  let preusmjeriNaslovnicuNakonPopstate = false;
 
   function putanja(dogadaj: { url: URL }): string {
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
   }
 
-  beforeNavigate(({ from, to }) => {
+  beforeNavigate(({ from, to, type, cancel }) => {
     if (from && to) prethodnaPutanja = from.url.pathname;
+    if (!to) return;
+
+    const odrediste = to.url.pathname;
+    const fromPath = from?.url.pathname;
+    const partijaId = izvuciPartijaIdIzPutanje(odrediste);
+
+    // Non-popstate (cold-open / CTA / link): očisti zastarjelu popstate marku.
+    if (type !== 'popstate') {
+      azurirajUlazPartijePriNavigaciji({
+        tip: type,
+        fromPathname: fromPath,
+        toPathname: odrediste,
+        dopustiPopstatePartiju: false,
+        izvuciPartijaId: izvuciPartijaIdIzPutanje,
+      });
+      return;
+    }
+
+    // #208: presretni povijesni povratak prije mount side-effecta (/red join, interstitial).
+    const igra = dohvatiStanjeIgre();
+    const aktivnaPartijaId =
+      igra.partijaId && !igra.kraj && igra.statusSpremanja === 'nije_zavrsena'
+        ? igra.partijaId
+        : null;
+    const odluka = odlukaPovratka({
+      tip: type,
+      odredistePathname: odrediste,
+      poznatoZavrsenaPartija: partijaId ? jePartijaPoznatoZavrsena(partijaId) : false,
+      aktivnaPartijaId,
+    });
+    if (odluka === 'preusmjeri_naslovnica') {
+      azurirajUlazPartijePriNavigaciji({
+        tip: type,
+        fromPathname: fromPath,
+        toPathname: '/',
+        dopustiPopstatePartiju: false,
+        izvuciPartijaId: izvuciPartijaIdIzPutanje,
+      });
+      // /red /zagrijavanje: cancel prije join side-effecta.
+      if (jeProlaznaIgracRuta(odrediste)) {
+        cancel();
+        setTimeout(() => {
+          void goto('/', { replaceState: true });
+        }, 0);
+        return;
+      }
+      // Završena partija (Obavijesti → Back): cancel+goto ostaje na /obavijesti.
+      // Dopusti popstate, ali makni lokalni kraj prije remounta — inače rezultati
+      // pushState onečišćuje stack pa replaceState zamijeni krivi zapis.
+      if (partijaId && (igra.kraj?.partijaId === partijaId || igra.partijaId === partijaId)) {
+        napustiLokalnuPartiju();
+      }
+      preusmjeriNaslovnicuNakonPopstate = true;
+      return;
+    }
+    // #208 D: cross-route dopušteni popstate → marka; same-URL shallow ne bilježi.
+    azurirajUlazPartijePriNavigaciji({
+      tip: type,
+      fromPathname: fromPath,
+      toPathname: odrediste,
+      dopustiPopstatePartiju: odluka === 'dopusti' && Boolean(partijaId),
+      izvuciPartijaId: izvuciPartijaIdIzPutanje,
+    });
   });
 
   afterNavigate(({ to, type }) => {
     if (!to) return;
+    if (preusmjeriNaslovnicuNakonPopstate) {
+      preusmjeriNaslovnicuNakonPopstate = false;
+      // Macrotask: pusti SvelteKit da završi popstate commit prije zamjene.
+      setTimeout(() => {
+        void goto('/', { replaceState: true });
+      }, 0);
+      return;
+    }
     const novaPutanja = putanja(to);
     postaviPutanjuSanducica(to.url.pathname);
     if (povijestAplikacije.length === 0) {

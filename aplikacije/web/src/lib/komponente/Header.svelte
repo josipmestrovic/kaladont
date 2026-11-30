@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
+  import { odlukaAplikacijskogPovratka } from '$lib/politika-povratka.js';
+  import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
   import { prijediNaGostujucuSesiju } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import {
@@ -31,6 +34,14 @@
   const prikaziAdminNav = $derived(!jeNaslovna && profil?.vrsta === 'admin');
 
   function vratiSe() {
+    const odluka = odlukaAplikacijskogPovratka({
+      prethodnaPutanja,
+      poznatoZavrsenaPartija: jePartijaPoznatoZavrsena,
+    });
+    if (odluka === 'naslovnica') {
+      void goto('/', { replaceState: true });
+      return;
+    }
     window.history.back();
   }
 

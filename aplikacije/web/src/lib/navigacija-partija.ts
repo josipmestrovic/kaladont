@@ -15,8 +15,12 @@ import {
 /** Wildcard putanja za preload koda rute (SvelteKit pathname match). */
 export const PUTANJA_KODA_PARTIJE = '/partija/*';
 
+export type NavigacijaPartijeGotoOpcije = {
+  replaceState?: boolean;
+};
+
 export type NavigacijaPartijeApi = {
-  goto: (url: string) => Promise<unknown>;
+  goto: (url: string, opcije?: NavigacijaPartijeGotoOpcije) => Promise<unknown>;
   preloadCode: (pathname: string) => Promise<unknown>;
 };
 
@@ -27,6 +31,8 @@ export type IdiNaPartijuOpcije = {
   /** Serverski deadline (npr. pocetakIso) za korelaciju goto_start/end. */
   deadlineIso?: string;
   faza?: FazaOdbrojavanja;
+  /** #208: zamijeni prolaznu rutu (red/zagrijavanje) umjesto pusha u history. */
+  replaceState?: boolean;
 };
 
 type PreloadStanju = 'idle' | 'u_tijeku' | 'ok' | 'fail';
@@ -48,7 +54,8 @@ async function dohvatiApi(): Promise<NavigacijaPartijeApi> {
   if (apiOverride) return apiOverride;
   if (!defaultApiPromise) {
     defaultApiPromise = import('$app/navigation').then((m) => ({
-      goto: (url: string) => m.goto(url),
+      goto: (url: string, opcije?: NavigacijaPartijeGotoOpcije) =>
+        m.goto(url, opcije?.replaceState ? { replaceState: true } : undefined),
       preloadCode: (pathname: string) => m.preloadCode(pathname),
     }));
   }
@@ -101,6 +108,15 @@ export function smijePrimijenitiUcitavanjePartije(ulaz: {
 export function oslobodiNavigacijuPartije(partijaId?: string): void {
   if (!aktivnaNavigacija) return;
   if (partijaId && aktivnaNavigacija.partijaId !== partijaId) return;
+  aktivnaNavigacija = null;
+}
+
+/**
+ * #208: sinkrono poništi in-flight idiNaPartiju (npr. odustajanje iz reda).
+ * Bump sekvence sprječava kasni `goto` nakon što je await započeo.
+ */
+export function otkaziAktivnuNavigacijuPartije(): void {
+  navigacijaSekvenca += 1;
   aktivnaNavigacija = null;
 }
 
@@ -202,10 +218,17 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
     }
   }
 
+  const replaceState = opcije.replaceState === true;
+
   void (async () => {
     try {
+      // Yield — odustani može sinkrono otkazati u istom ticku nakon idiNaPartiju.
+      await Promise.resolve();
+      if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
       const api = await dohvatiApi();
-      await api.goto(putanja);
+      // Otkazano tijekom dohvata API-ja — ne pokreći goto.
+      if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
+      await api.goto(putanja, replaceState ? { replaceState: true } : undefined);
       // Prekinuto / zamijenjeno novijom navigacijom — ne diraj novo stanje.
       if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
       aktivnaNavigacija = { partijaId, sekvenca, stanje: 'gotovo' };

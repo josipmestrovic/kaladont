@@ -27,6 +27,7 @@ export async function udjiUJavniRed(igraci: readonly E2EIgrac[]) {
   const query = '/red?mod=tri_igraca&pravila=klasicni';
   // Ulaz jedan-po-jedan: paralelni goto ostavlja stol na 1–2. Treći igrač može odmah
   // otići u /partija — zato prihvaćamo lobby ILI partiju, ne samo sjedalo.
+  // Cold-open /red je namjerni ulaz (layout blokira samo popstate).
   for (const igrac of igraci) {
     await igrac.stranica.goto(query);
     await expect

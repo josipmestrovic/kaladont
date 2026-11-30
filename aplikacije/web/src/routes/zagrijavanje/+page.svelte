@@ -39,6 +39,7 @@
   function idiNaStol(partijaId: string, deadlineIso?: string) {
     idiNaPartiju(partijaId, {
       izvor: 'zagrijavanje',
+      replaceState: true,
       ...(deadlineIso ? { deadlineIso } : {}),
     });
   }
@@ -59,7 +60,10 @@
       if (ishod.pokrenut) return;
       pokretanjeUTijeku = false;
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
-        idiNaPartiju(igra.partijaId, { izvor: 'zagrijavanje_vec_u_partiji' });
+        idiNaPartiju(igra.partijaId, {
+          izvor: 'zagrijavanje_vec_u_partiji',
+          replaceState: true,
+        });
         return;
       }
       poruka = ishod.poruka;
