@@ -15,6 +15,8 @@ export type BrojacDostignuca =
   | 'mrtvaSlovaEliminacije'
   | 'javnePobjede'
   | 'treningPobjede'
+  /** Broj različitih težina Treninga s ≥1 pobjedom (Utrenirani). */
+  | 'treningTezinePobjede'
   | 'povratneInformacije'
   | 'pohvaleNizUkupno'
   | 'pohvaleXpUkupno'
@@ -138,6 +140,7 @@ export const DEFINICIJE_DOSTIGNUCA: readonly DefinicijaDostignuca[] = [
   { id: 'zavrsna_rijec', naziv: 'Završna riječ', opis: 'Pobijedi u javnoj igri.', kategorija: 'igra', pragovi: [1, 5, 20, 50, 100], vrijediUPrivatnoj: false, brojac: 'javnePobjede' },
   { id: 'glas_zajednice', naziv: 'Glas zajednice', opis: 'Pošalji povratnu informaciju o igri.', kategorija: 'igra', pragovi: [1, 2, 3, 4, 5], vrijediUPrivatnoj: false, brojac: 'povratneInformacije' },
   { id: 'zagrijan', naziv: 'Zagrijan', opis: 'Pobijedi u treningu protiv Računala.', kategorija: 'igra', pragovi: [1, 5, 20, 50, 100], vrijediUPrivatnoj: false, brojac: 'treningPobjede' },
+  { id: 'utrenirani', naziv: 'Utrenirani', opis: 'Pobijedi na različitim težinama Treninga.', kategorija: 'igra', pragovi: [1, 2, 3, 4], vrijediUPrivatnoj: false, brojac: 'treningTezinePobjede' },
   {
     id: ID_DOSTIGNUCA_STALNO_SI_TU,
     naziv: 'Stalno si tu',

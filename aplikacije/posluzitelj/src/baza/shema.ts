@@ -295,6 +295,10 @@ export const napredakDostignucaIgraca = pgTable('napredak_dostignuca_igraca', {
   javnePobjede: integer('javne_pobjede').notNull().default(0),
   povratneInformacije: integer('povratne_informacije').notNull().default(0),
   treningPobjede: integer('trening_pobjede').notNull().default(0),
+  /** #194: bitmask Početnik=1 Iskusni=2 Majstor=4 Velemajstor=8 */
+  treningTezineMaska: integer('trening_tezine_maska').notNull().default(0),
+  /** #194: broj jedinstvenih težina s pobjedom (popcount maske) — brojač Utrenirani. */
+  treningTezinePobjede: integer('trening_tezine_pobjede').notNull().default(0),
   pohvaleNizUkupno: integer('pohvale_niz_ukupno').notNull().default(0),
   pohvaleXpUkupno: integer('pohvale_xp_ukupno').notNull().default(0),
   dovrseneMisije: integer('dovrsene_misije').notNull().default(0),

@@ -1,5 +1,14 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { izracunajRazinuDostignuca, DEFINICIJE_DOSTIGNUCA, ZADANI_PRAVILNIK, type MetrikeMisijaIgre, type ModPartije, type ObavijestOtkljucanogDostignuca } from 'zajednicko';
+import {
+  izracunajRazinuDostignuca,
+  DEFINICIJE_DOSTIGNUCA,
+  ZADANI_PRAVILNIK,
+  spojiTezinuUMasku,
+  type MetrikeMisijaIgre,
+  type ModPartije,
+  type ObavijestOtkljucanogDostignuca,
+  type ProfilBotaIzazova,
+} from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { dostignucaIgraca, igraci, napredakDostignucaIgraca, otkljucaneGrupeIgraca, pobjedeTreninga } from '../baza/shema.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
@@ -7,11 +16,14 @@ import { dohvatiIshodMisija, obracunajMisijeZaIgraca, type IshodMisijaPayload } 
 import { emitirajPromjeneSanducica, stvoriPorukeZvjezdica } from '../sanducic/okidaci.js';
 
 const PRAGOVI_ZAGRIJANOG = [1, 5, 20, 50, 100] as const;
+const PRAGOVI_UTRENIRANI = [1, 2, 3, 4] as const;
 
 export type RezultatTreningPobjede = {
   pobjede: number;
   novaRazina: number;
   maksimalnaRazina: number;
+  novaRazinaUtrenirani: number;
+  maksimalnaRazinaUtrenirani: number;
   ishodMisija: IshodMisijaPayload | null;
 };
 
@@ -27,6 +39,8 @@ export async function zabiljeziPobjeduTreninga(
     najduziNiz: number;
     /** XP prije word XP-a; ako je word XP već upisan, mora biti eksplicitno. */
     iskustvoPrijePartije?: number;
+    /** #194: težina botova za Utrenirani. */
+    profileId?: ProfilBotaIzazova;
   },
 ): Promise<RezultatTreningPobjede | null> {
   const rezultat = await baza.transaction(async (tx) => {
@@ -56,16 +70,44 @@ export async function zabiljeziPobjeduTreninga(
         pobjede: napredak?.treningPobjede ?? 0,
         novaRazina: 0,
         maksimalnaRazina: PRAGOVI_ZAGRIJANOG.length,
+        novaRazinaUtrenirani: 0,
+        maksimalnaRazinaUtrenirani: PRAGOVI_UTRENIRANI.length,
         ishodMisija,
         obavijesti: [] as ObavijestOtkljucanogDostignuca[],
         sanducicZvjezdica: 0,
       };
     }
 
-    const [napredak] = await tx.insert(napredakDostignucaIgraca).values({ igracId, treningPobjede: 1 }).onConflictDoUpdate({
+    const [napredakPrije] = await tx.select({
+      treningTezineMaska: napredakDostignucaIgraca.treningTezineMaska,
+    }).from(napredakDostignucaIgraca).where(eq(napredakDostignucaIgraca.igracId, igracId));
+
+    const tezina = metrike?.profileId;
+    const spoji = tezina
+      ? spojiTezinuUMasku(napredakPrije?.treningTezineMaska ?? 0, tezina)
+      : { maska: napredakPrije?.treningTezineMaska ?? 0, nova: false, broj: 0 };
+
+    const [napredak] = await tx.insert(napredakDostignucaIgraca).values({
+      igracId,
+      treningPobjede: 1,
+      treningTezineMaska: spoji.maska,
+      treningTezinePobjede: spoji.broj,
+    }).onConflictDoUpdate({
       target: napredakDostignucaIgraca.igracId,
-      set: { treningPobjede: sql`${napredakDostignucaIgraca.treningPobjede} + 1`, azurirano: new Date() },
-    }).returning({ treningPobjede: napredakDostignucaIgraca.treningPobjede });
+      set: {
+        treningPobjede: sql`${napredakDostignucaIgraca.treningPobjede} + 1`,
+        ...(spoji.nova
+          ? {
+            treningTezineMaska: spoji.maska,
+            treningTezinePobjede: spoji.broj,
+          }
+          : {}),
+        azurirano: new Date(),
+      },
+    }).returning({
+      treningPobjede: napredakDostignucaIgraca.treningPobjede,
+      treningTezinePobjede: napredakDostignucaIgraca.treningTezinePobjede,
+    });
     if (!napredak) throw new Error('Nije moguće spremiti napredak treninga.');
 
     const definicija = DEFINICIJE_DOSTIGNUCA.find((stavka) => stavka.id === 'zagrijan');
@@ -73,6 +115,7 @@ export async function zabiljeziPobjeduTreninga(
     const prije = izracunajRazinuDostignuca(definicija, napredak.treningPobjede - 1);
     const poslije = izracunajRazinuDostignuca(definicija, napredak.treningPobjede);
     let novaRazina = 0;
+    let novaRazinaUtrenirani = 0;
     let sanducicZvjezdica = 0;
     if (poslije > prije) {
       novaRazina = poslije;
@@ -95,6 +138,35 @@ export async function zabiljeziPobjeduTreninga(
         izvorTip: 'trening',
         izvorId: treningId,
       });
+    }
+
+    const defUtrenirani = DEFINICIJE_DOSTIGNUCA.find((stavka) => stavka.id === 'utrenirani');
+    if (!defUtrenirani) throw new Error('Nedostaje definicija dostignuća Utrenirani.');
+    if (spoji.nova) {
+      const prijeU = izracunajRazinuDostignuca(defUtrenirani, spoji.broj - 1);
+      const poslijeU = izracunajRazinuDostignuca(defUtrenirani, spoji.broj);
+      if (poslijeU > prijeU) {
+        novaRazinaUtrenirani = poslijeU;
+        await tx.insert(dostignucaIgraca).values({
+          igracId,
+          dostignuceId: 'utrenirani',
+          razina: poslijeU,
+          prvoOtkljucano: zavrsenoU,
+          zadnjeOtkljucavanje: zavrsenoU,
+        }).onConflictDoUpdate({
+          target: [dostignucaIgraca.igracId, dostignucaIgraca.dostignuceId],
+          set: { razina: poslijeU, zadnjeOtkljucavanje: zavrsenoU },
+        });
+        sanducicZvjezdica += await stvoriPorukeZvjezdica({
+          igracId,
+          dostignuceId: 'utrenirani',
+          staraRazina: prijeU,
+          novaRazina: poslijeU,
+          tx,
+          izvorTip: 'trening',
+          izvorId: treningId,
+        });
+      }
     }
 
     // PR08: klasični trening smije biti tri_igraca; nije javni Troboj (politika trening izolira agregate).
@@ -137,6 +209,8 @@ export async function zabiljeziPobjeduTreninga(
       pobjede: napredak.treningPobjede,
       novaRazina,
       maksimalnaRazina: PRAGOVI_ZAGRIJANOG.length,
+      novaRazinaUtrenirani,
+      maksimalnaRazinaUtrenirani: PRAGOVI_UTRENIRANI.length,
       ishodMisija,
       obavijesti: ishodMisija?.noveObavijesti ?? [],
       sanducicZvjezdica,
@@ -155,6 +229,8 @@ export async function zabiljeziPobjeduTreninga(
     pobjede: rezultat.pobjede,
     novaRazina: rezultat.novaRazina,
     maksimalnaRazina: rezultat.maksimalnaRazina,
+    novaRazinaUtrenirani: rezultat.novaRazinaUtrenirani,
+    maksimalnaRazinaUtrenirani: rezultat.maksimalnaRazinaUtrenirani,
     ishodMisija: rezultat.ishodMisija,
   };
 }

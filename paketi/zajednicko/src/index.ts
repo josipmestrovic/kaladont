@@ -11,6 +11,7 @@ export * from './obavijest-nagrade-poteza.js';
 export * from './efekti-nagrade.js';
 export * from './iskustvo.js';
 export * from './iskustvo-pobjede-botova.js';
+export * from './trening-tezine.js';
 export * from './oznake-novih-rijeci.js';
 export * from './dostignuca.js';
 export * from './misije.js';

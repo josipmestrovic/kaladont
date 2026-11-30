@@ -8,10 +8,12 @@ import {
 } from '../src/dostignuca.js';
 
 describe('dostignuca', () => {
-  it('ima trideset i dva dostignuća i 160 zvjezdica (PR04 Izazivač)', () => {
-    expect(DEFINICIJE_DOSTIGNUCA).toHaveLength(32);
-    expect(DEFINICIJE_DOSTIGNUCA.every((definicija) => definicija.pragovi.length === 5)).toBe(true);
-    expect(UKUPNO_ZVJEZDICA_DOSTIGNUCA).toBe(160);
+  it('ima trideset i tri dostignuća i 164 zvjezdice (#194 Utrenirani)', () => {
+    expect(DEFINICIJE_DOSTIGNUCA).toHaveLength(33);
+    expect(DEFINICIJE_DOSTIGNUCA.every((definicija) =>
+      definicija.id === 'utrenirani' ? definicija.pragovi.length === 4 : definicija.pragovi.length === 5,
+    )).toBe(true);
+    expect(UKUPNO_ZVJEZDICA_DOSTIGNUCA).toBe(164);
   });
 
   it('ne otključava servisna dostignuća kroz izracunajNovaDostignuca', () => {

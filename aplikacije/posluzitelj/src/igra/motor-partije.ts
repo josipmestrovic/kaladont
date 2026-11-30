@@ -2120,6 +2120,7 @@ export function stvoriUpraviteljPartija(
           if (pobjednik?.upravljac === 'covjek') {
             try {
               const statistika = stanje.statistikeRijeci.get(pobjednikId);
+              const profilTreninga = stanje.analitikaBotSnimka.profilBotova;
               nagrada = await zabiljeziPobjeduTreninga(stanje.partijaId, pobjednikId, zavrsenoU, {
                 mod: stanje.mod,
                 plasman: 1,
@@ -2127,6 +2128,7 @@ export function stvoriUpraviteljPartija(
                 prihvaceneRijeci: statistika?.prihvaceniPotezi ?? 0,
                 najduziNiz: statistika?.najduziStreak ?? 0,
                 iskustvoPrijePartije: stanje.iskustvoPrije.get(pobjednikId) ?? 0,
+                ...(jePoznatiProfilBota(profilTreninga) ? { profileId: profilTreninga } : {}),
               });
             } catch (greska) {
               aktivneVeze.dohvatiSocket(pobjednikId)?.emit('greska', {
@@ -2145,6 +2147,13 @@ export function stvoriUpraviteljPartija(
             const novaDostignuca = [
               ...(p.igracId === pobjednikId && nagrada?.novaRazina
                 ? [{ id: 'zagrijan', novaRazina: nagrada.novaRazina, maksimalnaRazina: nagrada.maksimalnaRazina }]
+                : []),
+              ...(p.igracId === pobjednikId && nagrada?.novaRazinaUtrenirani
+                ? [{
+                  id: 'utrenirani',
+                  novaRazina: nagrada.novaRazinaUtrenirani,
+                  maksimalnaRazina: nagrada.maksimalnaRazinaUtrenirani,
+                }]
                 : []),
               ...(ishod?.novaDostignuca ?? []),
               ...rijeciDostignuca,
