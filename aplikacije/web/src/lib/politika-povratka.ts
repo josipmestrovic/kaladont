@@ -58,7 +58,7 @@ export function odlukaPovratka(ulaz: {
  */
 export type StrategijaPreusmjerenjaPovratka = 'dopusti_pa_zamijeni' | 'otkazi_pa_zamijeni';
 
-export function strategijaPreusmjerenjaPovratka(_odredistePathname: string): StrategijaPreusmjerenjaPovratka {
+export function strategijaPreusmjerenjaPovratka(): StrategijaPreusmjerenjaPovratka {
   return 'dopusti_pa_zamijeni';
 }
 

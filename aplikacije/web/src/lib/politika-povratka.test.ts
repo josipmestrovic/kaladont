@@ -121,10 +121,8 @@ describe('odlukaPovratka (#208)', () => {
 
 describe('strategijaPreusmjerenjaPovratka (#208 prolazne)', () => {
   it('ne koristi cancel+replaceState (utrka s SK history restore)', () => {
-    expect(strategijaPreusmjerenjaPovratka('/red')).toBe('dopusti_pa_zamijeni');
-    expect(strategijaPreusmjerenjaPovratka('/zagrijavanje')).toBe('dopusti_pa_zamijeni');
-    expect(strategijaPreusmjerenjaPovratka('/partija/x')).toBe('dopusti_pa_zamijeni');
-    expect(strategijaPreusmjerenjaPovratka('/red')).not.toBe('otkazi_pa_zamijeni');
+    expect(strategijaPreusmjerenjaPovratka()).toBe('dopusti_pa_zamijeni');
+    expect(strategijaPreusmjerenjaPovratka()).not.toBe('otkazi_pa_zamijeni');
   });
 });
 

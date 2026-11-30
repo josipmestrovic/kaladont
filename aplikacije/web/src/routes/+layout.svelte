@@ -113,7 +113,7 @@
       // #208: cancel+replaceState utrkuju se s SK history restore — ne otkazuj.
       // Dopusti popstate, blokiraj mount side-effect, zamijeni u afterNavigate.
       if (jeProlaznaIgracRuta(odrediste)) {
-        if (strategijaPreusmjerenjaPovratka(odrediste) === 'dopusti_pa_zamijeni') {
+        if (strategijaPreusmjerenjaPovratka() === 'dopusti_pa_zamijeni') {
           oznaciBlokaduProlaznePovijesti();
           preusmjeriNaslovnicuNakonPopstate = true;
           return;
