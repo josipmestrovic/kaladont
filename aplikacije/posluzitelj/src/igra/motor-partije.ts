@@ -3827,6 +3827,7 @@ export function stvoriUpraviteljPartija(
     }
     // #189: otkljucavanje je privatno autoru — ostalima šaljemo payload bez tog polja.
     const { otkljucavanje: _otkljucavanjePrivatno, ...javniPotez } = poruka;
+    void _otkljucavanjePrivatno;
     const poslaniSocketi = new Set<string>();
     const emitZaIgraca = (socket: KaladontSocket, igracId: string) => {
       const payload = igracId === poruka.igracId ? poruka : javniPotez;

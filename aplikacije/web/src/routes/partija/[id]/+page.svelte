@@ -104,6 +104,11 @@
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { izracunajFeedbackPrihvacenogPoteza } from '$lib/feedback-prihvacenog-poteza.js';
   import {
+    izvuciIskoristeniOblikIzPoruke,
+    krajPorukeIskoristenogOblika,
+    uvodPorukeIskoristenogOblika,
+  } from '$lib/iskoristena-rijec-poruka.js';
+  import {
     istekToastaNagrade,
     nastaviToastNagradeNakonFokusa,
     pauzirajToastNagradeZaFokus,
@@ -188,7 +193,8 @@
   let iskoristenaRijec = $state<string | null>(null);
   /** Prethodno odigrani oblik iz serverske poruke; samo desktop poruka iznad unosa. */
   let iskoristeniOblik = $state<string | null>(null);
-  const [uvodPorukeOblika = '', krajPorukeOblika = ''] = PORUKE.rijecIskoristenaOblik('{oblik}').split('{oblik}');
+  const uvodPorukeOblika = uvodPorukeIskoristenogOblika;
+  const krajPorukeOblika = krajPorukeIskoristenogOblika;
   let vlastitoImeRijec = $state<string | null>(null);
   let zadnjaPoslanaRijec = $state<string | null>(null);
   /** True dok forma ima klasu mobilni-potez (pratiMobilniUnos). */
@@ -2340,12 +2346,8 @@
       if (!jeAktualnaPartija()) return;
       kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
       const odbijenaRijec = kod === 'RIJEC_NE_POSTOJI' || kod === 'RIJEC_ISKORISTENA' || kod === 'VLASTITO_IME' ? zadnjaPoslanaRijec : null;
-      const oblik =
-        kod === 'RIJEC_ISKORISTENA' &&
-        poruka.startsWith(uvodPorukeOblika) &&
-        poruka.endsWith(krajPorukeOblika)
-          ? poruka.slice(uvodPorukeOblika.length, poruka.length - krajPorukeOblika.length) || null
-          : null;
+      // RS-28: oblik iz serverske poruke (ne prikazuj poslanu riječ kao „već bila”).
+      const oblik = kod === 'RIJEC_ISKORISTENA' ? izvuciIskoristeniOblikIzPoruke(poruka) : null;
       if (KODOVI_ODBIJENE_ZA_PRIJAVU.has(kod) && zadnjaPoslanaRijec) {
         dodajOdbijenuRijec(zadnjaPoslanaRijec);
         if (jeIzazov) odbijenaRijecZaIzazov = zadnjaPoslanaRijec;

@@ -183,7 +183,7 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
       otkljucavanje: otkljucavanje({ oblik: 'prepoznavanje', dugaKategorija: 'duga' }),
     };
 
-    let prvi = obradiPotez(stanje, payload, 1_000, vidjeni);
+    const prvi = obradiPotez(stanje, payload, 1_000, vidjeni);
     stanje = prvi.toast;
     expect(stanje.istekMs).toBe(1_000 + TRAJANJE_TOASTA_NAGRADE_MS);
     expect(prvi.efekt?.intenzitetKonfeta).toBe('mali');
