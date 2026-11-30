@@ -96,6 +96,7 @@
   import { stvoriKontrolerSlanjaPoteza, TRAJANJE_CEKANJA_POTVRDE_MS } from '$lib/kontroler-slanja-poteza.js';
   import { trebaAutofokusPoteza } from '$lib/postavke-autofokus-poteza.js';
   import {
+    igracAktivanZaNajavu,
     trebaPrikazatiNajavuPrvogIgraca,
     tekstNajavePrvogIgraca,
   } from '$lib/najava-prvog-igraca.js';
@@ -1203,6 +1204,7 @@
   const tekstNajavePrvog = $derived.by(() => {
     const igracId = stanje.sljedeciNaPotezuId;
     if (!igracId) return null;
+    if (!igracAktivanZaNajavu(igracId, stanje.eliminacije.map((e) => e.igracId))) return null;
     if (
       !trebaPrikazatiNajavuPrvogIgraca({
         okruzenje: String($page.data.okruzenje ?? 'production'),

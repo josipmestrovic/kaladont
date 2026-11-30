@@ -105,6 +105,7 @@ import {
   odrediMetuPosebneRijeci,
   sljedeciAktivniIza,
   trebaOtvoritiDokaz,
+  uskladiSljedeciNaPotezuNakonIspadanja,
   zrtvaMrtvihSlova,
 } from './odluke-pravila.js';
 import {
@@ -2748,6 +2749,18 @@ export function stvoriUpraviteljPartija(
     stanje.eliminirani.push(igracId);
     stanje.razloziEliminacije.set(igracId, razlog);
 
+    // #188: najavljeni igrač napustio tijekom izbora — uskladi s tko će otvoriti rundu.
+    if (stanje.izborUToku) {
+      stanje.sljedeciNaPotezuId = uskladiSljedeciNaPotezuNakonIspadanja({
+        izborUToku: true,
+        aktivni: stanje.aktivni,
+        poredak: stanje.sudionici.map((s) => s.igracId),
+        trenutniSljedeci: stanje.sljedeciNaPotezuId,
+        ispaoId: igracId,
+        naPotezuId: stanje.naPotezuId,
+      });
+    }
+
     if (razlog === 'kaladont') {
       dodajNapredakDostignuca(stanje, igracId, { kaladontZrtve: 1 });
     }
@@ -2898,6 +2911,9 @@ export function stvoriUpraviteljPartija(
       if (sljedeci) {
         stanje.naPotezuId = sljedeci;
         noviTurnToken(stanje);
+        if (stanje.izborUToku && stanje.aktivni.size >= 2) {
+          stanje.sljedeciNaPotezuId = sljedeci;
+        }
         if (!stanje.izborUToku) postaviTimer(stanje);
         posaljiStanjeSvima(stanje);
         objaviPromjenuPoteza(stanje);
@@ -2905,7 +2921,11 @@ export function stvoriUpraviteljPartija(
       return;
     }
 
-    if (odluka.vrsta === 'nista') return;
+    if (odluka.vrsta === 'nista') {
+      // Najava se mogla promijeniti (napuštanje najavljenog tijekom izbora) — pošalji snimku.
+      if (stanje.izborUToku) posaljiStanjeSvima(stanje);
+      return;
+    }
 
     // otvoriRundu — sidro je uzročnik ili žrtva; objaviRijecSustava radi sljedeciAktivni.
     if (stanje.timerHandle) {

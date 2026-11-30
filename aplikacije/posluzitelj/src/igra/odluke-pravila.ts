@@ -48,6 +48,27 @@ export function sljedeciAktivniIza(
 }
 
 /**
+ * #188: nakon ispadanja tijekom izbora riječi — tko će otvoriti rundu.
+ * Ako najavljeni više nije aktivan, uzmi sljedećeg iza ispolog; <2 aktivna → null.
+ */
+export function uskladiSljedeciNaPotezuNakonIspadanja(ulaz: {
+  izborUToku: boolean;
+  aktivni: ReadonlySet<string>;
+  poredak: readonly string[];
+  trenutniSljedeci: string | null;
+  ispaoId: string;
+  naPotezuId: string;
+}): string | null {
+  if (!ulaz.izborUToku) return ulaz.trenutniSljedeci;
+  if (ulaz.aktivni.size < 2) return null;
+  if (ulaz.trenutniSljedeci && ulaz.aktivni.has(ulaz.trenutniSljedeci)) {
+    return ulaz.trenutniSljedeci;
+  }
+  return sljedeciAktivniIza(ulaz.poredak, ulaz.aktivni, ulaz.ispaoId)
+    ?? (ulaz.aktivni.has(ulaz.naPotezuId) ? ulaz.naPotezuId : null);
+}
+
+/**
  * Meta posebne riječi (kaladont/kalodont) na OBIČNOM potezu.
  * Klasični → prvi aktivni iza sayera (i uz 2 aktivna = protivnik).
  * KA-ZNA → stvarni autor prethodne riječi.

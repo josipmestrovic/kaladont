@@ -42,6 +42,7 @@ import {
   trebamJednokratniEfekt,
   trebaPrimijenitiSnimku,
 } from './verzija-stanja-partije.js';
+import { smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 
 interface StanjeIgre {
   partijaId: string | null;
@@ -331,11 +332,10 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.zadnjaEliminacija = p.eliminacije.at(-1) ?? null;
   stanje.sustavBiraRijec = p.sustavBiraRijec;
   stanje.istekIzboraIso = p.istekIzboraIso;
-  if (p.sustavBiraRijec) {
-    stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId ?? stanje.sljedeciNaPotezuId;
-  } else {
-    stanje.sljedeciNaPotezuId = null;
-  }
+  // Nedostajuće polje briše staru najavu — ne zadržavaj id iz prethodne runde/partije.
+  stanje.sljedeciNaPotezuId = p.sustavBiraRijec
+    ? (p.sljedeciNaPotezuId ?? null)
+    : null;
   if (p.fazaPocetka) {
     stanje.fazaPocetka = p.fazaPocetka;
   } else if (p.runda === 0 && !p.istekIzboraIso && (p.kontekst === 'trening' || p.kontekst === 'izazov')) {
@@ -586,7 +586,7 @@ export function pokreniSlusateljeIgre(): void {
     }
     stanje.sustavBiraRijec = true;
     stanje.faza = 'sustav_bira';
-    if (p.sljedeciNaPotezuId) stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId;
+    stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId ?? null;
     stanje.mod = p.mod ?? null;
     stanje.pravila = p.pravila ?? null;
     stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
@@ -859,9 +859,23 @@ export function pokreniSlusateljeIgre(): void {
 
   socket.on('partija:sustav-bira-rijec', (p) => {
     if (napustioPartiju) return;
+    if (
+      !smijePrimijenitiSustavBiraNajavu({
+        aktivnaPartijaId: stanje.partijaId,
+        dogadajPartijaId: p.partijaId,
+        lokalnaVerzija: stanje.verzijaStanja,
+        dogadajVerzija: p.verzijaStanja,
+      })
+    ) {
+      return;
+    }
+    if (p.verzijaStanja != null && p.verzijaStanja > stanje.verzijaStanja) {
+      stanje.verzijaStanja = p.verzijaStanja;
+    }
     stanje.zadnjaNagrada = null;
     stanje.istekIzboraIso = p.istekIzboraIso;
-    if (p.sljedeciNaPotezuId) stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId;
+    // Nedostajući id briše staru najavu (ne zadržavaj iz prethodne runde).
+    stanje.sljedeciNaPotezuId = p.sljedeciNaPotezuId ?? null;
     if (p.serverVrijemeIso) {
       stanje.serverVrijemeIso = p.serverVrijemeIso;
       biljeziPasivniServerVrijeme(p.serverVrijemeIso);

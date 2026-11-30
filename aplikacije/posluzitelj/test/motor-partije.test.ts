@@ -2023,3 +2023,21 @@ describe('motor partije - Dokaži nastavak (PR05)', () => {
     }
   });
 });
+
+describe('#188 najava prvog igrača', () => {
+  it('Brza igra: početna najava odgovara stvarnom otvaraču runde', async () => {
+    const igraci = await Promise.all([spojiIgraca(), spojiIgraca(), spojiIgraca()]);
+    const pocetakPromise = new Promise<PocetakPartije>((resolve) => {
+      igraci[0]!.socket.once('partija:pocetak', resolve);
+    });
+    const rundaPromise = cekajRunduOtvorenu(igraci[0]!.socket);
+    for (const igrac of igraci) igrac.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' });
+    const [pocetak, runda] = await Promise.all([pocetakPromise, rundaPromise]);
+
+    expect(pocetak.sljedeciNaPotezuId).toBeTruthy();
+    expect(runda.naPotezuId).toBe(pocetak.sljedeciNaPotezuId);
+
+    odspojiIgrace(igraci);
+  });
+
+});

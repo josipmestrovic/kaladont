@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   NAJAVA_PRVOG_IGRACA,
+  igracAktivanZaNajavu,
   najavaPrvogIgracaUkljucena,
+  sljedeciNaPotezuIzPayloada,
+  smijePrimijenitiSustavBiraNajavu,
   trebaPrikazatiNajavuPrvogIgraca,
   tekstNajavePrvogIgraca,
 } from './najava-prvog-igraca.js';
@@ -18,6 +21,16 @@ describe('najava-prvog-igraca', () => {
     expect(najavaPrvogIgracaUkljucena('test')).toBe(false);
   });
 
+  it('isključen feature flag / produkcija: nema prikaza ni s 2+ aktivna', () => {
+    expect(
+      trebaPrikazatiNajavuPrvogIgraca({
+        okruzenje: 'production',
+        brojAktivnih: 3,
+        zavrsena: false,
+      }),
+    ).toBe(false);
+  });
+
   it('prikaz zahtijeva flag, ≥2 aktivna i nezavršenu partiju', () => {
     expect(
       trebaPrikazatiNajavuPrvogIgraca({
@@ -30,13 +43,6 @@ describe('najava-prvog-igraca', () => {
       trebaPrikazatiNajavuPrvogIgraca({
         okruzenje: 'staging',
         brojAktivnih: 1,
-        zavrsena: false,
-      }),
-    ).toBe(false);
-    expect(
-      trebaPrikazatiNajavuPrvogIgraca({
-        okruzenje: 'production',
-        brojAktivnih: 3,
         zavrsena: false,
       }),
     ).toBe(false);
@@ -64,5 +70,44 @@ describe('najava-prvog-igraca', () => {
         nadimak: 'Bruno',
       }),
     ).toBe('Bruno igra prvi');
+  });
+
+  it('nedostajući payload briše staru najavu (ne zadržava id)', () => {
+    expect(sljedeciNaPotezuIzPayloada('igrac-a')).toBe('igrac-a');
+    expect(sljedeciNaPotezuIzPayloada(null)).toBeNull();
+    expect(sljedeciNaPotezuIzPayloada(undefined)).toBeNull();
+  });
+
+  it('ne najavljuje već eliminiranog igrača', () => {
+    expect(igracAktivanZaNajavu('a', ['a', 'b'])).toBe(false);
+    expect(igracAktivanZaNajavu('c', ['a', 'b'])).toBe(true);
+    expect(igracAktivanZaNajavu('a', new Set(['a']))).toBe(false);
+  });
+
+  it('zastarjeli sustav-bira (kriva partija / starija verzija) se ne primjenjuje', () => {
+    expect(
+      smijePrimijenitiSustavBiraNajavu({
+        aktivnaPartijaId: 'p-nova',
+        dogadajPartijaId: 'p-stara',
+        lokalnaVerzija: 5,
+        dogadajVerzija: 9,
+      }),
+    ).toBe(false);
+    expect(
+      smijePrimijenitiSustavBiraNajavu({
+        aktivnaPartijaId: 'p1',
+        dogadajPartijaId: 'p1',
+        lokalnaVerzija: 10,
+        dogadajVerzija: 8,
+      }),
+    ).toBe(false);
+    expect(
+      smijePrimijenitiSustavBiraNajavu({
+        aktivnaPartijaId: 'p1',
+        dogadajPartijaId: 'p1',
+        lokalnaVerzija: 5,
+        dogadajVerzija: 6,
+      }),
+    ).toBe(true);
   });
 });

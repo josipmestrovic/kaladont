@@ -35,3 +35,45 @@ export function tekstNajavePrvogIgraca(ulaz: {
   if (ulaz.mojIgracId && ulaz.igracId === ulaz.mojIgracId) return 'Ti igraš prvi!';
   return `${ulaz.nadimak} igra prvi`;
 }
+
+/**
+ * Autoritativno polje iz payloada: nedostajući/null briše staru najavu
+ * (ne zadržavaj id iz prethodne partije/runde).
+ */
+export function sljedeciNaPotezuIzPayloada(
+  dolazni: string | null | undefined,
+): string | null {
+  return dolazni ?? null;
+}
+
+/** Ne najavljuj igrača koji je već u eliminacijama. */
+export function igracAktivanZaNajavu(
+  igracId: string,
+  eliminiraniIds: ReadonlySet<string> | readonly string[],
+): boolean {
+  if (eliminiraniIds instanceof Set) return !eliminiraniIds.has(igracId);
+  return !eliminiraniIds.includes(igracId);
+}
+
+/**
+ * Gate za primjenu `partija:sustav-bira-rijec` najave (isti obrazac kao runda-otvorena).
+ * Zastarjeli događaj (kriva partija / starija verzija) ne smije vratiti staru najavu.
+ */
+export function smijePrimijenitiSustavBiraNajavu(ulaz: {
+  aktivnaPartijaId: string | null;
+  dogadajPartijaId: string | undefined;
+  lokalnaVerzija: number;
+  dogadajVerzija: number | undefined;
+}): boolean {
+  if (ulaz.dogadajPartijaId && ulaz.aktivnaPartijaId && ulaz.dogadajPartijaId !== ulaz.aktivnaPartijaId) {
+    return false;
+  }
+  if (
+    ulaz.dogadajVerzija != null
+    && ulaz.dogadajVerzija > 0
+    && ulaz.dogadajVerzija < ulaz.lokalnaVerzija
+  ) {
+    return false;
+  }
+  return true;
+}
