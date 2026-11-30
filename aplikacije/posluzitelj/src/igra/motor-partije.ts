@@ -32,6 +32,9 @@ import {
   type TierDuljineIskustva,
   type TierRijetkostiIskustva,
   iskustvoZaPrihvacenuRijec,
+  iskustvoPobjedeProtivBotova,
+  nazivStavkePobjedeProtivBotova,
+  jePoznatiProfilBota,
   ISKUSTVO_KALADONT,
   ISKUSTVO_ELIMINACIJA,
   ISKUSTVO_POBJEDA,
@@ -801,6 +804,27 @@ export function stvoriUpraviteljPartija(
       postojece.push({ ...stavka });
     }
     stanje.stavkeIskustva.set(igracId, postojece);
+  }
+
+  /** #194: zasebni XP za pobjedu protiv botova (Trening/Izazov); ne množi se izazovnim multiplikatorom. */
+  function dodajXpPobjedeProtivBotova(stanje: StanjeStola, pobjednikId: string): void {
+    if (stanje.kontekst !== 'trening' && stanje.kontekst !== 'izazov') return;
+    const pobjednik = stanje.sudionici.find((s) => s.igracId === pobjednikId);
+    if (!pobjednik || pobjednik.upravljac !== 'covjek') return;
+    const profil = stanje.analitikaBotSnimka.profilBotova;
+    if (!jePoznatiProfilBota(profil)) return;
+    const brojBotova = stanje.analitikaBotSnimka.brojBotova;
+    const xp = iskustvoPobjedeProtivBotova(profil, brojBotova);
+    if (xp <= 0) return;
+    const postojece = stanje.stavkeIskustva.get(pobjednikId) ?? [];
+    if (postojece.some((s) => s.vrsta === 'pobjeda_protiv_botova')) return;
+    dodajStavkuIskustva(stanje, pobjednikId, {
+      vrsta: 'pobjeda_protiv_botova',
+      naziv: nazivStavkePobjedeProtivBotova(profil, brojBotova),
+      kolicina: 1,
+      poStavci: null,
+      iskustvo: xp,
+    });
   }
 
   function dodajNapredakDostignuca(stanje: StanjeStola, igracId: string, napredak: DeltaNapretkaDostignuca): void {
@@ -2019,6 +2043,7 @@ export function stvoriUpraviteljPartija(
           if (stanje.politika.zapisujePovijest) {
             await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, zavrsenoU);
           }
+          dodajXpPobjedeProtivBotova(stanje, pobjednikId);
           const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'izazov', zavrsenoU);
           const krajIshod = await postavke.naIzazovKraj?.({
             partijaId: stanje.partijaId,
@@ -2087,7 +2112,8 @@ export function stvoriUpraviteljPartija(
       pokreniSpremanjeRezultata(
         stanje,
         async () => {
-          // Word XP prije Zagrijan/misija da ishodMisija.ukupnoIskustvo uključi već upisan XP.
+          // Word XP + bonus pobjede vs botova prije Zagrijan/misija.
+          dodajXpPobjedeProtivBotova(stanje, pobjednikId);
           const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'trening', zavrsenoU);
           type NagradaTreninga = Awaited<ReturnType<typeof zabiljeziPobjeduTreninga>>;
           let nagrada: NagradaTreninga = null;

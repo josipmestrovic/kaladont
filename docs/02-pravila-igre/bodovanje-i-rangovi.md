@@ -140,6 +140,7 @@ XP je trajni napredak, ali nije rezultat partije i ne mijenja izravno rang. Dodj
 | Jako rijetka riječ, frekvencija 0 i najmanje 4 slova | dodatnih +50 |
 | Izazvana eliminacija | +25 |
 | Pobjeda u javnoj partiji | +50 |
+| Pobjeda protiv botova (Trening/Izazov) | Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 (dvoboj/troboj/četveroboj); ne množi se drugim multiplikatorima |
 | Kaladont / kalodont | zasebnih +100 |
 
 Povećanja za duljinu i rijetkost mogu se dobiti za istu riječ uz osnovni XP za prihvaćenu riječ. Osnovni XP i duljina računaju se grafemima: `nj`, `lj` i `dž` svaki su jedno slovo (npr. `konj` = 3 XP, `njegovatelj` = 9 XP). Rijetkost ovisi o frekvenciji u rječniku. Kaladont donosi fiksnih +100 XP umjesto redovnog osnovnog XP-a i dodataka za duljinu ili rijetkost.
