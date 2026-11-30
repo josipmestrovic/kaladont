@@ -3,11 +3,13 @@ import {
   NAJAVA_PRVOG_IGRACA,
   igracAktivanZaNajavu,
   najavaPrvogIgracaUkljucena,
+  osvjeziNajavuNaIstojVerziji,
   sljedeciNaPotezuIzPayloada,
   smijePrimijenitiSustavBiraNajavu,
   trebaPrikazatiNajavuPrvogIgraca,
   tekstNajavePrvogIgraca,
 } from './najava-prvog-igraca.js';
+import { trebaPrimijenitiSnimku } from './verzija-stanja-partije.js';
 
 describe('najava-prvog-igraca', () => {
   it('centralni flag je uključen (staging/dev QA)', () => {
@@ -81,7 +83,6 @@ describe('najava-prvog-igraca', () => {
   it('ne najavljuje već eliminiranog igrača', () => {
     expect(igracAktivanZaNajavu('a', ['a', 'b'])).toBe(false);
     expect(igracAktivanZaNajavu('c', ['a', 'b'])).toBe(true);
-    expect(igracAktivanZaNajavu('a', new Set(['a']))).toBe(false);
   });
 
   it('zastarjeli sustav-bira (kriva partija / starija verzija) se ne primjenjuje', () => {
@@ -109,5 +110,32 @@ describe('najava-prvog-igraca', () => {
         dogadajVerzija: 6,
       }),
     ).toBe(true);
+  });
+
+  it('#188: eliminacija + snimka iste verzije osvježava najavu bez diranja tokena/prefiksa', () => {
+    // 1) lokalno već primijenjena eliminacija najavljenog (verzija N)
+    const lokalno = {
+      verzijaStanja: 5,
+      sljedeciNaPotezuId: 'najavljeni-ispali',
+      turnToken: 'token-prije',
+      trazenaSlova: 'ka',
+    };
+    // 2) snimka nakon usklađivanja otvarača stiže s istom verzijom N
+    expect(
+      trebaPrimijenitiSnimku({
+        aktivnaPartijaId: 'p1',
+        snimkaPartijaId: 'p1',
+        lokalnaVerzija: lokalno.verzijaStanja,
+        snimkaVerzija: 5,
+      }),
+    ).toBe('ista_verzija');
+    // 3) ista_verzija: osvježi samo najavu
+    osvjeziNajavuNaIstojVerziji(lokalno, {
+      sustavBiraRijec: true,
+      sljedeciNaPotezuId: 'novi-otvarac',
+    });
+    expect(lokalno.sljedeciNaPotezuId).toBe('novi-otvarac');
+    expect(lokalno.turnToken).toBe('token-prije');
+    expect(lokalno.trazenaSlova).toBe('ka');
   });
 });

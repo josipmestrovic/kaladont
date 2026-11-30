@@ -49,10 +49,22 @@ export function sljedeciNaPotezuIzPayloada(
 /** Ne najavljuj igrača koji je već u eliminacijama. */
 export function igracAktivanZaNajavu(
   igracId: string,
-  eliminiraniIds: ReadonlySet<string> | readonly string[],
+  eliminiraniIds: readonly string[],
 ): boolean {
-  if (eliminiraniIds instanceof Set) return !eliminiraniIds.has(igracId);
   return !eliminiraniIds.includes(igracId);
+}
+
+/**
+ * #188: na `ista_verzija` snimke smije se osvježiti samo najava.
+ * Ne dira turnToken / trazenaSlova (C05 zaštita unosa).
+ */
+export function osvjeziNajavuNaIstojVerziji(
+  lokalno: { sljedeciNaPotezuId: string | null },
+  snimka: { sustavBiraRijec: boolean; sljedeciNaPotezuId?: string | null },
+): void {
+  lokalno.sljedeciNaPotezuId = snimka.sustavBiraRijec
+    ? (snimka.sljedeciNaPotezuId ?? null)
+    : null;
 }
 
 /**

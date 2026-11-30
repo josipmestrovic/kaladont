@@ -42,7 +42,7 @@ import {
   trebamJednokratniEfekt,
   trebaPrimijenitiSnimku,
 } from './verzija-stanja-partije.js';
-import { smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
+import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 
 interface StanjeIgre {
   partijaId: string | null;
@@ -292,9 +292,11 @@ function primijeniStanjePartije(p: StanjePartije): void {
   }
   if (odluka === 'ista_verzija') {
     // C05: ista verzija ne smije dirati turnToken/prefiks (unos); osvježi sat i terminal.
+    // #188: eliminacija + snimka mogu dijeliti verziju — ipak osvježi najavu.
     stanje.serverVrijemeIso = p.serverVrijemeIso;
     biljeziPasivniServerVrijeme(p.serverVrijemeIso);
     stanje.statusSpremanja = p.statusSpremanja;
+    osvjeziNajavuNaIstojVerziji(stanje, p);
     if (p.zavrsena) primijeniFazuIzSnimke(p);
     if (p.goalProgress) stanje.goalProgress = p.goalProgress;
     if (p.izazovTerminal) stanje.izazovTerminal = p.izazovTerminal;
