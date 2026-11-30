@@ -17,6 +17,7 @@
     putanjaJavnogReda,
     putanjaZagrijavanjaBotova,
   } from '$lib/igraj-rute.js';
+  import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
 
   let {
     otvoren = false,
@@ -154,6 +155,7 @@
               href={putanjaJavnogReda(mod, odabranaPravila)}
               class="modal-opcija"
               data-mod={mod}
+              onclick={() => postaviNamjeruUlaskaURed()}
             >
               {#if mod === 'dva_igraca'}
                 <img src="/ikone/17-soba-2-igraca.webp" alt="" aria-hidden="true" />

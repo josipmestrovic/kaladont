@@ -26,6 +26,13 @@
   import { deltaDoIsoSesije, dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import {
+    imaAktivniPokusajReda,
+    ocistiAktivniPokusajReda,
+    oznaciAktivniPokusajReda,
+    potrosiNamjeruUlaskaURed,
+    smijeUcitiURed,
+  } from '$lib/namjera-ulaska-u-red.js';
+  import {
     izracunajPrijelazniTick,
     kljucOdbrojavanjeTicka,
     novoSidroOdbrojavanja,
@@ -62,6 +69,9 @@
   let ulazakPoslan = false;
   /** true pri goto na /partija — onDestroy ne smije ugasiti SFX početka partije. */
   let napustaRadiPartije = false;
+  /** #208: generacija montaže — kasni ACK/timeout/retry/navigate nakon unmounta su no-op. */
+  let generacijaMontaze = 0;
+  let dopustenUlazakURed = false;
   let brojPokusajaUlaska = 0;
   let prethodniIgraci: Set<string> | null = null;
   const brojIgraca = $derived(stanje.mjesta.filter((mjesto) => mjesto !== null).length);
@@ -197,9 +207,11 @@
         // pocetak-partije svira stanje-igre na runda-otvorena (runda 1), ne ovdje —
         // early goto na runda-otvorena/stanje inače ugasi countdown prije ovog poziva.
         napustaRadiPartije = true;
+        ocistiAktivniPokusajReda();
         idiNaPartiju(partijaId, {
           izvor: 'red_countdown_istek',
           deadlineIso: pocetakIso,
+          replaceState: true,
         });
       }
     };
@@ -208,8 +220,26 @@
   }
 
   onMount(() => {
+    const montaza = ++generacijaMontaze;
+    const aktivna = () => montaza === generacijaMontaze;
+
     if (data.obavijestLegacy) {
       obavijestLegacy = 'Ovaj način više nije dostupan kao javna igra. Premješteni ste u Brzu igru.';
+    }
+
+    const imaNamjeru = potrosiNamjeruUlaskaURed();
+    dopustenUlazakURed = smijeUcitiURed({
+      imaNamjeru,
+      imaAktivniPokusaj: imaAktivniPokusajReda(),
+    });
+
+    // #208: povijesni /red bez namjere — bez matchmakinga, odmah naslovnica.
+    if (!dopustenUlazakURed) {
+      stanjeUcitano = true;
+      void goto('/', { replaceState: true });
+      return () => {
+        generacijaMontaze += 1;
+      };
     }
 
     preloadKodaRutePartije();
@@ -218,11 +248,13 @@
     const socket = dohvatiSocket();
 
     const naStanjeReda = (novoStanje: StanjeReda) => {
+      if (!aktivna() || !dopustenUlazakURed) return;
       if (novoStanje.mod !== trazeneMod || !novoStanje.mjesta.some((mjesto) => mjesto?.igracId === novoStanje.mojIgracId)) return;
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       cekanjeStanjaTimeout = null;
       brojPokusajaUlaska = 0;
       stanjeUcitano = true;
+      oznaciAktivniPokusajReda();
       // Tijekom odbrojavanja zadrži lobby red; kasniji red:stanje (npr. match lock) ne smije isprazniti sjedala.
       if (countdown !== null) return;
       const noviIgraci = new Set(
@@ -236,10 +268,12 @@
       stanje = novoStanje;
     };
     const naGresku = (greska: PayloadGreska) => {
+      if (!aktivna() || !dopustenUlazakURed) return;
       if (greska.kod === 'EMAIL_NIJE_POTVRDEN') {
         if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
         cekanjeStanjaTimeout = null;
         ulazakPoslan = false;
+        ocistiAktivniPokusajReda();
         void goto('/potvrdi-email');
         return;
       }
@@ -256,24 +290,30 @@
       stanjeUcitano = true;
     };
     const naGreskuVeze = () => {
+      if (!aktivna() || !dopustenUlazakURed) return;
       ulazakPoslan = false;
       poruka = 'Dogodila se pogreška prilikom stavljanja u red čekanja. Pokušaj osvježiti stranicu.';
       stanjeUcitano = true;
     };
     const naPrekidVeze = () => {
+      if (!aktivna()) return;
       ulazakPoslan = false;
     };
     const naStanjePartije = (stanjePartije: StanjePartije) => {
+      if (!aktivna() || !dopustenUlazakURed) return;
       // Tijekom lobby odbrojavanja ostani na /red — inače bi bilo dvostruko 3-2-1.
       if (stanjePartije.zavrsena) return;
       if (stanjePartije.runda === 0 && countdown !== null) return;
       napustaRadiPartije = true;
+      ocistiAktivniPokusajReda();
       idiNaPartiju(stanjePartije.partijaId, {
         izvor: 'red_stanje',
+        replaceState: true,
         ...(igra.pocetakPartijeIso ? { deadlineIso: igra.pocetakPartijeIso } : {}),
       });
     };
     const naRunduOtvorenu = (_runda: RundaOtvorena) => {
+      if (!aktivna() || !dopustenUlazakURed) return;
       if (!igra.partijaId) return;
       const deadlineIso = igra.pocetakPartijeIso ?? undefined;
       if (odbrojavanjePartije) {
@@ -283,12 +323,15 @@
       countdown = null;
       igra.pocetakPartijeIso = null;
       napustaRadiPartije = true;
+      ocistiAktivniPokusajReda();
       idiNaPartiju(igra.partijaId, {
         izvor: 'red_runda_otvorena',
+        replaceState: true,
         ...(deadlineIso ? { deadlineIso } : {}),
       });
     };
     const naPocetakPartije = (pocetak: PocetakPartije) => {
+      if (!aktivna() || !dopustenUlazakURed) return;
       const mod = pocetak.mod ?? trazeneMod;
       // Brza igra uvijek šalje string rok; null je samo Client Ready priprema (trenutno nije u redu).
       if (!pocetak.pocetakIso) return;
@@ -304,11 +347,13 @@
     socket.on('connect_error', naGreskuVeze);
     socket.on('disconnect', naPrekidVeze);
     const udjiURed = () => {
+      if (!aktivna() || !dopustenUlazakURed) return;
       if (ulazakPoslan) return;
       ulazakPoslan = true;
       socket.emit('partija:stanje');
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       cekanjeStanjaTimeout = setTimeout(() => {
+        if (!aktivna() || !dopustenUlazakURed) return;
         if (brojPokusajaUlaska === 0) {
           ulazakPoslan = false;
           brojPokusajaUlaska = 1;
@@ -322,6 +367,7 @@
         cekanjeStanjaTimeout = null;
       }, 5000);
       socket.emit('red:udji', { mod: trazeneMod, pravila: trazenaPravila }, (potvrdenoStanje) => {
+        if (!aktivna() || !dopustenUlazakURed) return;
         if (potvrdenoStanje) {
           naStanjeReda(potvrdenoStanje);
         } else {
@@ -335,6 +381,7 @@
     pustiAudio('ulazak-u-sobu');
 
     return () => {
+      generacijaMontaze += 1;
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       socket.off('connect', udjiURed);
       socket.off('red:stanje', naStanjeReda);
@@ -355,13 +402,18 @@
     otkaziZvukoveOdbrojavanja({ faza: 'pocetak' });
     // Odustanak / napuštanje — ugasi i in-flight HTML fallback; ne diraj prijelaz na stol.
     if (!napustaRadiPartije) zaustaviSveZvukove();
-    dohvatiSocket().emit('red:izadji');
+    // Ne šalji red:izadji za odbijeni povijesni ulazak (nikad nismo ušli u red).
+    if (dopustenUlazakURed) {
+      dohvatiSocket().emit('red:izadji');
+    }
   });
 
   function odustani() {
     napustaRadiPartije = false;
+    ocistiAktivniPokusajReda();
     zaustaviSveZvukove();
-    goto('/');
+    // destroy + red:izadji slijede nakon navigacije; generacija blokira kasne match evente.
+    void goto('/', { replaceState: true });
   }
 </script>
 

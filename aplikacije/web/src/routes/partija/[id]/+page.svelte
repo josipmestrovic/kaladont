@@ -93,6 +93,7 @@
   } from '$lib/odaberi-zavrsne-chunkove.js';
   import type { Component } from 'svelte';
   import { profilIzNadimkaTreningBota, putanjaPonovneIgre } from '$lib/igraj-rute.js';
+  import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
   import { stvoriKontrolerSlanjaPoteza, TRAJANJE_CEKANJA_POTVRDE_MS } from '$lib/kontroler-slanja-poteza.js';
   import { trebaAutofokusPoteza } from '$lib/postavke-autofokus-poteza.js';
@@ -562,6 +563,9 @@
     if (odlazakNakonZavrsetkaUTijeku) return;
     odlazakNakonZavrsetkaUTijeku = true;
     napustiNakonZavrsetka(partijaId);
+    if (putanja.startsWith('/red')) {
+      postaviNamjeruUlaskaURed();
+    }
     void goto(putanja, { replaceState: true }).finally(() => {
       odlazakNakonZavrsetkaUTijeku = false;
     });

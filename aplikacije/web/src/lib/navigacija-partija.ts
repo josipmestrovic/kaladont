@@ -15,8 +15,12 @@ import {
 /** Wildcard putanja za preload koda rute (SvelteKit pathname match). */
 export const PUTANJA_KODA_PARTIJE = '/partija/*';
 
+export type NavigacijaPartijeGotoOpcije = {
+  replaceState?: boolean;
+};
+
 export type NavigacijaPartijeApi = {
-  goto: (url: string) => Promise<unknown>;
+  goto: (url: string, opcije?: NavigacijaPartijeGotoOpcije) => Promise<unknown>;
   preloadCode: (pathname: string) => Promise<unknown>;
 };
 
@@ -27,6 +31,8 @@ export type IdiNaPartijuOpcije = {
   /** Serverski deadline (npr. pocetakIso) za korelaciju goto_start/end. */
   deadlineIso?: string;
   faza?: FazaOdbrojavanja;
+  /** #208: zamijeni prolaznu rutu (red/zagrijavanje) umjesto pusha u history. */
+  replaceState?: boolean;
 };
 
 type PreloadStanju = 'idle' | 'u_tijeku' | 'ok' | 'fail';
@@ -48,7 +54,8 @@ async function dohvatiApi(): Promise<NavigacijaPartijeApi> {
   if (apiOverride) return apiOverride;
   if (!defaultApiPromise) {
     defaultApiPromise = import('$app/navigation').then((m) => ({
-      goto: (url: string) => m.goto(url),
+      goto: (url: string, opcije?: NavigacijaPartijeGotoOpcije) =>
+        m.goto(url, opcije?.replaceState ? { replaceState: true } : undefined),
       preloadCode: (pathname: string) => m.preloadCode(pathname),
     }));
   }
@@ -202,10 +209,12 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
     }
   }
 
+  const replaceState = opcije.replaceState === true;
+
   void (async () => {
     try {
       const api = await dohvatiApi();
-      await api.goto(putanja);
+      await api.goto(putanja, replaceState ? { replaceState: true } : undefined);
       // Prekinuto / zamijenjeno novijom navigacijom — ne diraj novo stanje.
       if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
       aktivnaNavigacija = { partijaId, sekvenca, stanje: 'gotovo' };

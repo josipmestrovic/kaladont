@@ -48,6 +48,7 @@
     jeUPartiji = true;
     idiNaPartiju(partijaId, {
       izvor: 'privatna_soba',
+      replaceState: true,
       ...(deadlineIso ? { deadlineIso } : {}),
     });
   }

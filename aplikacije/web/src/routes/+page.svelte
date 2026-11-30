@@ -6,6 +6,7 @@
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
   import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
+  import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import {
     defaultOpisIzazova,
     type PrikazIzazovaKartice,
@@ -111,6 +112,7 @@
       zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'naslovnica' });
     }
     zagrijGameplayZvukove();
+    postaviNamjeruUlaskaURed();
     void goto(putanjaBrzeIgre());
   }
 

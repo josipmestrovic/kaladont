@@ -25,6 +25,7 @@
   import { apiUrl } from '$lib/api-url.js';
   import { dohvatiAuthToken } from '$lib/identitet.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
+  import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { oblikEliminacija, oblikTroboja } from '$lib/naslovnica-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
@@ -541,7 +542,11 @@
             <p class="prazno-naslov">{praznoStanjeNaslov(metrika)}</p>
             {#if jeVremenska}
               <p>Još nitko nije ušao u {OBUHVAT_RAZDOBLJA[razdoblje]} poredak.</p>
-              <a class="akcija-gumb istaknut" href={putanjaBrzeIgre()}>Odigraj brzu igru</a>
+              <a
+                class="akcija-gumb istaknut"
+                href={putanjaBrzeIgre()}
+                onclick={() => postaviNamjeruUlaskaURed()}
+              >Odigraj brzu igru</a>
             {/if}
           </div>
         {:else}

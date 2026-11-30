@@ -39,6 +39,7 @@
   function idiNaPartijuIzazova(partijaId: string, izvor: string, deadlineIso?: string) {
     idiNaPartiju(partijaId, {
       izvor,
+      replaceState: true,
       ...(deadlineIso ? { deadlineIso } : {}),
     });
   }
