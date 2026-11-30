@@ -3614,10 +3614,20 @@
     0% { opacity: 0; transform: translateX(-50%) translateY(-16px); }
     100% { opacity: 1; transform: translateX(-50%) translateY(0); }
   }
+  @keyframes ulaz-toasta-nagrade-dolje {
+    0% { opacity: 0; transform: translateX(-50%) translateY(16px); }
+    100% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
   @media (prefers-reduced-motion: reduce) {
     .toast-nagrade-poteza { animation: none; }
   }
   @media (max-width: 999px) {
+    /* #206: mobilni toast na dnu, desktop ostaje gore. */
+    .toast-nagrade-poteza {
+      top: auto;
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      animation-name: ulaz-toasta-nagrade-dolje;
+    }
     /* Mora pobijediti .mobilni-potez { display: flex } inače overlay ostaje kad nije red. */
     .zona-poteza.zona-poteza-samo-desktop,
     .zona-poteza.zona-poteza-samo-desktop:global(.mobilni-potez) {
