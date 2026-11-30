@@ -50,7 +50,7 @@
     postaviKontekstAudioOdbrojavanja,
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
-  import { dohvatiPomakSataMs, preostaloDoIsoSesije } from '$lib/klijentski-sat.js';
+  import { dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
   import {
     izracunajLokalniPrijelazniTick,
     izracunajPrijelazniTick,
