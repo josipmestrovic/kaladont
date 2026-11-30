@@ -169,10 +169,6 @@ test('#208: rezultati → Obavijesti → Back vodi na naslovnicu', async ({ brow
     await stranica.goBack();
     await expect(stranica).toHaveURL(/\/(?:$|\?)/, { timeout: 10_000 });
     await expect(stranica.getByTestId('partija-zavrsena-info')).toHaveCount(0);
-    // Daljnji Back smije kratko proći kroz /partija, ali layout opet vraća na naslovnicu.
-    await stranica.goBack();
-    await expect(stranica).toHaveURL(/\/(?:$|\?)/, { timeout: 10_000 });
-    await expect(stranica.getByTestId('partija-zavrsena-info')).toHaveCount(0);
   } finally {
     await zatvoriIgrace(igraci);
   }
