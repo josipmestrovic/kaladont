@@ -209,10 +209,12 @@
   let prethodnaRijecStola = $state<string | null>(null);
   let prethodnoIzgovorenaRijec: { id: number; rijec: string } | null = null;
   let prikaziRezultate = $state(false);
-  /** #189: toast za duge/rijetke riječi i novu kolekciju (5 s, odgoda na mobilnom fokusu). */
+  /** #189: toast za potez / duge-rijetke / kolekciju (5 s, odgoda na mobilnom fokusu). */
   let toastNagrade = $state<StanjeKontroleraToastaNagrade>(praznoStanjeToastaNagrade());
   let toastNagradeTimer: ReturnType<typeof setTimeout> | null = null;
   let prethodnaNagradaToast: typeof stanje.zadnjaNagrada = null;
+  let prethodnaOznakaPrihvacenogPotezaToast = -1;
+  let prethodnaOznakaStavkiToast = -1;
   let prethodnaOznakaOtkljucavanjaToast = -1;
   let prethodnaPartijaToastaNagrade: string | null | undefined;
   let prethodniMobilniFokusZaToast = false;
@@ -600,6 +602,8 @@
     if (stanje.partijaId !== prethodnaPartijaToastaNagrade) {
       prethodnaPartijaToastaNagrade = stanje.partijaId;
       prethodnaNagradaToast = stanje.zadnjaNagrada;
+      prethodnaOznakaPrihvacenogPotezaToast = stanje.oznakaPrihvacenogPoteza;
+      prethodnaOznakaStavkiToast = stanje.oznakaStavkiIskustva;
       prethodnaOznakaOtkljucavanjaToast = stanje.oznakaOtkljucavanjaRijeci;
       prethodniMobilniFokusZaToast = uMobilnomFokusu;
       primijeniToastNagrade(praznoStanjeToastaNagrade());
@@ -607,24 +611,50 @@
     }
     if (!jeAktualnaPartija()) return;
 
-    const novaNagrada = stanje.zadnjaNagrada && stanje.zadnjaNagrada !== prethodnaNagradaToast
-      ? stanje.zadnjaNagrada
-      : null;
-    const novoOtkljucavanje =
-      stanje.oznakaOtkljucavanjaRijeci !== prethodnaOznakaOtkljucavanjaToast
-        ? stanje.otkljucavanjeRijeci
-        : null;
+    const noviPotez = stanje.oznakaPrihvacenogPoteza !== prethodnaOznakaPrihvacenogPotezaToast;
+    const noveStavke = stanje.oznakaStavkiIskustva !== prethodnaOznakaStavkiToast;
+    const novaNagrada = stanje.zadnjaNagrada !== prethodnaNagradaToast;
+    const novoOtkljucavanje = stanje.oznakaOtkljucavanjaRijeci !== prethodnaOznakaOtkljucavanjaToast;
+
+    prethodnaOznakaPrihvacenogPotezaToast = stanje.oznakaPrihvacenogPoteza;
+    prethodnaOznakaStavkiToast = stanje.oznakaStavkiIskustva;
     prethodnaNagradaToast = stanje.zadnjaNagrada;
     prethodnaOznakaOtkljucavanjaToast = stanje.oznakaOtkljucavanjaRijeci;
 
-    const sadrzaj = sastaviToastNagradePoteza({
-      nagrada: novaNagrada,
-      otkljucavanje: novoOtkljucavanje,
-    });
-    if (sadrzaj) {
-      primijeniToastNagrade(
-        prijaviSadrzajToastaNagrade(toastNagrade, sadrzaj, uMobilnomFokusu, Date.now()),
-      );
+    // Vlastiti potez: oznaka poteza + stavke (prikaz XP-a) ili nagrada.
+    const vlastitiPotez = noviPotez && (noveStavke || novaNagrada || Boolean(stanje.zadnjaNagrada));
+    if (vlastitiPotez) {
+      const sadrzaj = sastaviToastNagradePoteza({
+        nagrada: stanje.zadnjaNagrada,
+        otkljucavanje: novoOtkljucavanje ? stanje.otkljucavanjeRijeci : null,
+        stavke: noveStavke ? stanje.stavkeIskustva : [],
+      });
+      if (sadrzaj) {
+        primijeniToastNagrade(
+          prijaviSadrzajToastaNagrade(toastNagrade, sadrzaj, uMobilnomFokusu, Date.now(), {
+            noviPotez: true,
+          }),
+        );
+      } else {
+        primijeniToastNagrade(praznoStanjeToastaNagrade());
+      }
+      return;
+    }
+
+    // Kasni rijec:otkljucana istog poteza — spoji u postojeći toast, ne gomilaj prethodne.
+    if (novoOtkljucavanje && stanje.otkljucavanjeRijeci) {
+      const sadrzaj = sastaviToastNagradePoteza({
+        otkljucavanje: stanje.otkljucavanjeRijeci,
+        stavke: stanje.stavkeIskustva,
+        nagrada: stanje.zadnjaNagrada,
+      });
+      if (sadrzaj) {
+        primijeniToastNagrade(
+          prijaviSadrzajToastaNagrade(toastNagrade, sadrzaj, uMobilnomFokusu, Date.now(), {
+            noviPotez: false,
+          }),
+        );
+      }
     }
   });
 
@@ -2889,7 +2919,11 @@
       data-testid="toast-nagrade-poteza"
     >
       {#each toastNagrade.sadrzaj.retci as redak (`${redak.vrsta}-${redak.tekst}`)}
-        <p class:toast-nagrade-kolekcija={redak.vrsta === 'kolekcija'} class:toast-nagrade-kategorija={redak.vrsta === 'kategorija'}>{redak.tekst}</p>
+        <p
+          class:toast-nagrade-kolekcija={redak.vrsta === 'kolekcija'}
+          class:toast-nagrade-kategorija={redak.vrsta === 'kategorija'}
+          class:toast-nagrade-potez={redak.vrsta === 'potez'}
+        >{redak.tekst}</p>
       {/each}
     </div>
   {/if}
@@ -3526,12 +3560,14 @@
     font-size: var(--tekst-baza);
     font-weight: 700;
   }
-  .toast-nagrade-kategorija {
+  .toast-nagrade-kategorija,
+  .toast-nagrade-potez {
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-sitni);
     font-weight: 600;
   }
-  .toast-nagrade-poteza:not(:has(.toast-nagrade-kolekcija)) .toast-nagrade-kategorija {
+  .toast-nagrade-poteza:not(:has(.toast-nagrade-kolekcija)) .toast-nagrade-kategorija,
+  .toast-nagrade-poteza:not(:has(.toast-nagrade-kolekcija)):not(:has(.toast-nagrade-kategorija)) .toast-nagrade-potez {
     color: var(--boja-isticanje-tekst);
     font-size: var(--tekst-baza);
     font-weight: 700;

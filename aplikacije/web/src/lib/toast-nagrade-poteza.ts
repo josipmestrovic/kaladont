@@ -1,6 +1,7 @@
 /**
  * Kontrola prikaza toast-a nagrade tijekom partije (#189):
  * odgoda dok traje mobilni fokus, 5 s od stvarnog prikaza, pauza pri ponovnom fokusu.
+ * Novi potez zamjenjuje stari sadržaj; isti potez spaja kasne događaje (kolekcija).
  */
 import {
   spojiSadrzajToastaNagrade,
@@ -41,18 +42,20 @@ export function prijaviSadrzajToastaNagrade(
   sadrzaj: SadrzajToastaNagrade | null,
   uMobilnomFokusu: boolean,
   sadaMs: number,
-  trajanjeMs = TRAJANJE_TOASTA_NAGRADE_MS,
+  opcije?: { noviPotez?: boolean; trajanjeMs?: number },
 ): StanjeKontroleraToastaNagrade {
   if (!sadrzaj) return stanje;
-  const spojeno = spojiSadrzajToastaNagrade(stanje.sadrzaj, sadrzaj);
-  if (!spojeno) return stanje;
+  const trajanjeMs = opcije?.trajanjeMs ?? TRAJANJE_TOASTA_NAGRADE_MS;
+  const baza = opcije?.noviPotez ? null : stanje.sadrzaj;
+  const spojeno = spojiSadrzajToastaNagrade(baza, sadrzaj);
+  if (!spojeno) return opcije?.noviPotez ? praznoStanjeToastaNagrade() : stanje;
 
   if (!toastNagradeSmijeBitVidljiv(uMobilnomFokusu)) {
     return {
       sadrzaj: spojeno,
       sakrivenZbogFokusa: true,
       istekMs: null,
-      pauziranoPreostaloMs: stanje.pauziranoPreostaloMs,
+      pauziranoPreostaloMs: opcije?.noviPotez ? null : stanje.pauziranoPreostaloMs,
       osvjezenTijekomFokusa: true,
     };
   }
