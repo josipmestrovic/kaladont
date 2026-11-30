@@ -1604,6 +1604,13 @@
     if (typeof history === 'undefined') return;
     if (!opcije?.sviZasloni && !mobilniZaslon()) return;
     if (zastitaPovijesti === razina) return;
+    // #208: rezultati ne guraju shallow zapis — inače Obavijesti→Back→naslovnica
+    // ostavlja /partija ispod home (layout replaceState zamijeni samo gornji zapis).
+    // Back sa rezultata hvata layout politika (poznato završena → naslovnica).
+    if (razina === 'rezultati') {
+      zastitaPovijesti = razina;
+      return;
+    }
     // SvelteKit pushState — ne dirati history.pushState (kvari router state).
     pushState('', { [KLJUC_ZASTITE]: razina });
     zastitaPovijesti = razina;
@@ -1700,7 +1707,7 @@
   // #200: /obavijesti privremeno zadrži kraj u storeu (prikaz sandučića).
   // #208: Back s Obavijesti na završenu partiju hvata layout politika → naslovnica.
   // Lokalni popstate (fokus/igra/rezultati) rješava naPopstateZastite.
-  beforeNavigate(({ type, to, cancel }) => {
+  beforeNavigate(({ type, to }) => {
     if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku) return;
     const rutaId = partijaId;
     if (!rutaId) return;
@@ -1708,27 +1715,6 @@
       oznaciPartijuZavrsenom(rutaId);
     }
     if (!to || to.url.pathname.startsWith('/partija/')) return;
-    // #208: Obavijesti s rezultata — skini shallow pa zamijeni /partija, da Back
-    // ne ostavi završenu partiju ispod naslovnice.
-    if (to.url.pathname === '/obavijesti' && stanje.kraj?.partijaId === rutaId && type === 'link') {
-      cancel();
-      const idiNaObavijesti = () => {
-        void goto('/obavijesti', { replaceState: true });
-      };
-      if (zastitaPovijesti === 'rezultati') {
-        ignorirajSljedeciPopstate = true;
-        zastitaPovijesti = 'nema';
-        const naPop = () => {
-          window.removeEventListener('popstate', naPop);
-          idiNaObavijesti();
-        };
-        window.addEventListener('popstate', naPop);
-        history.back();
-        return;
-      }
-      idiNaObavijesti();
-      return;
-    }
     if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
     const akcija = akcijaNakonPregledaZavrsenePartije({
       zavrsenaPartijaId: rutaId,
