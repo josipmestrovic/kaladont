@@ -2,10 +2,16 @@ import { grafemi } from './grafemi.js';
 import { PRAGOVI_DULJINE } from './nagrada-za-rijec.js';
 
 export const MAKSIMALNA_RAZINA = 100;
+/** @deprecated #207: koristi `iskustvoZaPrihvacenuRijec(rijec)` (1 grafem = 1 XP). */
 export const ISKUSTVO_PRIHVACENA_RIJEC = 5;
 export const ISKUSTVO_KALADONT = 100;
 export const ISKUSTVO_ELIMINACIJA = 25;
 export const ISKUSTVO_POBJEDA = 50;
+
+/** Osnovni XP za prihvaćenu riječ: 1 hrvatski grafem = 1 XP (nj/lj/dž = 1). */
+export function iskustvoZaPrihvacenuRijec(rijec: string): number {
+  return grafemi(rijec).length;
+}
 
 export type TierDuljineIskustva = 'duga' | 'srednje_duga' | 'jako_duga';
 export type TierRijetkostiIskustva = 'rijetka' | 'srednje_rijetka' | 'jako_rijetka';

@@ -31,7 +31,7 @@ import {
   projektirajOznakeNovihRijeci,
   type TierDuljineIskustva,
   type TierRijetkostiIskustva,
-  ISKUSTVO_PRIHVACENA_RIJEC,
+  iskustvoZaPrihvacenuRijec,
   ISKUSTVO_KALADONT,
   ISKUSTVO_ELIMINACIJA,
   ISKUSTVO_POBJEDA,
@@ -3364,7 +3364,8 @@ export function stvoriUpraviteljPartija(
         stavkePotezaIskustva.push(stavka);
       } else {
         const brojGrafema = grafemi(rijecNormalizirana).length;
-        const potez = { vrsta: 'potezi' as const, naziv: 'Pogođena riječ', kolicina: 1, poStavci: ISKUSTVO_PRIHVACENA_RIJEC, iskustvo: ISKUSTVO_PRIHVACENA_RIJEC };
+        const osnovniXp = iskustvoZaPrihvacenuRijec(rijecNormalizirana);
+        const potez = { vrsta: 'potezi' as const, naziv: 'Pogođena riječ', kolicina: 1, poStavci: osnovniXp, iskustvo: osnovniXp };
         dodajStavkuIskustva(stanje, igracId, potez);
         stavkePotezaIskustva.push(potez);
         const duljina = tierDuljineIskustva(rijecNormalizirana);

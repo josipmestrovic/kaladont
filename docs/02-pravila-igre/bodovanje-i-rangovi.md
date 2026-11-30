@@ -131,7 +131,7 @@ XP je trajni napredak, ali nije rezultat partije i ne mijenja izravno rang. Dodj
 
 | Događaj | XP |
 |---|---:|
-| Prihvaćena riječ | +5 |
+| Prihvaćena riječ | +1 XP po grafemu (nj/lj/dž = 1) |
 | Duga riječ, 10–11 slova | dodatnih +10 |
 | Srednje duga riječ, 12–14 slova | dodatnih +20 |
 | Jako duga riječ, najmanje 15 slova | dodatnih +35 |
@@ -142,7 +142,7 @@ XP je trajni napredak, ali nije rezultat partije i ne mijenja izravno rang. Dodj
 | Pobjeda u javnoj partiji | +50 |
 | Kaladont / kalodont | zasebnih +100 |
 
-Povećanja za duljinu i rijetkost mogu se dobiti za istu riječ uz osnovni XP za prihvaćenu riječ. Duljina se računa slovima: `nj`, `lj` i `dž` svaki su jedno slovo. Rijetkost ovisi o frekvenciji u rječniku. Kaladont donosi fiksnih +100 XP umjesto redovnih +5 XP i dodataka za duljinu ili rijetkost.
+Povećanja za duljinu i rijetkost mogu se dobiti za istu riječ uz osnovni XP za prihvaćenu riječ. Osnovni XP i duljina računaju se grafemima: `nj`, `lj` i `dž` svaki su jedno slovo (npr. `konj` = 3 XP, `njegovatelj` = 9 XP). Rijetkost ovisi o frekvenciji u rječniku. Kaladont donosi fiksnih +100 XP umjesto redovnog osnovnog XP-a i dodataka za duljinu ili rijetkost.
 
 XP za dugu ili rijetku riječ dobiva se pri njezinu prihvaćanju, neovisno o tome je li igrač ranije otključao leksemsku grupu. Trajna kolekcija riječi i dostignuća su zaseban napredak.
 
