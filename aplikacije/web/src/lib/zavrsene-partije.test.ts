@@ -109,6 +109,19 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
     ).toBe('zavrsena_info');
   });
 
+  it('druga živa partija u storeu (kao partijaNedostupna) ne ostaje na učitavanju', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'A',
+        stanjePartijaId: 'B',
+        krajPartijaId: null,
+        prikaziRezultate: false,
+        poznatoZavrsena: false,
+        partijaNedostupna: true,
+      }),
+    ).toBe('zavrsena_info');
+  });
+
   it('poznato završena ima prednost nad zastavicom nedostupnosti', () => {
     expect(
       odlukaPrikazaRutePartije({

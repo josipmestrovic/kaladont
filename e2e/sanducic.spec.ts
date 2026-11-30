@@ -40,7 +40,7 @@ test('feed zadržava nepročitano do izlaska, zatim briše', async ({ page }) =>
   await expect(page.getByText('Nepročitano', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Obriši sve obavijesti' })).toBeEnabled();
 
-  // SPA povratak — beforeNavigate šalje procitano-sve (keepalive); čekaj ACK pa badge.
+  // SPA povratak — beforeNavigate šalje procitano-sve + osvježi sažetak; čekaj ACK pa badge.
   const oznaka = page.waitForResponse(
     (odg) =>
       odg.url().includes('/sanducic/procitano-sve')

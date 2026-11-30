@@ -225,6 +225,8 @@ export async function oznaciSavSanducicProcitanim(
   opcije?: { keepalive?: boolean },
 ): Promise<void> {
   // onDestroy/unload: ne awaitaj osigurajAuthToken — inače fetch nikad ne krene.
+  // Ne diraj brojNeprocitanih ovdje — doAt može ostaviti novije poruke nepročitanima;
+  // badge osvježava sanducic:promjena / idući sazetak.
   if (opcije?.keepalive) {
     const token = dohvatiAuthToken();
     if (!token) return;
@@ -237,10 +239,6 @@ export async function oznaciSavSanducicProcitanim(
       body: JSON.stringify({ doAt: doAt.toISOString() }),
       keepalive: true,
     });
-    // SPA izlazak: optimistično makni badge; socket/sazetak potvrđuje.
-    brojNeprocitanih = 0;
-    revizija += 1;
-    void osvjeziSazetakSanducica();
     return;
   }
   await api('/sanducic/procitano-sve', {
