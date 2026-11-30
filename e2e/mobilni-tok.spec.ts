@@ -343,7 +343,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(unos).toHaveValue('xyz');
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
     await expect(unos).toHaveAttribute('aria-describedby', 'greska-rijec-iskoristena');
-    await expect(stranica.locator('#greska-rijec-iskoristena')).toContainText('daxyz');
+    await expect(stranica.locator('#greska-rijec-iskoristena')).toHaveText('Riječ već bila.');
     await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
     await expect(unos).toBeFocused();
     expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
@@ -374,17 +374,22 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(posalji).toBeEnabled();
     await expect(unos).toBeFocused();
 
-    // RIJEC_ISKORISTENA (povezani oblik): isti gumb UX, bez posebne poruke oblika.
+    // RIJEC_ISKORISTENA (povezani oblik): isti gumb UX; bez vidljive poruke / oblika / odbijene riječi.
     await unos.fill('ane');
     await injektirajOdbijanje({
       kod: 'RIJEC_ISKORISTENA',
-      poruka: "Već je iskorišten oblik te riječi: 'ane'.",
+      poruka: "Već je iskorišten oblik te riječi: 'dobar'.",
     });
     await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
     await expect(posalji).toHaveText('Riječ već bila');
     await expect(posalji).toBeDisabled();
+    await expect(unos).toHaveValue('ane');
     await expect(unos).toBeFocused();
     await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
+    await expect(stranica.locator('#greska-rijec-iskoristena')).toHaveText('Riječ već bila.');
+    await expect(stranica.locator('#greska-rijec-iskoristena')).not.toContainText('dobar');
+    await expect(stranica.locator('#greska-rijec-iskoristena')).not.toContainText('ane');
+    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
 
     await unos.fill('an');
     await expect(posalji).toContainText('Pošalji');
@@ -488,6 +493,51 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     await unos.fill('vb');
     await expect(posalji).toBeEnabled();
     await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
+
+    const injektirajOdbijanjeDesktop = async (odbijen: { kod: string; poruka: string }) => {
+      await stranica.evaluate(async (payload) => {
+        const putanja = '/src/lib/socket.ts';
+        const { dohvatiSocket } = await import(putanja);
+        const socket = dohvatiSocket();
+        const izvorno = socket.emit;
+        socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
+          if (dogadaj === 'potez:rijec') return socket;
+          return izvorno.call(socket, dogadaj, ...argumenti);
+        };
+        (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+        socket.emit = izvorno;
+        dohvatiSocket().emitEvent(['potez:odbijen', payload]);
+      }, odbijen);
+    };
+
+    // Desktop: točna iskorištena riječ → precizna poruka iznad unosa, ne na gumbu.
+    await unos.fill('xyz');
+    await injektirajOdbijanjeDesktop({
+      kod: 'RIJEC_ISKORISTENA',
+      poruka: 'Ta riječ je već bila.',
+    });
+    await expect(stranica.locator('.poruka-poteza')).toBeVisible();
+    await expect(stranica.locator('.poruka-poteza')).toContainText('daxyz');
+    await expect(stranica.locator('.poruka-poteza')).toContainText('je već bila');
+    await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
+    await expect(posalji).toContainText('Pošalji');
+    await expect(posalji).toBeDisabled();
+
+    await unos.fill('xy');
+    await expect(posalji).toBeEnabled();
+    await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
+
+    // Desktop: drugi oblik → serverska poruka s prethodno odigranim oblikom.
+    await unos.fill('ane');
+    await injektirajOdbijanjeDesktop({
+      kod: 'RIJEC_ISKORISTENA',
+      poruka: "Već je iskorišten oblik te riječi: 'dobar'.",
+    });
+    await expect(stranica.locator('.poruka-poteza')).toBeVisible();
+    await expect(stranica.locator('.poruka-poteza')).toContainText('Već je iskorišten oblik');
+    await expect(stranica.locator('.poruka-poteza')).toContainText('dobar');
+    await expect(posalji).not.toHaveText('Riječ već bila');
+    await expect(posalji).toBeDisabled();
   } finally {
     await zatvoriIgrace(igraci);
   }

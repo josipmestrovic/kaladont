@@ -98,7 +98,7 @@
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, NagradaZaRijec, NovoDostignuceTijekomPartije, OdbijenPotez, OtkljucavanjeRijeci, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StavkaIskustva, StanjePartije } from 'zajednicko';
 
   const stanje = dohvatiStanjeIgre();
@@ -171,6 +171,9 @@
    */
   let odbijenaNepostojecaRijec = $state<string | null>(null);
   let iskoristenaRijec = $state<string | null>(null);
+  /** Prethodno odigrani oblik iz serverske poruke; samo desktop poruka iznad unosa. */
+  let iskoristeniOblik = $state<string | null>(null);
+  const [uvodPorukeOblika = '', krajPorukeOblika = ''] = PORUKE.rijecIskoristenaOblik('{oblik}').split('{oblik}');
   let vlastitoImeRijec = $state<string | null>(null);
   let zadnjaPoslanaRijec = $state<string | null>(null);
   /** True dok forma ima klasu mobilni-potez (pratiMobilniUnos). */
@@ -308,6 +311,7 @@
     obavijestiNapretkaNaCekanju = praznaSadrzajObavijesti();
     porukaPoteza = null;
     iskoristenaRijec = null;
+    iskoristeniOblik = null;
     vlastitoImeRijec = null;
     zadnjaPoslanaRijec = rijec;
     // #161: ne prazni unos tijekom validacije — iOS tipkovnica ostaje; briše se tek na prihvaćanju.
@@ -440,6 +444,7 @@
   function prikaziGreskuRijecNePostoji(odbijenaRijec: string) {
     porukaPoteza = null;
     iskoristenaRijec = null;
+    iskoristeniOblik = null;
     vlastitoImeRijec = null;
     odbijenaNepostojecaRijec = odbijenaRijec;
     // Ako je igrač već promijenio unos prije serverskog odbijanja, ne forsiraj UI greške.
@@ -448,12 +453,20 @@
     vratiFokusNaUnosNakonGreske();
   }
 
-  /** Ista sticky UX kao RIJEC_NE_POSTOJI (točna riječ ili oblik): na mobitelu tekst u gumbu. */
-  function prikaziGreskuRijecIskoristena(vecIskoristena: string) {
+  /**
+   * Sticky UX kao RIJEC_NE_POSTOJI.
+   * Mobitel (fokus): samo gumb „Riječ već bila”.
+   * Desktop: precizna poruka; oblik → koji je prethodno odigran.
+   */
+  function prikaziGreskuRijecIskoristena(
+    vecIskoristena: string,
+    vecIskoristeniOblik: string | null = null,
+  ) {
     porukaPoteza = null;
     odbijenaNepostojecaRijec = null;
     vlastitoImeRijec = null;
     iskoristenaRijec = vecIskoristena;
+    iskoristeniOblik = vecIskoristeniOblik;
     if (normalizirajRijecPoteza(unosNastavkaRijeci) !== vecIskoristena) return;
     brojGreskeUnosa += 1;
     vratiFokusNaUnosNakonGreske();
@@ -462,6 +475,7 @@
   function prikaziGreskuPoteza(poruka: string, odbijenoVlastitoIme: string | null = null) {
     odbijenaNepostojecaRijec = null;
     iskoristenaRijec = null;
+    iskoristeniOblik = null;
     vlastitoImeRijec = odbijenoVlastitoIme;
     porukaPoteza = poruka;
     brojGreskeUnosa += 1;
@@ -1111,6 +1125,7 @@
       porukaPoteza = null;
       odbijenaNepostojecaRijec = null;
       iskoristenaRijec = null;
+      iskoristeniOblik = null;
       vlastitoImeRijec = null;
       posaljiOdbijen = false;
       if (odbijanjeGumbaTimeout) {
@@ -1142,6 +1157,7 @@
     porukaPoteza = null;
     odbijenaNepostojecaRijec = null;
     iskoristenaRijec = null;
+    iskoristeniOblik = null;
     vlastitoImeRijec = null;
     posaljiOdbijen = false;
     if (odbijanjeGumbaTimeout) {
@@ -2337,6 +2353,12 @@
       if (!jeAktualnaPartija()) return;
       kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
       const odbijenaRijec = kod === 'RIJEC_NE_POSTOJI' || kod === 'RIJEC_ISKORISTENA' || kod === 'VLASTITO_IME' ? zadnjaPoslanaRijec : null;
+      const oblik =
+        kod === 'RIJEC_ISKORISTENA' &&
+        poruka.startsWith(uvodPorukeOblika) &&
+        poruka.endsWith(krajPorukeOblika)
+          ? poruka.slice(uvodPorukeOblika.length, poruka.length - krajPorukeOblika.length) || null
+          : null;
       if (KODOVI_ODBIJENE_ZA_PRIJAVU.has(kod) && zadnjaPoslanaRijec) {
         dodajOdbijenuRijec(zadnjaPoslanaRijec);
         if (jeIzazov) odbijenaRijecZaIzazov = zadnjaPoslanaRijec;
@@ -2349,7 +2371,7 @@
         return;
       }
       if (kod === 'RIJEC_ISKORISTENA') {
-        if (odbijenaRijec) prikaziGreskuRijecIskoristena(odbijenaRijec);
+        if (odbijenaRijec) prikaziGreskuRijecIskoristena(odbijenaRijec, oblik);
         return;
       }
       prikaziGreskuPoteza(poruka, kod === 'VLASTITO_IME' ? odbijenaRijec : null);
@@ -2481,6 +2503,8 @@
     <span class="poruka-poteza__tekst">
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku.
+      {:else if greskaIskoristenaKaoPoruka && iskoristeniOblik}
+        {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
       {:else if greskaIskoristenaKaoPoruka && iskoristenaRijec}
         <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bila.
       {:else if vlastitoImeRijec}
@@ -3359,9 +3383,9 @@
               <span id="greska-rijec-ne-postoji" class="sr-only" role="alert">
                 {odbijenaNepostojecaRijec} ne postoji u našem rječniku.
               </span>
-            {:else if greskaIskoristenaNaGumbu && iskoristenaRijec}
+            {:else if greskaIskoristenaNaGumbu}
               <span id="greska-rijec-iskoristena" class="sr-only" role="alert">
-                {iskoristenaRijec} je već bila.
+                Riječ već bila.
               </span>
             {/if}
             <div class="desktop-unos-omot">
