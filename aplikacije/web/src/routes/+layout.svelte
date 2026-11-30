@@ -9,7 +9,7 @@
     izvuciPartijaIdIzPutanje,
     odlukaPovratka,
   } from '$lib/politika-povratka.js';
-  import { oznaciUlazPartijePopstate } from '$lib/ulaz-partije-povijest.js';
+  import { azurirajUlazPartijePriNavigaciji } from '$lib/ulaz-partije-povijest.js';
   import { inicijalizirajGostSesiju } from '$lib/identitet.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
   import { pokreniObavijestiDostignuca } from '$lib/obavijesti-dostignuca.svelte.js';
@@ -60,12 +60,26 @@
 
   beforeNavigate(({ from, to, type, cancel }) => {
     if (from && to) prethodnaPutanja = from.url.pathname;
+    if (!to) return;
+
+    const odrediste = to.url.pathname;
+    const fromPath = from?.url.pathname;
+    const partijaId = izvuciPartijaIdIzPutanje(odrediste);
+
+    // Non-popstate (cold-open / CTA / link): očisti zastarjelu popstate marku.
+    if (type !== 'popstate') {
+      azurirajUlazPartijePriNavigaciji({
+        tip: type,
+        fromPathname: fromPath,
+        toPathname: odrediste,
+        dopustiPopstatePartiju: false,
+        izvuciPartijaId: izvuciPartijaIdIzPutanje,
+      });
+      return;
+    }
 
     // #208: presretni povijesni povratak prije mount side-effecta (/red join, interstitial).
-    if (!to || type !== 'popstate') return;
     const igra = dohvatiStanjeIgre();
-    const odrediste = to.url.pathname;
-    const partijaId = izvuciPartijaIdIzPutanje(odrediste);
     const aktivnaPartijaId =
       igra.partijaId && !igra.kraj && igra.statusSpremanja === 'nije_zavrsena'
         ? igra.partijaId
@@ -78,13 +92,24 @@
     });
     if (odluka === 'preusmjeri_naslovnica') {
       cancel();
+      azurirajUlazPartijePriNavigaciji({
+        tip: type,
+        fromPathname: fromPath,
+        toPathname: '/',
+        dopustiPopstatePartiju: false,
+        izvuciPartijaId: izvuciPartijaIdIzPutanje,
+      });
       void goto('/', { replaceState: true });
       return;
     }
-    // #208 D: dopušteni popstate na nepoznatu partiju — bilježi za sync → naslovnica.
-    if (odluka === 'dopusti' && partijaId) {
-      oznaciUlazPartijePopstate(partijaId);
-    }
+    // #208 D: cross-route dopušteni popstate → marka; same-URL shallow ne bilježi.
+    azurirajUlazPartijePriNavigaciji({
+      tip: type,
+      fromPathname: fromPath,
+      toPathname: odrediste,
+      dopustiPopstatePartiju: odluka === 'dopusti' && Boolean(partijaId),
+      izvuciPartijaId: izvuciPartijaIdIzPutanje,
+    });
   });
 
   afterNavigate(({ to, type }) => {
