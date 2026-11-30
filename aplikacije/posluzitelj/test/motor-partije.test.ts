@@ -187,9 +187,23 @@ function cekajSljedecuRundu(socket: ClientSocket, trenutnaRunda: number): Promis
 function cekajPrihvacenOdIgraca(
   socket: ClientSocket,
   igracId: string,
-): Promise<{ igracId: string; rijec: string; trazenaSlova: string; sljedeciId: string; turnToken: string }> {
+): Promise<{
+  igracId: string;
+  rijec: string;
+  trazenaSlova: string;
+  sljedeciId: string;
+  turnToken: string;
+  predajePotez?: boolean;
+}> {
   return new Promise((resolve) => {
-    function handler(p: { igracId: string; rijec: string; trazenaSlova: string; sljedeciId: string; turnToken: string }) {
+    function handler(p: {
+      igracId: string;
+      rijec: string;
+      trazenaSlova: string;
+      sljedeciId: string;
+      turnToken: string;
+      predajePotez?: boolean;
+    }) {
       if (p.igracId !== igracId) return;
       socket.off('potez:prihvacen', handler);
       resolve(p);
@@ -938,6 +952,7 @@ describe('motor partije - kraj do kraja koristeći samo "ne znam"', () => {
             setTimeout(() => reject(new Error(`Timeout 8000ms čekajući potez:prihvacen (${rijec})`)), 8_000);
           }),
         ]);
+        expect(prihvaceno.predajePotez).toBe(true);
         igracKojiJeOmoguciKa = otvarac.token; // zadnji koji je odigrao rijec je taj koji "omogucuje ka"
         otvarac = igraci.find((ig) => ig.token === prihvaceno.sljedeciId)!;
       }
@@ -962,7 +977,12 @@ describe('motor partije - kraj do kraja koristeći samo "ne znam"', () => {
       };
       sayer.socket.on('partija:stanje', slusateljStanja);
       const novaRundaPromise = cekajRunduOtvorenu(promatrac.socket);
-      const kaladontPrihvacen = new Promise<{ igracId: string; iskustvo?: { vrsta: string; iskustvo: number }[]; istekPotezaIso: string }>((resolve) => {
+      const kaladontPrihvacen = new Promise<{
+        igracId: string;
+        iskustvo?: { vrsta: string; iskustvo: number }[];
+        istekPotezaIso: string;
+        predajePotez?: boolean;
+      }>((resolve) => {
         sayer.socket.on('potez:prihvacen', (potez) => {
           if (potez.igracId === sayer.token && potez.rijec === 'kaladont') resolve(potez);
         });
@@ -978,6 +998,7 @@ describe('motor partije - kraj do kraja koristeći samo "ne znam"', () => {
       ]);
       expect(prihvacen.iskustvo).toContainEqual(expect.objectContaining({ vrsta: 'kaladont', iskustvo: 100 }));
       expect(prihvacen.istekPotezaIso).toBeNull();
+      expect(prihvacen.predajePotez).toBe(false);
       const eliminacija = await eliminacijaPromise;
       expect(eliminacija.igracId).toBe(igracKojiJeOmoguciKa); // otvarac je omogucio "ka" - on ispada
       expect(eliminacija.razlog).toBe('kaladont');
@@ -1283,7 +1304,8 @@ describe('motor partije - otvarač runde nakon eliminacije', () => {
           const novaRundaPromise = cekajSljedecuRundu(naPotezu.socket, trenutnaRunda);
           const prihvacenoPromise = cekajPrihvacenOdIgraca(naPotezu.socket, naPotezu.token);
           naPotezu.socket.emit('potez:rijec', { rijec: mrtvaRijec, turnToken });
-          await prihvacenoPromise;
+          const prihvacenoMrtva = await prihvacenoPromise;
+          expect(prihvacenoMrtva.predajePotez).toBe(false);
           const eliminacija = await eliminacijaPromise;
           expect(eliminacija.razlog.startsWith('mrtva_slova')).toBe(true);
           const zrtvaId = eliminacija.igracId;
@@ -1986,7 +2008,10 @@ describe('motor partije - Dokaži nastavak (PR05)', () => {
         ana.socket.on('partija:stanje', handler);
       });
       const novaRundaPromise = cekajSljedecuRundu(ana.socket, runda.runda);
+      const dokazPrihvacenPromise = cekajPrihvacenOdIgraca(ana.socket, ana.token);
       ana.socket.emit('potez:rijec', { rijec: dokazRijec, turnToken: dokaz.turnToken });
+      const dokazPrihvacen = await dokazPrihvacenPromise;
+      expect(dokazPrihvacen.predajePotez).toBe(false);
       const snimka = await stanjeSKreditom;
       expect(snimka.eliminacije.filter((e) => e.igracId === bruno.token)).toHaveLength(1);
       expect(snimka.eliminacije.find((e) => e.igracId === bruno.token)?.bodZa).toBe(ana.token);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  jePrijelazBezPoteza,
   normalizirajIstekPotezaIso,
   preostaloMsPoteza,
   timerAktivanIzSnimke,
@@ -39,6 +40,55 @@ describe('timerAktivanIzSnimke', () => {
         faza: 'sustav_bira',
         istekPotezaIso: '2099-01-01T00:00:00.000Z',
         trajanjePotezaSek: 30,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('jePrijelazBezPoteza', () => {
+  it('#178: predajePotez false → prijelaz bez poteza i uz trajanje 0', () => {
+    expect(
+      jePrijelazBezPoteza({
+        predajePotez: false,
+        timerAktivan: false,
+        trajanjePotezaSek: 0,
+        istekPotezaIso: null,
+      }),
+    ).toBe(true);
+    expect(
+      jePrijelazBezPoteza({
+        predajePotez: false,
+        timerAktivan: true,
+        trajanjePotezaSek: 30,
+        istekPotezaIso: '2099-01-01T00:00:00.000Z',
+      }),
+    ).toBe(true);
+  });
+
+  it('#178: predajePotez true + timer 0 → stvarna predaja', () => {
+    expect(
+      jePrijelazBezPoteza({
+        predajePotez: true,
+        timerAktivan: false,
+        trajanjePotezaSek: 0,
+        istekPotezaIso: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('#178: bez polja — postojeća heuristika (trajanje ≠ 0 + null istek)', () => {
+    expect(
+      jePrijelazBezPoteza({
+        timerAktivan: false,
+        trajanjePotezaSek: 30,
+        istekPotezaIso: null,
+      }),
+    ).toBe(true);
+    expect(
+      jePrijelazBezPoteza({
+        timerAktivan: false,
+        trajanjePotezaSek: 0,
+        istekPotezaIso: null,
       }),
     ).toBe(false);
   });

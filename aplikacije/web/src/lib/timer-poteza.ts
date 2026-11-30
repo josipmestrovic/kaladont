@@ -20,6 +20,20 @@ export function timerAktivanIzSnimke(ulaz: {
   return normalizirajIstekPotezaIso(ulaz.istekPotezaIso) !== null;
 }
 
+/**
+ * #178: prihvaćena riječ bez igrivog poteza (mrtva/Kaladont/dokaz).
+ * Eksplicitni `predajePotez` ima prednost; bez polja ostaje stara heuristika (#142 F).
+ */
+export function jePrijelazBezPoteza(ulaz: {
+  predajePotez?: boolean;
+  timerAktivan: boolean;
+  trajanjePotezaSek: number;
+  istekPotezaIso: string | null;
+}): boolean {
+  if (typeof ulaz.predajePotez === 'boolean') return !ulaz.predajePotez;
+  return !ulaz.timerAktivan && ulaz.trajanjePotezaSek !== 0 && ulaz.istekPotezaIso === null;
+}
+
 /** Preostalo ms iz apsolutnog roka i pomaka sata; 0 ne znači eliminaciju. */
 export function preostaloMsPoteza(ulaz: {
   istekIso: string;

@@ -36,7 +36,7 @@ import {
   sinkronizirajPartiju,
 } from './sinkronizacija-partije.js';
 import { dijagnostikaAktivna, zabiljeziKlijentskoOdbrojavanje } from './dijagnostika-odbrojavanja.js';
-import { normalizirajIstekPotezaIso, timerAktivanIzSnimke } from './timer-poteza.js';
+import { jePrijelazBezPoteza, normalizirajIstekPotezaIso, timerAktivanIzSnimke } from './timer-poteza.js';
 import {
   dogadajPripadaAktivnojPartiji,
   trebamJednokratniEfekt,
@@ -703,7 +703,13 @@ export function pokreniSlusateljeIgre(): void {
       trajanjePotezaSek: p.trajanjePotezaSek ?? stanje.trajanjePotezaSek,
       faza: stanje.faza,
     });
-    const prijelazBezPoteza = !timerAktivan && stanje.trajanjePotezaSek !== 0 && rok === null;
+    // #178: predajePotez ima prednost; bez polja ostaje #142 F heuristika (timer ≠ 0).
+    const prijelazBezPoteza = jePrijelazBezPoteza({
+      predajePotez: p.predajePotez,
+      timerAktivan,
+      trajanjePotezaSek: stanje.trajanjePotezaSek,
+      istekPotezaIso: rok,
+    });
     // Red na mene = id match; prijelazBezPoteza samo sprečava lažni tvoj-red na ubojitoj riječi.
     const redDolaziNaMene = p.sljedeciId === stanje.mojIgracId;
     const mojSljedeciRed = redDolaziNaMene && !prijelazBezPoteza;

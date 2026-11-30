@@ -385,6 +385,12 @@ export interface PrihvacenPotez {
   iskustvo?: StavkaIskustva[];
   /** Efektivni rok sljedećeg igrača (posebno relevantno za Izazov 15/30). */
   trajanjePotezaSek?: number;
+  /**
+   * false = prihvaćena riječ bez igrivog poteza (mrtva/Kaladont/dokaz).
+   * true = stvarna predaja poteza sljedećem igraču.
+   * Nedostaje u starim payloadima — klijent tada koristi postojeću heuristiku.
+   */
+  predajePotez?: boolean;
   /** #142: izolacija partije / dedup efekata. */
   partijaId?: string;
   dogadajId?: string;
