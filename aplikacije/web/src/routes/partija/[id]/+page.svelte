@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
+  import { beforeNavigate, goto, pushState } from '$app/navigation';
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
@@ -14,6 +14,10 @@
     oznaciPartijuZavrsenom,
     trebaOcistitiStorePriNavigaciji,
   } from '$lib/zavrsene-partije.js';
+  import {
+    jeUlazPartijePopstate,
+    potrosiUlazPartijePopstate,
+  } from '$lib/ulaz-partije-povijest.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
@@ -1176,6 +1180,16 @@
     if (coldOpenSyncRutaId === rutaId) return;
     coldOpenSyncRutaId = rutaId;
     zatraziSinkronizacijuRutePartije(rutaId);
+  });
+
+  // #208 D: povijesni ulazak + sync potvrdi završenu/nedostupnu → naslovnica (ne interstitial).
+  $effect(() => {
+    const rutaId = partijaId;
+    if (!rutaId || !jeUlazPartijePopstate(rutaId)) return;
+    if (prikazRutePartije !== 'zavrsena_info') return;
+    potrosiUlazPartijePopstate(rutaId);
+    oznaciPartijuZavrsenom(rutaId);
+    void goto('/', { replaceState: true });
   });
 
   const stagingOkruzenje = $derived($page.data.okruzenje === 'staging');
@@ -3382,14 +3396,15 @@
                       queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
                       return;
                     }
-                    // Ručni blur (tipkovnica zatvorena): zamijeni fokus entry SvelteKit API-jem (#208).
+                    // Ručni blur: pop shallow fokus entry (ne replaceState — inače se gomilaju zapisi).
                     if (
                       mobilniZaslon() &&
                       zastitaPovijesti === 'fokus' &&
                       !zatvaramFokusBezPovijesti
                     ) {
+                      ignorirajSljedeciPopstate = true;
                       zastitaPovijesti = 'igra';
-                      replaceState('', { [KLJUC_ZASTITE]: 'igra' });
+                      history.back();
                     }
                   }}
                   oninput={(event) => { if (!(event instanceof InputEvent) || !event.isComposing) normalizirajUnos(event.currentTarget); }}

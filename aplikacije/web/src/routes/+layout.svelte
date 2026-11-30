@@ -9,6 +9,7 @@
     izvuciPartijaIdIzPutanje,
     odlukaPovratka,
   } from '$lib/politika-povratka.js';
+  import { oznaciUlazPartijePopstate } from '$lib/ulaz-partije-povijest.js';
   import { inicijalizirajGostSesiju } from '$lib/identitet.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
   import { pokreniObavijestiDostignuca } from '$lib/obavijesti-dostignuca.svelte.js';
@@ -78,6 +79,11 @@
     if (odluka === 'preusmjeri_naslovnica') {
       cancel();
       void goto('/', { replaceState: true });
+      return;
+    }
+    // #208 D: dopušteni popstate na nepoznatu partiju — bilježi za sync → naslovnica.
+    if (odluka === 'dopusti' && partijaId) {
+      oznaciUlazPartijePopstate(partijaId);
     }
   });
 

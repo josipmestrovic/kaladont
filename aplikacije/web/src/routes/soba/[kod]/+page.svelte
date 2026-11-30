@@ -46,9 +46,9 @@
   function idiNaStol(partijaId: string, deadlineIso?: string) {
     if (!partijaId) return;
     jeUPartiji = true;
+    // Trajna soba ostaje u historyju — legitimni povratak u lobby (#208).
     idiNaPartiju(partijaId, {
       izvor: 'privatna_soba',
-      replaceState: true,
       ...(deadlineIso ? { deadlineIso } : {}),
     });
   }

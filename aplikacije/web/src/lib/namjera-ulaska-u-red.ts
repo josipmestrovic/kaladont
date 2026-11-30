@@ -1,6 +1,7 @@
 /**
- * Jednokratna namjera ulaska u Brzu igru (#208).
- * Razlikuje CTA / Igraj opet od povijesnog Backa na `/red`.
+ * Namjera / aktivni pokušaj ulaska u Brzu igru (#208).
+ * Layout blokira popstate na `/red`; cold-open i refresh smiju ući u red.
+ * Aktivni pokušaj u sessionStorage preživljava refresh prije prvog ACK-a.
  */
 
 const KLJUC_AKTIVNI_POKUSAJ = 'kaladont-aktivni-red-v1';
@@ -29,12 +30,16 @@ function zapisiAktivniPokusajUSession(aktivan: boolean): void {
   }
 }
 
-/** Pozovi neposredno prije namjernog goto/linka na `/red`. */
+/**
+ * Pozovi neposredno prije namjernog goto/linka na `/red`.
+ * Odmah označi aktivni pokušaj — refresh prije ACK-a ne smije izgubiti kontekst.
+ */
 export function postaviNamjeruUlaskaURed(): void {
   namjeraUlaska = true;
+  zapisiAktivniPokusajUSession(true);
 }
 
-/** Jednokratno potroši namjeru (mount `/red`). */
+/** Jednokratno potroši in-memory namjeru (mount `/red`). */
 export function potrosiNamjeruUlaskaURed(): boolean {
   if (!namjeraUlaska) return false;
   namjeraUlaska = false;
@@ -58,12 +63,19 @@ export function imaAktivniPokusajReda(): boolean {
   return procitajAktivniPokusajIzSession();
 }
 
-/** Smije li mount `/red` emitirati `red:udji`. */
+/**
+ * Smije li mount `/red` emitirati `red:udji`.
+ * Cold-open (tip enter/goto) dopušta join i bez flaga — layout već blokira popstate.
+ * Flagovi štite refresh i CTA prije ACK-a.
+ */
 export function smijeUcitiURed(ulaz: {
   imaNamjeru: boolean;
   imaAktivniPokusaj: boolean;
+  /** true = puni cold-open / SPA goto (ne popstate). */
+  dopustiColdOpen?: boolean;
 }): boolean {
-  return ulaz.imaNamjeru || ulaz.imaAktivniPokusaj;
+  if (ulaz.imaNamjeru || ulaz.imaAktivniPokusaj) return true;
+  return ulaz.dopustiColdOpen === true;
 }
 
 /** Samo za testove. */

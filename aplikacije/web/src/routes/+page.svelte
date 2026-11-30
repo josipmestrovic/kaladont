@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, goto, replaceState } from '$app/navigation';
   import { page } from '$app/stores';
   import { BROJ_AKTIVNIH_IZAZOVA } from 'zajednicko';
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
@@ -113,6 +113,13 @@
     }
     zagrijGameplayZvukove();
     postaviNamjeruUlaskaURed();
+    // #208: potroši ?igraj=1 iz historyja prije ulaska u red — Back ne smije ponoviti matchmaking.
+    if (opcije.izQueryja && $page.url.searchParams.get('igraj') === '1') {
+      const cista = new URL($page.url);
+      cista.searchParams.delete('igraj');
+      const putanja = `${cista.pathname}${cista.search}${cista.hash}` || '/';
+      replaceState(putanja, {});
+    }
     void goto(putanjaBrzeIgre());
   }
 

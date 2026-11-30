@@ -111,6 +111,15 @@ export function oslobodiNavigacijuPartije(partijaId?: string): void {
   aktivnaNavigacija = null;
 }
 
+/**
+ * #208: sinkrono poništi in-flight idiNaPartiju (npr. odustajanje iz reda).
+ * Bump sekvence sprječava kasni `goto` nakon što je await započeo.
+ */
+export function otkaziAktivnuNavigacijuPartije(): void {
+  navigacijaSekvenca += 1;
+  aktivnaNavigacija = null;
+}
+
 /** Samo za testove / dijagnostiku. */
 export function dohvatiAktivnuNavigacijuPartijeZaTestove(): AktivnaNavigacija | null {
   return aktivnaNavigacija ? { ...aktivnaNavigacija } : null;
@@ -213,7 +222,12 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
 
   void (async () => {
     try {
+      // Yield — odustani može sinkrono otkazati u istom ticku nakon idiNaPartiju.
+      await Promise.resolve();
+      if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
       const api = await dohvatiApi();
+      // Otkazano tijekom dohvata API-ja — ne pokreći goto.
+      if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
       await api.goto(putanja, replaceState ? { replaceState: true } : undefined);
       // Prekinuto / zamijenjeno novijom navigacijom — ne diraj novo stanje.
       if (aktivnaNavigacija?.sekvenca !== sekvenca) return;

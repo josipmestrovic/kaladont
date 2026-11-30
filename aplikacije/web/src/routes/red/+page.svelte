@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { dohvatiSocket } from '$lib/socket.js';
   import Zanimljivosti from '$lib/komponente/Zanimljivosti.svelte';
@@ -24,7 +24,11 @@
     zabiljeziKlijentskoOdbrojavanje,
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { deltaDoIsoSesije, dohvatiPomakSataMs } from '$lib/klijentski-sat.js';
-  import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
+  import {
+    idiNaPartiju,
+    otkaziAktivnuNavigacijuPartije,
+    preloadKodaRutePartije,
+  } from '$lib/navigacija-partija.js';
   import {
     imaAktivniPokusajReda,
     ocistiAktivniPokusajReda,
@@ -219,6 +223,14 @@
     azuriraj();
   }
 
+  // #208 A: napuštanje reda (Back / druga ruta) čisti session flag; refresh ne prolazi ovuda.
+  beforeNavigate(({ to }) => {
+    if (napustaRadiPartije) return;
+    if (to?.url.pathname === '/red') return;
+    if (to?.url.pathname.startsWith('/partija/')) return;
+    ocistiAktivniPokusajReda();
+  });
+
   onMount(() => {
     const montaza = ++generacijaMontaze;
     const aktivna = () => montaza === generacijaMontaze;
@@ -227,20 +239,16 @@
       obavijestLegacy = 'Ovaj način više nije dostupan kao javna igra. Premješteni ste u Brzu igru.';
     }
 
+    // Layout već blokira popstate na /red. Cold-open / refresh / CTA smiju joinati.
     const imaNamjeru = potrosiNamjeruUlaskaURed();
     dopustenUlazakURed = smijeUcitiURed({
       imaNamjeru,
       imaAktivniPokusaj: imaAktivniPokusajReda(),
+      dopustiColdOpen: true,
     });
 
-    // #208: povijesni /red bez namjere — bez matchmakinga, odmah naslovnica.
-    if (!dopustenUlazakURed) {
-      stanjeUcitano = true;
-      void goto('/', { replaceState: true });
-      return () => {
-        generacijaMontaze += 1;
-      };
-    }
+    // Odmah označi aktivni pokušaj — refresh prije ACK-a ne smije izgubiti join kontekst.
+    if (dopustenUlazakURed) oznaciAktivniPokusajReda();
 
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
@@ -402,17 +410,33 @@
     otkaziZvukoveOdbrojavanja({ faza: 'pocetak' });
     // Odustanak / napuštanje — ugasi i in-flight HTML fallback; ne diraj prijelaz na stol.
     if (!napustaRadiPartije) zaustaviSveZvukove();
-    // Ne šalji red:izadji za odbijeni povijesni ulazak (nikad nismo ušli u red).
+    // Ne čisti aktivni flag ovdje — refresh mora preživjeti; beforeNavigate/odustani čiste.
     if (dopustenUlazakURed) {
       dohvatiSocket().emit('red:izadji');
     }
   });
 
   function odustani() {
+    // #208 B: sinkrono invalidiraj prije goto — kasni ACK/match/countdown ne smiju navigirati.
     napustaRadiPartije = false;
+    generacijaMontaze += 1;
     ocistiAktivniPokusajReda();
+    otkaziAktivnuNavigacijuPartije();
+    if (odbrojavanjePartije) {
+      clearInterval(odbrojavanjePartije);
+      odbrojavanjePartije = null;
+    }
+    countdown = null;
+    if (cekanjeStanjaTimeout) {
+      clearTimeout(cekanjeStanjaTimeout);
+      cekanjeStanjaTimeout = null;
+    }
+    // Emitiraj izlaz odmah; dopusten ostaje true dok destroy ne pošalje (idempotentno).
+    if (dopustenUlazakURed) {
+      dohvatiSocket().emit('red:izadji');
+    }
+    dopustenUlazakURed = false;
     zaustaviSveZvukove();
-    // destroy + red:izadji slijede nakon navigacije; generacija blokira kasne match evente.
     void goto('/', { replaceState: true });
   }
 </script>

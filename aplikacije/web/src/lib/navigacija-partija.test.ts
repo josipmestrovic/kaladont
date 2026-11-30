@@ -4,6 +4,7 @@ import {
   dohvatiPreloadStanjuZaTestove,
   idiNaPartiju,
   oslobodiNavigacijuPartije,
+  otkaziAktivnuNavigacijuPartije,
   postaviNavigacijaOvisnostiZaTestove,
   preloadKodaRutePartije,
   preloadRutePartije,
@@ -140,6 +141,16 @@ describe('životni ciklus idiNaPartiju', () => {
     idiNaPartiju('p-push', { izvor: 'bookmark', preload: false });
     await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
     expect(goto).toHaveBeenCalledWith('/partija/p-push', undefined);
+  });
+
+  it('otkaziAktivnuNavigacijuPartije sprječava kasni goto (#208 B)', async () => {
+    const { goto } = mockApi();
+    idiNaPartiju('p-cancel', { izvor: 'red_stanje', preload: false, replaceState: true });
+    otkaziAktivnuNavigacijuPartije();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(goto).not.toHaveBeenCalled();
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()).toBeNull();
   });
 });
 
