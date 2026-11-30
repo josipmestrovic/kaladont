@@ -99,7 +99,11 @@
         dopustiPopstatePartiju: false,
         izvuciPartijaId: izvuciPartijaIdIzPutanje,
       });
-      void goto('/', { replaceState: true });
+      // Nakon cancel() popstatea goto u istom ticku može ostati na trenutnoj ruti
+      // (npr. Obavijesti → Back na završenu partiju). Odgodi na microtask.
+      queueMicrotask(() => {
+        void goto('/', { replaceState: true });
+      });
       return;
     }
     // #208 D: cross-route dopušteni popstate → marka; same-URL shallow ne bilježi.
