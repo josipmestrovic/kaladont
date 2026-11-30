@@ -52,15 +52,6 @@
   } from '$lib/dijagnostika-odbrojavanja.js';
   import { dohvatiPomakSataMs, preostaloDoIsoSesije } from '$lib/klijentski-sat.js';
   import {
-    efektivnaOdgodaMs,
-    kljucOdgodeFokusa,
-    odgodaMobilnogFokusaMs,
-    prijelazOdgodePoklapaPotez,
-    smijeIzvrsitiOdgodeniAutofokus,
-    stvoriUpraviteljOdgodeFokusa,
-    trebaOdgoditiAutofokusNakonProtivnika,
-  } from '$lib/mobilni-fokus-odgoda.js';
-  import {
     izracunajLokalniPrijelazniTick,
     izracunajPrijelazniTick,
     kljucOdbrojavanjeTicka,
@@ -1099,82 +1090,11 @@
   // Briši unos samo na stvarno novi potez (novi turnToken/prefiks).
   // Flicker jeNaPotezu (destroy forme + partija:stanje) ne smije obrisati tipkanje.
   // Autofokus je uvijek uključen (mobitel i desktop).
-  // #203: na mobitelu nakon stvarnog prijelaza s protivnika može se odgoditi automatski fokus.
   let zadnjiKljucOciscenogUnosa: string | null = null;
   // Preživljava remount inputa: activeElement se gubi, ali korisnik je već tipkao.
   let korisnikJeFokusiraoUnos = false;
-  const upraviteljOdgodeFokusa = stvoriUpraviteljOdgodeFokusa();
-
-  function otkaziAutofokusOdgodu() {
-    upraviteljOdgodeFokusa.otkazi();
-  }
-
-  function preostaloZaOdgoduFokusa(): number | null {
-    if (stanje.istekPotezaIso && stanje.trajanjePotezaSek && stanje.trajanjePotezaSek > 0) {
-      return preostaloDoIsoSesije(stanje.istekPotezaIso, performance.now(), dohvatiPomakSataMs());
-    }
-    return null;
-  }
-
-  function zakaziIliPokreniAutofokus() {
-    if (!trebaAutofokusPoteza()) return;
-    // Ne sjenčaj route `partijaId` ($page.params.id) — rutaPartijaId mora vidjeti URL.
-    const stanjePartijaId = stanje.partijaId;
-    const turnToken = stanje.turnToken;
-    if (!stanjePartijaId || !turnToken) {
-      queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
-      return;
-    }
-    const odgodaKonfig = odgodaMobilnogFokusaMs($page.data.okruzenje);
-    const prijelazOdProtivnika = prijelazOdgodePoklapaPotez(
-      stanje.odgodaFokusaPotez,
-      stanjePartijaId,
-      turnToken,
-    );
-    // Potroši signal odmah — reconnect/snapshot ne smiju ponoviti punu odgodu.
-    if (prijelazOdProtivnika) stanje.odgodaFokusaPotez = null;
-
-    const trebaOdgoditi = trebaOdgoditiAutofokusNakonProtivnika({
-      mobilni: mobilniZaslon(),
-      odgodaMs: odgodaKonfig,
-      prijelazOdProtivnika,
-    });
-    const odgodaMs = trebaOdgoditi
-      ? efektivnaOdgodaMs(odgodaKonfig, preostaloZaOdgoduFokusa())
-      : 0;
-
-    const ishod = upraviteljOdgodeFokusa.zakazi({
-      partijaId: stanjePartijaId,
-      turnToken,
-      odgodaMs: trebaOdgoditi ? odgodaMs : 0,
-      prijelazOdProtivnika: trebaOdgoditi && odgodaMs > 0,
-      naIzvrsenje: () => {
-        if (
-          !smijeIzvrsitiOdgodeniAutofokus({
-            zakazaniKljuc: kljucOdgodeFokusa(stanjePartijaId, turnToken),
-            partijaId: stanje.partijaId,
-            turnToken: stanje.turnToken,
-            rutaPartijaId: partijaId,
-            naPotezu: jeNaPotezu,
-            dijalogOtvoren: neZnamDijalog || napustiDijalog,
-            preostaloMs: preostaloZaOdgoduFokusa(),
-          })
-        ) {
-          return;
-        }
-        unosInput?.focus({ preventScroll: true });
-      },
-    });
-    if (ishod === 'odmah') {
-      queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
-    }
-    // vec_obradeno: reconnect/isti potez — ne forsiraj novi fokus ovdje (flicker put to rješava).
-  }
-
   $effect(() => {
     if (!jeNaPotezu) {
-      // Ne otkazuj #203 odgodu na kratki jeNaPotezu flicker — callback već čuva naPotezu,
-      // a isti ključ inače forsira trenutni fokus i zaobilazi eksperiment.
       korisnikJeFokusiraoUnos = false;
       porukaPoteza = null;
       odbijenaNepostojecaRijec = null;
@@ -1199,8 +1119,6 @@
     const kljucPoteza = `${stanje.turnToken ?? ''}|${prefiksRijeci}`;
     if (kljucPoteza === zadnjiKljucOciscenogUnosa) {
       // Flicker: forma se može unmountati; activeElement više nije unosInput.
-      // Dok traje #203 odgoda, ne forsiraj fokus (reconnect/rerender ne restarta punu odgodu).
-      if (upraviteljOdgodeFokusa.jeZakazan()) return;
       if (trebaAutofokusPoteza() || korisnikJeFokusiraoUnos) {
         queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
       }
@@ -1220,7 +1138,9 @@
       clearTimeout(odbijanjeGumbaTimeout);
       odbijanjeGumbaTimeout = null;
     }
-    zakaziIliPokreniAutofokus();
+    if (trebaAutofokusPoteza()) {
+      queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
+    }
   });
 
   /** Sustavski Back: fokus → blur; igra → dijalog; rezultati → naslovna (#192); drugi Back na dijalogu = potvrda. */
@@ -2467,7 +2387,6 @@
   });
 
   onDestroy(() => {
-    otkaziAutofokusOdgodu();
     if (odbijanjeGumbaTimeout) clearTimeout(odbijanjeGumbaTimeout);
     kontrolerSlanja.ocisti();
     zaustaviGovor();
@@ -3452,13 +3371,6 @@
                       unosInput?.blur();
                       return;
                     }
-                    // #203: ručni ulazak u fokus odmah preskače eksperimentalnu odgodu.
-                    if (stanje.partijaId && stanje.turnToken) {
-                      upraviteljOdgodeFokusa.preskociRucno(stanje.partijaId, stanje.turnToken);
-                    } else {
-                      otkaziAutofokusOdgodu();
-                    }
-                    stanje.odgodaFokusaPotez = null;
                     korisnikJeFokusiraoUnos = true;
                     if (mobilniZaslon()) osigurajZastituPovijesti('fokus');
                   }}

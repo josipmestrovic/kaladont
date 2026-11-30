@@ -97,11 +97,6 @@ interface StanjeIgre {
   izazovMeta: import('zajednicko').IzazovPartijaMeta | null;
   zadnjaNagrada: NagradaZaRijec | null;
   oznakaPrihvacenogPoteza: number;
-  /**
-   * #203: svježi prijelaz poteza s protivnikova `potez:prihvacen` (predajePotez)
-   * na lokalnog igrača — kandidat za odgodu mobilnog fokusa. Snapshot/reconnect ga ne postavlja.
-   */
-  odgodaFokusaPotez: { partijaId: string; turnToken: string; dogadajId?: string } | null;
   trenutniStreak: number;
   stavkeIskustva: StavkaIskustva[];
   oznakaStavkiIskustva: number;
@@ -157,7 +152,6 @@ const stanje = $state<StanjeIgre>({
   izazovMeta: null,
   zadnjaNagrada: null,
   oznakaPrihvacenogPoteza: 0,
-  odgodaFokusaPotez: null,
   trenutniStreak: 0,
   stavkeIskustva: [],
   oznakaStavkiIskustva: 0,
@@ -610,7 +604,6 @@ export function pokreniSlusateljeIgre(): void {
     vidjeniDogadajiEfekata.clear();
     stanje.naPotezuId = null;
     stanje.istekPotezaIso = null;
-    stanje.odgodaFokusaPotez = null;
     stanje.runda = 0;
     stanje.trazenaSlova = null;
     stanje.brojIskoristenih = 0;
@@ -726,20 +719,9 @@ export function pokreniSlusateljeIgre(): void {
     if (prijelazBezPoteza) {
       stanje.naPotezuId = null;
       stanje.istekPotezaIso = null;
-      stanje.odgodaFokusaPotez = null;
     } else {
       stanje.naPotezuId = p.sljedeciId;
       stanje.istekPotezaIso = timerAktivan ? rok : null;
-      // #203: odgoda fokusa samo nakon stvarne predaje s protivnika (ne vlastiti potez, ne ubojita).
-      if (mojSljedeciRed && !mojPotez && stanje.partijaId && p.turnToken) {
-        stanje.odgodaFokusaPotez = {
-          partijaId: p.partijaId ?? stanje.partijaId,
-          turnToken: p.turnToken,
-          dogadajId: p.dogadajId,
-        };
-      } else {
-        stanje.odgodaFokusaPotez = null;
-      }
     }
     stanje.trazenaSlova = p.trazenaSlova;
     stanje.serverVrijemeIso = p.serverVrijemeIso;
@@ -809,7 +791,6 @@ export function pokreniSlusateljeIgre(): void {
     pustiAudio('eliminacija');
     stanje.eliminacije = [...stanje.eliminacije, p];
     stanje.zadnjaEliminacija = p;
-    stanje.odgodaFokusaPotez = null;
     // Samo XP eliminacije — ne šalji ponovo XP poteza (kaladont/mrtva), inače obavijest
     // dobije duplikat ključa i Svelte each_key_duplicate zamrzne UI točno eliminatoru.
     if (p.bodZa === stanje.mojIgracId && p.iskustvo) prikaziStavkeIskustva([p.iskustvo]);
@@ -863,7 +844,6 @@ export function pokreniSlusateljeIgre(): void {
       stanje.faza = 'sustav_bira';
       stanje.naPotezuId = null;
       stanje.istekPotezaIso = null;
-      stanje.odgodaFokusaPotez = null;
       // Ne izmišljaj lokalni istekIzboraIso — čekaj sustav-bira-rijec / snimku.
     }
   });
@@ -948,8 +928,6 @@ export function pokreniSlusateljeIgre(): void {
     stanje.zadnjaRijec = p.rijec;
     stanje.zadnjaRijecIgracId = null;
     stanje.zadnjaRijecVrsta = 'sustav_rijec';
-    // Sistemska riječ nije protivnički prijelaz — bez odgode mobilnog fokusa (#203).
-    stanje.odgodaFokusaPotez = null;
   });
 
   socket.on('partija:kraj', (p) => {
@@ -1115,7 +1093,6 @@ export function napustiLokalnuPartiju(): void {
   stanje.sjedala = [];
   stanje.turnToken = null;
   stanje.naPotezuId = null;
-  stanje.odgodaFokusaPotez = null;
   stanje.trazenaSlova = null;
   stanje.istekPotezaIso = null;
   stanje.pocetakPartijeIso = null;
