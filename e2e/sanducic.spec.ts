@@ -21,7 +21,7 @@ async function seedPoruku(page: Page, token: string, tekst: string): Promise<str
   return tijelo.id;
 }
 
-test('feed automatski čita, zadržava popis i briše', async ({ page }) => {
+test('feed zadržava nepročitano do izlaska, zatim briše', async ({ page }) => {
   const token = await cekajGostSesiju(page);
   const tekst = `Bravo! Otključano dostignuće test ${Date.now()}.`;
   await seedPoruku(page, token, tekst);
@@ -36,17 +36,21 @@ test('feed automatski čita, zadržava popis i briše', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Nepročitane' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Označi sve pročitanima' })).toHaveCount(0);
   await expect(page.getByText(tekst)).toBeVisible();
-  // Ulazak na /obavijesti automatski označi sve pročitanima; poruka ostaje na popisu.
-  await expect(page.getByText('Pročitano', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
+  // #183: tijekom prvog pregleda ostaje Nepročitano; badge u headeru još ukazuje na nepročitane.
+  await expect(page.getByText('Nepročitano', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Obriši sve obavijesti' })).toBeEnabled();
 
   await page.goto('/');
   await expect(page.getByRole('banner').locator('.avatar')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('link', { name: 'Obavijesti', exact: true })).toBeVisible();
+  // Nakon izlaska iz sandučića poruke pregledane pri ulasku označene su pročitanima.
+  await expect(page.getByRole('link', { name: 'Obavijesti', exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByRole('link', { name: /Obavijesti,/ })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Obavijesti', exact: true }).click();
   await expect(page.getByText(tekst)).toBeVisible();
+  await expect(page.getByText('Pročitano', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
   page.once('dialog', (dijalog) => dijalog.accept());
   await page.getByRole('button', { name: 'Obriši sve obavijesti' }).click();
   await expect(page.getByText('Zasad nema obavijesti.')).toBeVisible();

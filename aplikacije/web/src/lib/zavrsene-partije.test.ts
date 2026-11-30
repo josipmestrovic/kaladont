@@ -95,6 +95,32 @@ describe('odlukaPrikazaRutePartije (#192)', () => {
       }),
     ).toBe('aktivna');
   });
+
+  it('autoritativna nedostupnost napušta nepoznato učitavanje (#187 cold-open)', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'p1',
+        stanjePartijaId: null,
+        krajPartijaId: null,
+        prikaziRezultate: false,
+        poznatoZavrsena: false,
+        partijaNedostupna: true,
+      }),
+    ).toBe('zavrsena_info');
+  });
+
+  it('poznato završena ima prednost nad zastavicom nedostupnosti', () => {
+    expect(
+      odlukaPrikazaRutePartije({
+        rutaPartijaId: 'p1',
+        stanjePartijaId: null,
+        krajPartijaId: null,
+        prikaziRezultate: false,
+        poznatoZavrsena: true,
+        partijaNedostupna: true,
+      }),
+    ).toBe('zavrsena_info');
+  });
 });
 
 describe('akcijaNakonPregledaZavrsenePartije (#192)', () => {

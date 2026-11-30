@@ -1070,6 +1070,23 @@ export function zatraziSinkronizacijuPartije(opcije?: {
   });
 }
 
+/**
+ * Cold-open `/partija/[id]` bez lokalnog storea: korelirani sync po id-u rute.
+ * NEMA_PARTIJE → partijaNedostupna (bez 3 s heuristike).
+ */
+export function zatraziSinkronizacijuRutePartije(rutaPartijaId: string): void {
+  if (!rutaPartijaId || napustioPartiju) return;
+  // Kad store već ima živu partiju, sync ide preko zatraziSinkronizacijuPartije.
+  if (stanje.partijaId) return;
+  const socket = dohvatiSocket();
+  void sinkronizirajPartiju({
+    socket,
+    partijaId: rutaPartijaId,
+    lokalniKrajPartijaId: stanje.kraj?.partijaId ?? null,
+    naSnimku: (snimka) => primijeniStanjePartije(snimka),
+  });
+}
+
 export function dohvatiStanjeIgre(): StanjeIgre {
   return stanje;
 }

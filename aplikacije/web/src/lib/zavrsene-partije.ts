@@ -89,6 +89,8 @@ export function odlukaPrikazaRutePartije(ulaz: {
   krajPartijaId: string | null | undefined;
   prikaziRezultate: boolean;
   poznatoZavrsena: boolean;
+  /** Autoritativni NEMA_PARTIJE — napusti beskonačno „Učitavanje…”. */
+  partijaNedostupna?: boolean;
 }): PrikazRutePartije {
   const ruta = ulaz.rutaPartijaId;
   if (!ruta) return 'nepoznato';
@@ -99,6 +101,9 @@ export function odlukaPrikazaRutePartije(ulaz: {
   }
 
   if (ulaz.poznatoZavrsena) return 'zavrsena_info';
+
+  // Cold-open / nestala partija: autoritativni sync, ne klijentska heuristika.
+  if (ulaz.partijaNedostupna) return 'zavrsena_info';
 
   if (ulaz.stanjePartijaId === ruta) return 'aktivna';
 

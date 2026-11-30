@@ -5,7 +5,7 @@
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
-  import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije } from '$lib/stanje-igre.svelte.js';
+  import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import {
     akcijaNakonPregledaZavrsenePartije,
     jePartijaPoznatoZavrsena,
@@ -1129,8 +1129,24 @@
       krajPartijaId: stanje.kraj?.partijaId,
       prikaziRezultate,
       poznatoZavrsena: jePartijaPoznatoZavrsena(partijaId),
+      partijaNedostupna: stanjeVeze.partijaNedostupna,
     }),
   );
+
+  /** Cold-open bez store id-a: jedan korelirani sync po ruti (NEMA_PARTIJE → zavrsena_info). */
+  let coldOpenSyncRutaId: string | null = null;
+
+  $effect(() => {
+    const rutaId = partijaId;
+    if (!rutaId) return;
+    if (prikazRutePartije !== 'nepoznato') return;
+    if (stanje.partijaId) return;
+    if (stanjeVeze.stanje !== 'spremno' && stanjeVeze.stanje !== 'nepoznato') return;
+    if (!dohvatiSocket()?.connected) return;
+    if (coldOpenSyncRutaId === rutaId) return;
+    coldOpenSyncRutaId = rutaId;
+    zatraziSinkronizacijuRutePartije(rutaId);
+  });
 
   const stagingOkruzenje = $derived($page.data.okruzenje === 'staging');
   const brojAktivnihIgraca = $derived(
@@ -2386,7 +2402,6 @@
 
   onDestroy(() => {
     if (odbijanjeGumbaTimeout) clearTimeout(odbijanjeGumbaTimeout);
-    ocistiCoalesceToastaNagrade();
     ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();

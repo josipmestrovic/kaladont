@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import { relativnoVrijemeObavijesti } from '$lib/naslovnica-obavijesti.js';
+  import { granicaProcitanoNakonPregledaSanducica } from '$lib/sanducic-pregled.js';
   import {
     obrisiSavSanducic,
     oznaciSavSanducicProcitanim,
@@ -29,11 +30,13 @@
   let greska = $state<string | null>(null);
   let greskaAkcije = $state<string | null>(null);
   let brisanje = $state(false);
-  let oznacavanjeSve = $state(false);
   let istaknutiId = $state<string | null>(null);
   let ciljanaPoruka = $state<SanducicPorukaDetalj | null>(null);
   let ciljanaNedostupna = $state(false);
   let zahtjevGen = 0;
+  /** #183: doAt pri izlasku — samo poruke postojeće u trenutku ulaska. */
+  let granicaUlaska: Date | null = null;
+  let pregledVecOznacen = false;
 
   const prikazanePoruke = $derived.by(() => {
     if (!ciljanaPoruka) return poruke;
@@ -106,26 +109,14 @@
     }
   }
 
-  async function oznaciSve(): Promise<void> {
-    if (oznacavanjeSve) return;
-    oznacavanjeSve = true;
-    greskaAkcije = null;
-    const granica = new Date();
-    try {
-      await oznaciSavSanducicProcitanim(granica);
-      poruke = poruke.map((p) =>
-        !p.procitano && new Date(p.stvorenaAt).getTime() <= granica.getTime()
-          ? { ...p, procitano: true }
-          : p,
-      );
-      if (ciljanaPoruka && !ciljanaPoruka.procitano) {
-        ciljanaPoruka = { ...ciljanaPoruka, procitano: true };
-      }
-    } catch {
-      greskaAkcije = 'Ne mogu označiti sve obavijesti pročitanima.';
-    } finally {
-      oznacavanjeSve = false;
-    }
+  /** #183: trajno označavanje tek pri izlasku; lokalni popis se ne mutira tijekom posjeta. */
+  function oznaciPregledanePriIzlasku(): void {
+    if (pregledVecOznacen || !granicaUlaska) return;
+    pregledVecOznacen = true;
+    const doAt = new Date(granicaProcitanoNakonPregledaSanducica(granicaUlaska));
+    void oznaciSavSanducicProcitanim(doAt).catch(() => {
+      /* izlazak ne smije blokirati navigaciju */
+    });
   }
 
   async function obrisiSve(): Promise<void> {
@@ -161,7 +152,8 @@
     }
     try {
       const odgovor = await api<{ ok: true; poruka: SanducicPorukaDetalj }>(`/sanducic/${id}`);
-      ciljanaPoruka = { ...odgovor.poruka, procitano: true };
+      // #183: zadrži stvarni status pročitanosti — ne forsira pročitano pri deep-linku.
+      ciljanaPoruka = odgovor.poruka;
       ciljanaNedostupna = false;
       istakniPoruku(id);
     } catch {
@@ -173,11 +165,15 @@
   onMount(() => {
     void (async () => {
       await ucitaj();
+      // Granica ulaska nakon učitavanja: poruke stigle tijekom posjeta ostaju nepročitane.
+      granicaUlaska = new Date();
       const id = $page.url.searchParams.get('id');
-      // Ulazak na stranicu = sve pročitano (prije deep-linka da badge nestane odmah).
-      await oznaciSve();
       if (id) await obradiDeepLink(id);
     })();
+  });
+
+  onDestroy(() => {
+    oznaciPregledanePriIzlasku();
   });
 </script>
 
