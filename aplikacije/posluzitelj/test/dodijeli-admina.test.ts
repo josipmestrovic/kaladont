@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { baza } from '../src/baza/klijent.js';
 import { igraci } from '../src/baza/shema.js';
@@ -21,7 +22,8 @@ async function stvoriIgraca(opcije: {
     .values({
       vrsta: opcije.vrsta ?? 'registriran',
       upravljac: opcije.upravljac ?? 'covjek',
-      nadimak: opcije.email.slice(0, 20),
+      // Jedinstveni nadimak (max 12) — email.slice(0,20) je kolidirao na uq_igraci_nadimak_kanonski_aktivni_ljudi.
+      nadimak: `A${randomUUID().replaceAll('-', '').slice(0, 11)}`,
       email: opcije.email,
       lozinkaHash: 'x',
       emailPotvrdjen: opcije.emailPotvrdjen ?? true,
