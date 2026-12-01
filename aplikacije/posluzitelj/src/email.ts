@@ -1,4 +1,5 @@
 /** Adapter za razvojni log ili Resend slanje, ovisno o okruženju. */
+import { createHash } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import { konfiguracija } from './konfiguracija.js';
 
@@ -6,6 +7,50 @@ export interface PorukaEmaila {
   predmet: string;
   tekst: string;
   html?: string;
+}
+
+export interface PoslaniTestniEmail {
+  prima: string;
+  predmet: string;
+  tekst: string;
+  html?: string;
+  kontekst?: string;
+}
+
+type TestniUmasnik = {
+  poruke: PoslaniTestniEmail[];
+};
+
+let testniUmasnik: TestniUmasnik | null = null;
+
+/** Test-only: uhvati stvarne poruke bez logiranja tajni. */
+export function postaviTestniEmailUmasnik(): PoslaniTestniEmail[] {
+  testniUmasnik = { poruke: [] };
+  return testniUmasnik.poruke;
+}
+
+export function ocistiTestniEmailUmasnik(): void {
+  testniUmasnik = null;
+}
+
+export function dohvatiTestneEmaile(): readonly PoslaniTestniEmail[] {
+  return testniUmasnik?.poruke ?? [];
+}
+
+/** Izvuci `token` query parametar iz poveznice u tijelu maila (za testove). */
+export function izvuciTokenIzEmailPoveznice(tekst: string, imeParametara = 'token'): string | null {
+  const uzorak = new RegExp(`[?&]${imeParametara}=([^\\s&#]+)`);
+  const pogodak = tekst.match(uzorak);
+  if (!pogodak?.[1]) return null;
+  try {
+    return decodeURIComponent(pogodak[1]);
+  } catch {
+    return pogodak[1];
+  }
+}
+
+function hashZaLog(vrijednost: string): string {
+  return createHash('sha256').update(vrijednost.trim().toLowerCase()).digest('hex').slice(0, 12);
 }
 
 function osnovniHtml(naslov: string, sadrzaj: string): string {
@@ -52,15 +97,31 @@ export async function posaljiEmail(
   log: FastifyBaseLogger,
   prima: string,
   poruka: PorukaEmaila | string,
+  kontekst?: string,
 ): Promise<void> {
   const email =
     typeof poruka === 'string' ? { predmet: 'Kaladont obavijest', tekst: poruka } : poruka;
-  if (!konfiguracija.EMAIL_API_KLJUC) {
-    log.info(`[dev-email] Za: ${prima} | ${email.predmet} | ${email.tekst}`);
+  const primatelj = prima.trim().toLowerCase();
+
+  if (testniUmasnik) {
+    testniUmasnik.poruke.push({
+      prima: primatelj,
+      predmet: email.predmet,
+      tekst: email.tekst,
+      html: email.html,
+      kontekst,
+    });
     return;
   }
 
-  const primatelj = prima.trim().toLowerCase();
+  if (!konfiguracija.EMAIL_API_KLJUC) {
+    // Bez tijela i adrese — confirmation tokeni i email ne smiju u logove.
+    log.info(
+      { primaHash: hashZaLog(primatelj), predmet: email.predmet, kontekst: kontekst ?? null },
+      '[dev-email] poruka pripremljena',
+    );
+    return;
+  }
 
   const odgovor = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -80,7 +141,7 @@ export async function posaljiEmail(
 
   if (!odgovor.ok) {
     const detalji = await odgovor.text();
-    log.error({ status: odgovor.status }, 'Resend nije prihvatio email');
+    log.error({ status: odgovor.status, kontekst: kontekst ?? null }, 'Resend nije prihvatio email');
     throw new Error(`Resend slanje nije uspjelo (HTTP ${odgovor.status}): ${detalji}`);
   }
 }
@@ -92,7 +153,7 @@ export async function pokusajPoslatiEmail(
   kontekst: string,
 ): Promise<boolean> {
   try {
-    await posaljiEmail(log, prima, poruka);
+    await posaljiEmail(log, prima, poruka, kontekst);
     return true;
   } catch (greska) {
     log.error({ greska, kontekst }, 'Email nije poslan; korisnička radnja ostaje spremljena');

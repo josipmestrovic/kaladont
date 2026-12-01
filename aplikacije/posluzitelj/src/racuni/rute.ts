@@ -41,6 +41,7 @@ import { stvoriDobrodoslicu, stvoriPorukuPotvrdeEmaila } from '../sanducic/okida
 import { preuzmiGostovskeRangDoprinose } from '../igra/univerzalni-rang.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
+import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { normalizirajEmail } from './email.js';
 import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
 
@@ -198,15 +199,6 @@ export async function registrirajRacuneRute(
       uvjetiPrihvaceniAt: new Date(),
     };
 
-    const [postojeciEmail] = await baza
-      .select()
-      .from(igraci)
-      .where(sql`lower(${igraci.email}) = ${normaliziraniEmail}`)
-      .limit(1);
-    if (postojeciEmail) {
-      return odgovor.code(409).send({ ok: false, greska: 'Ta email adresa je već registrirana.' });
-    }
-
     const lozinkaHash = await argonHash(lozinka);
     const gostSesija = await dohvatiSesijuZahtjeva(zahtjev);
     const [postojeciGost] = gostSesija
@@ -221,22 +213,27 @@ export async function registrirajRacuneRute(
 
     if (postojeciGost) {
       // RS-20: gost → registriran + PR09 preuzimanje doprinosa u istoj transakciji.
+      // Lock: email → nick → gost FOR UPDATE → update (usklađeno s onboarding finishom).
       const gostovAvatarConfig = postojeciGost.avatarConfig as AvatarConfigV1 | null;
       const avatarSeMijenja = !avatarKonfiguracijeJednake(gostovAvatarConfig, ZADANI_AVATAR_CONFIG);
       try {
         await baza.transaction(async (tx) => {
           await zakljucajAuthEmail(normaliziraniEmail, tx);
-          const [emailZauzet] = await tx
-            .select({ id: igraci.id })
-            .from(igraci)
-            .where(sql`lower(${igraci.email}) = ${normaliziraniEmail}`)
-            .limit(1);
-          if (emailZauzet) {
+          if (await pronadiIgracaPoAuthEmailu(normaliziraniEmail, tx)) {
             throw new Error('EMAIL_ZAUZET');
           }
           const claim = await zatraziLjudskiNadimak(tx, nadimak);
           if (!claim.ok) {
             throw Object.assign(new Error(claim.status), { claim });
+          }
+          const [gostZakljucan] = await tx
+            .select({ id: igraci.id })
+            .from(igraci)
+            .where(and(eq(igraci.id, postojeciGost.id), eq(igraci.vrsta, 'gost')))
+            .for('update')
+            .limit(1);
+          if (!gostZakljucan) {
+            throw new Error('RS20_KONFLIKT');
           }
           const [azuriraniGost] = await tx
             .update(igraci)
@@ -288,12 +285,7 @@ export async function registrirajRacuneRute(
       try {
         const novi = await baza.transaction(async (tx) => {
           await zakljucajAuthEmail(normaliziraniEmail, tx);
-          const [emailZauzet] = await tx
-            .select({ id: igraci.id })
-            .from(igraci)
-            .where(sql`lower(${igraci.email}) = ${normaliziraniEmail}`)
-            .limit(1);
-          if (emailZauzet) {
+          if (await pronadiIgracaPoAuthEmailu(normaliziraniEmail, tx)) {
             throw new Error('EMAIL_ZAUZET');
           }
           const claim = await zatraziLjudskiNadimak(tx, nadimak);
@@ -407,19 +399,60 @@ export async function registrirajRacuneRute(
     if (!potvrda) {
       return odgovor.code(400).send({ ok: false, greska: 'Nevaljan ili istekao link.' });
     }
-    const [igrac] = await baza.select().from(igraci).where(eq(igraci.id, potvrda.igracId)).limit(1);
-    const emailZaPotvrdu = igrac?.emailNaCekanju ?? igrac?.email;
-    if (!igrac || !emailZaPotvrdu || emailHashPotvrde(emailZaPotvrdu) !== potvrda.emailHash) {
-      return odgovor.code(400).send({ ok: false, greska: 'Nevaljan ili istekao link.' });
+
+    let igracId: string | undefined;
+    try {
+      await baza.transaction(async (tx) => {
+        const [igrac] = await tx.select().from(igraci).where(eq(igraci.id, potvrda.igracId)).limit(1);
+        const emailZaPotvrdu = igrac?.emailNaCekanju ?? igrac?.email;
+        if (!igrac || !emailZaPotvrdu || emailHashPotvrde(emailZaPotvrdu) !== potvrda.emailHash) {
+          throw new Error('TOKEN_NEVALJAN');
+        }
+        await zakljucajAuthEmail(emailZaPotvrdu, tx);
+
+        const [svjez] = await tx.select().from(igraci).where(eq(igraci.id, igrac.id)).for('update').limit(1);
+        const aktualniEmail = svjez?.emailNaCekanju ?? svjez?.email;
+        if (!svjez || !aktualniEmail || emailHashPotvrde(aktualniEmail) !== potvrda.emailHash) {
+          throw new Error('TOKEN_NEVALJAN');
+        }
+        if (svjez.emailPotvrdjen && !svjez.emailNaCekanju) {
+          igracId = svjez.id;
+          return;
+        }
+
+        const [azurirani] = await tx
+          .update(igraci)
+          .set({
+            email: aktualniEmail,
+            emailNaCekanju: null,
+            emailPotvrdjen: true,
+            emailPotvrdaZatrazenAt: null,
+            emailPotvrdaPoslanaAt: null,
+          })
+          .where(
+            and(
+              eq(igraci.id, svjez.id),
+              sql`coalesce(${igraci.emailNaCekanju}, ${igraci.email}) = ${aktualniEmail}`,
+            ),
+          )
+          .returning({ id: igraci.id });
+        if (!azurirani) throw new Error('TOKEN_NEVALJAN');
+        igracId = azurirani.id;
+      });
+    } catch (greska) {
+      if (greska instanceof Error && greska.message === 'TOKEN_NEVALJAN') {
+        return odgovor.code(400).send({ ok: false, greska: 'Nevaljan ili istekao link.' });
+      }
+      throw greska;
     }
-    await baza.update(igraci).set({
-      email: emailZaPotvrdu,
-      emailNaCekanju: null,
-      emailPotvrdjen: true,
-      emailPotvrdaZatrazenAt: null,
-      emailPotvrdaPoslanaAt: null,
-    }).where(eq(igraci.id, igrac.id));
-    await stvoriPorukuPotvrdeEmaila(igrac.id);
+
+    if (igracId) {
+      try {
+        await stvoriPorukuPotvrdeEmaila(igracId);
+      } catch (greska) {
+        console.error('Legacy potvrda emaila: sandučić nije uspio', { igracId, greska });
+      }
+    }
     return { ok: true };
   });
 

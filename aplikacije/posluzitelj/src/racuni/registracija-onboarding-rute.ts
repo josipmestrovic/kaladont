@@ -2,9 +2,9 @@
  * C03: feature-gated email onboarding (pending → potvrda → finish).
  * Legacy POST /racuni/registracija ostaje; ove rute su 404 dok je EMAIL_ONBOARDING_OMOGUCEN=false.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hash as argonHash } from '@node-rs/argon2';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   AKTUALNA_VERZIJA_UVJETA,
@@ -34,7 +34,10 @@ import {
   dovrsiEmailRegistraciju,
 } from './registracija-dovrsi.js';
 import {
+  EmailZauzetError,
   KonfliktVerificiranogPendinga,
+  ResendCooldownError,
+  ResendLimitError,
   dohvatiAktivnuRegistracijuPoTokenu,
   jeKonfliktVerificiranogPendinga,
   potvrdiEmailRegistracijeNaCekanju,
@@ -42,7 +45,7 @@ import {
   rotirajPotvrduEmaila,
   stvoriRegistracijuNaCekanju,
 } from './registracije-na-cekanju.js';
-import { jeGostSesijskiToken } from './sesije.js';
+import { jeGostSesijskiToken, jeSesijskiToken } from './sesije.js';
 import type { OpcijeAuthRateLimita } from './rute.js';
 
 const ShemaPocetka = z.object({
@@ -65,7 +68,6 @@ const ShemaDovrsavanja = z.object({
 });
 
 function onboardingOmogucen(): boolean {
-  // Čitaj process.env radi testnog uključivanja bez reloada konfiguracije.
   return process.env.EMAIL_ONBOARDING_OMOGUCEN === 'true';
 }
 
@@ -73,7 +75,7 @@ function javnaPoveznica(putanja: string): string {
   return new URL(putanja, konfiguracija.JAVNA_ADRESA).toString();
 }
 
-function osigurajPreglednikToken(zahtjev: import('fastify').FastifyRequest): string {
+function osigurajPreglednikToken(zahtjev: FastifyRequest): string {
   return dohvatiPreglednikToken(zahtjev) ?? generirajOpaqueToken(PREFIKS_PREGLEDNIK);
 }
 
@@ -82,13 +84,33 @@ function zaglavljaBezSpremanja(odgovor: import('fastify').FastifyReply): void {
   odgovor.header('Referrer-Policy', 'no-referrer');
 }
 
+function dohvatiSiroviSesijskiToken(zahtjev: FastifyRequest): string | null {
+  const header = zahtjev.headers.authorization;
+  if (header?.startsWith('Bearer ')) return header.slice('Bearer '.length);
+  return zahtjev.cookies?.kaladont_sesija ?? null;
+}
+
 async function posaljiPotvrduPending(
   app: FastifyInstance,
   email: string,
   potvrdaEmailToken: string,
 ): Promise<void> {
   const poveznica = javnaPoveznica(`/potvrda-registracije?token=${encodeURIComponent(potvrdaEmailToken)}`);
-  await pokusajPoslatiEmail(app.log, email, porukaPotvrdeEmaila(poveznica), `pending-potvrda:${email}`);
+  // Kontekst bez email adrese / tokena — logovi ne smiju nositi tajne.
+  await pokusajPoslatiEmail(app.log, email, porukaPotvrdeEmaila(poveznica), 'pending-potvrda');
+}
+
+function odgovorResendCooldown(
+  odgovor: import('fastify').FastifyReply,
+  preostaloMs: number,
+) {
+  return odgovor.code(429).send({
+    ok: false,
+    kod: 'RESEND_COOLDOWN',
+    greska: 'Pričekaj prije ponovnog slanja potvrde.',
+    preostaloMs,
+    preostaloSekundi: Math.ceil(preostaloMs / 1000),
+  });
 }
 
 export async function registrirajOnboardingRegistracijeRute(
@@ -99,11 +121,11 @@ export async function registrirajOnboardingRegistracijeRute(
     max: opcijeRateLimita.maxPokusaja ?? 10,
     timeWindow: opcijeRateLimita.vremenskiProzor ?? '15 minutes',
   };
-  const ogranicenje = (postavke: typeof limitPokusaja) =>
+  const ogranicenje = (postavke: typeof limitPokusaja & { keyGenerator?: (zahtjev: FastifyRequest) => string }) =>
     opcijeRateLimita.omogucen ? { config: { rateLimit: postavke } } : {};
 
   const zahtijevajFlag = async (
-    _zahtjev: import('fastify').FastifyRequest,
+    _zahtjev: FastifyRequest,
     odgovor: import('fastify').FastifyReply,
   ) => {
     if (!onboardingOmogucen()) {
@@ -113,7 +135,17 @@ export async function registrirajOnboardingRegistracijeRute(
 
   app.post(
     '/racuni/registracija/pocetak',
-    { ...ogranicenje(limitPokusaja), preHandler: zahtijevajFlag },
+    {
+      ...ogranicenje({
+        ...limitPokusaja,
+        keyGenerator: (zahtjev) => {
+          const tijelo = zahtjev.body as { email?: string } | undefined;
+          const email = typeof tijelo?.email === 'string' ? normalizirajEmail(tijelo.email) : '';
+          return `${zahtjev.ip}:${email || 'bez-emaila'}`;
+        },
+      }),
+      preHandler: zahtijevajFlag,
+    },
     async (zahtjev, odgovor) => {
       zaglavljaBezSpremanja(odgovor);
       const parsed = ShemaPocetka.safeParse(zahtjev.body);
@@ -123,13 +155,8 @@ export async function registrirajOnboardingRegistracijeRute(
 
       const normaliziraniEmail = normalizirajEmail(parsed.data.email);
       const sesija = await dohvatiSesijuZahtjeva(zahtjev);
-      if (!sesija) {
-        return odgovor.code(400).send({ ok: false, greska: 'Potrebna je gostujuća sesija za početak registracije.' });
-      }
-      const bearer = zahtjev.headers.authorization?.startsWith('Bearer ')
-        ? zahtjev.headers.authorization.slice('Bearer '.length)
-        : zahtjev.cookies?.kaladont_sesija;
-      if (!bearer || !jeGostSesijskiToken(bearer)) {
+      const bearer = dohvatiSiroviSesijskiToken(zahtjev);
+      if (!sesija || !bearer || !jeGostSesijskiToken(bearer)) {
         return odgovor.code(400).send({ ok: false, greska: 'Potrebna je gostujuća sesija za početak registracije.' });
       }
 
@@ -142,22 +169,12 @@ export async function registrirajOnboardingRegistracijeRute(
         return odgovor.code(409).send({ ok: false, greska: 'Gostujuća sesija više nije valjana.' });
       }
 
-      const [postojeci] = await baza
-        .select({ id: igraci.id })
-        .from(igraci)
-        .where(
-          sql`lower(${igraci.email}) = ${normaliziraniEmail} or lower(${igraci.emailNaCekanju}) = ${normaliziraniEmail}`,
-        )
-        .limit(1);
-      if (postojeci) {
-        return odgovor.code(409).send({ ok: false, greska: 'Registracija nije moguća s ovim podacima.' });
-      }
-
       const preglednikToken = osigurajPreglednikToken(zahtjev);
       const lozinkaHash = await argonHash(parsed.data.lozinka);
 
       let stvoreno: Awaited<ReturnType<typeof stvoriRegistracijuNaCekanju>>;
       try {
+        // Provjera email/emailNaCekanju + cooldown/limit su unutar TX i advisory locka.
         stvoreno = await stvoriRegistracijuNaCekanju({
           preglednikToken,
           metoda: 'email',
@@ -169,6 +186,15 @@ export async function registrirajOnboardingRegistracijeRute(
           emailPotvrdjen: false,
         });
       } catch (greska) {
+        if (greska instanceof ResendCooldownError) {
+          return odgovorResendCooldown(odgovor, greska.preostaloMs);
+        }
+        if (greska instanceof ResendLimitError) {
+          return odgovor.code(429).send({ ok: false, kod: 'RESEND_LIMIT', greska: greska.message });
+        }
+        if (greska instanceof EmailZauzetError) {
+          return odgovor.code(409).send({ ok: false, greska: greska.message });
+        }
         if (jeKonfliktVerificiranogPendinga(greska) || greska instanceof KonfliktVerificiranogPendinga) {
           return odgovor.code(409).send({
             ok: false,
@@ -245,19 +271,20 @@ export async function registrirajOnboardingRegistracijeRute(
         });
       }
 
-      const red = await potvrdiEmailRegistracijeNaCekanju({
+      const ishod = await potvrdiEmailRegistracijeNaCekanju({
         pendingToken,
         preglednikToken,
         potvrdaEmailToken: parsed.data.token,
       });
-      if (!red) {
+      if (!ishod) {
         return odgovor.code(400).send({ ok: false, greska: 'Token potvrde nije valjan ili je istekao.' });
       }
       return {
         ok: true,
         emailPotvrdjen: true,
         status: 'potrebno_dovrsavanje_registracije' as const,
-        istice: red.istice.toISOString(),
+        istice: ishod.red.istice.toISOString(),
+        novoPotvrden: ishod.novoPotvrden,
       };
     },
   );
@@ -277,32 +304,16 @@ export async function registrirajOnboardingRegistracijeRute(
         return odgovor.code(400).send({ ok: false, greska: 'Ponovno slanje nije moguće.' });
       }
       const cooldownMs = preostaliResendCooldownMs(aktivna.ponovnoSlanjeAt);
-      if (cooldownMs > 0) {
-        return odgovor.code(429).send({
-          ok: false,
-          kod: 'RESEND_COOLDOWN',
-          greska: 'Pričekaj prije ponovnog slanja potvrde.',
-          preostaloMs: cooldownMs,
-          preostaloSekundi: Math.ceil(cooldownMs / 1000),
-        });
-      }
+      if (cooldownMs > 0) return odgovorResendCooldown(odgovor, cooldownMs);
       if (aktivna.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) {
-        return odgovor.code(429).send({ ok: false, greska: 'Dosegnut je limit ponovnih slanja.' });
+        return odgovor.code(429).send({ ok: false, kod: 'RESEND_LIMIT', greska: 'Dosegnut je limit ponovnih slanja.' });
       }
 
       const rotirano = await rotirajPotvrduEmaila(aktivna.id, preglednikToken);
       if (!rotirano) {
         const ponovo = await dohvatiAktivnuRegistracijuPoTokenu(pendingToken, preglednikToken);
         const preostalo = preostaliResendCooldownMs(ponovo?.ponovnoSlanjeAt ?? null);
-        if (preostalo > 0) {
-          return odgovor.code(429).send({
-            ok: false,
-            kod: 'RESEND_COOLDOWN',
-            greska: 'Pričekaj prije ponovnog slanja potvrde.',
-            preostaloMs: preostalo,
-            preostaloSekundi: Math.ceil(preostalo / 1000),
-          });
-        }
+        if (preostalo > 0) return odgovorResendCooldown(odgovor, preostalo);
         return odgovor.code(400).send({ ok: false, greska: 'Ponovno slanje nije moguće.' });
       }
 
@@ -332,10 +343,21 @@ export async function registrirajOnboardingRegistracijeRute(
         return odgovor.code(400).send({ ok: false, greska: 'Nema aktivne registracije na čekanju.' });
       }
 
+      const trenutniSesijskiToken = dohvatiSiroviSesijskiToken(zahtjev);
+      // Ako je prisutan ne-gost token, finish ga ne smije prepisati.
+      if (trenutniSesijskiToken && jeSesijskiToken(trenutniSesijskiToken) && !jeGostSesijskiToken(trenutniSesijskiToken)) {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'IDENTITET_NEODGOVARA',
+          greska: 'Odjavi se s drugog računa prije dovršetka registracije.',
+        });
+      }
+
       try {
         const rezultat = await dovrsiEmailRegistraciju({
           pendingToken,
           preglednikToken,
+          trenutniSesijskiToken,
           nadimak: parsed.data.nadimak,
           potvrdaDob16: true,
           prihvacamUvjete: true,

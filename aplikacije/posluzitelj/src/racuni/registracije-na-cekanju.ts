@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { registracijeNaCekanju } from '../baza/shema.js';
 import { zakljucajAuthEmail, KLASA_ZAKLJUCAVANJA_AUTH_EMAILA } from './auth-email-lock.js';
+import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import {
   COOLDOWN_PENDING_RESEND_MS,
   MAKS_PENDING_RESEND_BROJ,
@@ -45,6 +46,24 @@ export class ResendCooldownError extends Error {
   }
 }
 
+export class ResendLimitError extends Error {
+  readonly kod = 'RESEND_LIMIT' as const;
+
+  constructor() {
+    super('Dosegnut je limit ponovnih slanja potvrde.');
+    this.name = 'ResendLimitError';
+  }
+}
+
+export class EmailZauzetError extends Error {
+  readonly kod = 'EMAIL_ZAUZET' as const;
+
+  constructor() {
+    super('Registracija nije moguća s ovim podacima.');
+    this.name = 'EmailZauzetError';
+  }
+}
+
 /** Briše osjetljive privremene podatke čim red više nije aktivan. */
 const OSJETLJIVA_PENDING_POLJA = {
   email: null,
@@ -83,14 +102,21 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
   const istice = new Date(sada.getTime() + TTL_PENDING_EMAIL_MS);
   const preglednikHash = hashirajOpaqueToken(ulaz.preglednikToken);
 
+  let naslijedeniResendBroj = 0;
+
   if (ulaz.metoda === 'email' && ulaz.email) {
     await zakljucajAuthEmail(ulaz.email, tx);
+
+    const zauzet = await pronadiIgracaPoAuthEmailu(ulaz.email, tx);
+    if (zauzet) throw new EmailZauzetError();
 
     const aktivni = await tx
       .select({
         id: registracijeNaCekanju.id,
         preglednikHash: registracijeNaCekanju.preglednikHash,
         emailPotvrdjen: registracijeNaCekanju.emailPotvrdjen,
+        ponovnoSlanjeAt: registracijeNaCekanju.ponovnoSlanjeAt,
+        ponovnoSlanjeBroj: registracijeNaCekanju.ponovnoSlanjeBroj,
       })
       .from(registracijeNaCekanju)
       .where(
@@ -106,6 +132,11 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
       if (postojeci.emailPotvrdjen && postojeci.preglednikHash !== preglednikHash) {
         throw new KonfliktVerificiranogPendinga(postojeci.id);
       }
+      // Ponovljeni pocetak ne smije zaobići resend cooldown/limit.
+      const cooldownMs = preostaliResendCooldownMs(postojeci.ponovnoSlanjeAt);
+      if (cooldownMs > 0) throw new ResendCooldownError(cooldownMs);
+      if (postojeci.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) throw new ResendLimitError();
+      naslijedeniResendBroj = Math.max(naslijedeniResendBroj, postojeci.ponovnoSlanjeBroj);
     }
 
     await opozoviIScrubajAktivne(
@@ -118,6 +149,15 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
       ),
     );
   }
+
+  const saljePotvrdu = Boolean(potvrdaToken);
+  // Prvi start: broj=1. Restart nakon opoziva (isti email): naslijeđeni+1 — ne zaobilazi limit.
+  const konacniResendBroj = saljePotvrdu
+    ? naslijedeniResendBroj > 0
+      ? naslijedeniResendBroj + 1
+      : 1
+    : 0;
+  if (saljePotvrdu && konacniResendBroj > MAKS_PENDING_RESEND_BROJ) throw new ResendLimitError();
 
   const [red] = await tx
     .insert(registracijeNaCekanju)
@@ -134,6 +174,8 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
       inicijalniIgracId: ulaz.inicijalniIgracId,
       status: 'aktivna',
       potvrdaEmailTokenHash: potvrdaToken ? hashirajOpaqueToken(potvrdaToken) : null,
+      ponovnoSlanjeBroj: konacniResendBroj,
+      ponovnoSlanjeAt: saljePotvrdu ? sada : null,
       stvoren: sada,
       istice,
     })
@@ -257,16 +299,21 @@ export async function potvrdiEmailRegistracijeNaCekanju(opcije: {
     );
     if (!pending || pending.metoda !== 'email' || !pending.email) return null;
     if (pending.email !== pregled.email) return null;
-    if (pending.emailPotvrdjen) return pending;
-    if (!pending.potvrdaEmailTokenHash) return null;
-    if (pending.potvrdaEmailTokenHash !== hashirajOpaqueToken(opcije.potvrdaEmailToken)) return null;
 
+    const tokenHash = hashirajOpaqueToken(opcije.potvrdaEmailToken);
+    if (!pending.potvrdaEmailTokenHash || pending.potvrdaEmailTokenHash !== tokenHash) {
+      // Već potrošen / scruban / rotiran hash — proizvoljan token nije nova valjana potvrda.
+      return null;
+    }
+
+    if (pending.emailPotvrdjen) {
+      return { red: pending, novoPotvrden: false as const };
+    }
+
+    // Hash ostaje do finish/scrub-a da replay točnog linka ostane idempotentan, a proizvoljan padne.
     const [red] = await tx
       .update(registracijeNaCekanju)
-      .set({
-        emailPotvrdjen: true,
-        potvrdaEmailTokenHash: null,
-      })
+      .set({ emailPotvrdjen: true })
       .where(
         and(
           eq(registracijeNaCekanju.id, pending.id),
@@ -274,11 +321,11 @@ export async function potvrdiEmailRegistracijeNaCekanju(opcije: {
           gt(registracijeNaCekanju.istice, new Date()),
           isNull(registracijeNaCekanju.potrosenoAt),
           eq(registracijeNaCekanju.emailPotvrdjen, false),
-          eq(registracijeNaCekanju.potvrdaEmailTokenHash, hashirajOpaqueToken(opcije.potvrdaEmailToken)),
+          eq(registracijeNaCekanju.potvrdaEmailTokenHash, tokenHash),
         ),
       )
       .returning();
-    return red ?? null;
+    return red ? { red, novoPotvrden: true as const } : null;
   };
 
   if (opcije.tx) return izvrsi(opcije.tx);
@@ -314,7 +361,7 @@ export async function potrosiRegistracijuNaCekanju(opcije: {
   return red ?? null;
 }
 
-/** Potroši već zaključani red po id (finish putanja nakon čitanja tajni u memoriju). */
+/** Potroši već zaključani red po id (finish: verificiran + nije istekao). */
 export async function potrosiZakljucanuRegistracijuNaCekanju(id: string, tx: Tx) {
   const [red] = await tx
     .update(registracijeNaCekanju)
@@ -327,6 +374,8 @@ export async function potrosiZakljucanuRegistracijuNaCekanju(id: string, tx: Tx)
       and(
         eq(registracijeNaCekanju.id, id),
         eq(registracijeNaCekanju.status, 'aktivna'),
+        eq(registracijeNaCekanju.emailPotvrdjen, true),
+        gt(registracijeNaCekanju.istice, new Date()),
         isNull(registracijeNaCekanju.potrosenoAt),
       ),
     )

@@ -33,6 +33,7 @@ async function izdajSesijuSvrhe(
   igracId: string,
   svrha: 'sesija' | 'gost',
   izvrsitelj: Izvrsitelj = baza,
+  opcije?: { opozoviSesijuId?: string },
 ): Promise<IzdanaSesija> {
   // ADR-017: bot identitet nikad ne dobiva sesiju, neovisno o putu (prijava, reset, preuzimanje).
   const [igrac] = await izvrsitelj
@@ -44,7 +45,13 @@ async function izdajSesijuSvrhe(
   const token = `${svrha}.${randomBytes(32).toString('base64url')}`;
   const istek = new Date(Date.now() + TRAJANJE_SESIJE_MS);
 
-  await izvrsitelj.delete(sesije).where(lt(sesije.istek, new Date()));
+  // Samo sesije ovog igrača — globalni cleanup u TX-u bi trkao s opozivom bindinga.
+  if (opcije?.opozoviSesijuId) {
+    await izvrsitelj.delete(sesije).where(eq(sesije.id, opcije.opozoviSesijuId));
+  }
+  await izvrsitelj
+    .delete(sesije)
+    .where(and(eq(sesije.igracId, igracId), lt(sesije.istek, new Date())));
   const [nova] = await izvrsitelj
     .insert(sesije)
     .values({ igracId, tokenHash: hashirajToken(token), istek })
@@ -71,9 +78,11 @@ export async function opozoviSesiju(sesijaId: string): Promise<void> {
 
 export async function izdajSesiju(
   igracId: string,
-  opcije?: { tx?: Tx },
+  opcije?: { tx?: Tx; opozoviSesijuId?: string },
 ): Promise<IzdanaSesija> {
-  return izdajSesijuSvrhe(igracId, 'sesija', opcije?.tx ?? baza);
+  return izdajSesijuSvrhe(igracId, 'sesija', opcije?.tx ?? baza, {
+    opozoviSesijuId: opcije?.opozoviSesijuId,
+  });
 }
 
 export async function stvoriGostSesiju(): Promise<{ igracId: string; token: string; sesijaId: string }> {

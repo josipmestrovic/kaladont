@@ -399,8 +399,14 @@ describe('auth temelj (DB)', () => {
 
     expect(await rotirajPotvrduEmaila(red.id, generirajOpaqueToken(PREFIKS_PREGLEDNIK))).toBeNull();
 
+    // Prvo slanje pali cooldown — testno pomakni ispod praga.
+    await baza
+      .update(registracijeNaCekanju)
+      .set({ ponovnoSlanjeAt: new Date(Date.now() - 61_000) })
+      .where(eq(registracijeNaCekanju.id, red.id));
+
     const ok = await rotirajPotvrduEmaila(red.id, preglednik);
-    expect(ok?.red.ponovnoSlanjeBroj).toBe(1);
+    expect(ok?.red.ponovnoSlanjeBroj).toBe(2);
     expect(ok?.red.istice.getTime()).toBe(isticePrije);
     expect(ok?.potvrdaEmailToken).toMatch(/^pending\./);
   });
