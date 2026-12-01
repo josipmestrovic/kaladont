@@ -80,6 +80,20 @@ export function postaviNavigacijaOvisnostiZaTestove(api: NavigacijaPartijeApi | 
   defaultApiPromise = null;
 }
 
+/**
+ * E2E: stvarni SvelteKit API bez overridea.
+ * Ne importaj `$app/navigation` izravno unutar `page.evaluate` — Vite virtualni
+ * modul ostaje u app kodu; testovi ga dohvaćaju ovim helperom.
+ */
+export async function dohvatiZadaniNavigacijaApiZaTestove(): Promise<NavigacijaPartijeApi> {
+  const m = await import('$app/navigation');
+  return {
+    goto: (url, opcije) =>
+      m.goto(url, opcije?.replaceState ? { replaceState: true } : undefined),
+    preloadCode: (pathname) => m.preloadCode(pathname),
+  };
+}
+
 export function resetirajNavigacijuPartijeZaTestove(): void {
   aktivnaNavigacija = null;
   navigacijaSekvenca = 0;

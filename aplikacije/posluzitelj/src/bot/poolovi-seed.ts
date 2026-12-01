@@ -12,13 +12,16 @@ export const SEED_POOL1_DOPUNA_R4: readonly string[] = [
 ] as const;
 
 /**
- * Kumulativna r5 dopuna Pool 1 (r4 ∪ {cajt}).
- * Postojeće baze s ranijim seedom (uključujući pre-r4): onConflictDoNothing umeće samo nedostajuće.
+ * Kumulativna r5 dopuna Pool 1 (r4 ∪ {cajt}) — za baze starije od r4.
+ * Baze koje već imaju r4 primaju samo SEED_POOL1_DOPUNA_R5_NA_R4.
  */
 export const SEED_POOL1_DOPUNA_R5: readonly string[] = [
   ...SEED_POOL1_DOPUNA_R4,
   'cajt',
 ] as const;
+
+/** Samo cajt — inkrement za baze koje su već izvršile r4. */
+export const SEED_POOL1_DOPUNA_R5_NA_R4: readonly string[] = ['cajt'] as const;
 
 /** Pool 1 — kandidati za instant eliminaciju (urednička kategorija). */
 export const SEED_POOL1_RIJECI: readonly string[] = [

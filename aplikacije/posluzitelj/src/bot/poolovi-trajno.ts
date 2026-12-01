@@ -2,20 +2,27 @@
  * Trajno stanje taktičkih poolova u bazi (seed, članstvo, rješenje).
  */
 import { and, eq, inArray, like, ne } from 'drizzle-orm';
-import { prvaDva, zadnjaDva } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { botPoolClanovi, operativnePrimjene, rijeci } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 import type { KategorijaPoola } from './poolovi.js';
-import { normalizirajPoolRijec, pripremiSeedClanove, pripremiSeedDopunuR5 } from './poolovi.js';
+import {
+  normalizirajPoolRijec,
+  pripremiSeedClanove,
+  pripremiSeedDopunuR5,
+  pripremiSeedDopunuR5NaR4,
+} from './poolovi.js';
 
 /**
  * Bump pri dopuni SEED_POOL*.
- * Postojeće baze (raniji seed ključ): kumulativna delta r5 (r4 ∪ {cajt}).
- * Nove baze: kompletan seed.
- * onConflictDoNothing ne vraća admin-obrisana članstva izvan delte.
+ * - Nove baze: kompletan seed.
+ * - Baze s r4: samo cajt.
+ * - Starije baze (pre-r4): kumulativna delta r5 (r4 ∪ {cajt}).
+ * onConflictDoNothing ne vraća admin-obrisana članstva.
+ * Seed ne stvara riječi u rječniku — samo članstvo; aktivnost ostaje na rječniku.
  */
 export const KLJUC_SEEDA = 'bot-poolovi-v8-seed-r5';
+export const KLJUC_SEEDA_R4 = 'bot-poolovi-v8-seed-r4';
 export const PREFIKS_SEED_KLJUCA = 'bot-poolovi-v8-seed-';
 
 type Izvrsitelj = MisijeTx | typeof baza;
@@ -26,37 +33,6 @@ export type PoolClanRed = {
   stanje: 'nerazrijeseno' | 'razrijeseno';
   ranijeAktivno: boolean;
 };
-
-/**
- * Idempotentno umeće nedostajuće riječi kao aktivne.
- * Ne dira postojeće redove (uključujući neaktivne) — poštuje admin brisanja.
- */
-async function osigurajNedostajuceRijeciURjecniku(
-  db: Izvrsitelj,
-  popis: readonly string[],
-): Promise<void> {
-  if (popis.length === 0) return;
-  const postojece = await db
-    .select({ rijec: rijeci.rijec })
-    .from(rijeci)
-    .where(inArray(rijeci.rijec, [...popis]));
-  const poznate = new Set(postojece.map((red) => red.rijec));
-  const nedostaju = popis.filter((rijec) => !poznate.has(rijec));
-  if (nedostaju.length === 0) return;
-
-  await db.insert(rijeci).values(
-    nedostaju.map((rijec) => ({
-      rijec,
-      prvaDva: prvaDva(rijec),
-      zadnjaDva: zadnjaDva(rijec),
-      vrste: ['imenica'] as string[],
-      grupe: [`imenica:${rijec}`],
-      frekvencija: 0,
-      aktivna: true,
-      napomena: 'bot-pool seed r5',
-    })),
-  ).onConflictDoNothing();
-}
 
 export async function seedajPooloveAkoTreba(db: Izvrsitelj): Promise<
   { preskoceno: true } | { preskoceno: false; uneseno: number; nacin: 'puni' | 'dopuna' }
@@ -77,12 +53,22 @@ export async function seedajPooloveAkoTreba(db: Izvrsitelj): Promise<
     ))
     .limit(1);
 
-  const nacin = ranijiSeed ? 'dopuna' as const : 'puni' as const;
-  const { pool1, pool2 } = nacin === 'dopuna' ? pripremiSeedDopunuR5() : pripremiSeedClanove();
+  let nacin: 'puni' | 'dopuna';
+  let pool1: string[];
+  let pool2: string[];
+  if (!ranijiSeed) {
+    nacin = 'puni';
+    ({ pool1, pool2 } = pripremiSeedClanove());
+  } else {
+    nacin = 'dopuna';
+    const [imaR4] = await db
+      .select({ kljuc: operativnePrimjene.kljuc })
+      .from(operativnePrimjene)
+      .where(eq(operativnePrimjene.kljuc, KLJUC_SEEDA_R4))
+      .limit(1);
+    ({ pool1, pool2 } = imaR4 ? pripremiSeedDopunuR5NaR4() : pripremiSeedDopunuR5());
+  }
   const sveRijeci = [...pool1, ...pool2];
-
-  // Za dopunu: osiguraj samo deltu. Za puni seed: samo riječi koje fale u rječniku.
-  await osigurajNedostajuceRijeciURjecniku(db, sveRijeci);
 
   const aktivneURjecniku = sveRijeci.length
     ? await db

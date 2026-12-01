@@ -9,12 +9,14 @@ import {
   normalizirajPoolRijec,
   pripremiSeedClanove,
   pripremiSeedDopunuR5,
+  pripremiSeedDopunuR5NaR4,
   validirajBezPreklapanjaPoolova,
 } from '../src/bot/poolovi.js';
 import {
   OCEKIVANI_BROJ_POOL1,
   OCEKIVANI_BROJ_POOL2,
   SEED_POOL1_DOPUNA_R5,
+  SEED_POOL1_DOPUNA_R5_NA_R4,
 } from '../src/bot/poolovi-seed.js';
 
 describe('taktički poolovi riječi', () => {
@@ -31,13 +33,18 @@ describe('taktički poolovi riječi', () => {
     );
   });
 
-  it('r5 dopuna je kumulativnih 6 Pool1 riječi (ne dira stara admin brisanja)', () => {
-    const dopuna = pripremiSeedDopunuR5();
-    expect(dopuna.pool1).toEqual([...SEED_POOL1_DOPUNA_R5]);
-    expect(dopuna.pool2).toEqual([]);
-    expect(dopuna.pool1).not.toContain('videa');
-    expect(dopuna.pool1).toHaveLength(6);
-    expect(dopuna.pool1).toContain('cajt');
+  it('r5 pre-r4 dopuna je kumulativnih 6 Pool1 riječi; r4 dobiva samo cajt', () => {
+    const preR4 = pripremiSeedDopunuR5();
+    expect(preR4.pool1).toEqual([...SEED_POOL1_DOPUNA_R5]);
+    expect(preR4.pool2).toEqual([]);
+    expect(preR4.pool1).not.toContain('videa');
+    expect(preR4.pool1).toHaveLength(6);
+    expect(preR4.pool1).toContain('cajt');
+
+    const naR4 = pripremiSeedDopunuR5NaR4();
+    expect(naR4.pool1).toEqual([...SEED_POOL1_DOPUNA_R5_NA_R4]);
+    expect(naR4.pool2).toEqual([]);
+    expect(naR4.pool1).toEqual(['cajt']);
   });
 
   it('digrafi: gležanj, imidž, konj, cajt nakon normalizacije', () => {

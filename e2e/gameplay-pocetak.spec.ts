@@ -10,8 +10,8 @@ import { otvoriZagrijavanjeKorak1 } from './pomocnici/naslovnica.js';
 async function postaviOdgodeniGoto(page: Page) {
   await page.evaluate(async () => {
     const mod = await import('/src/lib/navigacija-partija.ts');
-    // Isti virtualni modul koji navigacija-partija koristi kao default API.
-    const navigacija = await import('$app/navigation');
+    // Zadani API iz app modula — bez `import('$app/navigation')` u evaluate.
+    const navigacija = await mod.dohvatiZadaniNavigacijaApiZaTestove();
     let oslobodi!: () => void;
     const kapija = new Promise<void>((resolve) => {
       oslobodi = resolve;
@@ -25,10 +25,7 @@ async function postaviOdgodeniGoto(page: Page) {
     mod.postaviNavigacijaOvisnostiZaTestove({
       goto: async (url, opcije) => {
         await kapija;
-        return navigacija.goto(
-          url,
-          opcije?.replaceState ? { replaceState: true } : undefined,
-        );
+        return navigacija.goto(url, opcije);
       },
       preloadCode: (pathname) => navigacija.preloadCode(pathname),
     });
@@ -67,7 +64,9 @@ test('Trening: injektirani 3s rok daje isto 3-2-1 kao Izazovi (CI ODGODA=0)', as
   const setup = await otvoriZagrijavanjeKorak1(page);
   await setup.getByTestId('trening-zapocni').click();
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
-  await expect(page.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
+  // Shell ostaje i uz serverski ODGODA=0 (priprema ili zamrznuti broj).
+  const shell = page.getByTestId('pocetno-odbrojavanje');
+  await expect(shell).toBeVisible({ timeout: 15_000 });
 
   const partijaId = page.url().match(/\/partija\/([0-9a-f-]+)/)?.[1];
   expect(partijaId).toBeTruthy();
@@ -77,6 +76,8 @@ test('Trening: injektirani 3s rok daje isto 3-2-1 kao Izazovi (CI ODGODA=0)', as
     const socket = modul.dohvatiSocket();
     const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
     const igra = dohvatiStanjeIgre();
+    // Injektirani klijentski rok: maxSek i dalje iz ODGODA_POCETKA_PARTIJE_MS=3000
+    // (zajednicko), neovisno o serverskom CI overrideu 0.
     socket.emitEvent([
       'partija:pocetak',
       {
@@ -91,7 +92,6 @@ test('Trening: injektirani 3s rok daje isto 3-2-1 kao Izazovi (CI ODGODA=0)', as
     ]);
   }, partijaId);
 
-  const shell = page.getByTestId('pocetno-odbrojavanje');
   await expect(shell.getByText(/Igra počinje za/)).toBeVisible({ timeout: 2_000 });
   await expect(shell.locator('.pocetno-odbrojavanje-broj')).toHaveText(/^[123]$/, { timeout: 2_000 });
 });
