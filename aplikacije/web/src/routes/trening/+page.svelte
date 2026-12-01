@@ -9,7 +9,7 @@
     type ProfilBotaIzazova,
   } from 'zajednicko';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
+  import { stvoriPraceneUlaze } from '$lib/animacije/praceni-ulazi.js';
   import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
@@ -33,7 +33,7 @@
   let tezinaEl: HTMLElement | undefined = $state();
   let botoviEl: HTMLElement | undefined = $state();
   let akcijeEl: HTMLElement | undefined = $state();
-  let ocistiUlaze: Array<() => void> = [];
+  const ulaziTreninga = stvoriPraceneUlaze();
   let ulazPotrosen = false;
 
   const kontroler = stvoriPokretanjeTreninga({
@@ -73,8 +73,7 @@
   }
 
   function ocistiSveUlaze() {
-    for (const ocisti of ocistiUlaze) ocisti();
-    ocistiUlaze = [];
+    ulaziTreninga.ocistiSve();
   }
 
   async function pokreniUlazTreninga() {
@@ -84,39 +83,31 @@
     ocistiSveUlaze();
 
     if (uvodEl) {
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(uvodEl, {
-          klasa: 'animacija-ulaz',
-          imeAnimacije: 'animacija-ulaz-kf',
-        }),
-      );
+      ulaziTreninga.pokreni(uvodEl, {
+        klasa: 'animacija-ulaz',
+        imeAnimacije: 'animacija-ulaz-kf',
+      });
     }
     if (tezinaEl) {
       tezinaEl.style.setProperty('--anim-indeks', '1');
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(tezinaEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziTreninga.pokreni(tezinaEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
     if (botoviEl) {
       botoviEl.style.setProperty('--anim-indeks', '2');
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(botoviEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziTreninga.pokreni(botoviEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
     if (akcijeEl) {
       akcijeEl.style.setProperty('--anim-indeks', '3');
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(akcijeEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziTreninga.pokreni(akcijeEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
   }
 
@@ -126,6 +117,7 @@
   });
 
   onMount(() => {
+    void pokreniUlazTreninga();
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();

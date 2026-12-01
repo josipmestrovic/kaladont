@@ -20,7 +20,7 @@
     NAZIVI_LEVELA_IZAZOVA,
     PRAG_DUGE_RIJECI_IZAZOVA,
   } from 'zajednicko';
-  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
+  import { stvoriPraceneUlaze } from '$lib/animacije/praceni-ulazi.js';
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
@@ -97,7 +97,7 @@
   let levelTaboviEl: HTMLElement | undefined = $state();
   let katalogSadrzajEl: HTMLElement | undefined = $state();
   let zakljucanDijalogEl: HTMLElement | undefined = $state();
-  let ocistiUlaze: Array<() => void> = [];
+  const ulaziIzazova = stvoriPraceneUlaze();
   let naslovUlazPotrosen = false;
   let katalogUlazPotrosen = false;
 
@@ -131,8 +131,7 @@
   })());
 
   function ocistiSveUlaze() {
-    for (const ocisti of ocistiUlaze) ocisti();
-    ocistiUlaze = [];
+    ulaziIzazova.ocistiSve();
   }
 
   async function pokreniUlazNaslova() {
@@ -140,66 +139,54 @@
     naslovUlazPotrosen = true;
     await tick();
     if (!naslovEl) return;
-    ocistiUlaze.push(
-      pokreniJednokratniUlaz(naslovEl, {
-        klasa: 'animacija-ulaz',
-        imeAnimacije: 'animacija-ulaz-kf',
-      }),
-    );
+    ulaziIzazova.pokreni(naslovEl, {
+      klasa: 'animacija-ulaz',
+      imeAnimacije: 'animacija-ulaz-kf',
+    });
   }
 
   async function pokreniUlazKataloga() {
     await tick();
     if (metaEl) {
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(metaEl, {
-          klasa: 'animacija-fade',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziIzazova.pokreni(metaEl, {
+        klasa: 'animacija-fade',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
     if (levelTaboviEl) {
       levelTaboviEl.style.setProperty('--anim-indeks', '1');
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(levelTaboviEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziIzazova.pokreni(levelTaboviEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
     const kartice = katalogSadrzajEl?.querySelectorAll<HTMLElement>('.kartica');
     kartice?.forEach((kartica, indeks) => {
       if (indeks >= 5) return;
       kartica.style.setProperty('--anim-indeks', String(indeks));
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(kartica, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziIzazova.pokreni(kartica, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     });
   }
 
   async function pokreniUlazLevelSadrzaja() {
     await tick();
     if (!katalogSadrzajEl) return;
-    ocistiUlaze.push(
-      pokreniJednokratniUlaz(katalogSadrzajEl, {
-        klasa: 'animacija-fade',
-        imeAnimacije: 'animacija-fade-kf',
-      }),
-    );
+    ulaziIzazova.pokreni(katalogSadrzajEl, {
+      klasa: 'animacija-fade',
+      imeAnimacije: 'animacija-fade-kf',
+    });
   }
 
   async function pokreniUlazZakljucanog() {
     await tick();
     if (!zakljucanDijalogEl) return;
-    ocistiUlaze.push(
-      pokreniJednokratniUlaz(zakljucanDijalogEl, {
-        klasa: 'animacija-slide',
-        imeAnimacije: 'animacija-slide-kf',
-      }),
-    );
+    ulaziIzazova.pokreni(zakljucanDijalogEl, {
+      klasa: 'animacija-slide',
+      imeAnimacije: 'animacija-slide-kf',
+    });
   }
 
   async function ucitaj() {
@@ -415,6 +402,7 @@
   });
 
   onMount(() => {
+    void pokreniUlazNaslova();
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
@@ -534,7 +522,6 @@
   {/if}
 
   {#if zakljucanPopup}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="zakljucan-podloga"
       role="presentation"
@@ -550,6 +537,7 @@
         tabindex="-1"
         bind:this={zakljucanDijalogEl}
         onclick={(e) => e.stopPropagation()}
+        onkeydown={(e) => e.key === 'Escape' && zatvoriZakljucanPopup()}
       >
         <h2 id="izazov-zakljucan-naslov">Zaključano</h2>
         <p>{zakljucanPopup}</p>
@@ -618,7 +606,7 @@
             <span class="format-meta">· {sekcija.zavrseno}/5</span>
           </h2>
           <div class="format-tocke" aria-hidden="true">
-            {#each Array.from({ length: 5 }, (_, i) => i < sekcija.zavrseno) as gotovo}
+            {#each Array.from({ length: 5 }, (_, i) => i < sekcija.zavrseno) as gotovo, i (i)}
               <span class="format-tocka" class:gotovo></span>
             {/each}
           </div>

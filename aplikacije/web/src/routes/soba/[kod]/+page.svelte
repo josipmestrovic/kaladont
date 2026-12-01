@@ -4,7 +4,7 @@
   import { goto } from '$app/navigation';
   import { dohvatiSocket } from '$lib/socket.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
-  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
+  import { stvoriPraceneUlaze } from '$lib/animacije/praceni-ulazi.js';
   import { obradiClanDiff } from '$lib/animacije/lobby-clan-diff.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
@@ -45,7 +45,7 @@
   let clanoviSekcijaEl: HTMLElement | undefined = $state();
   let pravilaSekcijaEl: HTMLElement | undefined = $state();
   let clanoviListaEl: HTMLElement | undefined = $state();
-  let ocistiUlaze: Array<() => void> = [];
+  const ulaziLobbyja = stvoriPraceneUlaze();
   let lobbyUlazPotrosen = false;
   /** Generacija vizuala — poništava stale tick nakon cancel/start/unmount. */
   let lobbyVizualniCiklus = 0;
@@ -64,18 +64,7 @@
 
   function ocistiSveUlaze() {
     lobbyVizualniCiklus += 1;
-    const kopija = ocistiUlaze;
-    ocistiUlaze = [];
-    for (const ocisti of kopija) ocisti();
-  }
-
-  function zabiljeziUlaz(ocisti: () => void) {
-    const omot = () => {
-      ocisti();
-      if (ocistiUlaze.length === 0) return;
-      ocistiUlaze = ocistiUlaze.filter((fn) => fn !== omot);
-    };
-    ocistiUlaze.push(omot);
+    ulaziLobbyja.ocistiSve();
   }
 
   function resetirajVizualniLobby() {
@@ -90,31 +79,26 @@
     const ciklus = lobbyVizualniCiklus;
     await tick();
     if (ciklus !== lobbyVizualniCiklus) return;
+    // Zaglavlje fade-up; sekcije fade zbog hover/press na članovima i gumbima.
     if (zaglavljeEl) {
-      zabiljeziUlaz(
-        pokreniJednokratniUlaz(zaglavljeEl, {
-          klasa: 'animacija-fade',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziLobbyja.pokreni(zaglavljeEl, {
+        klasa: 'animacija-ulaz',
+        imeAnimacije: 'animacija-ulaz-kf',
+      });
     }
     if (clanoviSekcijaEl) {
       clanoviSekcijaEl.style.setProperty('--anim-indeks', '1');
-      zabiljeziUlaz(
-        pokreniJednokratniUlaz(clanoviSekcijaEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziLobbyja.pokreni(clanoviSekcijaEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
     if (pravilaSekcijaEl) {
       pravilaSekcijaEl.style.setProperty('--anim-indeks', '2');
-      zabiljeziUlaz(
-        pokreniJednokratniUlaz(pravilaSekcijaEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziLobbyja.pokreni(pravilaSekcijaEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
   }
 
@@ -129,12 +113,10 @@
       const el = clanoviListaEl?.querySelector<HTMLElement>(`[data-igrac-id="${CSS.escape(id)}"]`);
       if (!el) continue;
       el.style.setProperty('--anim-indeks', String(i));
-      zabiljeziUlaz(
-        pokreniJednokratniUlaz(el, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziLobbyja.pokreni(el, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
   }
 
@@ -207,6 +189,10 @@
             'Partija je u tijeku. Možeš nastaviti u dodijeljenu partiju ili izaći.';
         }
       }
+      // Ulaz u partiju — ugasi dekorativne ulaze (prijelaz ostaje netaknut).
+      if (novoStanje.status === 'u_tijeku') {
+        ocistiSveUlaze();
+      }
       // Lobby opet u čekanju (neuspješan start ili kraj partije) — otključaj Započni.
       if (novoStanje.status === 'cekanje' && bioUTijeku) {
         jeUPartiji = false;
@@ -214,7 +200,7 @@
         dodijeljenaPartijaId = null;
         greskaPrijelaza = null;
         izlazakUTijeku = false;
-        // Novi ciklus čekanja nakon partije — nova baseline bez join animacije svih.
+        // Samo nova baseline — bez ponovnog shell ulaza svih članova.
         clanBaseline = null;
         lobbyUlazPotrosen = false;
       }
@@ -225,6 +211,8 @@
           novoStanje.clanovi.map((clan) => clan.igracId),
         );
         clanBaseline = diff.baseline;
+        // Shell samo kad potrosen=false (prvi ulaz / novi ciklus čekanja).
+        // Reconnect koji samo nullira baseline ostavlja potrosen=true → bez replaya.
         if (diff.jePrviSnapshot || bioBezStanja) {
           void pokreniUlazLobbyja();
         } else if (diff.noviIds.length > 0) {
@@ -757,18 +745,11 @@
     width: 100%;
   }
 
-  .cekanje-tekst,
-  .odbrojavanje-tekst {
+  .cekanje-tekst {
     margin: 0;
     font-weight: 600;
     color: var(--boja-tekst-sekundarni);
     text-align: center;
-  }
-
-  .odbrojavanje-tekst {
-    color: var(--boja-isticanje-slova);
-    font-family: var(--font-naslov);
-    font-size: var(--tekst-baza);
   }
 
   .lista-pravila {

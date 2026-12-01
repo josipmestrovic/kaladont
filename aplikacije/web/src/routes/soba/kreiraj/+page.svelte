@@ -15,7 +15,7 @@
     REDOSLIJED_PRAVILNIKA,
     TEKSTOVI_PRAVILNIKA,
   } from '$lib/igraj-rute.js';
-  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
+  import { stvoriPraceneUlaze } from '$lib/animacije/praceni-ulazi.js';
   import {
     SVE_VRSTE_RIJECI,
     jePoznatiPravilnik,
@@ -67,7 +67,7 @@
   let postavkeEl: HTMLElement | undefined = $state();
   let vrsteEl: HTMLElement | undefined = $state();
   let sazetakEl: HTMLElement | undefined = $state();
-  let ocistiUlaze: Array<() => void> = [];
+  const ulaziKreiraj = stvoriPraceneUlaze();
   let ulazPotrosen = false;
 
   function ocistiTimeoutOdgovora() {
@@ -115,8 +115,7 @@
   }
 
   function ocistiSveUlaze() {
-    for (const ocisti of ocistiUlaze) ocisti();
-    ocistiUlaze = [];
+    ulaziKreiraj.ocistiSve();
   }
 
   async function pokreniUlazKreiraj() {
@@ -139,21 +138,18 @@
     for (const { el, indeks } of blokovi) {
       if (!el) continue;
       if (indeks === 0) {
-        ocistiUlaze.push(
-          pokreniJednokratniUlaz(el, {
-            klasa: 'animacija-fade',
-            imeAnimacije: 'animacija-fade-kf',
-          }),
-        );
+        // Statični uvod — fade-up; ostalo fade zbog radio/switch geometrije.
+        ulaziKreiraj.pokreni(el, {
+          klasa: 'animacija-ulaz',
+          imeAnimacije: 'animacija-ulaz-kf',
+        });
         continue;
       }
       el.style.setProperty('--anim-indeks', String(indeks));
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(el, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziKreiraj.pokreni(el, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
   }
 
@@ -163,6 +159,7 @@
   });
 
   onMount(() => {
+    void pokreniUlazKreiraj();
     const socket = dohvatiSocket();
 
     const naStvorenu = (payload: { kod: string }) => {

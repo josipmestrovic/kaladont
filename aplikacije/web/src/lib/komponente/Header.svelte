@@ -331,7 +331,15 @@
   }
 
   @media (min-width: 1000px) {
-    /* Bez padding-inline:0 — inače avatar skače 16px naslovnica→profil (E2E). */
+    /*
+     * Asimetrični padding: KALADONT flush lijevo u 980px okviru,
+     * desni 16px čuva isti avatar X kao na profilu (E2E ≤8px).
+     */
+    .header--naslovnica .header-sadrzaj {
+      padding-left: 0;
+      padding-right: 16px;
+    }
+
     .header--naslovnica .logo-naslovnica {
       align-items: baseline;
     }

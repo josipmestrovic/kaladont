@@ -1,20 +1,20 @@
 /*
- * Temeljni motion sustav (C02–C04 / #217).
+ * Temeljni motion sustav (C02–C04 / KT1 / #217).
  * Klase su eksplicitni opt-in. Ulazne klase su one-shot (vidi docs).
  * Ne koristiti backwards/both fill — sadržaj ostaje vidljiv tijekom odgode.
- * Kill switch gase samo animation / naš press transform — ne forsira
+ * Kill switch gase animation i dekorativne transitione — ne forsira
  * transform:none ni opacity:1 na elementima s vlastitim stilovima.
  */
 
 :root {
   --anim-trajanje-brzo: 100ms;
   --anim-trajanje-hover: 150ms;
-  --anim-trajanje-standard: 200ms;
+  --anim-trajanje-standard: 300ms;
   --anim-trajanje-slide: 180ms;
   --anim-trajanje-pop: 300ms;
-  --anim-stagger-korak: 40ms;
-  --anim-stagger-max: 160ms;
-  --anim-pomak: 8px;
+  --anim-stagger-korak: 60ms;
+  --anim-stagger-max: 240ms;
+  --anim-pomak: 10px;
   --anim-skala-pritisak: 0.97;
   --anim-ease-ulaz: cubic-bezier(0.2, 0.8, 0.2, 1);
   --anim-ease-standard: ease-out;
@@ -22,7 +22,7 @@
 
 @keyframes animacija-ulaz-kf {
   from {
-    opacity: 0.85;
+    opacity: 0.5;
     transform: translateY(var(--anim-pomak));
   }
   to {
@@ -33,7 +33,7 @@
 
 @keyframes animacija-fade-kf {
   from {
-    opacity: 0.85;
+    opacity: 0.5;
   }
   to {
     opacity: 1;
@@ -54,7 +54,7 @@
 
 @keyframes animacija-slide-kf {
   from {
-    opacity: 0.85;
+    opacity: 0.5;
     transform: translateY(var(--anim-pomak));
   }
   to {
@@ -132,10 +132,11 @@
 }
 
 /*
- * Motion-off / reduced: ugasi samo press transform na unutarnjem childu.
- * Ne stavljati transition:none na .animacija-pritisak — pregazio bi globalni
- * opacity hover iz app.css (a/button).
+ * Motion-off / reduced: ugasi dekorativne transitione na migriranim kontrolama.
+ * Hover opacity / boje / obrubi / sjene ostaju kao trenutačna vizualna stanja
+ * (app.css i dalje postavlja opacity na :hover), samo bez animiranog prijelaza.
  */
+html[data-animacije-sucelja='iskljucene'] .animacija-pritisak,
 html[data-animacije-sucelja='iskljucene']
   .animacija-pritisak--unutarnji
   :is(.header-ikona, .header-avatar, .ikona) {
@@ -143,6 +144,7 @@ html[data-animacije-sucelja='iskljucene']
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animacija-pritisak,
   .animacija-pritisak--unutarnji :is(.header-ikona, .header-avatar, .ikona) {
     transition: none;
   }

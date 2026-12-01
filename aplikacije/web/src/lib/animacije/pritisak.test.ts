@@ -18,19 +18,12 @@ describe('animacija-pritisak CSS ugovor', () => {
     expect(css).not.toMatch(/opacity:\s*1\s*!important/);
   });
 
-  it('gasi samo unutarnji transform transition; ne dira globalni opacity hover', () => {
-    // Ne smije biti blanket transition:none na .animacija-pritisak (app.css opacity).
-    expect(css).not.toMatch(
-      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak\s*,/,
-    );
-    expect(css).not.toMatch(
-      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak\s*\{/,
+  it('gasi dekorativne transitione na press kontrolama pri motion-off i reduced motion', () => {
+    expect(css).toMatch(
+      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak[\s\S]*?transition:\s*none/,
     );
     expect(css).toMatch(
-      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak--unutarnji[\s\S]*?transition:\s*none/,
-    );
-    expect(css).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.animacija-pritisak--unutarnji[\s\S]*?transition:\s*none/,
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.animacija-pritisak[\s\S]*?transition:\s*none/,
     );
   });
 
@@ -42,10 +35,20 @@ describe('animacija-pritisak CSS ugovor', () => {
   });
 });
 
-describe('animacija-fade CSS ugovor', () => {
-  it('definira opacity-only fade i fade-stagger s capom', () => {
+describe('animacija-ulaz / fade CSS ugovor', () => {
+  it('koristi izraženije tokene (300ms, 0.5, 10px, stagger 60/240)', () => {
+    expect(css).toMatch(/--anim-trajanje-standard:\s*300ms/);
+    expect(css).toMatch(/--anim-stagger-korak:\s*60ms/);
+    expect(css).toMatch(/--anim-stagger-max:\s*240ms/);
+    expect(css).toMatch(/--anim-pomak:\s*10px/);
+    expect(css).toMatch(/opacity:\s*0\.5/);
+  });
+
+  it('definira fade-up i fade-stagger s capom', () => {
+    expect(css).toMatch(/@keyframes animacija-ulaz-kf/);
     expect(css).toMatch(/@keyframes animacija-fade-kf/);
-    expect(css).toMatch(/\.animacija-fade\s*\{/);
+    expect(css).toMatch(/\.animacija-ulaz\s*\{/);
+    expect(css).toMatch(/\.animacija-stagger\s*\{/);
     expect(css).toMatch(/\.animacija-fade-stagger\s*\{/);
     expect(css).toMatch(/animation-delay:\s*min\(/);
     expect(css).toMatch(/var\(--anim-stagger-max\)/);
@@ -57,10 +60,9 @@ describe('animacija-fade CSS ugovor', () => {
     expect(fadeBlok?.[0]).not.toMatch(/transform/);
   });
 
-  it('uključuje fade u kill switch', () => {
-    expect(css).toMatch(
-      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-fade/,
-    );
+  it('uključuje fade i ulaz u kill switch', () => {
+    expect(css).toMatch(/html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-ulaz/);
+    expect(css).toMatch(/html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-fade/);
     expect(css).toMatch(
       /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-fade-stagger/,
     );

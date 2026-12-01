@@ -7,7 +7,7 @@
   import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
-  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
+  import { stvoriPraceneUlaze } from '$lib/animacije/praceni-ulazi.js';
   import {
     defaultOpisIzazova,
     type PrikazIzazovaKartice,
@@ -159,12 +159,11 @@
   let glavnaNavEl: HTMLElement | undefined = $state();
   let sporedniRedEl: HTMLDivElement | undefined = $state();
   let brzePostavkeEl: HTMLDivElement | undefined = $state();
-  let ocistiUlaze: Array<() => void> = [];
+  const ulaziNaslovnice = stvoriPraceneUlaze();
   let ulazPotrosen = false;
 
   function ocistiSveUlaze() {
-    for (const ocisti of ocistiUlaze) ocisti();
-    ocistiUlaze = [];
+    ulaziNaslovnice.ocistiSve();
   }
 
   async function pokreniUlazNaslovnice() {
@@ -173,44 +172,37 @@
     await tick();
     ocistiSveUlaze();
 
+    // Fade-up na statičnom profilu; fade-stagger na karticama s hover liftom.
     if (profilRedEl) {
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(profilRedEl, {
-          klasa: 'animacija-fade',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziNaslovnice.pokreni(profilRedEl, {
+        klasa: 'animacija-ulaz',
+        imeAnimacije: 'animacija-ulaz-kf',
+      });
     }
 
     const kartice = glavnaNavEl?.querySelectorAll<HTMLElement>(':scope > .navigacijska-stavka');
     kartice?.forEach((kartica, indeks) => {
       kartica.style.setProperty('--anim-indeks', String(indeks));
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(kartica, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziNaslovnice.pokreni(kartica, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     });
 
     if (sporedniRedEl) {
       sporedniRedEl.style.setProperty('--anim-indeks', '4');
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(sporedniRedEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziNaslovnice.pokreni(sporedniRedEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
 
     if (brzePostavkeEl && window.matchMedia('(min-width: 700px)').matches) {
       brzePostavkeEl.style.setProperty('--anim-indeks', '4');
-      ocistiUlaze.push(
-        pokreniJednokratniUlaz(brzePostavkeEl, {
-          klasa: 'animacija-fade-stagger',
-          imeAnimacije: 'animacija-fade-kf',
-        }),
-      );
+      ulaziNaslovnice.pokreni(brzePostavkeEl, {
+        klasa: 'animacija-fade-stagger',
+        imeAnimacije: 'animacija-fade-kf',
+      });
     }
   }
 
@@ -228,7 +220,7 @@
     if (from && from.url.pathname !== '/') {
       void osvjeziNaslovnicu({ forsaj: true });
     }
-    // Hard load / SSR hydrate: bez ulaza. Client-nav remount: jedan fade.
+    // SPA povratak — jedan ulaz (hard load / refresh ide kroz onMount).
     if (from) void pokreniUlazNaslovnice();
     // ?igraj=1 i nakon klijentske navigacije na naslovnicu.
     pokreniIgrajQueryAkoTreba();
@@ -239,6 +231,8 @@
   });
 
   onMount(() => {
+    // Prvi dolazak / refresh: ulaz bez SSR klase (nema flasha, sadržaj ostaje vidljiv).
+    void pokreniUlazNaslovnice();
     // ?igraj=1 → izravno Troboj / Brza igra (bez modala).
     pokreniIgrajQueryAkoTreba();
 

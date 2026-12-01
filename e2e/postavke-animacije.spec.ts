@@ -117,10 +117,10 @@ test('opt-in klase poštuju tokene i kill switch bez demo rute', async ({ page }
     return { rezultat, nakon };
   });
 
-  expect(mjerenje.rezultat.tokenStandard).toBe('200ms');
-  expect(mjerenje.rezultat.tokenMax).toBe('160ms');
-  expect(mjerenje.rezultat.trajanje).toMatch(/0\.2s|200ms/);
-  expect(mjerenje.rezultat.odgoda).toMatch(/0\.16s|160ms/);
+  expect(mjerenje.rezultat.tokenStandard).toBe('300ms');
+  expect(mjerenje.rezultat.tokenMax).toBe('240ms');
+  expect(mjerenje.rezultat.trajanje).toMatch(/0\.3s|300ms/);
+  expect(mjerenje.rezultat.odgoda).toMatch(/0\.24s|240ms/);
   expect(Number(mjerenje.rezultat.opacity)).toBeGreaterThan(0);
   expect(mjerenje.nakon.animacija === 'none' || mjerenje.nakon.animacija === '').toBe(true);
 });
