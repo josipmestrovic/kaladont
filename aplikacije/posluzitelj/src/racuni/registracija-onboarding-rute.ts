@@ -90,6 +90,22 @@ function dohvatiSiroviSesijskiToken(zahtjev: FastifyRequest): string | null {
   return zahtjev.cookies?.kaladont_sesija ?? null;
 }
 
+/** Svi kandidati (Bearer + cookie) — gost bearer ne smije sakriti registrirani cookie. */
+function dohvatiSveSesijskeTokene(zahtjev: FastifyRequest): string[] {
+  const tokeni: string[] = [];
+  const header = zahtjev.headers.authorization;
+  if (header?.startsWith('Bearer ')) tokeni.push(header.slice('Bearer '.length));
+  const kolacic = zahtjev.cookies?.kaladont_sesija;
+  if (kolacic) tokeni.push(kolacic);
+  return [...new Set(tokeni)];
+}
+
+function imaRegistriranuSesijuUZahtjevu(zahtjev: FastifyRequest): boolean {
+  return dohvatiSveSesijskeTokene(zahtjev).some(
+    (token) => jeSesijskiToken(token) && !jeGostSesijskiToken(token),
+  );
+}
+
 async function posaljiPotvrduPending(
   app: FastifyInstance,
   email: string,
@@ -343,15 +359,15 @@ export async function registrirajOnboardingRegistracijeRute(
         return odgovor.code(400).send({ ok: false, greska: 'Nema aktivne registracije na čekanju.' });
       }
 
-      const trenutniSesijskiToken = dohvatiSiroviSesijskiToken(zahtjev);
-      // Ako je prisutan ne-gost token, finish ga ne smije prepisati.
-      if (trenutniSesijskiToken && jeSesijskiToken(trenutniSesijskiToken) && !jeGostSesijskiToken(trenutniSesijskiToken)) {
+      // Registrirani cookie ima prednost nad zaostalim gost Bearerom — ne prepisuj tuđu sesiju.
+      if (imaRegistriranuSesijuUZahtjevu(zahtjev)) {
         return odgovor.code(409).send({
           ok: false,
           kod: 'IDENTITET_NEODGOVARA',
           greska: 'Odjavi se s drugog računa prije dovršetka registracije.',
         });
       }
+      const trenutniSesijskiToken = dohvatiSiroviSesijskiToken(zahtjev);
 
       try {
         const rezultat = await dovrsiEmailRegistraciju({

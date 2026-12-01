@@ -224,6 +224,69 @@ describe('email onboarding C03', () => {
     await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, prijeStatusa!.id));
   });
 
+  it('gost Bearer ne smije sakriti registrirani cookie pri finishu', async ({ skip }) => {
+    if (!tabliceOk) skip();
+    const email = `${PREFIKS}-bearer-${randomUUID().slice(0, 6)}@example.com`;
+    const gostOdg = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
+    const gost = (await gostOdg.json()) as { token: string; igracId: string };
+    const pocetak = await fetch(`${adresa}/api/racuni/registracija/pocetak`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+      },
+      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+    });
+    const kolacici = cookieMapa(pocetak);
+    await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending'),
+      },
+      body: JSON.stringify({ token: zadnjiPotvrdaToken() }),
+    });
+
+    const drugiEmail = `${PREFIKS}-ck-${randomUUID().slice(0, 6)}@example.com`;
+    const reg = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: drugiEmail,
+        lozinka: 'lozinka123',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: `Ck${randomUUID().slice(0, 8)}`,
+      }),
+    });
+    const drugi = (await reg.json()) as { igracId: string; sesijskiToken: string };
+
+    const dovrsi = await fetch(`${adresa}/api/racuni/registracija/dovrsi`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        // Zaostali gost Bearer + registrirani cookie — cookie mora pobijediti.
+        authorization: `Bearer ${gost.token}`,
+        cookie: `${cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending')}; kaladont_sesija=${drugi.sesijskiToken}`,
+      },
+      body: JSON.stringify({
+        nadimak: `Bx${randomUUID().slice(0, 8)}`,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      }),
+    });
+    expect(dovrsi.status).toBe(409);
+    expect((await dovrsi.json()).kod).toBe('IDENTITET_NEODGOVARA');
+    const [gostRed] = await baza.select().from(igraci).where(eq(igraci.id, gost.igracId));
+    expect(gostRed?.vrsta).toBe('gost');
+
+    await baza.delete(sesije).where(eq(sesije.igracId, drugi.igracId));
+    await baza.delete(igraci).where(eq(igraci.id, drugi.igracId));
+    await baza.delete(sesije).where(eq(sesije.igracId, gost.igracId));
+    await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
+    await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.email, email.toLowerCase()));
+  });
+
   it('finish nakon prijave na drugi račun → 409; ne prepisuje sesiju', async ({ skip }) => {
     if (!tabliceOk) skip();
     const email = `${PREFIKS}-id-${randomUUID().slice(0, 6)}@example.com`;

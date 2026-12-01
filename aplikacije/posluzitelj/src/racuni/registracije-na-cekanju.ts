@@ -132,11 +132,15 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
       if (postojeci.emailPotvrdjen && postojeci.preglednikHash !== preglednikHash) {
         throw new KonfliktVerificiranogPendinga(postojeci.id);
       }
-      // Ponovljeni pocetak ne smije zaobići resend cooldown/limit.
+      // Globalni cooldown sprječava spam na inbox, neovisno o pregledniku.
       const cooldownMs = preostaliResendCooldownMs(postojeci.ponovnoSlanjeAt);
       if (cooldownMs > 0) throw new ResendCooldownError(cooldownMs);
-      if (postojeci.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) throw new ResendLimitError();
-      naslijedeniResendBroj = Math.max(naslijedeniResendBroj, postojeci.ponovnoSlanjeBroj);
+      // Limit nasljeđujemo samo unutar istog preglednika — strani gost ne smije
+      // potrošiti budget i blokirati pravog vlasnika emaila do isteka (~24 h).
+      if (postojeci.preglednikHash === preglednikHash) {
+        if (postojeci.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) throw new ResendLimitError();
+        naslijedeniResendBroj = Math.max(naslijedeniResendBroj, postojeci.ponovnoSlanjeBroj);
+      }
     }
 
     await opozoviIScrubajAktivne(

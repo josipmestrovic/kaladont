@@ -302,7 +302,9 @@ describe('auth temelj (DB)', () => {
         );
       }),
     ]);
-    expect(ishodi.filter((i) => i.status === 'fulfilled')).toHaveLength(2);
+    // Drugi TX čeka advisory lock, zatim vidi cooldown prvog maila → odbijen.
+    expect(ishodi.filter((i) => i.status === 'fulfilled')).toHaveLength(1);
+    expect(ishodi.filter((i) => i.status === 'rejected')).toHaveLength(1);
     const aktivni = await baza
       .select()
       .from(registracijeNaCekanju)
