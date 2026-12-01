@@ -64,6 +64,8 @@ const shemaKonfiguracije = z.object({
   GOOGLE_AUTH_OMOGUCEN: z.enum(['true', 'false']).default('false'),
   GOOGLE_CLIENT_ID: z.string().default(''),
   GOOGLE_CLIENT_SECRET: z.string().default(''),
+  /** Novi email onboarding (pending → potvrda → finish); default off. Legacy registracija ostaje. */
+  EMAIL_ONBOARDING_OMOGUCEN: z.enum(['true', 'false']).default('false'),
   MAKSIMALNO_AKTIVNIH_TRENINGA: z.coerce.number().int().positive().default(100),
   /** Čista vlastita imena/nazivi kao igrive riječi. Zadano isključeno na staging/produkciji. */
   DOPUSTI_VLASTITA_IMENA: z.enum(['true', 'false']).default(() =>

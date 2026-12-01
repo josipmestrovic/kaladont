@@ -15,6 +15,18 @@ Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez
 - stari `GET /racuni/potvrdi-email?token=...` ostaje samo kompatibilni redirect na stranicu potvrde emaila;
 - stari JSON API aliasi poput `/profil` i `/ljestvica` ne postoje.
 
+## Računi — email onboarding (C03)
+
+Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`). Kad je off, rute ispod vraćaju `404`. Legacy `POST /api/racuni/registracija` i HMAC `potvrdi-email` ostaju. Zajednički advisory email lock dijele onboarding, legacy registracija i `PUT /profil/email`.
+
+| Ruta | Uloga |
+| --- | --- |
+| `POST /api/racuni/registracija/pocetak` | Email+lozinka; obavezan `gost.` bearer; browser cookie `kaladont_auth_preglednik` + pending cookie `kaladont_auth_pending`; **bez** sesije/računa |
+| `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend |
+| `POST /api/racuni/registracija/potvrda` | Confirmation token + browser/pending veza; GET nikad ne potvrđuje |
+| `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL |
+| `POST /api/racuni/registracija/dovrsi` | Nadimak + 16+ + uvjeti; upgrade gosta + RS-20; sesija nakon commit |
+
 ## Računi — nadimak
 
 - `GET /api/racuni/nadimak-dostupnost?nadimak=...`: validacija formata (3–12, dopušteni znakovi), rate limit (auth prozor kad je uključen), `Cache-Control: no-store`. Odgovor `200 { ok, dostupno: true }` ili `400/409` s `kod: NEVALJAN_NADIMAK | NADIMAK_ZAUZET` (bez ID-a/emaila/vrste vlasnika). Autenticirani registrirani/admin isključuje vlastiti ID. Dostupnost nije rezervacija.

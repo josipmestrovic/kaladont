@@ -1,7 +1,10 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { registracijeNaCekanju } from '../baza/shema.js';
+import { zakljucajAuthEmail, KLASA_ZAKLJUCAVANJA_AUTH_EMAILA } from './auth-email-lock.js';
 import {
+  COOLDOWN_PENDING_RESEND_MS,
+  MAKS_PENDING_RESEND_BROJ,
   TTL_PENDING_EMAIL_MS,
   type InicijalnaSesijaVrsta,
   type MetodaRegistracijeNaCekanju,
@@ -13,15 +16,12 @@ import { generirajOpaqueToken, hashirajOpaqueToken, PREFIKS_PENDING } from './op
 type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
 type Izvrsitelj = Pick<Tx, 'execute' | 'insert' | 'select' | 'update'>;
 
-/** Odvojena klasa od zaključavanja nadimaka. */
-export const KLASA_ZAKLJUCAVANJA_PENDING_EMAILA = 1_784_120_341;
+/** @deprecated koristi KLASA_ZAKLJUCAVANJA_AUTH_EMAILA */
+export const KLASA_ZAKLJUCAVANJA_PENDING_EMAILA = KLASA_ZAKLJUCAVANJA_AUTH_EMAILA;
 
-/**
- * Samo unutar stvarnog `baza.transaction` / proslijeđenog `tx`.
- * `pg_advisory_xact_lock` izvan TX traje samo jednu naredbu i ne štiti INSERT.
- */
+/** @deprecated koristi zakljucajAuthEmail */
 export async function zakljucajPendingEmail(email: string, tx: Tx): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_PENDING_EMAILA}, hashtext(${email}))`);
+  await zakljucajAuthEmail(email, tx);
 }
 
 /** Aktivna verificirana pending registracija već postoji u drugom pregledniku. */
@@ -33,6 +33,15 @@ export class KonfliktVerificiranogPendinga extends Error {
       'Za ovaj email već postoji aktivna verificirana registracija na čekanju u drugom pregledniku. Dovrši taj tok ili pričekaj istek.',
     );
     this.name = 'KonfliktVerificiranogPendinga';
+  }
+}
+
+export class ResendCooldownError extends Error {
+  readonly kod = 'RESEND_COOLDOWN' as const;
+
+  constructor(readonly preostaloMs: number) {
+    super('Pričekaj prije ponovnog slanja potvrde.');
+    this.name = 'ResendCooldownError';
   }
 }
 
@@ -75,7 +84,7 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
   const preglednikHash = hashirajOpaqueToken(ulaz.preglednikToken);
 
   if (ulaz.metoda === 'email' && ulaz.email) {
-    await zakljucajPendingEmail(ulaz.email, tx);
+    await zakljucajAuthEmail(ulaz.email, tx);
 
     const aktivni = await tx
       .select({
@@ -99,7 +108,6 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
       }
     }
 
-    // Nepotvrđeni (bilo koji preglednik) ili verificirani isti preglednik → zamjena.
     await opozoviIScrubajAktivne(
       tx,
       and(
@@ -134,10 +142,6 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
   return { red, token, potvrdaEmailToken: potvrdaToken };
 }
 
-/**
- * Lock + opoziv konflikata + INSERT uvijek u jednoj stvarnoj DB transakciji.
- * Ako pozivatelj već ima `tx`, koristi ga; inače otvara novu.
- */
 export async function stvoriRegistracijuNaCekanju(ulaz: UlazNoveRegistracijeNaCekanju, tx?: Tx) {
   if (tx) return stvoriUnutarTx(ulaz, tx);
   return baza.transaction((novaTx) => stvoriUnutarTx(ulaz, novaTx));
@@ -164,9 +168,32 @@ export async function dohvatiAktivnuRegistracijuPoTokenu(
   return red ?? null;
 }
 
+/** Zaključaj aktivni pending red za finish/potvrdu (SELECT FOR UPDATE). */
+export async function zakljucajAktivnuRegistracijuPoTokenu(
+  token: string,
+  preglednikToken: string,
+  tx: Tx,
+) {
+  const [red] = await tx
+    .select()
+    .from(registracijeNaCekanju)
+    .where(
+      and(
+        eq(registracijeNaCekanju.tokenHash, hashirajOpaqueToken(token)),
+        eq(registracijeNaCekanju.preglednikHash, hashirajOpaqueToken(preglednikToken)),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, new Date()),
+        isNull(registracijeNaCekanju.potrosenoAt),
+      ),
+    )
+    .for('update')
+    .limit(1);
+  return red ?? null;
+}
+
 /**
- * Atomski resend: rotira confirmation token uz status/expiry/browser/nepotvrđenost.
- * Ne produžuje `istice`. Brojač: SQL `+ 1`, ne read-modify-write.
+ * Atomski resend uz cooldown 60 s i max pokušaja.
+ * Ne produžuje `istice`.
  */
 export async function rotirajPotvrduEmaila(
   id: string,
@@ -174,6 +201,7 @@ export async function rotirajPotvrduEmaila(
   izvrsitelj: Izvrsitelj = baza,
 ) {
   const potvrdaToken = generirajOpaqueToken(PREFIKS_PENDING);
+  const cooldownGranica = new Date(Date.now() - COOLDOWN_PENDING_RESEND_MS);
   const [red] = await izvrsitelj
     .update(registracijeNaCekanju)
     .set({
@@ -189,10 +217,72 @@ export async function rotirajPotvrduEmaila(
         isNull(registracijeNaCekanju.potrosenoAt),
         eq(registracijeNaCekanju.preglednikHash, hashirajOpaqueToken(preglednikToken)),
         eq(registracijeNaCekanju.emailPotvrdjen, false),
+        lt(registracijeNaCekanju.ponovnoSlanjeBroj, MAKS_PENDING_RESEND_BROJ),
+        or(isNull(registracijeNaCekanju.ponovnoSlanjeAt), lt(registracijeNaCekanju.ponovnoSlanjeAt, cooldownGranica)),
       ),
     )
     .returning();
   return red ? { red, potvrdaEmailToken: potvrdaToken } : null;
+}
+
+/** Za status/resend: preostali cooldown ms ili 0. */
+export function preostaliResendCooldownMs(ponovnoSlanjeAt: Date | null | undefined): number {
+  if (!ponovnoSlanjeAt) return 0;
+  return Math.max(0, COOLDOWN_PENDING_RESEND_MS - (Date.now() - ponovnoSlanjeAt.getTime()));
+}
+
+/**
+ * Potvrda confirmation tokena: lock email → FOR UPDATE → email_potvrdjen=true, briše confirmation hash.
+ */
+export async function potvrdiEmailRegistracijeNaCekanju(opcije: {
+  pendingToken: string;
+  preglednikToken: string;
+  potvrdaEmailToken: string;
+  tx?: Tx;
+}) {
+  const izvrsi = async (tx: Tx) => {
+    // Redoslijed: peek email → advisory lock → pending FOR UPDATE.
+    const pregled = await dohvatiAktivnuRegistracijuPoTokenu(
+      opcije.pendingToken,
+      opcije.preglednikToken,
+      tx,
+    );
+    if (!pregled || pregled.metoda !== 'email' || !pregled.email) return null;
+    await zakljucajAuthEmail(pregled.email, tx);
+
+    const pending = await zakljucajAktivnuRegistracijuPoTokenu(
+      opcije.pendingToken,
+      opcije.preglednikToken,
+      tx,
+    );
+    if (!pending || pending.metoda !== 'email' || !pending.email) return null;
+    if (pending.email !== pregled.email) return null;
+    if (pending.emailPotvrdjen) return pending;
+    if (!pending.potvrdaEmailTokenHash) return null;
+    if (pending.potvrdaEmailTokenHash !== hashirajOpaqueToken(opcije.potvrdaEmailToken)) return null;
+
+    const [red] = await tx
+      .update(registracijeNaCekanju)
+      .set({
+        emailPotvrdjen: true,
+        potvrdaEmailTokenHash: null,
+      })
+      .where(
+        and(
+          eq(registracijeNaCekanju.id, pending.id),
+          eq(registracijeNaCekanju.status, 'aktivna'),
+          gt(registracijeNaCekanju.istice, new Date()),
+          isNull(registracijeNaCekanju.potrosenoAt),
+          eq(registracijeNaCekanju.emailPotvrdjen, false),
+          eq(registracijeNaCekanju.potvrdaEmailTokenHash, hashirajOpaqueToken(opcije.potvrdaEmailToken)),
+        ),
+      )
+      .returning();
+    return red ?? null;
+  };
+
+  if (opcije.tx) return izvrsi(opcije.tx);
+  return baza.transaction(izvrsi);
 }
 
 export async function potrosiRegistracijuNaCekanju(opcije: {
@@ -220,6 +310,26 @@ export async function potrosiRegistracijuNaCekanju(opcije: {
       ...OSJETLJIVA_PENDING_POLJA,
     })
     .where(and(...uvjeti))
+    .returning();
+  return red ?? null;
+}
+
+/** Potroši već zaključani red po id (finish putanja nakon čitanja tajni u memoriju). */
+export async function potrosiZakljucanuRegistracijuNaCekanju(id: string, tx: Tx) {
+  const [red] = await tx
+    .update(registracijeNaCekanju)
+    .set({
+      potrosenoAt: new Date(),
+      status: 'potrosena',
+      ...OSJETLJIVA_PENDING_POLJA,
+    })
+    .where(
+      and(
+        eq(registracijeNaCekanju.id, id),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        isNull(registracijeNaCekanju.potrosenoAt),
+      ),
+    )
     .returning();
   return red ?? null;
 }

@@ -55,6 +55,7 @@ import type { RjecnikUMemoriji } from '../rjecnik/ucitaj.js';
 import { porukaPotvrdeEmaila, pokusajPoslatiEmail } from '../email.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { izdajTokenPotvrdeEmaila } from '../racuni/tokeni.js';
+import { zakljucajAuthEmaile } from '../racuni/auth-email-lock.js';
 import { normalizirajEmail } from '../racuni/email.js';
 import { dohvatiNajboljiNizAktivnosti, dohvatiSažetakAktivnostiDana } from '../racuni/aktivnost-dana.js';
 import { dohvatiGlobalnuOstvarenost, postotakZaPrikazKartice } from '../dostignuca/globalna-ostvarenost.js';
@@ -999,23 +1000,37 @@ export async function registrirajProfilRute(
       return odgovor.code(401).send({ ok: false, greska: 'Pogre\u0161na lozinka.' });
     }
     const normaliziraniEmail = normalizirajEmail(rezultat.data.noviEmail);
-    const [postojeci] = await baza
-      .select()
-      .from(igraci)
-      .where(sql`lower(${igraci.email}) = ${normaliziraniEmail} or lower(${igraci.emailNaCekanju}) = ${normaliziraniEmail}`)
-      .limit(1);
-    if (postojeci && postojeci.id !== igrac.id) {
-      return odgovor
-        .code(409)
-        .send({ ok: false, greska: 'Ta email adresa je ve\u0107 registrirana.' });
-    }
+    const stariEmail = igrac.email ? normalizirajEmail(igrac.email) : null;
     const jePotvrden = igrac.emailPotvrdjen;
-    await baza
-      .update(igraci)
-      .set(jePotvrden
-        ? { emailNaCekanju: normaliziraniEmail, emailPotvrdaZatrazenAt: new Date(), emailPotvrdaPoslanaAt: null }
-        : { email: normaliziraniEmail, emailPotvrdaZatrazenAt: new Date(), emailPotvrdaPoslanaAt: null })
-      .where(eq(igraci.id, igrac.id));
+    try {
+      await baza.transaction(async (tx) => {
+        await zakljucajAuthEmaile(
+          [normaliziraniEmail, ...(stariEmail && stariEmail !== normaliziraniEmail ? [stariEmail] : [])],
+          tx,
+        );
+        const [postojeci] = await tx
+          .select({ id: igraci.id })
+          .from(igraci)
+          .where(sql`lower(${igraci.email}) = ${normaliziraniEmail} or lower(${igraci.emailNaCekanju}) = ${normaliziraniEmail}`)
+          .limit(1);
+        if (postojeci && postojeci.id !== igrac.id) {
+          throw new Error('EMAIL_ZAUZET');
+        }
+        await tx
+          .update(igraci)
+          .set(jePotvrden
+            ? { emailNaCekanju: normaliziraniEmail, emailPotvrdaZatrazenAt: new Date(), emailPotvrdaPoslanaAt: null }
+            : { email: normaliziraniEmail, emailPotvrdaZatrazenAt: new Date(), emailPotvrdaPoslanaAt: null })
+          .where(eq(igraci.id, igrac.id));
+      });
+    } catch (greska) {
+      if (greska instanceof Error && greska.message === 'EMAIL_ZAUZET') {
+        return odgovor
+          .code(409)
+          .send({ ok: false, greska: 'Ta email adresa je ve\u0107 registrirana.' });
+      }
+      throw greska;
+    }
     const tokenPotvrde = izdajTokenPotvrdeEmaila(igrac.id, normaliziraniEmail);
     const poveznica = new URL(
       `/potvrda-emaila?token=${tokenPotvrde}`,

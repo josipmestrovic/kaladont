@@ -25,3 +25,7 @@ export interface AuthIshodDto {
 export const TTL_OAUTH_MS = 15 * 60 * 1000;
 export const TTL_HANDOFF_MS = 5 * 60 * 1000;
 export const TTL_PENDING_EMAIL_MS = 24 * 60 * 60 * 1000;
+/** Atomski cooldown za resend confirmation maila (C03). */
+export const COOLDOWN_PENDING_RESEND_MS = 60 * 1000;
+/** Gornja granica resend pokušaja po pending zapisu. */
+export const MAKS_PENDING_RESEND_BROJ = 10;

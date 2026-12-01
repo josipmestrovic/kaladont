@@ -40,6 +40,7 @@ import {
 import { stvoriDobrodoslicu, stvoriPorukuPotvrdeEmaila } from '../sanducic/okidaci.js';
 import { preuzmiGostovskeRangDoprinose } from '../igra/univerzalni-rang.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
+import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { normalizirajEmail } from './email.js';
 import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
 
@@ -224,6 +225,15 @@ export async function registrirajRacuneRute(
       const avatarSeMijenja = !avatarKonfiguracijeJednake(gostovAvatarConfig, ZADANI_AVATAR_CONFIG);
       try {
         await baza.transaction(async (tx) => {
+          await zakljucajAuthEmail(normaliziraniEmail, tx);
+          const [emailZauzet] = await tx
+            .select({ id: igraci.id })
+            .from(igraci)
+            .where(sql`lower(${igraci.email}) = ${normaliziraniEmail}`)
+            .limit(1);
+          if (emailZauzet) {
+            throw new Error('EMAIL_ZAUZET');
+          }
           const claim = await zatraziLjudskiNadimak(tx, nadimak);
           if (!claim.ok) {
             throw Object.assign(new Error(claim.status), { claim });
@@ -250,6 +260,9 @@ export async function registrirajRacuneRute(
           await preuzmiGostovskeRangDoprinose(tx, postojeciGost.id);
         });
       } catch (greska) {
+        if (greska instanceof Error && greska.message === 'EMAIL_ZAUZET') {
+          return odgovor.code(409).send({ ok: false, greska: 'Ta email adresa je već registrirana.' });
+        }
         if (greska instanceof Error && greska.message === 'RS20_KONFLIKT') {
           return odgovor.code(409).send({ ok: false, greska: 'Registracija nije uspjela jer se stanje računa promijenilo.' });
         }
@@ -274,6 +287,15 @@ export async function registrirajRacuneRute(
     } else {
       try {
         const novi = await baza.transaction(async (tx) => {
+          await zakljucajAuthEmail(normaliziraniEmail, tx);
+          const [emailZauzet] = await tx
+            .select({ id: igraci.id })
+            .from(igraci)
+            .where(sql`lower(${igraci.email}) = ${normaliziraniEmail}`)
+            .limit(1);
+          if (emailZauzet) {
+            throw new Error('EMAIL_ZAUZET');
+          }
           const claim = await zatraziLjudskiNadimak(tx, nadimak);
           if (!claim.ok) {
             throw Object.assign(new Error(claim.status), { claim });
@@ -302,6 +324,9 @@ export async function registrirajRacuneRute(
         igracId = novi.id;
         konacniNadimak = novi.nadimak;
       } catch (greska) {
+        if (greska instanceof Error && greska.message === 'EMAIL_ZAUZET') {
+          return odgovor.code(409).send({ ok: false, greska: 'Ta email adresa je već registrirana.' });
+        }
         const claim = (greska as { claim?: { status: string; greska: string } }).claim;
         if (claim?.status === 'NEVALJAN_NADIMAK') {
           return odgovor.code(400).send({ ok: false, kod: claim.status, greska: claim.greska });

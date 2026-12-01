@@ -32,6 +32,7 @@ import {
   registrirajStariLinkPotvrdeEmaila,
   type OpcijeAuthRateLimita,
 } from './racuni/rute.js';
+import { registrirajOnboardingRegistracijeRute } from './racuni/registracija-onboarding-rute.js';
 import { registrirajProfilRute } from './profil/rute.js';
 import { registrirajNaslovnicaRute } from './naslovnica/rute.js';
 import { registrirajLjestviceRute } from './ljestvice/rute.js';
@@ -250,6 +251,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
         naSesijeIgracaOpozvane: (igracId) => opozoviSocketSesijeIgraca(igracId),
       });
+      await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
       await registrirajProfilRute(apiApp, rjecnik);
       await registrirajNaslovnicaRute(apiApp);
       await registrirajLjestviceRute(apiApp);
