@@ -36,11 +36,19 @@
   } from '$lib/izazovi-klijent.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
+  let startPokusaj = 0;
+
   function idiNaPartijuIzazova(partijaId: string, izvor: string, deadlineIso?: string) {
     // Trajna ruta /izazovi ostaje u historyju — Back nakon igre vraća na izazove (#208).
+    const lokalniPokusaj = startPokusaj;
     idiNaPartiju(partijaId, {
       izvor,
       ...(deadlineIso ? { deadlineIso } : {}),
+      onGreska: () => {
+        if (startPokusaj !== lokalniPokusaj) return;
+        startUTijeku = false;
+        startPoruka = 'Prijelaz na partiju nije uspio. Pokušaj ponovno.';
+      },
     });
   }
 
@@ -231,6 +239,8 @@
       startPoruka = 'Izazovi još nisu dostupni.';
       return;
     }
+    startPokusaj += 1;
+    const lokalniPokusaj = startPokusaj;
     startUTijeku = true;
     startPoruka = null;
     spremiZadnjiChallengeId(challengeId);
@@ -238,18 +248,23 @@
     const socket = dohvatiSocket();
     if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
     timeoutPotvrde = setTimeout(() => {
+      if (startPokusaj !== lokalniPokusaj) return;
       startUTijeku = false;
       startPoruka = 'Poslužitelj ne odgovara. Pokušaj ponovno.';
     }, 10_000);
     const potvrda: PotvrdaIzazova = (ishod) => {
-      if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
-      timeoutPotvrde = null;
+      if (startPokusaj !== lokalniPokusaj) return;
       if (ishod.rezerviran) {
         if (ishod.partijaId && ishod.pokrenut) {
+          // Valjana dodjela — ugasi ACK timeout; pending ostaje do navigacije/unmounta.
+          if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+          timeoutPotvrde = null;
           idiNaPartijuIzazova(ishod.partijaId, 'izazov_ack');
           return;
         }
         if (ishod.pokrenut === false) {
+          if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+          timeoutPotvrde = null;
           startUTijeku = false;
           startPoruka =
             ishod.status === 'tehnicki_prekinuto'
@@ -260,11 +275,14 @@
         }
         return;
       }
-      startUTijeku = false;
+      if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+      timeoutPotvrde = null;
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
+        startUTijeku = true;
         idiNaPartijuIzazova(igra.partijaId, 'izazov_vec_u_partiji');
         return;
       }
+      startUTijeku = false;
       startPoruka = porukaZaKodIzazova(ishod.kod, ishod.poruka);
     };
     socket.emit('izazov:zapocni', { challengeId, requestId: noviRequestIdIzazova() }, potvrda);
@@ -310,12 +328,17 @@
     const socket = dohvatiSocket();
     const naPocetak = (pocetak: PocetakPartije) => {
       if (pocetak.kontekst !== 'izazov') return;
-      startUTijeku = false;
+      if (!startUTijeku) return;
+      if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+      timeoutPotvrde = null;
+      // Pending ostaje aktivan do unmounta / onGreska — kartice se ne otključavaju prije goto.
       idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak', pocetak.pocetakIso ?? undefined);
     };
     const naStanje = (stanje: StanjePartije) => {
       if (stanje.kontekst === 'izazov' && !stanje.zavrsena) {
-        startUTijeku = false;
+        if (!startUTijeku) return;
+        if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+        timeoutPotvrde = null;
         idiNaPartijuIzazova(
           stanje.partijaId,
           'izazov_stanje',
@@ -325,7 +348,9 @@
     };
     const naRundu = (_runda: RundaOtvorena) => {
       if (igra.kontekst === 'izazov' && igra.partijaId) {
-        startUTijeku = false;
+        if (!startUTijeku) return;
+        if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+        timeoutPotvrde = null;
         idiNaPartijuIzazova(
           igra.partijaId,
           'izazov_runda',

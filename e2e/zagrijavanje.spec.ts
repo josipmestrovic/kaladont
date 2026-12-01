@@ -13,7 +13,9 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await setup.getByRole('radio', { name: '1 bot' }).click();
   await setup.getByTestId('trening-zapocni').click();
 
-  await expect(page).toHaveURL(/\/zagrijavanje\?pravila=klasicni&botovi=1&profil=iskusni$/);
+  // Happy path više ne renderira puni /zagrijavanje međuekran.
+  await expect(page.getByTestId('trening-pending')).toBeVisible({ timeout: 5_000 });
+  await expect(page).not.toHaveURL(/\/zagrijavanje/);
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
   const sjedala = page.locator('.igraci-red > li');
@@ -38,5 +40,9 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await expect(page.getByRole('link', { name: 'Registriraj se' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Igraj novi trening' }).click();
+  // Replay i dalje ide preko legacy URL-a, ali samo s kompaktnim pendingom.
+  await expect(page).toHaveURL(/\/zagrijavanje\?/, { timeout: 5_000 });
+  await expect(page.getByTestId('zagrijavanje-pending')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Korisne informacije' })).toHaveCount(0);
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
 });

@@ -1788,7 +1788,7 @@
       && Boolean(stanje.pocetakPartijeIso ?? (stanje.sustavBiraRijec && stanje.istekIzboraIso)),
   );
   const rokPocetnogOdbrojavanja = $derived(
-    stanje.pocetakPartijeIso ?? stanje.istekIzboraIso ?? '',
+    stanje.pocetakPartijeIso ?? stanje.istekIzboraIso ?? null,
   );
   /** Client Ready waiting shell (Trening/Izazov) — postojeći „Igra počinje…”. */
   const jePripremaPocetka = $derived(
@@ -1805,6 +1805,8 @@
         overlayMontiran: true,
       }),
   );
+  /** Jedan početni shell: priprema, aktivno odbrojavanje i čekanje prve runde. */
+  const jePocetniPrijelaz = $derived(jePripremaPocetka || jePocetnoOdbrojavanje);
   /** Stvarni mount osnovnog waiting elementa (ne hardkodirani true). */
   let pocetnoCekanjeEl = $state<HTMLElement | null>(null);
   const overlayPocetkaMontiran = $derived(Boolean(pocetnoCekanjeEl));
@@ -2485,7 +2487,7 @@
         {/if}
       </div>
     </div>
-  {:else}
+  {:else if !jePocetniPrijelaz}
     <p class="priprema-partije">Igra počinje…</p>
   {/if}
 {/snippet}
@@ -2521,7 +2523,7 @@
         </div>
       {/key}
     </div>
-  {:else}
+  {:else if !jePocetniPrijelaz}
     <p class="priprema-partije">Igra počinje…</p>
   {/if}
 {/snippet}
@@ -2988,7 +2990,7 @@
   {#if jeTrening && !prikaziRezultate}
     <TreningMeta pravila={stanje.pravila} profileId={treningProfileId} />
   {/if}
-  {#if !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !stanje.sustavBiraRijec && !fazaDokaza && !jePocetnoOdbrojavanje}
+  {#if !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !stanje.sustavBiraRijec && !fazaDokaza && !jePocetniPrijelaz}
     <div class="mobilni-trazena-iznad">
       {@render karticaTrazenaSlova()}
     </div>
@@ -3265,18 +3267,13 @@
           {/if}
           <p class="odbrojavanje-najava">Spremanje rezultata…</p>
         </div>
-      {:else if jePocetnoOdbrojavanje && rokPocetnogOdbrojavanja}
+      {:else if jePocetniPrijelaz}
         <PocetnoOdbrojavanje
-          rokIso={rokPocetnogOdbrojavanja}
+          rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
           partijaId={stanje.partijaId ?? ''}
-          tekstNajave={tekstNajavePrvog}
+          tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
+          bind:cekanjeEl={pocetnoCekanjeEl}
         />
-      {:else if jePripremaPocetka}
-        <p
-          class="priprema-partije"
-          data-testid="pocetno-odbrojavanje-cekanje"
-          bind:this={pocetnoCekanjeEl}
-        >Igra počinje…</p>
       {:else if stanje.sustavBiraRijec}
         <div class="sustav-bira-inline" aria-live="polite">
           {#if stanje.ishodDokazaPoruka}

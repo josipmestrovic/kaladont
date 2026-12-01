@@ -1,28 +1,21 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { page } from '$app/stores';
-  import { dohvatiSocket } from '$lib/socket.js';
-  import { dohvatiSavjete } from '$lib/savjeti.js';
-  import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
-  import {
-    NAZIVI_PROFILA_BOTA,
-    type PocetakPartije,
-    type PotvrdaTreninga,
-    type ProfilBotaIzazova,
-    type RundaOtvorena,
-    type StanjePartije,
-  } from 'zajednicko';
-  import { parsajProfilIzQuery } from '$lib/igraj-rute.js';
   import { potrosiBlokaduProlaznePovijesti } from '$lib/blokada-prolazne-povijesti.js';
-  import TreningMeta from '$lib/komponente/TreningMeta.svelte';
+  import { parsajProfilIzQuery } from '$lib/igraj-rute.js';
+  import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
+  import { dohvatiSocket } from '$lib/socket.js';
+  import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
+  import {
+    stvoriPokretanjeTreninga,
+    type TreningSocket,
+  } from '$lib/trening-pokretanje.js';
+  import { NAZIVI_PROFILA_BOTA } from 'zajednicko';
 
   const igra = dohvatiStanjeIgre();
-  const savjeti = dohvatiSavjete('dva_igraca');
-  const PRAVILNIK_TRENINGA = 'klasicni' as const;
 
-  /** Glavni UI: ?botovi=1|2|3&profil=. Stari ?pravila= se ignorira (ADR-019 → klasicni). */
+  /** Legacy: ?botovi=1|2|3&profil=. Stari ?pravila= se ignorira (ADR-019 → klasicni). */
   const trazeniBotovi = $derived(((): 1 | 2 | 3 | null => {
     const sirovo = $page.url.searchParams.get('botovi');
     if (sirovo === '1' || sirovo === '2' || sirovo === '3') return Number(sirovo) as 1 | 2 | 3;
@@ -30,93 +23,57 @@
   })());
   const trazeniProfil = $derived(parsajProfilIzQuery($page.url.searchParams.get('profil')));
   const nazivProfila = $derived(NAZIVI_PROFILA_BOTA[trazeniProfil]);
-  const tekstPripreme = $derived(`Pripremamo trening · ${nazivProfila}…`);
 
   let poruka = $state<string | null>(null);
   let pokretanjeUTijeku = $state(false);
-  let savjet = $state('');
-  let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
+  let blokiranPovijesniPovratak = false;
 
-  function idiNaStol(partijaId: string, deadlineIso?: string) {
-    idiNaPartiju(partijaId, {
-      izvor: 'zagrijavanje',
-      replaceState: true,
-      ...(deadlineIso ? { deadlineIso } : {}),
-    });
-  }
+  const kontroler = stvoriPokretanjeTreninga({
+    dohvatiSocket: () => dohvatiSocket() as unknown as TreningSocket,
+    dohvatiPartijaId: () => igra.partijaId,
+    dohvatiKontekst: () => igra.kontekst,
+    dohvatiPocetakPartijeIso: () => igra.pocetakPartijeIso,
+    onPending: (pending) => {
+      pokretanjeUTijeku = pending;
+    },
+    onPoruka: (nova) => {
+      poruka = nova;
+    },
+  });
 
   function zapocni() {
-    if (pokretanjeUTijeku) return;
-    pokretanjeUTijeku = true;
-    poruka = null;
-    const socket = dohvatiSocket();
-    if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
-    timeoutPotvrde = setTimeout(() => {
-      pokretanjeUTijeku = false;
-      poruka = 'Poslužitelj ne odgovara. Pokušaj ponovno.';
-    }, 8000);
-    const potvrda: PotvrdaTreninga = (ishod) => {
-      if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
-      timeoutPotvrde = null;
-      if (ishod.pokrenut) return;
-      pokretanjeUTijeku = false;
-      if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
-        idiNaPartiju(igra.partijaId, {
-          izvor: 'zagrijavanje_vec_u_partiji',
-          replaceState: true,
-        });
-        return;
-      }
-      poruka = ishod.poruka;
-    };
-    const profileId: ProfilBotaIzazova = trazeniProfil;
-    if (trazeniBotovi) {
-      socket.emit(
-        'trening:zapocni',
-        { pravila: PRAVILNIK_TRENINGA, brojRacunala: trazeniBotovi, profileId },
-        potvrda,
-      );
-    } else {
-      // Stari URL bez botovi — server forsira klasicni + 1 bot + Iskusni ako nema profila.
-      socket.emit('trening:zapocni', { pravila: PRAVILNIK_TRENINGA, profileId }, potvrda);
-    }
+    if (blokiranPovijesniPovratak) return;
+    kontroler.zapocni({
+      profileId: trazeniProfil,
+      ...(trazeniBotovi ? { brojRacunala: trazeniBotovi } : {}),
+      izvor: 'zagrijavanje',
+      // Prolazna ruta — zamijeni history zapis (#208).
+      replaceState: true,
+    });
   }
 
   onMount(() => {
     // #208: popstate na stari trening ne smije emitirati trening:zapocni.
     if (potrosiBlokaduProlaznePovijesti()) {
+      blokiranPovijesniPovratak = true;
       return;
     }
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
-    savjet = savjeti[Math.floor(Math.random() * savjeti.length)] ?? '';
+    const ocisti = kontroler.pretplatiSocket();
     const socket = dohvatiSocket();
-    const naPocetak = (pocetak: PocetakPartije) => {
-      idiNaStol(pocetak.partijaId, pocetak.pocetakIso ?? undefined);
-    };
-    const naStanje = (stanje: StanjePartije) => {
-      if (!stanje.zavrsena) idiNaStol(stanje.partijaId, igra.pocetakPartijeIso ?? undefined);
-    };
-    const naRundu = (_runda: RundaOtvorena) => {
-      if (igra.partijaId) idiNaStol(igra.partijaId, igra.pocetakPartijeIso ?? undefined);
-    };
-    socket.on('partija:pocetak', naPocetak);
-    socket.on('partija:stanje', naStanje);
-    socket.on('partija:runda-otvorena', naRundu);
     aktivirajAudio();
     if (socket.connected) zapocni();
     else socket.once('connect', zapocni);
     return () => {
-      socket.off('partija:pocetak', naPocetak);
-      socket.off('partija:stanje', naStanje);
-      socket.off('partija:runda-otvorena', naRundu);
+      ocisti();
       socket.off('connect', zapocni);
     };
   });
 
   onDestroy(() => {
-    if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+    kontroler.odustani();
   });
 </script>
 
@@ -124,48 +81,51 @@
   <title>Zagrijavanje | Kaladont</title>
 </svelte:head>
 
-<main class="zagrijavanje">
+<main class="zagrijavanje" data-testid="zagrijavanje-pending">
   {#if poruka}
     <h1>Zagrijavanje</h1>
-    <p role="alert">{poruka}</p>
+    <p role="alert" data-testid="zagrijavanje-greska">{poruka}</p>
     <div class="akcije">
       <button type="button" class="primarni-gumb" onclick={zapocni}>Pokušaj ponovno</button>
       <a href="/" class="sporedni-gumb">Povratak na odabir igre</a>
     </div>
   {:else}
-    <h1 aria-live="polite">{tekstPripreme}</h1>
-    <TreningMeta pravila={PRAVILNIK_TRENINGA} profileId={trazeniProfil} />
-    <p class="napomena">Ovo je trening. XP za riječi i pobjedu protiv botova (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota), kolekcija i dostignuća se bilježe; bez bodova, ranga, forme i ljestvice. Registriranim igračima pobjeda broji Zagrijan i Utrenirani.</p>
-    <a href="/" class="sporedni-gumb">Odustani</a>
+    <p class="pending-tekst" aria-live="polite">
+      Pripremamo trening · {nazivProfila}…
+    </p>
+    {#if pokretanjeUTijeku}
+      <a href="/" class="sporedni-gumb">Odustani</a>
+    {/if}
   {/if}
-
-  <section class="korisne-informacije" aria-label="Korisne informacije">
-    <h2 class="hint-naslov"><span aria-hidden="true">💡</span> Korisne informacije</h2>
-    <p class="hint">{savjet}</p>
-  </section>
 </main>
 
 <style>
   .zagrijavanje {
     max-width: 480px;
     margin: 0 auto;
-    padding-top: 16px;
+    padding-top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
   h1 {
-    margin: 0 0 8px;
+    margin: 0;
     font-size: var(--naslov-3);
     color: var(--boja-tekst-osnovni);
   }
-  .napomena {
-    margin: 0 0 20px;
+  .pending-tekst {
+    margin: 0;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
     color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-mali);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
   }
   .akcije {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    margin: 12px 0 0;
   }
   .primarni-gumb,
   .sporedni-gumb {
@@ -177,6 +137,7 @@
     font-weight: 700;
     cursor: pointer;
     text-decoration: none;
+    width: fit-content;
   }
   .primarni-gumb {
     background: var(--boja-akcent);
@@ -187,25 +148,5 @@
     background: none;
     border: 1px solid var(--boja-akcent);
     color: var(--boja-akcent);
-  }
-  .korisne-informacije { margin: 28px 0 0; }
-  .hint-naslov {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0 0 4px;
-    color: var(--boja-tekst-naslov);
-    font-family: var(--font-tijelo);
-    font-size: var(--tekst-mali);
-    font-weight: 600;
-  }
-  .hint {
-    min-height: 48px;
-    display: flex;
-    align-items: center;
-    margin: 0;
-    padding: 0 12px;
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-mali);
   }
 </style>
