@@ -93,7 +93,7 @@ test('client-nav na naslovnicu ne skriva Brzu igru', async ({ page }) => {
   await expect(page.getByTestId('naslovnica-brza-igra')).toBeEnabled();
 });
 
-test('hard load / refresh: stvarni ulaz na naslovnici (ne samo CSS klasa)', async ({ page }) => {
+test('hard load / refresh: gaming ulaz naslovnice (živi computed stil)', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
     try {
@@ -106,9 +106,8 @@ test('hard load / refresh: stvarni ulaz na naslovnici (ne samo CSS klasa)', asyn
   await page.goto('/');
   await expect(page.getByTestId('naslovnica-brza-igra')).toBeVisible({ timeout: 20_000 });
 
-  // Čekaj da helper doda klasu, zatim snimi live computed stil.
   const profil = page.locator('.profil-red');
-  await expect(profil).toHaveClass(/animacija-ulaz/, { timeout: 5_000 });
+  await expect(profil).toHaveClass(/naslovnica-ulaz-profil/, { timeout: 5_000 });
 
   const snimka = await profil.evaluate((el) => {
     const stil = getComputedStyle(el);
@@ -122,18 +121,16 @@ test('hard load / refresh: stvarni ulaz na naslovnici (ne samo CSS klasa)', asyn
     };
   });
 
-  expect(snimka.ime).toMatch(/animacija-ulaz-kf/);
+  expect(snimka.ime).toMatch(/naslovnica-ulaz-profil-kf/);
   expect(snimka.trajanje).toMatch(/0\.3s|300ms/);
   expect(snimka.opacity).toBeGreaterThanOrEqual(0.5);
   expect(snimka.opacity).toBeLessThanOrEqual(1);
   expect(snimka.visibility).toBe('visible');
-  // Interakcija nije blokirana animacijom.
   expect(snimka.pointerEvents).not.toBe('none');
 
-  // Kartice: fade-stagger (bez translate konflikta s hoverom) — živi play.
-  const kartica = page.locator('.navigacijska-stavka').first();
-  await expect(kartica).toHaveClass(/animacija-fade-stagger/, { timeout: 5_000 });
-  const karticaSnimka = await kartica.evaluate((el) => {
+  const ulaz = page.locator('.navigacijska-stavka__ulaz').first();
+  await expect(ulaz).toHaveClass(/naslovnica-kartica-ulaz/, { timeout: 5_000 });
+  const karticaSnimka = await ulaz.evaluate((el) => {
     const stil = getComputedStyle(el);
     return {
       ime: stil.animationName,
@@ -142,20 +139,20 @@ test('hard load / refresh: stvarni ulaz na naslovnici (ne samo CSS klasa)', asyn
       opacity: Number(stil.opacity),
     };
   });
-  expect(karticaSnimka.ime).toMatch(/animacija-fade-kf/);
-  expect(karticaSnimka.trajanje).toMatch(/0\.3s|300ms/);
-  // Fade keyframes nemaju transform — matrix ostaje identity / none.
-  expect(
-    karticaSnimka.transform === 'none' ||
-      karticaSnimka.transform === 'matrix(1, 0, 0, 1, 0, 0)',
-  ).toBe(true);
+  expect(karticaSnimka.ime).toMatch(/naslovnica-kartica-ulaz/);
+  expect(karticaSnimka.trajanje).toMatch(/0\.4s|0\.44s|400ms|440ms/);
+  // Elastični ulaz koristi translateY — ne čisti identity.
+  expect(karticaSnimka.transform).toContain('matrix');
+  expect(karticaSnimka.opacity).toBeGreaterThanOrEqual(0.4);
 
-  // Refresh: ulaz se ponavlja.
+  // CTA ostaje klikabilan tijekom ulaza.
+  await page.getByTestId('naslovnica-brza-igra').click({ trial: true });
+
   await page.reload();
   await expect(page.getByTestId('naslovnica-brza-igra')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('.profil-red')).toHaveClass(/animacija-ulaz/, { timeout: 5_000 });
-  const nakonRefresh = await mjeriZivuAnimaciju(page, '.profil-red', 'animacija-ulaz-kf');
-  expect(nakonRefresh.ime).toMatch(/animacija-ulaz-kf/);
+  await expect(page.locator('.profil-red')).toHaveClass(/naslovnica-ulaz-profil/, { timeout: 5_000 });
+  const nakonRefresh = await mjeriZivuAnimaciju(page, '.profil-red', 'naslovnica-ulaz-profil-kf');
+  expect(nakonRefresh.ime).toMatch(/naslovnica-ulaz-profil-kf/);
   expect(nakonRefresh.vidljiv).toBe(true);
 });
 

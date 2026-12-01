@@ -166,43 +166,33 @@
     ulaziNaslovnice.ocistiSve();
   }
 
+  /**
+   * Motion Lab: klase ulaza su u markupu (SSR / remount) da animacija krene
+   * prije prvog rest-paint flasha. Helper samo veže cleanup (end / motion-off).
+   */
   async function pokreniUlazNaslovnice() {
     if (ulazPotrosen) return;
     ulazPotrosen = true;
     await tick();
     ocistiSveUlaze();
 
-    // Fade-up na statičnom profilu; fade-stagger na karticama s hover liftom.
-    if (profilRedEl) {
-      ulaziNaslovnice.pokreni(profilRedEl, {
-        klasa: 'animacija-ulaz',
-        imeAnimacije: 'animacija-ulaz-kf',
-      });
-    }
+    const vezi = (el: HTMLElement | null | undefined, klasa: string, imeAnimacije: string) => {
+      if (!el) return;
+      ulaziNaslovnice.pokreni(el, { klasa, imeAnimacije });
+    };
 
-    const kartice = glavnaNavEl?.querySelectorAll<HTMLElement>(':scope > .navigacijska-stavka');
-    kartice?.forEach((kartica, indeks) => {
-      kartica.style.setProperty('--anim-indeks', String(indeks));
-      ulaziNaslovnice.pokreni(kartica, {
-        klasa: 'animacija-fade-stagger',
-        imeAnimacije: 'animacija-fade-kf',
-      });
-    });
+    vezi(profilRedEl, 'naslovnica-ulaz-profil', 'naslovnica-ulaz-profil-kf');
 
-    if (sporedniRedEl) {
-      sporedniRedEl.style.setProperty('--anim-indeks', '4');
-      ulaziNaslovnice.pokreni(sporedniRedEl, {
-        klasa: 'animacija-fade-stagger',
-        imeAnimacije: 'animacija-fade-kf',
+    glavnaNavEl
+      ?.querySelectorAll<HTMLElement>('.navigacijska-stavka__ulaz.naslovnica-kartica-ulaz')
+      .forEach((ulaz) => {
+        vezi(ulaz, 'naslovnica-kartica-ulaz', 'naslovnica-kartica-ulaz');
       });
-    }
+
+    vezi(sporedniRedEl, 'naslovnica-ulaz-sporedni', 'naslovnica-ulaz-sporedni-kf');
 
     if (brzePostavkeEl && window.matchMedia('(min-width: 700px)').matches) {
-      brzePostavkeEl.style.setProperty('--anim-indeks', '4');
-      ulaziNaslovnice.pokreni(brzePostavkeEl, {
-        klasa: 'animacija-fade-stagger',
-        imeAnimacije: 'animacija-fade-kf',
-      });
+      vezi(brzePostavkeEl, 'naslovnica-ulaz-fade', 'naslovnica-ulaz-fade-kf');
     }
   }
 
@@ -273,7 +263,7 @@
 <main class="landing">
   <section class="izbornik" aria-labelledby="naslov-kaladont">
     <div class="navigacijski-blok">
-      <div class="profil-red" bind:this={profilRedEl}>
+      <div class="profil-red naslovnica-ulaz-profil" bind:this={profilRedEl}>
         <NaslovnicaNapredak />
       </div>
       <nav class="glavna-navigacija" aria-label="Glavna navigacija" bind:this={glavnaNavEl}>
@@ -285,37 +275,41 @@
           data-testid="naslovnica-brza-igra"
           onclick={() => idiUBrzuIgru()}
         >
-          <span class="stavka-sadrzaj">
-            <img
-              class="stavka-ikona stavka-ikona--primarna"
-              src="/ikone/33-dnk-brzina.webp"
-              alt=""
-              width="86"
-              height="86"
-            />
-            <span class="stavka-tekst">
-              <strong id="naslov-brza-igra">Brza igra</strong>
-              <small id="opis-brza-igra">Igraj online u troje.</small>
-              <small id="napomena-brza-igra" class="stavka-napomena"
-                >Ako nema igrača, pridružit će se botovi.</small
-              >
+          <span class="navigacijska-stavka__ulaz naslovnica-kartica-ulaz" style="--anim-indeks: 0">
+            <span class="navigacijska-stavka__vizual">
+              <span class="stavka-sadrzaj">
+                <img
+                  class="stavka-ikona stavka-ikona--primarna"
+                  src="/ikone/33-dnk-brzina.webp"
+                  alt=""
+                  width="86"
+                  height="86"
+                />
+                <span class="stavka-tekst">
+                  <strong id="naslov-brza-igra">Brza igra</strong>
+                  <small id="opis-brza-igra">Igraj online u troje.</small>
+                  <small id="napomena-brza-igra" class="stavka-napomena"
+                    >Ako nema igrača, pridružit će se botovi.</small
+                  >
+                </span>
+              </span>
+              <span class="primarna-akcija">
+                <span class="cta" aria-hidden="true">
+                  <svg class="cta-play" viewBox="0 0 12 14" width="16" height="18" aria-hidden="true">
+                    <path fill="currentColor" d="M1 1.2v11.6L11 7 1 1.2Z" />
+                  </svg>
+                  Igraj odmah
+                </span>
+                {#if jeGost}
+                  <small
+                    id="gost-napomena-brza-igra"
+                    class="stavka-napomena stavka-napomena--gost"
+                    data-testid="naslovnica-brza-igra-gost-napomena"
+                    >Besplatno · Bez registracije</small
+                  >
+                {/if}
+              </span>
             </span>
-          </span>
-          <span class="primarna-akcija">
-            <span class="cta" aria-hidden="true">
-              <svg class="cta-play" viewBox="0 0 12 14" width="16" height="18" aria-hidden="true">
-                <path fill="currentColor" d="M1 1.2v11.6L11 7 1 1.2Z" />
-              </svg>
-              Igraj odmah
-            </span>
-            {#if jeGost}
-              <small
-                id="gost-napomena-brza-igra"
-                class="stavka-napomena stavka-napomena--gost"
-                data-testid="naslovnica-brza-igra-gost-napomena"
-                >Besplatno · Bez registracije</small
-              >
-            {/if}
           </span>
         </button>
 
@@ -327,31 +321,35 @@
           data-testid="naslovnica-izazovi"
           onclick={() => zabiljeziUmamiDogadjaj('mod-klik', { mod: 'izazovi', izvor: 'naslovnica' })}
         >
-          <span class="stavka-sadrzaj">
-            <img class="stavka-ikona" src="/ikone/06-trofej.webp" alt="" width="58" height="58" />
-            <span class="stavka-tekst">
-              <strong id="naslov-izazovi">Izazovi</strong>
-              <small id="opis-izazovi">{izazoviPrikaz.opis}</small>
-              {#if izazoviPrikaz.vrsta === 'napredak'}
-                <span class="izazovi-napredak">
-                  <span
-                    class="izazovi-napredak__traka"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={izazoviPrikaz.ukupno}
-                    aria-valuenow={izazoviPrikaz.zavrseno}
-                    aria-labelledby="broj-izazovi"
-                  >
-                    <span style={`width: ${izazoviPrikaz.postotak}%`}></span>
-                  </span>
-                  <span id="broj-izazovi" class="izazovi-napredak__broj">
-                    {izazoviPrikaz.zavrseno} / {izazoviPrikaz.ukupno} završenih izazova
-                  </span>
+          <span class="navigacijska-stavka__ulaz naslovnica-kartica-ulaz" style="--anim-indeks: 1">
+            <span class="navigacijska-stavka__vizual">
+              <span class="stavka-sadrzaj">
+                <img class="stavka-ikona" src="/ikone/06-trofej.webp" alt="" width="58" height="58" />
+                <span class="stavka-tekst">
+                  <strong id="naslov-izazovi">Izazovi</strong>
+                  <small id="opis-izazovi">{izazoviPrikaz.opis}</small>
+                  {#if izazoviPrikaz.vrsta === 'napredak'}
+                    <span class="izazovi-napredak">
+                      <span
+                        class="izazovi-napredak__traka"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={izazoviPrikaz.ukupno}
+                        aria-valuenow={izazoviPrikaz.zavrseno}
+                        aria-labelledby="broj-izazovi"
+                      >
+                        <span style={`width: ${izazoviPrikaz.postotak}%`}></span>
+                      </span>
+                      <span id="broj-izazovi" class="izazovi-napredak__broj">
+                        {izazoviPrikaz.zavrseno} / {izazoviPrikaz.ukupno} završenih izazova
+                      </span>
+                    </span>
+                  {/if}
                 </span>
-              {/if}
+              </span>
+              <span class="strelica" aria-hidden="true">›</span>
             </span>
           </span>
-          <span class="strelica" aria-hidden="true">›</span>
         </a>
 
         <a
@@ -362,14 +360,18 @@
           data-testid="naslovnica-trening"
           onclick={naTreningKlik}
         >
-          <span class="stavka-sadrzaj">
-            <img class="stavka-ikona" src="/ikone/67-zagrijavanje-bot.webp" alt="" width="58" height="58" />
-            <span class="stavka-tekst">
-              <strong id="naslov-trening">Trening</strong>
-              <small id="opis-trening">Vježbaj protiv botova i biraj si težinu.</small>
+          <span class="navigacijska-stavka__ulaz naslovnica-kartica-ulaz" style="--anim-indeks: 2">
+            <span class="navigacijska-stavka__vizual">
+              <span class="stavka-sadrzaj">
+                <img class="stavka-ikona" src="/ikone/67-zagrijavanje-bot.webp" alt="" width="58" height="58" />
+                <span class="stavka-tekst">
+                  <strong id="naslov-trening">Trening</strong>
+                  <small id="opis-trening">Vježbaj protiv botova i biraj si težinu.</small>
+                </span>
+              </span>
+              <span class="strelica" aria-hidden="true">›</span>
             </span>
           </span>
-          <span class="strelica" aria-hidden="true">›</span>
         </a>
 
         <a
@@ -380,14 +382,18 @@
           data-testid="naslovnica-privatna-soba"
           onclick={() => zabiljeziUmamiDogadjaj('mod-klik', { mod: 'privatna_soba', izvor: 'naslovnica' })}
         >
-          <span class="stavka-sadrzaj">
-            <img class="stavka-ikona" src="/ikone/18-privatna-soba.webp" alt="" width="58" height="58" />
-            <span class="stavka-tekst">
-              <strong id="naslov-privatna">Privatna soba</strong>
-              <small id="opis-privatna">Pozovi ekipu i igrajte po svojim pravilima.</small>
+          <span class="navigacijska-stavka__ulaz naslovnica-kartica-ulaz" style="--anim-indeks: 3">
+            <span class="navigacijska-stavka__vizual">
+              <span class="stavka-sadrzaj">
+                <img class="stavka-ikona" src="/ikone/18-privatna-soba.webp" alt="" width="58" height="58" />
+                <span class="stavka-tekst">
+                  <strong id="naslov-privatna">Privatna soba</strong>
+                  <small id="opis-privatna">Pozovi ekipu i igrajte po svojim pravilima.</small>
+                </span>
+              </span>
+              <span class="strelica" aria-hidden="true">›</span>
             </span>
           </span>
-          <span class="strelica" aria-hidden="true">›</span>
         </a>
 
         <a
@@ -399,80 +405,88 @@
           onclick={() =>
             zabiljeziUmamiDogadjaj('navigacija-klik', { odrediste: 'ljestvice', izvor: 'naslovnica' })}
         >
-          <span class="stavka-sadrzaj">
-            <img class="stavka-ikona" src="/ikone/09-ljestvice.webp" alt="" width="58" height="58" />
-            <span class="stavka-tekst">
-              <strong id="naslov-ljestvice">Ljestvice</strong>
-              <small id="opis-ljestvice" data-testid="naslovnica-ljestvice-status">
-                {#if ljestviceTekst}
-                  <span class="ljestvice-rang">{ljestviceTekst.rang}</span>{ljestviceTekst.ostatak}
-                {:else}
-                  Usporedi se s najboljim igračima!
-                {/if}
-              </small>
-              {#if ljestviceTekst}
-                <span class="sr-only">{ljestviceTekst.aria}</span>
-              {/if}
+          <span class="navigacijska-stavka__ulaz naslovnica-kartica-ulaz" style="--anim-indeks: 4">
+            <span class="navigacijska-stavka__vizual">
+              <span class="stavka-sadrzaj">
+                <img class="stavka-ikona" src="/ikone/09-ljestvice.webp" alt="" width="58" height="58" />
+                <span class="stavka-tekst">
+                  <strong id="naslov-ljestvice">Ljestvice</strong>
+                  <small id="opis-ljestvice" data-testid="naslovnica-ljestvice-status">
+                    {#if ljestviceTekst}
+                      <span class="ljestvice-rang">{ljestviceTekst.rang}</span>{ljestviceTekst.ostatak}
+                    {:else}
+                      Usporedi se s najboljim igračima!
+                    {/if}
+                  </small>
+                  {#if ljestviceTekst}
+                    <span class="sr-only">{ljestviceTekst.aria}</span>
+                  {/if}
+                </span>
+              </span>
+              <span class="strelica" aria-hidden="true">›</span>
             </span>
           </span>
-          <span class="strelica" aria-hidden="true">›</span>
         </a>
       </nav>
 
-      <div class="sporedni-red" bind:this={sporedniRedEl}>
+      <div class="sporedni-red naslovnica-ulaz-sporedni" style="--anim-indeks: 4" bind:this={sporedniRedEl}>
         <nav class="sporedna-navigacija" aria-label="Napredak i pomoć">
           <a
             href="/misije"
-            class="sporedni-precac animacija-pritisak"
+            class="sporedni-precac"
             data-testid="naslovnica-misije"
             aria-label={`Misije, ${misijeAria}`}
             onclick={() =>
               zabiljeziUmamiDogadjaj('navigacija-klik', { odrediste: 'misije', izvor: 'naslovnica' })}
           >
-            <span class="sporedni-precac__ikona">
-              <img src="/ikone/62-misije.webp" alt="" width="48" height="48" />
-              {#if misijeBadge}
-                <span class="sporedni-precac__badge" data-testid="naslovnica-misije-badge" aria-hidden="true"
-                  >{misijeBadge}</span
-                >
-              {/if}
-            </span>
-            <span class="sporedni-precac__tekst">
-              <span class="sporedni-precac__naslov">Misije</span>
-              <span class="sporedni-precac__statistika">
-                <small class="sporedni-precac__podnaslov" data-testid="naslovnica-misije-labela">
-                  <span class="sporedni-precac__broj">{misijeBroj}</span>{' '}
-                  <span class="sporedni-precac__jedinica">{misijeJedinica}</span>
-                </small>
+            <span class="sporedni-precac__vizual">
+              <span class="sporedni-precac__ikona">
+                <img src="/ikone/62-misije.webp" alt="" width="48" height="48" />
+                {#if misijeBadge}
+                  <span class="sporedni-precac__badge" data-testid="naslovnica-misije-badge" aria-hidden="true"
+                    >{misijeBadge}</span
+                  >
+                {/if}
+              </span>
+              <span class="sporedni-precac__tekst">
+                <span class="sporedni-precac__naslov">Misije</span>
+                <span class="sporedni-precac__statistika">
+                  <small class="sporedni-precac__podnaslov" data-testid="naslovnica-misije-labela">
+                    <span class="sporedni-precac__broj">{misijeBroj}</span>{' '}
+                    <span class="sporedni-precac__jedinica">{misijeJedinica}</span>
+                  </small>
+                </span>
               </span>
             </span>
           </a>
           <a
             href="/profil#rijeci"
-            class="sporedni-precac animacija-pritisak"
+            class="sporedni-precac"
             data-testid="naslovnica-kolekcija"
             aria-label={kolekcijaAria}
             onclick={() =>
               zabiljeziUmamiDogadjaj('navigacija-klik', { odrediste: 'kolekcija', izvor: 'naslovnica' })}
           >
-            <span class="sporedni-precac__ikona">
-              <img src="/ikone/08-pravila.webp" alt="" width="48" height="48" />
-            </span>
-            <span class="sporedni-precac__tekst">
-              <span class="sporedni-precac__naslov">Kolekcija</span>
-              <span class="sporedni-precac__statistika">
-                <small class="sporedni-precac__podnaslov" data-testid="naslovnica-kolekcija-labela">
-                  <span class="sporedni-precac__broj">{kolekcijaBrojTekst}</span>{#if kolekcijaJedinica}
-                    {' '}
-                    <span class="sporedni-precac__jedinica">{kolekcijaJedinica}</span>
-                  {/if}
-                </small>
+            <span class="sporedni-precac__vizual">
+              <span class="sporedni-precac__ikona">
+                <img src="/ikone/08-pravila.webp" alt="" width="48" height="48" />
+              </span>
+              <span class="sporedni-precac__tekst">
+                <span class="sporedni-precac__naslov">Kolekcija</span>
+                <span class="sporedni-precac__statistika">
+                  <small class="sporedni-precac__podnaslov" data-testid="naslovnica-kolekcija-labela">
+                    <span class="sporedni-precac__broj">{kolekcijaBrojTekst}</span>{#if kolekcijaJedinica}
+                      {' '}
+                      <span class="sporedni-precac__jedinica">{kolekcijaJedinica}</span>
+                    {/if}
+                  </small>
+                </span>
               </span>
             </span>
           </a>
           <a
             href="/profil#dostignuca"
-            class="sporedni-precac animacija-pritisak"
+            class="sporedni-precac"
             data-testid="naslovnica-dostignuca"
             aria-label={`Dostignuća, ${dostignucaAria}`}
             title={dostignucaTooltip}
@@ -482,22 +496,24 @@
                 izvor: 'naslovnica',
               })}
           >
-            <span class="sporedni-precac__ikona">
-              <img src="/ikone/27-zvjezdica-puna.webp" alt="" width="48" height="48" />
-            </span>
-            <span class="sporedni-precac__tekst">
-              <span class="sporedni-precac__naslov">Dostignuća</span>
-              <span class="sporedni-precac__statistika">
-                <small class="sporedni-precac__podnaslov" data-testid="naslovnica-dostignuca-labela">
-                  <span class="sporedni-precac__broj">{dostignucaBrojTekst}</span>
-                </small>
+            <span class="sporedni-precac__vizual">
+              <span class="sporedni-precac__ikona">
+                <img src="/ikone/27-zvjezdica-puna.webp" alt="" width="48" height="48" />
+              </span>
+              <span class="sporedni-precac__tekst">
+                <span class="sporedni-precac__naslov">Dostignuća</span>
+                <span class="sporedni-precac__statistika">
+                  <small class="sporedni-precac__podnaslov" data-testid="naslovnica-dostignuca-labela">
+                    <span class="sporedni-precac__broj">{dostignucaBrojTekst}</span>
+                  </small>
+                </span>
               </span>
             </span>
           </a>
         </nav>
       </div>
 
-      <div class="brze-postavke-blok" bind:this={brzePostavkeEl}>
+      <div class="brze-postavke-blok naslovnica-ulaz-fade" style="--anim-indeks: 4" bind:this={brzePostavkeEl}>
         <BrzePostavke />
       </div>
     </div>
@@ -625,28 +641,116 @@
     min-width: 0;
   }
 
+  /*
+   * Motion Lab (samo naslovnica): hitbox ostaje na .navigacijska-stavka,
+   * transform/opacity/sjena žive na .navigacijska-stavka__vizual.
+   */
+  .landing {
+    --naslovnica-ulaz-trajanje: 440ms;
+    --naslovnica-ulaz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --naslovnica-stagger-korak: 60ms;
+    --naslovnica-stagger-max: 240ms;
+    --naslovnica-hover-trajanje: 280ms;
+    --naslovnica-press-down: 90ms;
+    --naslovnica-press-up: 200ms;
+  }
+
+  @media (max-width: 699px) {
+    .landing {
+      --naslovnica-stagger-korak: 40ms;
+      --naslovnica-ulaz-trajanje: 400ms;
+    }
+  }
+
+  @keyframes naslovnica-kartica-ulaz {
+    0% {
+      opacity: 0.4;
+      transform: translateY(18px) scale(0.97);
+    }
+    75% {
+      opacity: 1;
+      transform: translateY(-2px) scale(1.01);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes naslovnica-ulaz-profil-kf {
+    from {
+      opacity: 0.55;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes naslovnica-ulaz-sporedni-kf {
+    from {
+      opacity: 0.45;
+      transform: translateY(12px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes naslovnica-ulaz-fade-kf {
+    from {
+      opacity: 0.5;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
   .navigacijska-stavka {
     position: relative;
     width: 100%;
     min-width: 0;
     max-width: 100%;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--boja-plocica-tekst);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    /* Hitbox ne prima transform — izbjegava globalni a:hover opacity feedback. */
+    opacity: 1;
+  }
+
+  /* Ulaz/hover lift odvojen od press transforma na __vizual. */
+  .navigacijska-stavka__ulaz {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    transform-origin: center bottom;
+    transition: transform var(--naslovnica-press-up) var(--naslovnica-ulaz-ease);
+  }
+
+  .navigacijska-stavka__vizual {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
+    width: 100%;
+    min-width: 0;
     padding: var(--padding-stavke);
     border: 1px solid var(--boja-plocica-obrub);
     border-radius: var(--radijus-stavke);
     background: var(--boja-plocica);
     box-shadow: var(--sjena-stavke);
-    color: var(--boja-plocica-tekst);
-    font: inherit;
-    text-decoration: none;
-    cursor: pointer;
+    transform-origin: center bottom;
     transition:
-      transform var(--anim-trajanje-slide) ease,
+      transform var(--naslovnica-press-up) var(--naslovnica-ulaz-ease),
       border-color var(--anim-trajanje-slide) ease,
-      box-shadow var(--anim-trajanje-slide) ease;
+      box-shadow var(--naslovnica-press-up) var(--naslovnica-ulaz-ease);
   }
 
   .stavka-sadrzaj {
@@ -664,6 +768,8 @@
     height: var(--ikona-sporedna);
     object-fit: contain;
     flex-shrink: 0;
+    transform-origin: center center;
+    transition: transform var(--naslovnica-hover-trajanje) var(--naslovnica-ulaz-ease);
   }
 
   .stavka-ikona--primarna {
@@ -800,10 +906,14 @@
     font-weight: 500;
     line-height: 1;
     pointer-events: none;
-    transition: transform var(--anim-trajanje-slide) ease;
+    transition: transform var(--naslovnica-hover-trajanje) var(--naslovnica-ulaz-ease);
   }
 
   .navigacijska-stavka.primarna {
+    color: #1a1815;
+  }
+
+  .navigacijska-stavka.primarna .navigacijska-stavka__vizual {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
     gap: 16px;
@@ -811,7 +921,6 @@
     padding: 20px;
     border-color: transparent;
     background: var(--boja-zuta-krema);
-    color: #1a1815;
   }
 
   .navigacijska-stavka.primarna .stavka-sadrzaj {
@@ -854,7 +963,7 @@
       --font-brza-igra: 24px;
     }
 
-    .navigacijska-stavka.primarna {
+    .navigacijska-stavka.primarna .navigacijska-stavka__vizual {
       grid-template-columns: minmax(0, 1fr) 300px;
       align-items: stretch;
       gap: 24px;
@@ -878,35 +987,96 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .navigacijska-stavka:hover {
+    .navigacijska-stavka:hover,
+    .navigacijska-stavka:hover .navigacijska-stavka__vizual,
+    .sporedni-precac:hover {
+      opacity: 1;
+    }
+
+    .navigacijska-stavka:hover .navigacijska-stavka__vizual {
       border-color: color-mix(in srgb, var(--boja-mint) 55%, var(--boja-plocica-obrub));
       box-shadow: var(--sjena-stavke-hover);
     }
 
-    /* Lift/strelica samo uz UI motion + OS reduced-motion off (ne pregazi reset ispod). */
-    @media (prefers-reduced-motion: no-preference) {
-      :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover {
-        transform: translateY(-2px);
-      }
-
-      :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover .strelica {
-        transform: translateX(3px);
-      }
-    }
-
-    .navigacijska-stavka.primarna:hover {
+    .navigacijska-stavka.primarna:hover .navigacijska-stavka__vizual {
       border-color: transparent;
     }
 
-    .sporedni-precac:hover {
+    @media (prefers-reduced-motion: no-preference) {
+      :global(html:not([data-animacije-sucelja='iskljucene']))
+        .navigacijska-stavka:hover
+        .navigacijska-stavka__ulaz {
+        transform: translateY(-3px);
+      }
+
+      :global(html:not([data-animacije-sucelja='iskljucene']))
+        .navigacijska-stavka:hover
+        .strelica {
+        transform: translateX(4px);
+      }
+
+      :global(html:not([data-animacije-sucelja='iskljucene']))
+        .navigacijska-stavka:hover
+        .stavka-ikona {
+        transform: scale(1.08) rotate(4deg);
+      }
+
+      :global(html:not([data-animacije-sucelja='iskljucene']))
+        .navigacijska-stavka.primarna:hover
+        .stavka-ikona {
+        transform: scale(1.1) rotate(-5deg);
+      }
+
+      :global(html:not([data-animacije-sucelja='iskljucene']))
+        .sporedni-precac:hover
+        .sporedni-precac__ikona
+        img {
+        transform: scale(1.08);
+      }
+    }
+
+    .sporedni-precac:hover .sporedni-precac__vizual {
       color: var(--boja-akcent-tekst);
       background: var(--boja-povrsina-2);
       border-color: color-mix(in srgb, #fff 20%, transparent);
     }
 
-    :global(html[data-tema='svijetla']) .sporedni-precac:hover {
+    :global(html[data-tema='svijetla']) .sporedni-precac:hover .sporedni-precac__vizual {
       background: color-mix(in srgb, var(--boja-mint) 12%, transparent);
       border-color: color-mix(in srgb, var(--boja-mint) 34%, transparent);
+    }
+  }
+
+  /* Fizički press na vizualnom sloju — hitbox miruje. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not([data-animacije-sucelja='iskljucene']))
+      .navigacijska-stavka:active
+      .navigacijska-stavka__vizual {
+      transform: translateY(2px) scale(0.98);
+      box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
+      transition-duration: var(--naslovnica-press-down);
+    }
+
+    :global(html:not([data-animacije-sucelja='iskljucene']))
+      .navigacijska-stavka.primarna:active
+      .stavka-ikona {
+      transform: scale(0.96) rotate(-2deg);
+      transition-duration: var(--naslovnica-press-down);
+    }
+
+    :global(html:not([data-animacije-sucelja='iskljucene']))
+      .sporedni-precac:active
+      .sporedni-precac__vizual {
+      transform: translateY(2px) scale(0.98);
+      transition-duration: var(--naslovnica-press-down);
+    }
+
+    :global(html:not([data-animacije-sucelja='iskljucene']))
+      .sporedni-precac:active
+      .sporedni-precac__ikona
+      img {
+      transform: scale(0.96);
+      transition-duration: var(--naslovnica-press-down);
     }
   }
 
@@ -943,6 +1113,23 @@
   }
 
   .sporedni-precac {
+    display: block;
+    width: 100%;
+    min-height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--boja-tekst-sekundarni);
+    font-family: var(--font-tijelo);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    opacity: 1;
+  }
+
+  .sporedni-precac__vizual {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -954,20 +1141,15 @@
     border-radius: var(--radijus-kontrola);
     background: var(--boja-povrsina);
     border: 1px solid color-mix(in srgb, #fff 14%, transparent);
-    color: var(--boja-tekst-sekundarni);
-    font-family: var(--font-tijelo);
-    font-size: 16px;
-    font-weight: 700;
-    line-height: 1.25;
-    text-align: center;
-    text-decoration: none;
+    transform-origin: center bottom;
     transition:
+      transform var(--naslovnica-press-up) var(--naslovnica-ulaz-ease),
       background-color var(--anim-trajanje-slide) ease,
       border-color var(--anim-trajanje-slide) ease,
       color var(--anim-trajanje-slide) ease;
   }
 
-  :global(html[data-tema='svijetla']) .sporedni-precac {
+  :global(html[data-tema='svijetla']) .sporedni-precac__vizual {
     background: color-mix(in srgb, var(--boja-mint) 7%, transparent);
     border-color: color-mix(in srgb, var(--boja-mint) 26%, transparent);
   }
@@ -1018,6 +1200,45 @@
     width: 36px;
     height: 36px;
     object-fit: contain;
+    transform-origin: center center;
+    transition: transform var(--naslovnica-hover-trajanje) var(--naslovnica-ulaz-ease);
+  }
+
+  /* Ulazi — klase u markupu; backwards fill samo tijekom stagger odgode. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not([data-animacije-sucelja='iskljucene'])) .naslovnica-kartica-ulaz {
+      animation: naslovnica-kartica-ulaz var(--naslovnica-ulaz-trajanje) var(--naslovnica-ulaz-ease) both;
+      animation-delay: min(
+        calc(max(var(--anim-indeks, 0), 0) * var(--naslovnica-stagger-korak)),
+        var(--naslovnica-stagger-max)
+      );
+    }
+
+    :global(html:not([data-animacije-sucelja='iskljucene'])) .naslovnica-ulaz-profil {
+      animation: naslovnica-ulaz-profil-kf 300ms var(--naslovnica-ulaz-ease) both;
+    }
+
+    :global(html:not([data-animacije-sucelja='iskljucene'])) .naslovnica-ulaz-sporedni {
+      animation: naslovnica-ulaz-sporedni-kf 360ms var(--naslovnica-ulaz-ease) both;
+      animation-delay: min(
+        calc(max(var(--anim-indeks, 0), 0) * var(--naslovnica-stagger-korak)),
+        var(--naslovnica-stagger-max)
+      );
+    }
+
+    :global(html:not([data-animacije-sucelja='iskljucene'])) .naslovnica-ulaz-fade {
+      animation: naslovnica-ulaz-fade-kf 300ms var(--naslovnica-ulaz-ease) both;
+      animation-delay: min(
+        calc(max(var(--anim-indeks, 0), 0) * var(--naslovnica-stagger-korak)),
+        var(--naslovnica-stagger-max)
+      );
+    }
+  }
+
+  @media (max-width: 699px) {
+    :global(html:not([data-animacije-sucelja='iskljucene'])) .naslovnica-ulaz-fade {
+      animation: none;
+    }
   }
 
   .sporedni-precac__ikona {
@@ -1211,6 +1432,10 @@
     }
 
     .navigacijska-stavka {
+      height: 100%;
+    }
+
+    .navigacijska-stavka .navigacijska-stavka__vizual {
       min-height: 116px;
       height: 100%;
       box-sizing: border-box;
@@ -1218,6 +1443,10 @@
 
     .navigacijska-stavka.primarna {
       grid-column: 1 / -1;
+      height: auto;
+    }
+
+    .navigacijska-stavka.primarna .navigacijska-stavka__vizual {
       height: auto;
     }
 
@@ -1240,14 +1469,17 @@
     }
 
     .sporedni-precac {
+      font-size: 15px;
+      text-align: left;
+    }
+
+    .sporedni-precac__vizual {
       flex-direction: row;
       align-items: center;
       justify-content: flex-start;
       gap: 10px;
       min-height: 80px;
       padding: 12px 16px;
-      font-size: 15px;
-      text-align: left;
       box-sizing: border-box;
     }
 
@@ -1338,11 +1570,11 @@
       gap: 12px;
     }
 
-    .navigacijska-stavka {
+    .navigacijska-stavka .navigacijska-stavka__vizual {
       min-height: 84px;
     }
 
-    .navigacijska-stavka.primarna {
+    .navigacijska-stavka.primarna .navigacijska-stavka__vizual {
       min-height: 100px;
     }
   }
@@ -1371,7 +1603,7 @@
       margin-bottom: calc(var(--razmak-header-profil) - 14px);
     }
 
-    .navigacijska-stavka:not(.primarna) {
+    .navigacijska-stavka:not(.primarna) .navigacijska-stavka__vizual {
       min-height: 88px;
       box-sizing: border-box;
     }
@@ -1412,13 +1644,16 @@
     }
 
     .sporedni-precac {
+      text-align: left;
+    }
+
+    .sporedni-precac__vizual {
       flex-direction: row;
       align-items: center;
       justify-content: flex-start;
       gap: 10px;
       min-height: 0;
       padding: 10px 12px;
-      text-align: left;
     }
 
     .sporedni-precac__tekst {
@@ -1453,26 +1688,55 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .navigacijska-stavka,
+    .navigacijska-stavka__ulaz,
+    .navigacijska-stavka__vizual,
+    .sporedni-precac__vizual,
+    .stavka-ikona,
     .strelica,
-    .sporedni-precac {
+    .sporedni-precac img {
       transition: none;
     }
 
-    .navigacijska-stavka:hover,
-    .navigacijska-stavka:hover .strelica {
+    .naslovnica-kartica-ulaz,
+    .naslovnica-ulaz-profil,
+    .naslovnica-ulaz-sporedni,
+    .naslovnica-ulaz-fade {
+      animation: none !important;
+    }
+
+    .navigacijska-stavka:hover .navigacijska-stavka__ulaz,
+    .navigacijska-stavka:hover .navigacijska-stavka__vizual,
+    .navigacijska-stavka:hover .strelica,
+    .navigacijska-stavka:hover .stavka-ikona,
+    .sporedni-precac:hover .sporedni-precac__ikona img {
       transform: none;
     }
   }
 
-  :global(html[data-animacije-sucelja='iskljucene']) .navigacijska-stavka {
+  :global(html[data-animacije-sucelja='iskljucene']) .navigacijska-stavka__vizual {
     transition:
       border-color var(--anim-trajanje-slide) ease,
       box-shadow var(--anim-trajanje-slide) ease;
   }
 
-  :global(html[data-animacije-sucelja='iskljucene']) .strelica {
+  :global(html[data-animacije-sucelja='iskljucene']) .sporedni-precac__vizual {
+    transition:
+      background-color var(--anim-trajanje-slide) ease,
+      border-color var(--anim-trajanje-slide) ease,
+      color var(--anim-trajanje-slide) ease;
+  }
+
+  :global(html[data-animacije-sucelja='iskljucene']) .strelica,
+  :global(html[data-animacije-sucelja='iskljucene']) .stavka-ikona,
+  :global(html[data-animacije-sucelja='iskljucene']) .sporedni-precac img {
     transition: none;
+  }
+
+  :global(html[data-animacije-sucelja='iskljucene']) .naslovnica-kartica-ulaz,
+  :global(html[data-animacije-sucelja='iskljucene']) .naslovnica-ulaz-profil,
+  :global(html[data-animacije-sucelja='iskljucene']) .naslovnica-ulaz-sporedni,
+  :global(html[data-animacije-sucelja='iskljucene']) .naslovnica-ulaz-fade {
+    animation: none !important;
   }
 
   :global(html[data-tema='svijetla']) .landing {

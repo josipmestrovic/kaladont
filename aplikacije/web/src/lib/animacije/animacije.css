@@ -144,6 +144,12 @@ html[data-animacije-sucelja='iskljucene']
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /*
+   * Specifičnost mora biti ≥ app.css `button:not(:disabled)` (0,1,1), inače
+   * opacity transition ostaje aktivna na press gumbiima uz OS reduced-motion.
+   */
+  button.animacija-pritisak:not(:disabled),
+  a.animacija-pritisak,
   .animacija-pritisak,
   .animacija-pritisak--unutarnji :is(.header-ikona, .header-avatar, .ikona) {
     transition: none;

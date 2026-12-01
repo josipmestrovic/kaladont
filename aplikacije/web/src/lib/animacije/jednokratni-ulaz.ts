@@ -25,6 +25,16 @@ const aktivniCiklusi = new WeakMap<HTMLElement, Map<string, AktivniZapis>>();
 let sljedeciId = 1;
 
 /**
+ * Svelte scopea @keyframes (`s-xxx-ime`), pa uspoređujemo točan ili sufiksni naziv.
+ * Prazan očekivani / stvarni naziv = prihvati (nepoznati Web Animations zapis).
+ */
+export function animacijaImeOdgovara(stvarno: string | undefined, ocekivano: string): boolean {
+  if (!ocekivano) return true;
+  if (!stvarno) return true;
+  return stvarno === ocekivano || stvarno.endsWith(`-${ocekivano}`);
+}
+
+/**
  * Pokreće jednokratnu ulaznu animaciju na elementu.
  * Ako motion nije dopušten, prilika je potrošena (nema odgode, bez referentnih curenja).
  * Vraća idempotentan cleanup; stari cleanup ne dira novi ciklus na istom elementu+klasi.
@@ -51,11 +61,7 @@ export function pokreniJednokratniUlaz(
 
   const naKraj = (dogadaj: AnimationEvent) => {
     if (dogadaj.target !== element) return;
-    if (
-      opcije.imeAnimacije &&
-      dogadaj.animationName &&
-      dogadaj.animationName !== opcije.imeAnimacije
-    ) {
+    if (!animacijaImeOdgovara(dogadaj.animationName, opcije.imeAnimacije)) {
       return;
     }
     ocisti();
@@ -106,6 +112,19 @@ export function pokreniJednokratniUlaz(
     if (!dopustene) ocisti();
   });
   element.classList.add(opcije.klasa);
+
+  // SSR / brzi frejm: animacija može završiti prije listenera — skini klasu (forwards inače blokira hover).
+  if (typeof element.getAnimations === 'function') {
+    const relevantne = element.getAnimations().filter((animacija) => {
+      const ime = 'animationName' in animacija ? String(animacija.animationName) : '';
+      return animacijaImeOdgovara(ime, opcije.imeAnimacije);
+    });
+    if (relevantne.length > 0) {
+      void Promise.allSettled(relevantne.map((animacija) => animacija.finished)).then(() => {
+        if (!ocisceno) ocisti();
+      });
+    }
+  }
 
   return handle;
 }

@@ -234,6 +234,18 @@ describe('pokreniJednokratniUlaz', () => {
     expect(el.classList.contains('animacija-ulaz')).toBe(true);
   });
 
+  it('prihvaća Svelte-scopano animationName (s-hash-ime)', () => {
+    const el = stvoriElement();
+    pokreniJednokratniUlaz(el, {
+      klasa: 'naslovnica-kartica-ulaz',
+      imeAnimacije: 'naslovnica-kartica-ulaz',
+    });
+    emitirajAnimaciju(el, 'animationend', {
+      animationName: 's-y_bCXRrkrYfP-naslovnica-kartica-ulaz',
+    });
+    expect(el.classList.contains('naslovnica-kartica-ulaz')).toBe(false);
+  });
+
   it('exponira animacijeSuceljaDopustene za gate potrošača', () => {
     expect(typeof animacijeSuceljaDopustene.subscribe).toBe('function');
   });

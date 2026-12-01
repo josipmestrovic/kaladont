@@ -23,7 +23,7 @@ describe('animacija-pritisak CSS ugovor', () => {
       /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak[\s\S]*?transition:\s*none/,
     );
     expect(css).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.animacija-pritisak[\s\S]*?transition:\s*none/,
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?button\.animacija-pritisak:not\(:disabled\)[\s\S]*?transition:\s*none/,
     );
   });
 
