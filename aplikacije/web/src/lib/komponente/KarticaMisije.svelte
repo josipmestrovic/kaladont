@@ -62,7 +62,7 @@
       {#if !dovrsena}
         <button
           type="button"
-          class="gumb-akcija"
+          class="gumb-akcija animacija-pritisak"
           aria-label={`Zamijeni misiju: ${misija.naziv}`}
           title={misija.zamjena.razlog ?? 'Zamijeni misiju'}
           disabled={!zamjenaDostupna || !onZamijeni}

@@ -188,7 +188,9 @@ test('press transition je na baznom selektoru; disabled nema scale', async ({ pa
     };
   });
 
+  expect(mjerenje.transition).toMatch(/opacity/i);
   expect(mjerenje.transition).toMatch(/transform/i);
   expect(mjerenje.transition).toMatch(/0\.1s|100ms/);
+  expect(mjerenje.transition).toMatch(/0\.15s|150ms/);
   expect(mjerenje.disabledTransition).not.toMatch(/transform.*0\.1s|transform.*100ms/i);
 });

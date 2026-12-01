@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
+  import { animacijeSuceljaDopustene } from '$lib/postavke-animacije.js';
   import { odlukaAplikacijskogPovratka } from '$lib/politika-povratka.js';
   import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
   import { prijediNaGostujucuSesiju } from '$lib/identitet.js';
@@ -23,9 +25,14 @@
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import { type AvatarConfigV1 } from 'zajednicko';
 
+  const KLASA_ULAZA_IZBORNIKA = 'animacija-slide';
+  const IME_ANIMACIJE_IZBORNIKA = 'animacija-slide-kf';
+
   let { prethodnaPutanja = null, mozeNaprijed = false } = $props<{ prethodnaPutanja?: string | null; mozeNaprijed?: boolean }>();
   let otvorenIzbornik = $state(false);
   let omotIzbornika: HTMLDivElement | undefined = $state();
+  let panelIzbornika: HTMLDivElement | undefined = $state();
+  let ocistiSlusateljeUlaza: (() => void) | undefined;
   const jeNaslovna = $derived($page.url.pathname === '/');
   const prikaziPovratakNaPocetnu = $derived(!jeNaslovna && prethodnaPutanja !== '/');
   const profil = $derived(stanjeProfila.profil);
@@ -49,13 +56,59 @@
     window.history.forward();
   }
 
+  function ocistiUlazIzbornika() {
+    ocistiSlusateljeUlaza?.();
+    ocistiSlusateljeUlaza = undefined;
+    panelIzbornika?.classList.remove(KLASA_ULAZA_IZBORNIKA);
+  }
+
+  function pokreniUlazIzbornika(panel: HTMLDivElement) {
+    ocistiUlazIzbornika();
+    // Preskočeno zbog postavke/OS = potrošeno; nema odgode za kasniji replay.
+    if (!get(animacijeSuceljaDopustene)) return;
+
+    const zavrsi = (dogadaj: AnimationEvent) => {
+      if (dogadaj.target !== panel) return;
+      if (dogadaj.animationName && dogadaj.animationName !== IME_ANIMACIJE_IZBORNIKA) return;
+      ocistiUlazIzbornika();
+    };
+
+    panel.addEventListener('animationend', zavrsi);
+    panel.addEventListener('animationcancel', zavrsi);
+    ocistiSlusateljeUlaza = () => {
+      panel.removeEventListener('animationend', zavrsi);
+      panel.removeEventListener('animationcancel', zavrsi);
+    };
+    panel.classList.add(KLASA_ULAZA_IZBORNIKA);
+  }
+
   function zatvoriIzbornik() {
+    ocistiUlazIzbornika();
     otvorenIzbornik = false;
   }
 
   function prebaciIzbornik() {
-    otvorenIzbornik = !otvorenIzbornik;
+    if (otvorenIzbornik) zatvoriIzbornik();
+    else otvorenIzbornik = true;
   }
+
+  // One-shot slide pri stvarnom otvaranju; zatvaranje ostaje trenutni unmount.
+  $effect(() => {
+    if (!otvorenIzbornik) {
+      ocistiUlazIzbornika();
+      return;
+    }
+    const panel = panelIzbornika;
+    if (!panel) return;
+    pokreniUlazIzbornika(panel);
+    const odjava = animacijeSuceljaDopustene.subscribe((dopustene) => {
+      if (!dopustene) ocistiUlazIzbornika();
+    });
+    return () => {
+      odjava();
+      ocistiUlazIzbornika();
+    };
+  });
 
   async function odjaviSe() {
     if (!confirm('Jeste li sigurni da se želite odjaviti?')) return;
@@ -126,16 +179,16 @@
       </h1>
     {:else}
       <div class="lijeve-akcije">
-        <button type="button" class="header-akcija" aria-label="Nazad" onclick={vratiSe}>
+        <button type="button" class="header-akcija animacija-pritisak" aria-label="Nazad" onclick={vratiSe}>
           <img class="header-ikona" src="/ikone/03-nazad.webp" alt="" aria-hidden="true" />
         </button>
         {#if prikaziPovratakNaPocetnu}
-          <a href="/" class="header-akcija" aria-label="Početna">
+          <a href="/" class="header-akcija animacija-pritisak" aria-label="Početna">
             <img class="header-ikona" src="/ikone/04-naslovna.webp" alt="" aria-hidden="true" />
           </a>
         {/if}
         {#if mozeNaprijed}
-          <button type="button" class="header-akcija" aria-label="Naprijed" onclick={idiNaprijed}>
+          <button type="button" class="header-akcija animacija-pritisak" aria-label="Naprijed" onclick={idiNaprijed}>
             <img class="header-ikona" src="/ikone/05-naprijed.webp" alt="" aria-hidden="true" />
           </button>
         {/if}
@@ -148,7 +201,7 @@
           <div class="profil-omot" bind:this={omotIzbornika}>
             <button
               type="button"
-              class="profil-gumb"
+              class="profil-gumb animacija-pritisak"
               aria-label={jeNaslovna ? `Izbornik profila: ${profil.nadimak}` : 'Izbornik profila'}
               aria-haspopup="menu"
               aria-expanded={otvorenIzbornik}
@@ -170,8 +223,10 @@
               <div
                 id="profil-izbornik"
                 class="profil-izbornik"
+                bind:this={panelIzbornika}
                 role="menu"
                 aria-label="Profil i račun"
+                data-testid="profil-izbornik"
               >
                 <a
                   href="/profil"

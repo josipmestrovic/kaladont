@@ -101,7 +101,7 @@
     padding: 3px;
     border-radius: var(--radijus-kontrola);
     background: var(--boja-obrub-jaci);
-    transition: background-color 160ms ease;
+    transition: background-color var(--anim-trajanje-slide) ease;
   }
 
   .prekidac span {
@@ -109,7 +109,7 @@
     height: 18px;
     border-radius: 50%;
     background: white;
-    transition: transform 160ms ease;
+    transition: transform var(--anim-trajanje-slide) ease;
   }
 
   input:checked + .prekidac {
@@ -163,5 +163,10 @@
     .prekidac span {
       transition: none;
     }
+  }
+
+  :global(html[data-animacije-sucelja='iskljucene']) .prekidac,
+  :global(html[data-animacije-sucelja='iskljucene']) .prekidac span {
+    transition: none;
   }
 </style>

@@ -15,7 +15,12 @@
   );
 </script>
 
-<a href="/obavijesti" class="sanducic-ikona" aria-label={aria} style={`--sanducic-velicina: ${velicina}px`}>
+<a
+  href="/obavijesti"
+  class="sanducic-ikona animacija-pritisak"
+  aria-label={aria}
+  style={`--sanducic-velicina: ${velicina}px`}
+>
   <img
     class="ikona"
     src={ikonaSrc}

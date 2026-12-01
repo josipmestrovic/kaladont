@@ -8,6 +8,7 @@
 
 :root {
   --anim-trajanje-brzo: 100ms;
+  --anim-trajanje-hover: 150ms;
   --anim-trajanje-standard: 200ms;
   --anim-trajanje-slide: 180ms;
   --anim-trajanje-pop: 300ms;
@@ -75,13 +76,15 @@
 }
 
 /*
- * Press: transition na baznom selektoru (ne samo :active) radi glatkog
- * povratka. Hover transformi ostalih stilova ostaju C03 posao.
+ * Press: eksplicitni propertyji da ne pregaze globalni opacity hover (app.css).
+ * Transition na baznom selektoru radi glatkog povratka nakon :active.
  */
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-animacije-sucelja='iskljucene'])
     .animacija-pritisak:not(:disabled):not([aria-disabled='true']) {
-    transition: transform var(--anim-trajanje-brzo) var(--anim-ease-standard);
+    transition:
+      opacity var(--anim-trajanje-hover) ease,
+      transform var(--anim-trajanje-brzo) var(--anim-ease-standard);
   }
 
   html:not([data-animacije-sucelja='iskljucene'])

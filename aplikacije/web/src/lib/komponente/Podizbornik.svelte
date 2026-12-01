@@ -16,7 +16,13 @@
 
 <nav class="podizbornik" aria-label={ariaLabel}>
   {#each stavke as stavka (stavka.kljuc)}
-    <button type="button" class:aktivno={aktivna === stavka.kljuc} aria-pressed={aktivna === stavka.kljuc} onclick={() => promijeni(stavka.kljuc)}>
+    <button
+      type="button"
+      class="animacija-pritisak"
+      class:aktivno={aktivna === stavka.kljuc}
+      aria-pressed={aktivna === stavka.kljuc}
+      onclick={() => promijeni(stavka.kljuc)}
+    >
       {stavka.naziv}
     </button>
   {/each}

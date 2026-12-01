@@ -36,6 +36,7 @@ Definirani u `aplikacije/web/src/lib/animacije/animacije.css`:
 | Token | Vrijednost |
 |---|---|
 | `--anim-trajanje-brzo` | 100ms |
+| `--anim-trajanje-hover` | 150ms |
 | `--anim-trajanje-standard` | 200ms |
 | `--anim-trajanje-slide` | 180ms |
 | `--anim-trajanje-pop` | 300ms |
@@ -55,8 +56,10 @@ Isti tokeni na desktopu i mobitelu. Ne duplicirati trajanja u komponentama.
 | `.animacija-ulaz` | Jednokratni fade-up (opacity ~0.85→1, translateY 8px→0, 200ms) |
 | `.animacija-stagger` | Isti ulaz + odgoda preko `--anim-indeks` (korak 40ms, max 160ms) |
 | `.animacija-pop` | Nagrade / zvjezdice (scale 0.96 → 1.035 → 1, 300ms) |
-| `.animacija-pritisak` | Feedback na `:active` (scale 0.97, 100ms transition na baznom selektoru); ne na disabled |
-| `.animacija-slide` | Pomoćni elementi (180ms); ne globalno na toastove |
+| `.animacija-pritisak` | Feedback na `:active` (scale 0.97); transition `opacity` (150ms) + `transform` (100ms) da ne pregazi globalni hover |
+| `.animacija-slide` | Pomoćni paneli (180ms); npr. profilni izbornik |
+
+Press klasu stavljati samo na `a`/`button` koji već imaju globalni opacity hover. Ne nametati opacity transition drugim elementima.
 
 Primjer:
 
@@ -116,6 +119,26 @@ Kill switch **ne** forsira `transform: none` ni `opacity: 1`. Elementi zadržava
 Press se aktivira samo uz `prefers-reduced-motion: no-preference` i bez atributa isključenih animacija; transition je na baznom selektoru radi glatkog povratka.
 
 CSS zaštita radi i prije hidratacije (pre-paint u `app.html`).
+
+## C03 — migrirane zajedničke komponente
+
+| Migrirano | Napomena |
+|---|---|
+| PrekidacPostavke / PrekidacTeme / KontrolePristupacnosti | Dekorativni transition 180ms (`--anim-trajanje-slide`); checked `translateX` ostaje funkcionalan |
+| Podizbornik, ProfileTabs | Press na tab gumbe |
+| Header akcije, profil-gumb, SanducicIkona | Press |
+| Profilni izbornik | One-shot `.animacija-slide` pri otvaranju; zatvaranje trenutno |
+| KarticaMisije `.gumb-akcija` | Press samo na zamjenu |
+
+| Namjerno preskočeno | Razlog |
+|---|---|
+| DostignuceKartica | Informativna; ulaz u C05 |
+| AudioKontrola | Slider/mute; bez pressa |
+| ModalIgraj | Legacy, 0 importa |
+| Naslovnica navigacijske kartice | C04 |
+| Gameplay kontrole | Stabilnost #215 |
+
+Prekidači: `html[data-animacije-sucelja='iskljucene']` i reduced motion gase samo transition; ručica i dalje skače u checked položaj.
 
 ## Zabrane
 

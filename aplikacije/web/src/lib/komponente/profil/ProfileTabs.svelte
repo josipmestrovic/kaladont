@@ -13,18 +13,38 @@
 </script>
 
 <nav class="pogled-tabovi" aria-label="Sadržaj profila">
-  <button type="button" class:aktivan={aktivniPogled === 'pregled'} onclick={() => onPromjena('pregled')}>
+  <button
+    type="button"
+    class="animacija-pritisak"
+    class:aktivan={aktivniPogled === 'pregled'}
+    onclick={() => onPromjena('pregled')}
+  >
     Pregled
   </button>
-  <button type="button" class:aktivan={aktivniPogled === 'dostignuca'} onclick={() => onPromjena('dostignuca')}>
+  <button
+    type="button"
+    class="animacija-pritisak"
+    class:aktivan={aktivniPogled === 'dostignuca'}
+    onclick={() => onPromjena('dostignuca')}
+  >
     Dostignuća
   </button>
-  <button type="button" class:aktivan={aktivniPogled === 'rijeci'} onclick={() => onPromjena('rijeci')}>
+  <button
+    type="button"
+    class="animacija-pritisak"
+    class:aktivan={aktivniPogled === 'rijeci'}
+    onclick={() => onPromjena('rijeci')}
+  >
     <span class="puni">Kolekcija riječi</span>
     <span class="kratki">Kolekcija</span>
   </button>
   {#if prikaziAktivnost}
-    <button type="button" class:aktivan={aktivniPogled === 'povijest'} onclick={() => onPromjena('povijest')}>
+    <button
+      type="button"
+      class="animacija-pritisak"
+      class:aktivan={aktivniPogled === 'povijest'}
+      onclick={() => onPromjena('povijest')}
+    >
       Aktivnost
     </button>
   {/if}
