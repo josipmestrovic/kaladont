@@ -742,7 +742,20 @@ export function pokreniSlusateljeIgre(): void {
         stanje.partijaId = p.partijaId;
         stanje.kraj = p;
         stanje.kontekst = p.kontekst ?? stanje.kontekst;
+        stanje.partijaZavrsava = true;
         stanje.statusSpremanja = 'rezultati_spremljeni';
+        stanje.zakljucaniPrikazRezultataOdIso = zakljucajPrikazRezultataDeadline(
+          stanje.zakljucaniPrikazRezultataOdIso,
+          p.prikazRezultataOdIso,
+        );
+        if (!stanje.zavrsniPrijelaz && p.prikazRezultataOdIso && p.plasmani?.length) {
+          stanje.zavrsniPrijelaz = {
+            partijaId: p.partijaId,
+            prikazRezultataOdIso: p.prikazRezultataOdIso,
+            plasmani: p.plasmani,
+          };
+        }
+        // E2E: odmah otkrij konačni ekran (nema čekanja na interval ako rok nije u payloadu).
         stanje.rezultatiPrikazaniPartijaId = p.partijaId;
         oznaciPartijuZavrsenom(p.partijaId);
         if (p.kontekst === 'izazov' && p.izazovSettlement) {

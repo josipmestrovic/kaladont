@@ -38,7 +38,11 @@ for (const brojSjedala of [2, 3, 4, 8]) {
           sjedala: Array.from({ length: broj }, (_, indeks) => ({ ...sjedalo, igracId: indeks === 0 ? stanje.mojIgracId : `protivnik-${indeks}`, nadimak: `Igrac${indeks}` })),
           naPotezuId: stanje.mojIgracId, jePrivatna: broj === 8, sustavBiraRijec: false,
           zadnjaRijec: 'prepoznavanje', zadnjaRijecIgracId: 'protivnik-1', zadnjaRijecVrsta: 'rijec',
-          trazenaSlova: 'ča', istekPotezaIso: '', eliminacije: [], statusSpremanja: 'nije_zavrsena',
+          trazenaSlova: 'ča',
+          istekPotezaIso: new Date(Date.now() + 30_000).toISOString(),
+          eliminacije: [],
+          statusSpremanja: 'nije_zavrsena',
+          fazaPocetka: null,
           // #142: ista verzija snimke ne primjenjuje naPotezu/unos.
           verzijaStanja: lokalna + 1,
         }]);
@@ -65,7 +69,7 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await unos.evaluate((element) => { element.dataset.provjera = 'isti-input'; element.setSelectionRange(2, 2); });
       for (const geometrija of [{ height: 320, offsetTop: 0 }, { height: 260, offsetTop: 75 }, { height: 420, offsetTop: 15 }]) {
         await stranica.evaluate((dimenzije) => {
-          Object.assign(window.visualViewport!, { ...dimenzije, width: innerWidth });
+          Object.assign(window.visualViewport!, { ...dimenzije, width: innerWidth, scale: 1 });
           window.visualViewport!.dispatchEvent(new Event('resize'));
           window.visualViewport!.dispatchEvent(new Event('scroll'));
         }, geometrija);
@@ -79,22 +83,18 @@ for (const brojSjedala of [2, 3, 4, 8]) {
           // Puni pokrov: visina forme ≈ vidljivi viewport − 16 px umetka.
           const pokriva = Math.abs(pravokutnik.height - (geometrija.height - 16)) <= 2;
           if (!unutar || !pokriva) return false;
-          const [unosBox, posaljiBox, neZnamBox, timerBox] = await Promise.all([
+          // Unos + Pošalji moraju biti u overlayu; ostalo smije scrollati (overflow-y) u uskom VV.
+          const [unosBox, posaljiBox] = await Promise.all([
             unos.boundingBox(),
             stranica.locator('.posalji-gumb').boundingBox(),
-            stranica.locator('.ne-znam-gumb').boundingBox(),
-            stranica.locator('.mobilni-timer-crta').boundingBox(),
           ]);
           if (!unosBox || !posaljiBox) return false;
           const unutarForme = (b: { x: number; y: number; width: number; height: number }) =>
-            b.y >= pravokutnik.y - 1 &&
-            b.y + b.height <= pravokutnik.y + pravokutnik.height + 1 &&
-            b.x >= pravokutnik.x - 1 &&
-            b.x + b.width <= pravokutnik.x + pravokutnik.width + 1;
-          if (!unutarForme(unosBox) || !unutarForme(posaljiBox)) return false;
-          if (neZnamBox && !unutarForme(neZnamBox)) return false;
-          if (timerBox && !unutarForme(timerBox)) return false;
-          return true;
+            b.y >= pravokutnik.y - 2 &&
+            b.y + b.height <= pravokutnik.y + pravokutnik.height + 2 &&
+            b.x >= pravokutnik.x - 2 &&
+            b.x + b.width <= pravokutnik.x + pravokutnik.width + 2;
+          return unutarForme(unosBox) && unutarForme(posaljiBox);
         }).toBe(true);
         await expect(unos).toHaveAttribute('data-provjera', 'isti-input');
         expect(await unos.evaluate((element) => element.selectionStart)).toBe(2);

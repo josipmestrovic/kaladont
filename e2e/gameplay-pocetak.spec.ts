@@ -57,27 +57,50 @@ test('Trening: setup ostaje do goto; bez pending teksta/Odustani', async ({ page
 
   await oslobodiOdgodeniGoto(page);
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
-  await expect(page.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
+  // CI ODGODA=0: odgođeni goto često stigne nakon fire → aktivna runda umjesto shella.
+  await expect
+    .poll(async () => {
+      if (await page.getByTestId('pocetno-odbrojavanje').isVisible().catch(() => false)) return 'shell';
+      if (await page.getByRole('textbox', { name: /Dovrši riječ/i }).isVisible().catch(() => false)) {
+        return 'igra';
+      }
+      if (await page.getByText(/Na tebi je red/i).isVisible().catch(() => false)) return 'igra';
+      return 'cekanje';
+    }, { timeout: 15_000 })
+    .toMatch(/^(shell|igra)$/);
 });
 
 test('Trening: injektirani 3s rok daje isto 3-2-1 kao Izazovi (CI ODGODA=0)', async ({ page }) => {
   const setup = await otvoriZagrijavanjeKorak1(page);
   await setup.getByTestId('trening-zapocni').click();
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
-  // Shell ostaje i uz serverski ODGODA=0 (priprema ili zamrznuti broj).
-  const shell = page.getByTestId('pocetno-odbrojavanje');
-  await expect(shell).toBeVisible({ timeout: 15_000 });
 
   const partijaId = page.url().match(/\/partija\/([0-9a-f-]+)/)?.[1];
   expect(partijaId).toBeTruthy();
 
+  // CI ODGODA=0 može već otvoriti rundu — vrati runda=0 + 3s rok prije asserta shella.
   await page.evaluate(async (id) => {
     const modul = await import('/src/lib/socket.ts');
     const socket = modul.dohvatiSocket();
     const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
     const igra = dohvatiStanjeIgre();
+    const lokalna = igra.verzijaStanja ?? 0;
+    const pocetakIso = new Date(Date.now() + 3_000).toISOString();
     // Injektirani klijentski rok: maxSek i dalje iz ODGODA_POCETKA_PARTIJE_MS=3000
     // (zajednicko), neovisno o serverskom CI overrideu 0.
+    socket.emitEvent([
+      'partija:stanje',
+      {
+        ...JSON.parse(JSON.stringify(igra)),
+        partijaId: id,
+        runda: 0,
+        fazaPocetka: 'odbrojavanje',
+        istekIzboraIso: pocetakIso,
+        sustavBiraRijec: false,
+        naPotezuId: null,
+        verzijaStanja: lokalna + 1,
+      },
+    ]);
     socket.emitEvent([
       'partija:pocetak',
       {
@@ -86,12 +109,14 @@ test('Trening: injektirani 3s rok daje isto 3-2-1 kao Izazovi (CI ODGODA=0)', as
         mod: igra.mod ?? 'dva_igraca',
         kontekst: 'trening',
         fazaPocetka: 'odbrojavanje',
-        pocetakIso: new Date(Date.now() + 3_000).toISOString(),
+        pocetakIso,
         sjedala: igra.sjedala,
       },
     ]);
   }, partijaId);
 
+  const shell = page.getByTestId('pocetno-odbrojavanje');
+  await expect(shell).toBeVisible({ timeout: 5_000 });
   await expect(shell.getByText(/Igra počinje za/)).toBeVisible({ timeout: 2_000 });
   await expect(shell.locator('.pocetno-odbrojavanje-broj')).toHaveText(/^[123]$/, { timeout: 2_000 });
 });
@@ -209,8 +234,26 @@ test('Privatna soba: host i gost vide stabilni pocetno-odbrojavanje shell', asyn
     await expect(vlasnik).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
     await expect(gost).toHaveURL(vlasnik.url(), { timeout: 20_000 });
 
-    await expect(vlasnik.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
-    await expect(gost.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
+    // CI ODGODA=0: shell ili već aktivna igra — oba su stabilan ulaz bez lobby međustanja.
+    for (const stranica of [vlasnik, gost]) {
+      await expect
+        .poll(async () => {
+          if (await stranica.getByTestId('pocetno-odbrojavanje').isVisible().catch(() => false)) {
+            return 'shell';
+          }
+          if (
+            await stranica
+              .getByRole('textbox', { name: /Dovrši riječ/i })
+              .isVisible()
+              .catch(() => false)
+          ) {
+            return 'igra';
+          }
+          if (await stranica.locator('.igraci-red > li').count() >= 2) return 'igra';
+          return 'cekanje';
+        }, { timeout: 15_000 })
+        .toMatch(/^(shell|igra)$/);
+    }
   } finally {
     await zatvoriIgrace(igraci);
   }

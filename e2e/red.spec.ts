@@ -1204,8 +1204,14 @@ test('Spremanje rezultata samo kao recovery bez kraja', async ({ browser }) => {
     await stranica.evaluate(async () => {
       const { dohvatiSocket } = await import('/src/lib/socket.ts');
       const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const partijaId = dohvatiStanjeIgre().partijaId;
+      const stanje = dohvatiStanjeIgre();
+      const partijaId = stanje.partijaId;
       if (!partijaId) return;
+      // Recovery UI samo bez terminalnog sažetka — očisti rani prijelaz ako je race već stigao.
+      stanje.kraj = null;
+      stanje.zavrsniPrijelaz = null;
+      stanje.partijaZavrsava = false;
+      stanje.statusSpremanja = 'nije_zavrsena';
       dohvatiSocket().emitEvent([
         'partija:spremanje-rezultata',
         { partijaId, poruka: 'Spremanje rezultata…' },

@@ -44,6 +44,13 @@ COPY --from=builder --chown=kaladont:kaladont /app/aplikacije/web/static/avatari
 RUN mkdir -p /app/podaci/avatari-generirani \
   && chown -R kaladont:kaladont /app/podaci
 
+# Runtime koristi samo `node dist/index.js`. Ukloni globalni npm (cross-spawn 7.0.6
+# u node:alpine imageu — CVE-2026-137199) da Trivy CRITICAL gate ne pada na base image.
+USER root
+RUN rm -rf /usr/local/lib/node_modules/npm \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx
+USER kaladont
+
 LABEL org.opencontainers.image.title="Kaladont"
 LABEL org.opencontainers.image.description="Hrvatska višeigračka igra riječi"
 LABEL org.opencontainers.image.source="https://github.com/josipmestrovic/kaladont"

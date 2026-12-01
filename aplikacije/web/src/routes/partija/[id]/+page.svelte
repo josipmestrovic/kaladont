@@ -2211,11 +2211,12 @@
   });
 
   $effect(() => {
-    // Countdown iz ranog terminalnog stanja (zavrsniPrijelaz / zaključani rok),
-    // ne iz konačnog stanje.kraj — kraj/statusSpremanja smiju stići kasnije bez restarta.
+    // Countdown: zaključani rok / zavrsniPrijelaz; kraj smije ući u effect (inject / kasni
+    // settlement) ali ne restarta rok — odaberiDeadline preferira zaključani.
     const prijelaz = stanje.zavrsniPrijelaz;
     const zakljucani = stanje.zakljucaniPrikazRezultataOdIso;
-    const partijaIdZaRez = prijelaz?.partijaId ?? null;
+    const krajPartijaId = stanje.kraj?.partijaId ?? null;
+    const partijaIdZaRez = prijelaz?.partijaId ?? krajPartijaId ?? null;
     if (!partijaIdZaRez && !zakljucani) return;
     const aktivnaPartijaId = partijaIdZaRez ?? stanje.partijaId;
     if (!aktivnaPartijaId) return;
@@ -2243,7 +2244,7 @@
     const serverskiDeadlineIso = odaberiDeadlineRezultata({
       zakljucaniDeadlineIso: zakljucani,
       prikazRezultataOdIso: prijelaz?.prikazRezultataOdIso ?? null,
-      resultsVisibleAtIso: null,
+      resultsVisibleAtIso: stanje.kraj?.prikazRezultataOdIso ?? null,
     });
     const maxSekRezultata = Math.max(1, Math.ceil(odgodaRezultataMs / 1000));
 
@@ -2265,11 +2266,17 @@
 
     const otkrijRezultate = () => {
       const kraj = stanje.kraj;
+      // Server šalje partija:kraj tek nakon upisa — prisutnost kraja ≡ spremljeno
+      // (E2E inject / race gdje statusSpremanja još nije osvježen).
+      const statusZaOtkrivanje =
+        kraj && kraj.partijaId === aktivnaPartijaId
+          ? 'rezultati_spremljeni'
+          : stanje.statusSpremanja;
       if (
         !smijeOtkritiKonacneRezultate({
           rokIstekao: true,
           imaKraj: Boolean(kraj && kraj.partijaId === aktivnaPartijaId),
-          statusSpremanja: stanje.statusSpremanja,
+          statusSpremanja: statusZaOtkrivanje,
         })
       ) {
         return false;
