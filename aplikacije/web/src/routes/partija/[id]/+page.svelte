@@ -5045,8 +5045,8 @@
     pointer-events: auto;
     border: 1px solid color-mix(in srgb, var(--boja-obrub-jaci) 55%, transparent);
     border-radius: var(--radijus-kontrola);
-    /* Neprozirna podloga bez blur/backdrop-filter sloja (C03 review). */
-    background: color-mix(in srgb, var(--boja-zastor) 78%, rgb(4 14 12 / 98%));
+    /* Potpuno neprozirna solid podloga — bez alpha / color-mix s --boja-zastor. */
+    background: var(--boja-povrsina-3);
     box-shadow: var(--sjena-modal);
     /* Bez ulazne/izlazne animacije — neposredan stabilan prikaz. */
   }
