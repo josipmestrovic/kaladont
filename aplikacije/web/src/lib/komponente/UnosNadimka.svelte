@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiUrl } from '$lib/api-url.js';
   import { osigurajAuthToken } from '$lib/identitet.js';
   import {
-    jeValjanNadimak,
+    kreirajProvjeruDostupnostiNadimka,
+    type StatusNadimka,
+  } from '$lib/nadimak-dostupnost.js';
+  import {
     MAKSIMALNA_DULJINA_NADIMKA,
     MINIMALNA_DULJINA_NADIMKA,
     PORUKA_DOSTUPNOG_NADIMKA,
@@ -11,7 +15,7 @@
     UZORAK_NADIMKA,
   } from 'zajednicko';
 
-  export type StatusNadimka = 'prazno' | 'nevaljan' | 'provjera' | 'dostupan' | 'zauzet' | 'greska';
+  export type { StatusNadimka };
 
   let {
     vrijednost = $bindable(''),
@@ -29,15 +33,33 @@
 
   let status = $state<StatusNadimka>('prazno');
 
-  let generacijaProvjere = 0;
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  let abortController: AbortController | undefined;
-
   function postaviStatus(novi: StatusNadimka): void {
-    const prije = status;
+    const prije = untrack(() => status);
     status = novi;
     if (prije !== novi) onStatusPromjena?.(novi);
   }
+
+  const provjera = kreirajProvjeruDostupnostiNadimka({
+    onStatus: postaviStatus,
+    dohvati: async (nadimak, signal) => {
+      const token = await osigurajAuthToken();
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      const odgovor = await fetch(
+        apiUrl(`/racuni/nadimak-dostupnost?nadimak=${encodeURIComponent(nadimak)}`),
+        {
+          signal,
+          headers: {
+            accept: 'application/json',
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+          },
+        },
+      );
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      const tijelo = (await odgovor.json()) as { ok?: boolean; kod?: string };
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      return { status: odgovor.status, kod: tijelo.kod };
+    },
+  });
 
   const porukaStatusa = $derived.by(() => {
     switch (status) {
@@ -73,71 +95,7 @@
 
   $effect(() => {
     const tekst = vrijednost;
-    clearTimeout(timeoutId);
-    abortController?.abort();
-    abortController = undefined;
-
-    const trimmed = tekst.trim();
-    if (!trimmed) {
-      postaviStatus('prazno');
-      return () => {
-        clearTimeout(timeoutId);
-        abortController?.abort();
-      };
-    }
-
-    if (!jeValjanNadimak(trimmed)) {
-      postaviStatus('nevaljan');
-      return () => {
-        clearTimeout(timeoutId);
-        abortController?.abort();
-      };
-    }
-
-    postaviStatus('provjera');
-    const mojaGeneracija = ++generacijaProvjere;
-
-    timeoutId = setTimeout(() => {
-      void (async () => {
-        const kontroler = new AbortController();
-        abortController = kontroler;
-        try {
-          const token = await osigurajAuthToken();
-          const odgovor = await fetch(
-            apiUrl(`/racuni/nadimak-dostupnost?nadimak=${encodeURIComponent(trimmed)}`),
-            {
-              signal: kontroler.signal,
-              headers: {
-                accept: 'application/json',
-                ...(token ? { authorization: `Bearer ${token}` } : {}),
-              },
-            },
-          );
-          if (mojaGeneracija !== generacijaProvjere) return;
-
-          const tijelo = (await odgovor.json()) as { ok?: boolean; kod?: string; greska?: string };
-          if (!odgovor.ok || tijelo.ok === false) {
-            if (odgovor.status === 409 || tijelo.kod === 'NADIMAK_ZAUZET') {
-              postaviStatus('zauzet');
-            } else if (odgovor.status === 400 || tijelo.kod === 'NEVALJAN_NADIMAK') {
-              postaviStatus('nevaljan');
-            } else {
-              postaviStatus('greska');
-            }
-            return;
-          }
-          postaviStatus('dostupan');
-        } catch {
-          if (kontroler.signal.aborted || mojaGeneracija !== generacijaProvjere) return;
-          postaviStatus('greska');
-        }
-      })();
-    }, 400);
-
-    return () => {
-      clearTimeout(timeoutId);
-      abortController?.abort();
-    };
+    return provjera.obradi(tekst);
   });
 </script>
 
@@ -156,6 +114,11 @@
   />
   {#if porukaStatusa}
     <p class="status {klasaStatusa}" aria-live="polite">{porukaStatusa}</p>
+  {/if}
+  {#if status === 'greska'}
+    <button type="button" class="retry" onclick={() => provjera.ponovi()}>
+      Pokušaj ponovno
+    </button>
   {/if}
 </div>
 
@@ -200,5 +163,18 @@
 
   .status-greska {
     color: var(--boja-poraz-tekst);
+  }
+
+  .retry {
+    align-self: flex-start;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--boja-tekst-naslov);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
   }
 </style>

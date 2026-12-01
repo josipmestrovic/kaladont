@@ -699,6 +699,63 @@ describe('PUT /profil/nadimak', () => {
     expect(konflikt.status).toBe(409);
     await baza.delete(igraci).where(eq(igraci.email, emailDrugog));
   });
+
+  it('konkurentni rename istog nadimka propušta točno jednog', async () => {
+    const sufiks = Date.now().toString(36).slice(-6);
+    const emailA = `rn-a-${sufiks}@example.com`;
+    const emailB = `rn-b-${sufiks}@example.com`;
+    const ciljni = `Share${sufiks}`.slice(0, 12);
+    try {
+      const [regA, regB] = await Promise.all([
+        fetch(`${adresa}/api/racuni/registracija`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: emailA, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: `Aa${sufiks}` }),
+        }),
+        fetch(`${adresa}/api/racuni/registracija`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: emailB, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: `Bb${sufiks}` }),
+        }),
+      ]);
+      const { sesijskiToken: tokenA } = (await regA.json()) as { sesijskiToken: string };
+      const { sesijskiToken: tokenB } = (await regB.json()) as { sesijskiToken: string };
+
+      const [putA, putB] = await Promise.all([
+        fetch(`${adresa}/api/profil/nadimak`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${tokenA}` },
+          body: JSON.stringify({ nadimak: ciljni }),
+        }),
+        fetch(`${adresa}/api/profil/nadimak`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${tokenB}` },
+          body: JSON.stringify({ nadimak: ciljni }),
+        }),
+      ]);
+      expect([putA.status, putB.status].sort((a, b) => a - b)).toEqual([200, 409]);
+    } finally {
+      await baza.delete(igraci).where(eq(igraci.email, emailA));
+      await baza.delete(igraci).where(eq(igraci.email, emailB));
+    }
+  });
+
+  it('odbija rename soft-deleted registriranog računa', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'AktivanRn' }),
+    });
+    const { sesijskiToken, igracId } = (await registracija.json()) as { sesijskiToken: string; igracId: string };
+    await baza.update(igraci).set({ obrisanAt: new Date() }).where(eq(igraci.id, igracId));
+
+    const odgovor = await fetch(`${adresa}/api/profil/nadimak`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${sesijskiToken}` },
+      body: JSON.stringify({ nadimak: 'NoviAktivan' }),
+    });
+    expect(odgovor.status).toBe(401);
+  });
 });
 
 describe('GET /rijeci/top', () => {

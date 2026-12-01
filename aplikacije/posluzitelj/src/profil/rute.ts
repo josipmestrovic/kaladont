@@ -3,7 +3,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
-import { and, asc, desc, eq, gte, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   AKTUALNA_VERZIJA_UVJETA,
@@ -933,13 +933,20 @@ export async function registrirajProfilRute(
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
     const noviNadimak = rezultat.data.nadimak;
 
-    // Gost rename ostaje slobodan (gosti ne rezerviraju jedinstvenost).
+    // Gost rename je slobodan samo dok je red još gost u trenutku upisa.
     if (igrac.vrsta === 'gost') {
-      await baza.update(igraci).set({ nadimak: noviNadimak }).where(eq(igraci.id, igrac.id));
-      return { ok: true, nadimak: noviNadimak };
+      const [gostAzuriran] = await baza
+        .update(igraci)
+        .set({ nadimak: noviNadimak })
+        .where(and(eq(igraci.id, igrac.id), eq(igraci.vrsta, 'gost'), isNull(igraci.obrisanAt)))
+        .returning({ id: igraci.id });
+      if (gostAzuriran) {
+        return { ok: true, nadimak: noviNadimak };
+      }
+      // Konkurentna konverzija gosta → registriran: claim ispod, bez zaobilaženja.
     }
 
-    if (igrac.upravljac !== 'covjek' || igrac.obrisanAt) {
+    if (igrac.upravljac !== 'covjek') {
       return odgovor.code(403).send({ ok: false, greska: 'Promjena nadimka nije dopuštena.' });
     }
 
@@ -949,9 +956,24 @@ export async function registrirajProfilRute(
         if (!claim.ok) {
           throw Object.assign(new Error(claim.status), { claim });
         }
-        await tx.update(igraci).set({ nadimak: noviNadimak }).where(eq(igraci.id, igrac.id));
+        const [azurirani] = await tx
+          .update(igraci)
+          .set({ nadimak: noviNadimak })
+          .where(and(
+            eq(igraci.id, igrac.id),
+            eq(igraci.upravljac, 'covjek'),
+            inArray(igraci.vrsta, ['registriran', 'admin']),
+            isNull(igraci.obrisanAt),
+          ))
+          .returning({ id: igraci.id });
+        if (!azurirani) {
+          throw new Error('RACUN_NEAKTIVAN');
+        }
       });
     } catch (greska) {
+      if (greska instanceof Error && greska.message === 'RACUN_NEAKTIVAN') {
+        return odgovor.code(409).send({ ok: false, greska: 'Promjena nadimka nije uspjela jer se stanje računa promijenilo.' });
+      }
       const claim = (greska as { claim?: { status: string; greska: string } }).claim;
       if (claim?.status === 'NEVALJAN_NADIMAK') {
         return odgovor.code(400).send({ ok: false, kod: claim.status, greska: claim.greska });

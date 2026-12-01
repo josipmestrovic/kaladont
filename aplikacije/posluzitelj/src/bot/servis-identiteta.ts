@@ -11,7 +11,7 @@ import {
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { botovi, izmjeneBotova, igraci, operativnePrimjene, postavkeBotova } from '../baza/shema.js';
-import { jeNadimakSlobodanZaBota, sqlKanonNadimka } from '../racuni/nadimak-servis.js';
+import { jeNadimakSlobodanZaBota, sqlKanonNadimka, sqlUvjetZauzetostiNadimka } from '../racuni/nadimak-servis.js';
 import {
   BROJ_GOSTIJU_FONDA_V5,
   CILJ_AKTIVNIH_FONDA_V5,
@@ -127,7 +127,10 @@ export async function pregledZamjeneFondaBotova() {
     ? await baza.select({ nadimak: igraci.nadimak, igracId: igraci.id, upravljac: igraci.upravljac, kljucSeeda: botovi.kljucSeeda })
         .from(igraci)
         .leftJoin(botovi, eq(botovi.igracId, igraci.id))
-        .where(sql`${sqlKanonNadimka()} in (${sql.join(zeljeniNadimci.map((nadimak) => sql`${kanonizirajNadimak(nadimak)}`), sql`, `)})`)
+        .where(and(
+          sql`${sqlKanonNadimka()} in (${sql.join(zeljeniNadimci.map((nadimak) => sql`${kanonizirajNadimak(nadimak)}`), sql`, `)})`,
+          sqlUvjetZauzetostiNadimka(),
+        ))
       : [];
   const ciljniNadimciKanon = new Set(zeljeniNadimci.map((n) => kanonizirajNadimak(n)));
   const kolizije = zauzetiZeljeni
@@ -142,7 +145,11 @@ export async function pregledZamjeneFondaBotova() {
         kljucSeeda: redak.kljucSeeda,
       }));
   const rezervniZauzet = await baza.select({ nadimak: igraci.nadimak }).from(igraci)
-    .where(sql`${sqlKanonNadimka()} = ${kanonizirajNadimak(REZERVNI_NADIMAK_JAVNOG_FONDA_V5)}`)
+    .leftJoin(botovi, eq(botovi.igracId, igraci.id))
+    .where(and(
+      sql`${sqlKanonNadimka()} = ${kanonizirajNadimak(REZERVNI_NADIMAK_JAVNOG_FONDA_V5)}`,
+      sqlUvjetZauzetostiNadimka(),
+    ))
       .limit(1);
   const planZamjenaKolizija = kolizije.map((kolizija) => ({
     zeljeni: kolizija.nadimak,

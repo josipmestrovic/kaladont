@@ -56,6 +56,21 @@ export async function zakljucajKanonskiNadimak(tx: Tx, kanonski: string): Promis
   await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_NADIMKA}, hashtext(${kanonski}))`);
 }
 
+/** Gosti i soft-delete ne rezerviraju; imenovani botovi i aktivni ljudi/admini da. */
+export function sqlUvjetZauzetostiNadimka() {
+  return sql`(
+    (
+      ${igraci.upravljac} = 'covjek'
+      and ${igraci.vrsta} in ('registriran', 'admin')
+      and ${igraci.obrisanAt} is null
+    )
+    or (
+      ${igraci.upravljac} = 'bot'
+      and ${botovi.tip} = 'imenovani'
+    )
+  )`;
+}
+
 async function nadjiZauzetost(
   izvrsitelj: Izvrsitelj,
   kanonski: string,
@@ -63,17 +78,7 @@ async function nadjiZauzetost(
 ): Promise<boolean> {
   const uvjeti = [
     sql`${sqlKanonNadimka()} = ${kanonski}`,
-    sql`(
-      (
-        ${igraci.upravljac} = 'covjek'
-        and ${igraci.vrsta} in ('registriran', 'admin')
-        and ${igraci.obrisanAt} is null
-      )
-      or (
-        ${igraci.upravljac} = 'bot'
-        and ${botovi.tip} = 'imenovani'
-      )
-    )`,
+    sqlUvjetZauzetostiNadimka(),
   ];
   if (iskljuciIgracId) {
     uvjeti.push(ne(igraci.id, iskljuciIgracId));
