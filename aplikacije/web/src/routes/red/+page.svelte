@@ -130,6 +130,7 @@
     deadlineIso?: string,
   ) {
     dodijeljenaPartijaId = partijaId;
+    stanjeUcitano = true;
     greskaPrijelaza = null;
     prijelazNaPartiju = true;
     napustaRadiPartije = true;
@@ -168,6 +169,7 @@
       return;
     }
     dodijeljenaPartijaId = partijaId;
+    stanjeUcitano = true;
     // Zaustavi matchmaking timeout/retry — reconnect više ne smije red:udji.
     if (cekanjeStanjaTimeout) {
       clearTimeout(cekanjeStanjaTimeout);
@@ -311,6 +313,9 @@
       if (countdown !== null || prijelazNaPartiju || dodijeljenaPartijaId) {
         if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
         cekanjeStanjaTimeout = null;
+        // partija:pocetak može stići prije red:stanje — skeleton ne smije sakriti countdown/recovery.
+        stanjeUcitano = true;
+        stanje = novoStanje;
         return;
       }
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);

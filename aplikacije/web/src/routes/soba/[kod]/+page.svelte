@@ -53,6 +53,12 @@
     idiNaPartiju(partijaId, {
       izvor: 'privatna_soba',
       ...(deadlineIso ? { deadlineIso } : {}),
+      onGreska: () => {
+        // Kao trening/izazovi/red: otključaj Započni nakon neuspjelog/otkazanog goto.
+        jeUPartiji = false;
+        pokretanjeUTijeku = false;
+        obavijest = 'Prijelaz na partiju nije uspio. Možeš ponovno pokušati započeti.';
+      },
     });
   }
 
