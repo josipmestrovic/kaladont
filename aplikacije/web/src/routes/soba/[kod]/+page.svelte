@@ -61,9 +61,9 @@
       izvor: 'privatna_soba',
       ...(deadlineIso ? { deadlineIso } : {}),
       onGreska: () => {
-        // Match već trči — Započni ostaje zaključan preko dodijeljenaPartijaId.
-        // jeUPartiji=false tek SAD (nakon greške): napuštanje lobbyja emitira soba:izadji
-        // (tijekom u_tijeku server ne zatvara sobu vlasniku). Mid-goto i dalje drži jeUPartiji.
+        // Match već trči — Započni zaključan preko dodijeljenaPartijaId.
+        // jeUPartiji=false tek nakon greške (mid-goto i dalje match-safe);
+        // eksplicitni Izađi → onDestroy emitira soba:izadji nakon uspješnog unmounta.
         if (!dodijeljenaPartijaId) return;
         jeUPartiji = false;
         pokretanjeUTijeku = false;
@@ -81,11 +81,10 @@
   function izadjiIzLobbyja() {
     if (izlazakUTijeku) return;
     izlazakUTijeku = true;
-    // Dopusti soba:izadji; ne briši dodijeljenaPartijaId/greskaPrijelaza dok smo još na stranici
-    // (inače Započni oživi prije goto). Uspješan goto unmounta; neuspjeh vrati gumbe.
+    // Stabilni leave: soba:izadji tek u onDestroy nakon uspješnog unmounta.
+    // Rani emit bi orphan-ao SOBA_PREFIX ako goto padne; zato ostajemo subscribed
+    // i zadržavamo recovery lock (Započni ne oživi) dok smo na stranici.
     jeUPartiji = false;
-    const socket = dohvatiSocket();
-    socket.emit('soba:izadji');
     void goto('/').catch(() => {
       izlazakUTijeku = false;
     });
@@ -201,6 +200,8 @@
   });
 
   onDestroy(() => {
+    // Leave samo na unmount kad ne idemo u partiju (Izađi / obični izlaz / recovery).
+    // Mid-goto drži jeUPartiji pa ne emitira; uspješan idiNaPartiju također.
     if (!jeUPartiji) {
       const socket = dohvatiSocket();
       socket.emit('soba:izadji');
