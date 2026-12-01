@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import { animacijeSuceljaDopustene } from '$lib/postavke-animacije.js';
@@ -87,27 +87,29 @@
     otvorenIzbornik = false;
   }
 
-  function prebaciIzbornik() {
-    if (otvorenIzbornik) zatvoriIzbornik();
-    else otvorenIzbornik = true;
-  }
-
-  // One-shot slide pri stvarnom otvaranju; zatvaranje ostaje trenutni unmount.
-  $effect(() => {
-    if (!otvorenIzbornik) {
-      ocistiUlazIzbornika();
+  async function prebaciIzbornik(dogadaj?: MouseEvent) {
+    // Isti click inače bubblea do document listenera i odmah zatvori izbornik.
+    dogadaj?.stopPropagation();
+    if (otvorenIzbornik) {
+      zatvoriIzbornik();
       return;
     }
-    const panel = panelIzbornika;
-    if (!panel) return;
-    pokreniUlazIzbornika(panel);
-    const odjava = animacijeSuceljaDopustene.subscribe((dopustene) => {
+    otvorenIzbornik = true;
+    await tick();
+    if (otvorenIzbornik && panelIzbornika) pokreniUlazIzbornika(panelIzbornika);
+  }
+
+  // Motion-off usred otvorenog panela: skini ulaznu klasu (bez zatvaranja).
+  $effect(() => {
+    if (!otvorenIzbornik) return;
+    return animacijeSuceljaDopustene.subscribe((dopustene) => {
       if (!dopustene) ocistiUlazIzbornika();
     });
-    return () => {
-      odjava();
-      ocistiUlazIzbornika();
-    };
+  });
+
+  // Samo stvarna navigacija zatvara meni — ne $effect na $page (re-run gasi otvaranje).
+  afterNavigate(() => {
+    zatvoriIzbornik();
   });
 
   async function odjaviSe() {
@@ -163,11 +165,6 @@
     };
   });
 
-  // Navigacija zatvara meni (npr. klik na poveznicu unutar izbornika).
-  $effect(() => {
-    void $page.url.pathname;
-    zatvoriIzbornik();
-  });
 </script>
 
 <header class="header" class:header--naslovnica={jeNaslovna}>
@@ -206,7 +203,7 @@
               aria-haspopup="menu"
               aria-expanded={otvorenIzbornik}
               aria-controls="profil-izbornik"
-              onclick={prebaciIzbornik}
+              onclick={(dogadaj) => void prebaciIzbornik(dogadaj)}
             >
               <span class="header-avatar">
                 <Avatar
