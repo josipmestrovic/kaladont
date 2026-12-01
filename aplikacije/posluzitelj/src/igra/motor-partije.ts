@@ -1270,8 +1270,8 @@ export function stvoriUpraviteljPartija(
   }
 
   /**
-   * Prije async DB: snimi rok + plasmane u stol/snimku (bez emitiranja praznog partija:kraj —
-   * bogati kraj i dalje dolazi nakon upisa). Reconnect može poslati privremeni kraj.
+   * Prije async DB: rok + plasmani u snimci (terminalni sažetak).
+   * Ne piši u `rezultatiKraja` — taj cache je samo za konačni spremljeni `partija:kraj`.
    */
   function zabiljeziRaniZavrsniPrijelaz(
     stanje: StanjeStola,
@@ -1280,31 +1280,6 @@ export function stvoriUpraviteljPartija(
   ): void {
     stanje.prikazRezultataOdIso = prikazRezultataOdIso;
     stanje.privremeniPlasmani = plasmani;
-    for (const p of plasmani) {
-      const poruka: KrajPartije = {
-        partijaId: stanje.partijaId,
-        prikazRezultataOdIso,
-        serverVrijemeIso: new Date(sat.sada()).toISOString(),
-        plasmani,
-        mojNoviProsjek: 0,
-        mojRang: null,
-        mojeIskustvo: null,
-        mojaOcjenaIgre: null,
-        bonusOcjenaIgre: 0,
-        novaDostignuca: [],
-        mod: stanje.mod,
-        pravila: stanje.pravila,
-        spojeniDvoboj: stanje.spojeniDvoboj,
-        kontekst: stanje.kontekst,
-        ...(stanje.jePrivatna
-          ? { jePrivatna: true as const, kodSobe: stanje.kodSobe }
-          : {}),
-      };
-      // Samo ako još nema bogatijeg kraja (retry ne smije pregaziti XP).
-      if (!stanje.rezultatiKraja.has(p.igracId)) {
-        stanje.rezultatiKraja.set(p.igracId, poruka);
-      }
-    }
   }
 
   async function zaustavi(): Promise<void> {
@@ -1367,7 +1342,7 @@ export function stvoriUpraviteljPartija(
     stanje.statusSpremanja = 'spremanje_rezultata';
     povecajVerzijuStanja(stanje);
     posaljiStanjeSvima(stanje);
-    // Happy path: rani partija:kraj već nosi prikazRezultataOdIso — bez flasha „Spremanje…”.
+    // Happy path: rani terminalni sažetak (snimka) nosi prikazRezultataOdIso — bez flasha „Spremanje…”.
     // emitirajSpremanjeRezultata samo na retry (dugo / neuspjelo).
     const upisSaCekanjemPoteza = async () => {
       // Najprije osiguraj redak partije — inače in-flight / retry upisi poteza padaju na FK.
@@ -2922,7 +2897,11 @@ export function stvoriUpraviteljPartija(
       (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
       && eliminiranJeCovjek
       && !imaAktivnogCovjeka;
-    const partijaZavrsava = stanje.aktivni.size <= 1 || raniStopBezCovjeka;
+    // Nepovratna odluka o završetku — usklađeno s stvarnim zakljuci u ovoj funkciji /
+    // pozivatelju (≤1 aktivan; rani stop bez preskociNastavak dokaz-puta).
+    const partijaZavrsava =
+      stanje.aktivni.size <= 1
+      || (raniStopBezCovjeka && !opcije?.preskociNastavak);
     const poruka: Eliminacija = {
       igracId,
       plasman,
@@ -4039,24 +4018,25 @@ export function stvoriUpraviteljPartija(
     obradiIsteklePrekide(stanje);
     ponistiCekanjePovratka(stanje, igracId);
     socket.join(SOBA_PARTIJE(stanje.partijaId));
+    // Terminalna snimka nosi prikazRezultataOdIso + privremeniPlasmani + statusSpremanja.
     posaljiStanje(socket);
-    const rezultatKraja = stanje.rezultatiKraja.get(igracId);
     if (stanje.statusSpremanja === 'spremanje_rezultata') {
-      // Recovery: Spremanje samo ako rani kraj još nije u memoriji (npr. stari tok / retry).
-      if (!rezultatKraja) {
+      // Recovery samo uz stvarni retry backoff (neuspio upis) — ne happy-path flash.
+      if (stanje.ponoviZavrsnoSpremanje && stanje.retrySpremanjaHandle) {
         socket.emit('partija:spremanje-rezultata', {
           partijaId: stanje.partijaId,
           poruka: 'Igra je završila. Konačni rezultat se još sprema, pokušavamo ponovno.',
         });
-      }
-      // Reconnect: retrySpremanjaHandle postoji samo dok čekamo backoff (ne dok traje upis).
-      if (stanje.ponoviZavrsnoSpremanje && stanje.retrySpremanjaHandle) {
         sat.otkazi(stanje.retrySpremanjaHandle);
         stanje.retrySpremanjaHandle = null;
         stanje.ponoviZavrsnoSpremanje();
       }
     }
-    if (rezultatKraja) socket.emit('partija:kraj', rezultatKraja);
+    // Konačni partija:kraj tek kad je spremanje gotovo (ne privremeni plasmani).
+    if (stanje.statusSpremanja === 'rezultati_spremljeni') {
+      const rezultatKraja = stanje.rezultatiKraja.get(igracId);
+      if (rezultatKraja) socket.emit('partija:kraj', rezultatKraja);
+    }
   }
 
   function registrirajHandlere(socket: KaladontSocket): void {

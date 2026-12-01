@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { page } from '$app/stores';
   import { beforeNavigate, goto, pushState } from '$app/navigation';
   import { api } from '$lib/api.js';
@@ -15,8 +15,12 @@
     trebaOcistitiStorePriNavigaciji,
   } from '$lib/zavrsene-partije.js';
   import {
+    jeGameplayZavrsen,
+    odaberiDeadlineRezultata,
+    smijeOtkritiKonacneRezultate,
     smijePrikazatiPromatraca,
     smijePrikazatiSpremanje,
+    trebaZavrsniSazetak,
   } from '$lib/zavrsni-prijelaz.js';
   import {
     jeUlazPartijePopstate,
@@ -864,8 +868,18 @@
   }
 
   function pobjednikPartije() {
-    return stanje.kraj?.plasmani.find((igrac) => igrac.plasman === 1) ?? null;
+    const plasmani = stanje.kraj?.plasmani ?? stanje.zavrsniPrijelaz?.plasmani;
+    return plasmani?.find((igrac) => igrac.plasman === 1) ?? null;
   }
+
+  const prikaziZavrsniSazetak = $derived(
+    trebaZavrsniSazetak({
+      partijaZavrsava: stanje.partijaZavrsava,
+      zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+      imaKraj: Boolean(stanje.kraj),
+      prikaziRezultate,
+    }),
+  );
 
   function statusEliminacije(eliminacija: Eliminacija): string {
     const oznake = {
@@ -903,16 +917,29 @@
   const dokaz = $derived(stanje.dokaz);
   // HINT: Bruno koji čeka dokaz NIJE u eliminacije dok cekateljVecIspao=false.
   const jeEliminiran = $derived(stanje.eliminacije.some((e) => e.igracId === stanje.mojIgracId));
-  const cekamDokaz = $derived(
-    fazaDokaza && dokaz !== null && dokaz.cekateljId === stanje.mojIgracId && !dokaz.cekateljVecIspao,
+  const gameplayZavrsen = $derived(
+    jeGameplayZavrsen({
+      partijaZavrsava: stanje.partijaZavrsava,
+      zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+      imaKraj: Boolean(stanje.kraj),
+      statusSpremanja: stanje.statusSpremanja,
+    }),
   );
-  const jaDokazujem = $derived(fazaDokaza && dokaz !== null && dokaz.autorId === stanje.mojIgracId);
+  const cekamDokaz = $derived(
+    fazaDokaza
+      && dokaz !== null
+      && dokaz.cekateljId === stanje.mojIgracId
+      && !dokaz.cekateljVecIspao
+      && !gameplayZavrsen,
+  );
+  const jaDokazujem = $derived(
+    fazaDokaza && dokaz !== null && dokaz.autorId === stanje.mojIgracId && !gameplayZavrsen,
+  );
   const jeNaPotezu = $derived(
     stanje.naPotezuId === stanje.mojIgracId &&
       !jeEliminiran &&
       !stanje.sustavBiraRijec &&
-      !stanje.kraj &&
-      stanje.statusSpremanja === 'nije_zavrsena',
+      !gameplayZavrsen,
   );
   const prikazanaSjedala = $derived(
     izvediLokalniRedSjedala(stanje.sjedala, stanje.mojIgracId),
@@ -946,13 +973,13 @@
     stanje.trenutniStreak >= 20 ? 3 : stanje.trenutniStreak >= 10 ? 2 : 1,
   );
   $effect(() => {
-    const sadaJeNaPotezu = jeNaPotezu && !stanje.ponistenaPoruka && !stanje.sustavBiraRijec && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena';
+    const sadaJeNaPotezu = jeNaPotezu && !stanje.ponistenaPoruka && !stanje.sustavBiraRijec && !gameplayZavrsen;
     if (sadaJeNaPotezu && !prethodnoJeNaPotezu) porukaNaPotezu = 'Na tebi je red.';
     prethodnoJeNaPotezu = sadaJeNaPotezu;
   });
 
   $effect(() => {
-    if (stanje.ponistenaPoruka || stanje.sustavBiraRijec || stanje.kraj || stanje.statusSpremanja !== 'nije_zavrsena') zatvoriIzbornikReakcija();
+    if (stanje.ponistenaPoruka || stanje.sustavBiraRijec || gameplayZavrsen) zatvoriIzbornikReakcija();
   });
 
   let unosInput: HTMLInputElement | null = $state(null);
@@ -1150,7 +1177,7 @@
     odlukaPrikazaRutePartije({
       rutaPartijaId: partijaId,
       stanjePartijaId: stanje.partijaId,
-      krajPartijaId: stanje.kraj?.partijaId,
+      krajPartijaId: stanje.kraj?.partijaId ?? stanje.zavrsniPrijelaz?.partijaId,
       prikaziRezultate,
       poznatoZavrsena: jePartijaPoznatoZavrsena(partijaId),
       partijaNedostupna: stanjeVeze.partijaNedostupna || storeDrugaZivaPartija,
@@ -1737,8 +1764,7 @@
     const trebaBitiZakljucano =
       jeEliminiran ||
       stanje.ponistenaPoruka ||
-      stanje.kraj ||
-      stanje.statusSpremanja !== 'nije_zavrsena' ||
+      gameplayZavrsen ||
       stanje.sustavBiraRijec ||
       !jeNaPotezu;
     if (!trebaBitiZakljucano) return;
@@ -1746,7 +1772,7 @@
     napustiDijalog = false;
     // Ne završavaj aktivni zahtjev samo zbog UI zaključavanja — čisti se na
     // potvrđenom ishodu, kraju partije ili unmountu.
-    if (stanje.kraj || stanje.ponistenaPoruka || stanje.statusSpremanja !== 'nije_zavrsena') {
+    if (gameplayZavrsen || stanje.ponistenaPoruka) {
       kontrolerSlanja.ocisti({ partijaId: stanje.partijaId });
     }
   });
@@ -1787,8 +1813,7 @@
   /** Početno 3-2-1 na stolu (privatna/trening/izazov, ili rani ulazak u javnu). */
   const jePocetnoOdbrojavanje = $derived(
     stanje.runda === 0
-      && !stanje.kraj
-      && stanje.statusSpremanja === 'nije_zavrsena'
+      && !gameplayZavrsen
       && Boolean(stanje.pocetakPartijeIso ?? (stanje.sustavBiraRijec && stanje.istekIzboraIso)),
   );
   const rokPocetnogOdbrojavanja = $derived(
@@ -1796,8 +1821,7 @@
   );
   /** Client Ready waiting shell (Trening/Izazov) — postojeći „Igra počinje…”. */
   const jePripremaPocetka = $derived(
-    !stanje.kraj
-      && stanje.statusSpremanja === 'nije_zavrsena'
+    !gameplayZavrsen
       && cekaClientReady({
         rutaPartijaId: partijaId ?? '',
         stanjePartijaId: stanje.partijaId,
@@ -1961,18 +1985,28 @@
   });
 
   $effect(() => {
-    const kraj = stanje.kraj;
-    if (!kraj) return;
+    // Countdown iz ranog terminalnog stanja (zavrsniPrijelaz / zaključani rok),
+    // ne iz konačnog stanje.kraj — kraj/statusSpremanja smiju stići kasnije bez restarta.
+    const prijelaz = stanje.zavrsniPrijelaz;
+    const zakljucani = stanje.zakljucaniPrikazRezultataOdIso;
+    const partijaIdZaRez = prijelaz?.partijaId ?? null;
+    if (!partijaIdZaRez && !zakljucani) return;
+    const aktivnaPartijaId = partijaIdZaRez ?? stanje.partijaId;
+    if (!aktivnaPartijaId) return;
 
-    if (stanje.rezultatiPrikazaniPartijaId === kraj.partijaId) {
+    if (stanje.rezultatiPrikazaniPartijaId === aktivnaPartijaId) {
       prikaziRezultate = true;
       sekundeDoRezultata = 0;
-      const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
-      const uspjehIzazova = jeIzazov && stanje.izazovTerminal?.status === 'uspjeh';
-      const pobjedaOstalo = !jeIzazov && pobjednikId === stanje.mojIgracId;
-      if ((uspjehIzazova || pobjedaOstalo) && trebaKonfetiRezultata(kraj.partijaId)) {
-        prikaziKonfetiRezultata = true;
-      }
+      untrack(() => {
+        const kraj = stanje.kraj;
+        if (kraj?.partijaId !== aktivnaPartijaId) return;
+        const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
+        const uspjehIzazova = jeIzazov && stanje.izazovTerminal?.status === 'uspjeh';
+        const pobjedaOstalo = !jeIzazov && pobjednikId === stanje.mojIgracId;
+        if ((uspjehIzazova || pobjedaOstalo) && trebaKonfetiRezultata(kraj.partijaId)) {
+          prikaziKonfetiRezultata = true;
+        }
+      });
       return;
     }
 
@@ -1980,28 +2014,52 @@
     const odgodaRezultataMs = odgodaPrikazaRezultataMs(
       stanje.kontekst ?? (jeTrening ? 'trening' : jeIzazov ? 'izazov' : 'javna'),
     );
-    const serverskiDeadlineIso =
-      stanje.izazovTerminal?.resultsVisibleAtIso ?? kraj.prikazRezultataOdIso ?? null;
+    const serverskiDeadlineIso = odaberiDeadlineRezultata({
+      zakljucaniDeadlineIso: zakljucani,
+      prikazRezultataOdIso: prijelaz?.prikazRezultataOdIso ?? null,
+      resultsVisibleAtIso: null,
+    });
     const maxSekRezultata = Math.max(1, Math.ceil(odgodaRezultataMs / 1000));
 
-    // #159: pljesak pobjede lokalnom ljudskom pobjedniku; ne duplirati nakon Kaladonta.
-    // U Izazovima samo uz uspješan izazov — pobjeda partije bez ispunjenih uvjeta ne svira pljesak.
-    const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
-    const pljesakIzazovaOk = !jeIzazov || stanje.izazovTerminal?.status === 'uspjeh';
-    if (pljesakIzazovaOk) {
-      pokusajPljesakPobjede(kraj.partijaId, stanje.mojIgracId, pobjednikId);
-    }
+    let pljesakOdsviren = false;
+    const pokusajPljesak = () => {
+      if (pljesakOdsviren) return;
+      const kraj = stanje.kraj;
+      if (!kraj || kraj.partijaId !== aktivnaPartijaId) return;
+      // #159: pljesak pobjede lokalnom ljudskom pobjedniku; ne duplirati nakon Kaladonta.
+      // U Izazovima samo uz uspješan izazov — pobjeda partije bez ispunjenih uvjeta ne svira pljesak.
+      if (jeIzazov && !stanje.izazovTerminal) return;
+      const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
+      const pljesakIzazovaOk = !jeIzazov || stanje.izazovTerminal?.status === 'uspjeh';
+      if (pljesakIzazovaOk) {
+        pokusajPljesakPobjede(kraj.partijaId, stanje.mojIgracId, pobjednikId);
+      }
+      pljesakOdsviren = true;
+    };
 
     const otkrijRezultate = () => {
+      const kraj = stanje.kraj;
+      if (
+        !smijeOtkritiKonacneRezultate({
+          rokIstekao: true,
+          imaKraj: Boolean(kraj && kraj.partijaId === aktivnaPartijaId),
+          statusSpremanja: stanje.statusSpremanja,
+        })
+      ) {
+        return false;
+      }
+      if (!kraj) return false;
       stanje.rezultatiPrikazaniPartijaId = kraj.partijaId;
       prikaziRezultate = true;
       sekundeDoRezultata = 0;
       pustiAudio('partija-kraj');
+      const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
       const uspjehIzazova = jeIzazov && stanje.izazovTerminal?.status === 'uspjeh';
       const pobjedaOstalo = !jeIzazov && pobjednikId === stanje.mojIgracId;
       if ((uspjehIzazova || pobjedaOstalo) && trebaKonfetiRezultata(kraj.partijaId)) {
         prikaziKonfetiRezultata = true;
       }
+      return true;
     };
 
     // Serverski ISO → zajednički sat. Lokalni rezervni rok nije serverski deadline.
@@ -2015,21 +2073,23 @@
         sadaMonotonicMs: performance.now(),
       });
       if (trenutni.prikazana == null) {
-        otkrijRezultate();
-        return;
+        sekundeDoRezultata = 0;
+        // Ne čitaj kraj/status u sync putu (untrack) — inače dolazak kraja restarta effect/zvukove.
+        if (untrack(() => otkrijRezultate())) return;
+        // Rok istekao, DB još nije gotov — zadrži sažetak na 0; interval čeka kraj.
       }
       if (dijagnostikaAktivna()) {
         zabiljeziKlijentskoOdbrojavanje({
           dogadaj: 'countdown_mount',
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineIso: serverskiDeadlineIso,
         });
       }
       const deadlineMs = Date.parse(serverskiDeadlineIso);
-      if (Number.isFinite(deadlineMs)) {
+      if (Number.isFinite(deadlineMs) && trenutni.prikazana != null) {
         zakaziZvukoveOdbrojavanja({
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineKljuc: serverskiDeadlineIso,
           deadlineMs,
@@ -2037,9 +2097,10 @@
           koristiPomakSata: true,
         });
       }
-      let prikazaniBroj: number | null = null;
+      let prikazaniBroj: number | null = trenutni.prikazana;
       let zadnjiBrojRez: number | null = null;
       const azuriraj = () => {
+        pokusajPljesak();
         const tick = izracunajPrijelazniTick({
           deadlineIso: serverskiDeadlineIso,
           maxSek: maxSekRezultata,
@@ -2054,7 +2115,7 @@
           zadnjiBrojRez = preostalo;
           zabiljeziKlijentskoOdbrojavanje({
             dogadaj: 'tick',
-            partijaId: kraj.partijaId,
+            partijaId: aktivnaPartijaId,
             faza: 'rezultati',
             deadlineIso: serverskiDeadlineIso,
             broj: preostalo,
@@ -2066,21 +2127,21 @@
         }
         if (tick.prikazana != null) {
           const kljuc = kljucOdbrojavanjeTicka({
-            partijaId: kraj.partijaId,
+            partijaId: aktivnaPartijaId,
             faza: 'rezultati',
             deadlineIso: serverskiDeadlineIso,
             sekunda: tick.prikazana,
           });
           if (smijePustitiOdbrojavanjeTick(kljuc)) {
             postaviKontekstAudioOdbrojavanja({
-              partijaId: kraj.partijaId,
+              partijaId: aktivnaPartijaId,
               faza: 'rezultati',
               deadlineIso: serverskiDeadlineIso,
               broj: tick.prikazana,
             });
             try {
               pustiAudio('odbrojavanje-single-count-sound', {
-                partijaId: kraj.partijaId,
+                partijaId: aktivnaPartijaId,
                 faza: 'rezultati',
                 deadlineIso: serverskiDeadlineIso,
                 broj: tick.prikazana,
@@ -2090,14 +2151,17 @@
             }
           }
         }
-        if (tick.prikazana == null) otkrijRezultate();
+        if (tick.prikazana == null) {
+          sekundeDoRezultata = 0;
+          otkrijRezultate();
+        }
       };
       azuriraj();
       const intervalId = setInterval(azuriraj, 250);
       return () => {
         clearInterval(intervalId);
         otkaziZvukoveOdbrojavanja({
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineKljuc: serverskiDeadlineIso,
         });
@@ -2113,11 +2177,11 @@
       sadaWallMs: Date.now(),
     });
     if (trenutniLokalni.prikazana == null) {
-      otkrijRezultate();
-      return;
+      sekundeDoRezultata = 0;
+      if (untrack(() => otkrijRezultate())) return;
     }
     zakaziZvukoveOdbrojavanja({
-      partijaId: kraj.partijaId,
+      partijaId: aktivnaPartijaId,
       faza: 'rezultati',
       deadlineKljuc: lokalniKljuc,
       deadlineMs: rezervniRokRezultataMs,
@@ -2126,6 +2190,7 @@
     });
     let prikazaniBroj: number | null = null;
     const azurirajLokalni = () => {
+      pokusajPljesak();
       const tick = izracunajLokalniPrijelazniTick({
         rokWallMs: rezervniRokRezultataMs!,
         maxSek: maxSekRezultata,
@@ -2136,28 +2201,31 @@
       sekundeDoRezultata = tick.prikazana ?? 0;
       if (tick.prikazana != null) {
         const kljuc = kljucOdbrojavanjeTicka({
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineIso: lokalniKljuc,
           sekunda: tick.prikazana,
         });
         if (smijePustitiOdbrojavanjeTick(kljuc)) {
           pustiAudio('odbrojavanje-single-count-sound', {
-            partijaId: kraj.partijaId,
+            partijaId: aktivnaPartijaId,
             faza: 'rezultati',
             deadlineIso: lokalniKljuc,
             broj: tick.prikazana,
           });
         }
       }
-      if (tick.prikazana == null) otkrijRezultate();
+      if (tick.prikazana == null) {
+        sekundeDoRezultata = 0;
+        otkrijRezultate();
+      }
     };
     azurirajLokalni();
     const intervalId = setInterval(azurirajLokalni, 250);
     return () => {
       clearInterval(intervalId);
       otkaziZvukoveOdbrojavanja({
-        partijaId: kraj.partijaId,
+        partijaId: aktivnaPartijaId,
         faza: 'rezultati',
         deadlineKljuc: lokalniKljuc,
       });
@@ -2990,7 +3058,7 @@
   {#if jeTrening && !prikaziRezultate}
     <TreningMeta pravila={stanje.pravila} profileId={treningProfileId} />
   {/if}
-  {#if !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !stanje.sustavBiraRijec && !fazaDokaza && !jePocetniPrijelaz}
+  {#if !gameplayZavrsen && !stanje.sustavBiraRijec && !fazaDokaza && !jePocetniPrijelaz}
     <div class="mobilni-trazena-iznad">
       {@render karticaTrazenaSlova()}
     </div>
@@ -3008,7 +3076,7 @@
         stanje.kraj !== null &&
         !(jeTrening && jeEliminiran) &&
         pobjednikPartije()?.igracId === sjedalo.igracId}
-      {@const aktivno = !stanje.sustavBiraRijec && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !eliminacija && sjedalo.igracId === stanje.naPotezuId}
+      {@const aktivno = !stanje.sustavBiraRijec && !gameplayZavrsen && !eliminacija && sjedalo.igracId === stanje.naPotezuId}
       <li
         data-igrac-id={sjedalo.igracId}
         class:naPotezu={aktivno}
@@ -3033,7 +3101,7 @@
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
-                  {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                  {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                     <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                   {/if}
                 </span>
@@ -3067,7 +3135,7 @@
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
-                  {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                  {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                     <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                   {/if}
                 </span>
@@ -3125,7 +3193,7 @@
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                 {/key}
-                {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                   <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                 {/if}
               </span>
@@ -3165,7 +3233,7 @@
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, false)} /></span>
                 {/key}
-                {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                   <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                 {/if}
               </span>
@@ -3202,7 +3270,7 @@
     {/each}
   </ul>
   {/if}
-  {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !stanje.kraj}
+  {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
     <section class="trening-neaktivnost" role="status" aria-live="polite">
       <p>Trening će se zatvoriti nakon pet minuta neaktivnosti.</p>
       <button type="button" onclick={nastaviTrening}>Nastavi trening</button>
@@ -3213,65 +3281,31 @@
     {#if stanje.ponistenaPoruka}
       <p class="obavijest-igre" role="alert">{stanje.ponistenaPoruka} <a href="/">Povratak</a></p>
     {/if}
-    {#if stanje.kraj}
-      <div class="zavrsni-sazetak">
+    {#if prikaziZavrsniSazetak}
+      <!-- Jedan stabilan sažetak: bez elim/dokaz copy i bez zamjene tekstova do otkrivanja rezultata. -->
+      <div class="zavrsni-sazetak" data-testid="zavrsni-sazetak">
         {#if jeIzazov}
-          {#if stanje.izazovTerminal?.status === 'uspjeh'}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov uspješno odrađen!</p>
-          {:else if stanje.izazovTerminal?.status === 'tehnicki_prekinuto'}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">
-              Izazov je prekinut zbog tehničke greške. Možeš pokušati ponovno.
-            </p>
-          {:else if stanje.izazovTerminal?.status === 'neuspjeh'}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">
-              {kratkiSazetakNeuspjehaIzazova(stanje.izazovTerminal.reason, odbijenaRijecZaIzazov)}
-            </p>
-            {#if stanje.izazovTerminal.reason === 'nevaljana_rijec'}
-              <p class="sustav-bira-obrazlozenje">Možeš pokušati ponovno.</p>
-            {:else if stanje.izazovTerminal.reason === 'eliminiran' && stanje.eliminacije.at(-1)}
-              <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
-            {/if}
-          {:else if stanje.eliminacije.at(-1)}
-            <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
-          {:else}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
-          {/if}
+          <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
         {:else if jeTrening && jeEliminiran}
           <p class="pobjednik-sazetak">Trening je završen, igrač je eliminiran.</p>
+        {:else if pobjednikPartije()}
+          <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
         {:else}
-          {#if stanje.eliminacije.at(-1)}
-            <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
-          {/if}
-          {#if pobjednikPartije()}
-            <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
-          {:else}
-            <p class="pobjednik-sazetak">Nitko nije pobijedio</p>
-          {/if}
+          <p class="pobjednik-sazetak">Igra je završena.</p>
         {/if}
         <p class="odbrojavanje-najava" aria-live="polite">
           Rezultati za: <strong>{sekundeDoRezultata}</strong>
         </p>
       </div>
     {:else}
-      {#if stanje.partijaZavrsava && stanje.statusSpremanja !== 'spremanje_rezultata'}
-        <!-- Terminalna elim prije raniog kraja: isti sažetak, bez Nove runde / Spremanja. -->
-        <div class="zavrsni-sazetak" aria-live="polite" data-testid="zavrsni-sazetak-prijelaz">
-          {#if stanje.ishodDokazaPoruka}
-            <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
-          {:else if stanje.eliminacije.at(-1)}
-            <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
-          {/if}
-        </div>
-      {:else if smijePrikazatiSpremanje({ imaKraj: Boolean(stanje.kraj), statusSpremanja: stanje.statusSpremanja })}
+      {#if smijePrikazatiSpremanje({
+        imaKraj: Boolean(stanje.kraj),
+        zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+        partijaZavrsava: stanje.partijaZavrsava,
+        statusSpremanja: stanje.statusSpremanja,
+      })}
         <div class="zavrsni-sazetak" aria-live="polite">
-          {#if jeIzazov && stanje.izazovTerminal?.status === 'neuspjeh'}
-            <p class="sustav-bira-obrazlozenje" data-testid="izazov-kraj-sazetak">
-              {kratkiSazetakNeuspjehaIzazova(stanje.izazovTerminal.reason, odbijenaRijecZaIzazov)}
-            </p>
-          {:else if stanje.ishodDokazaPoruka}
-            <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
-          {:else if stanje.eliminacije.at(-1)}
+          {#if stanje.eliminacije.at(-1)}
             <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
           {/if}
           <p class="odbrojavanje-najava">Spremanje rezultata…</p>
@@ -3283,7 +3317,7 @@
           tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
           bind:cekanjeEl={pocetnoCekanjeEl}
         />
-      {:else if stanje.sustavBiraRijec && !stanje.partijaZavrsava}
+      {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
         <div class="sustav-bira-inline" aria-live="polite">
           {#if stanje.ishodDokazaPoruka}
             <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
@@ -3297,7 +3331,7 @@
           {/if}
           <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
         </div>
-      {:else if fazaDokaza && dokaz}
+      {:else if fazaDokaza && dokaz && !gameplayZavrsen}
         <div class="dokaz-zona" aria-live="polite" data-testid="dokaz-zona">
           {#if jaDokazujem}
             <p class="dokaz-naslov">
@@ -3313,13 +3347,13 @@
             </p>
           {/if}
         </div>
-      {:else}
+      {:else if !gameplayZavrsen}
         <div class="desktop-trazena">
           {@render karticaTrazenaSlovaDesktop()}
         </div>
       {/if}
 
-      {#if stanje.statusSpremanja !== 'spremanje_rezultata' && !stanje.sustavBiraRijec}
+      {#if !gameplayZavrsen && !stanje.sustavBiraRijec}
         <form
           class="zona-poteza"
           class:zona-poteza-neaktivna={!jeNaPotezu}
@@ -3496,7 +3530,7 @@
         </form>
       {/if}
     {/if}
-    {#if cekamDokaz && !stanje.ponistenaPoruka && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena'}
+    {#if cekamDokaz && !stanje.ponistenaPoruka}
       <aside class="promatranje-traka dokaz-cekam" aria-live="polite" data-testid="dokaz-cekam">
         <p>Čekaš dokaz. Još nisi ispao.</p>
       </aside>
@@ -3504,6 +3538,7 @@
       jeEliminiran,
       imaKraj: Boolean(stanje.kraj),
       partijaZavrsava: stanje.partijaZavrsava,
+      zavrsniPrijelaz: stanje.zavrsniPrijelaz,
       statusSpremanja: stanje.statusSpremanja,
       ponistena: Boolean(stanje.ponistenaPoruka),
     })}
