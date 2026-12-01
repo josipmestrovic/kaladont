@@ -15,6 +15,14 @@
       } catch {
         /* Tema ostaje zadana i kada preglednik zabrani lokalnu pohranu. */
       }
+      // Animacije sučelja: atribut prije hidratacije da nema flasha neželjenih efekata.
+      try {
+        if (localStorage.getItem('kaladont_animacije_sucelja_v1') === 'false') {
+          document.documentElement.setAttribute('data-animacije-sucelja', 'iskljucene');
+        }
+      } catch {
+        /* Animacije ostaju zadane (uključene) i bez lokalne pohrane. */
+      }
     </script>
     %sveltekit.head%
   </head>

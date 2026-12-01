@@ -50,6 +50,7 @@ Folderi su numerirani redoslijedom čitanja. Novi suradnik kreće od `01-proizvo
 | [vizualni-identitet.md](05-ux-ui/vizualni-identitet.md) | Retro identitet, paleta, tipografija, ton |
 | [tijek-korisnika.md](05-ux-ui/tijek-korisnika.md)       | Korisnički tokovi kroz aplikaciju         |
 | [ekrani.md](05-ux-ui/ekrani.md)                         | Specifikacija svih ekrana                 |
+| [animacije-sucelja.md](05-ux-ui/animacije-sucelja.md)   | Motion tokeni, opt-in obrasci, postavke   |
 | [zvukovi.md](05-ux-ui/zvukovi.md)                       | UX ugovor za suptilne zvukove bez glazbe  |
 
 ### 06 — Razvoj

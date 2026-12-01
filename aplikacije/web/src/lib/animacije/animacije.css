@@ -1,0 +1,103 @@
+/*
+ * Temeljni motion sustav (C02 / #217).
+ * Klase su eksplicitni opt-in. Ulazne klase su one-shot: potrošač skida klasu
+ * nakon animationend da ponovno uključivanje animacija ne replaya elemente.
+ * Ne koristiti backwards/both fill — sadržaj ostaje vidljiv tijekom odgode.
+ */
+
+:root {
+  --anim-trajanje-brzo: 100ms;
+  --anim-trajanje-standard: 200ms;
+  --anim-trajanje-slide: 180ms;
+  --anim-trajanje-pop: 300ms;
+  --anim-stagger-korak: 40ms;
+  --anim-stagger-max: 160ms;
+  --anim-pomak: 8px;
+  --anim-skala-pritisak: 0.97;
+  --anim-ease-ulaz: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --anim-ease-standard: ease-out;
+}
+
+@keyframes animacija-ulaz-kf {
+  from {
+    opacity: 0.85;
+    transform: translateY(var(--anim-pomak));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes animacija-pop-kf {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes animacija-slide-kf {
+  from {
+    opacity: 0.85;
+    transform: translateY(var(--anim-pomak));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animacija-ulaz {
+  animation: animacija-ulaz-kf var(--anim-trajanje-standard) var(--anim-ease-ulaz) 1;
+}
+
+.animacija-stagger {
+  --anim-indeks: 0;
+  animation: animacija-ulaz-kf var(--anim-trajanje-standard) var(--anim-ease-ulaz) 1;
+  animation-delay: min(
+    calc(max(var(--anim-indeks), 0) * var(--anim-stagger-korak)),
+    var(--anim-stagger-max)
+  );
+}
+
+.animacija-pop {
+  animation: animacija-pop-kf var(--anim-trajanje-pop) var(--anim-ease-standard) 1;
+}
+
+.animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
+  transform: scale(var(--anim-skala-pritisak));
+  transition: transform var(--anim-trajanje-brzo) var(--anim-ease-standard);
+}
+
+.animacija-slide {
+  animation: animacija-slide-kf var(--anim-trajanje-slide) var(--anim-ease-ulaz) 1;
+}
+
+html[data-animacije-sucelja='iskljucene'] .animacija-ulaz,
+html[data-animacije-sucelja='iskljucene'] .animacija-stagger,
+html[data-animacije-sucelja='iskljucene'] .animacija-pop,
+html[data-animacije-sucelja='iskljucene'] .animacija-slide,
+html[data-animacije-sucelja='iskljucene'] .animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animacija-ulaz,
+  .animacija-stagger,
+  .animacija-pop,
+  .animacija-slide,
+  .animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

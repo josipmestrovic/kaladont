@@ -4,9 +4,12 @@
   import { api } from '$lib/api.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import {
+    animacijeSuceljaUkljucene,
     animiranaPozadinaUkljucena,
     inicijalizirajAnimacijuPozadine,
+    postaviAnimacijeSucelja,
     postaviAnimiranuPozadinu,
+    smanjenoKretanje,
   } from '$lib/postavke-animacije.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import AudioKontrola from '$lib/komponente/AudioKontrola.svelte';
@@ -38,13 +41,21 @@
   let novaLozinka = $state('');
   let porukaLozinka = $state<string | null>(null);
   let animacijaUkljucena = $state(true);
+  let animacijeSucelja = $state(true);
+  let reducedMotionAktivan = $state(false);
 
   const registriran = jeRegistriranKorisnik();
 
   onMount(() => {
     inicijalizirajAnimacijuPozadine();
-    const odjava = animiranaPozadinaUkljucena.subscribe((v) => {
+    const odjavaPozadine = animiranaPozadinaUkljucena.subscribe((v) => {
       animacijaUkljucena = v;
+    });
+    const odjavaSucelja = animacijeSuceljaUkljucene.subscribe((v) => {
+      animacijeSucelja = v;
+    });
+    const odjavaReduced = smanjenoKretanje.subscribe((v) => {
+      reducedMotionAktivan = v;
     });
     void (async () => {
       try {
@@ -53,7 +64,11 @@
         greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
       }
     })();
-    return () => odjava();
+    return () => {
+      odjavaPozadine();
+      odjavaSucelja();
+      odjavaReduced();
+    };
   });
 
   async function promijeniEmail(e: SubmitEvent) {
@@ -97,15 +112,33 @@
   </section>
 
   <section class="sekcija">
-    <h2>Animirana pozadina</h2>
-    <p class="podtekst">Padajuće riječi na naslovnici</p>
+    <h2>Animacije</h2>
+    <PrekidacPostavke
+      checked={animacijeSucelja}
+      ariaLabel="Animacije sučelja"
+      testId="postavka-animacije-sucelja"
+      onchange={(ukljucen) => postaviAnimacijeSucelja(ukljucen)}
+    >
+      <span class="prekidac-opis">
+        <strong>Animacije sučelja</strong>
+        <span class="podtekst">Animacije stranica, kartica i elemenata sučelja.</span>
+      </span>
+    </PrekidacPostavke>
+    {#if reducedMotionAktivan}
+      <p class="podtekst" data-testid="napomena-reduced-motion">
+        Animacije sučelja trenutačno su isključene zbog postavki uređaja.
+      </p>
+    {/if}
     <PrekidacPostavke
       checked={animacijaUkljucena}
       ariaLabel="Animirana pozadina"
       testId="postavka-animirana-pozadina"
       onchange={(ukljucen) => postaviAnimiranuPozadinu(ukljucen)}
     >
-      <strong>Animirana pozadina</strong>
+      <span class="prekidac-opis">
+        <strong>Animirana pozadina</strong>
+        <span class="podtekst">Padajuće riječi na naslovnici.</span>
+      </span>
     </PrekidacPostavke>
   </section>
 
@@ -215,6 +248,17 @@
     margin: 0;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-sitni);
+  }
+
+  .prekidac-opis {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .prekidac-opis .podtekst {
+    font-weight: 400;
   }
 
   .forma {

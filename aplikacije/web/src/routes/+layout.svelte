@@ -36,7 +36,9 @@
   import { inicijalizirajDijagnostikuMobilnogFokusa } from '$lib/dijagnostika-mobilni-fokus.js';
   import {
     animiranaPozadinaUkljucena,
+    inicijalizirajAnimacijeSucelja,
     inicijalizirajAnimacijuPozadine,
+    postaviSmanjenoKretanje,
   } from '$lib/postavke-animacije.js';
   import { glasUkljucen, inicijalizirajGlas } from '$lib/glasovni-manager.js';
   import {
@@ -237,6 +239,7 @@
     inicijalizirajTemu();
     inicijalizirajFontPostavku();
     inicijalizirajAnimacijuPozadine();
+    inicijalizirajAnimacijeSucelja();
     inicijalizirajGlas();
     inicijalizirajAudio();
     inicijalizirajDijagnostikuOdbrojavanja({ okruzenje: data.okruzenje });
@@ -261,6 +264,7 @@
     };
     const osvjeziReduced = () => {
       reducedMotion = upitReduced.matches;
+      postaviSmanjenoKretanje(upitReduced.matches);
     };
     osvjeziPadajuce();
     osvjeziReduced();

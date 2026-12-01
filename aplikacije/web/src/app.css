@@ -1,3 +1,5 @@
+@import './lib/animacije/animacije.css';
+
 @font-face {
   font-family: 'Inter';
   src: url('/fontovi/inter-latin-ext-400-normal.woff2') format('woff2');
