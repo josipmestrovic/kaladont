@@ -1295,6 +1295,84 @@ describe('Botovi V8 — Shield prioritet i oporavak', () => {
     if (odluka.vrsta === 'rijec') expect(odluka.izPoola).not.toBe(true);
   });
 
+  it('#213 Velemajstor: legalan neiskorišten P1 cajt na CA uvijek bira P1', () => {
+    const konfig = razrijesiProfilBota('velemajstor').konfiguracija;
+    expect(konfig.vjerojatnostAgresivnosti).toBe(1);
+    expect(konfig.vjerojatnostShielda).toBe(1);
+    expect(konfig.prioritetPoolova).toBe('p1_p2');
+
+    // cajt → jt bez Pool1 nastavka = sigurna instant eliminacija; casopis = P2; cara = obična
+    const poolovi = snimkaPoolova([
+      { rijec: 'cajt', kategorija: 'pool_1' },
+      { rijec: 'casopis', kategorija: 'pool_2' },
+    ]);
+    const odluka = odaberiPotez({
+      trazenaSlova: 'ca',
+      kandidati: ['cara'],
+      frekvencijaZa: frek,
+      grupeZa: grupe,
+      brojAktivnih: 2,
+      turnToken: 't-213-ca-p1',
+      pravila: 'klasicni',
+      poolovi,
+      jeIgrivaRijec: igrive('cajt', 'casopis', 'cara'),
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(odluka).toMatchObject({ vrsta: 'rijec', rijec: 'cajt', izPoola: true });
+
+    const odluka3 = odaberiPotez({
+      trazenaSlova: 'ca',
+      kandidati: ['cara'],
+      frekvencijaZa: frek,
+      grupeZa: grupe,
+      brojAktivnih: 3,
+      turnToken: 't-213-ca-p1-3',
+      pravila: 'klasicni',
+      poolovi,
+      jeIgrivaRijec: igrive('cajt', 'casopis', 'cara'),
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(odluka3).toMatchObject({ vrsta: 'rijec', rijec: 'cajt', izPoola: true });
+  });
+
+  it('#213 Velemajstor: nelegalan ili iskorišten P1 cajt pada na dozvoljeni kandidat', () => {
+    const konfig = razrijesiProfilBota('velemajstor').konfiguracija;
+    const poolovi = snimkaPoolova([
+      { rijec: 'cajt', kategorija: 'pool_1' },
+      { rijec: 'casopis', kategorija: 'pool_2' },
+    ]);
+
+    const nelegalan = odaberiPotez({
+      trazenaSlova: 'ca',
+      kandidati: ['cara'],
+      frekvencijaZa: frek,
+      grupeZa: grupe,
+      brojAktivnih: 2,
+      turnToken: 't-213-ca-neleg',
+      pravila: 'klasicni',
+      poolovi,
+      jeIgrivaRijec: igrive('casopis', 'cara'),
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(nelegalan).toMatchObject({ vrsta: 'rijec', rijec: 'casopis', izPoola: true });
+
+    const potrosene = new Set(['imenica:cajt']);
+    const iskorsiten = odaberiPotez({
+      trazenaSlova: 'ca',
+      kandidati: ['cara'],
+      frekvencijaZa: frek,
+      grupeZa: grupe,
+      iskoristeneGrupe: potrosene,
+      brojAktivnih: 2,
+      turnToken: 't-213-ca-iskor',
+      pravila: 'klasicni',
+      poolovi,
+      jeIgrivaRijec: (rijec, pot) => grupe(rijec).every((g) => !pot.has(g)),
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(iskorsiten.vrsta).toBe('rijec');
+    if (iskorsiten.vrsta === 'rijec') {
+      expect(iskorsiten.rijec).not.toBe('cajt');
+      expect(['casopis', 'cara']).toContain(iskorsiten.rijec);
+    }
+  });
+
   it('odbijena pool riječ + prazan obični + druga legalna u poolu', () => {
     const konfig: KonfiguracijaBota = {
       ...konfigBezPropusta,
