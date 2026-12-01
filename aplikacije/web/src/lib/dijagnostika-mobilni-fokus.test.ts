@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   dijagnostikaMobilnogFokusaAktivna,
   inicijalizirajDijagnostikuMobilnogFokusa,
+  oznaciPotezCovjekaZavrsen,
   resetirajDijagnostikuMobilnogFokusaZaTest,
+  resetirajPrviPotezCovjekaZaPartiju,
+  snimiLayoutMobilnogFokusa,
   zabiljeziMobilniFokus,
 } from './dijagnostika-mobilni-fokus.js';
 
@@ -50,5 +53,37 @@ describe('dijagnostika-mobilni-fokus', () => {
     const api = (window as unknown as { __kaladontMobilniFokus?: { status: () => { aktivna: boolean } } })
       .__kaladontMobilniFokus;
     expect(api?.status().aktivna).toBe(true);
+  });
+
+  it('snimiLayout bez opt-ina ne mjeri bounding rectove', () => {
+    inicijalizirajDijagnostikuMobilnogFokusa({ okruzenje: 'development' });
+    const getBoundingClientRect = vi.fn(() => ({ x: 1, y: 2, width: 3, height: 4 }));
+    const el = { getBoundingClientRect } as unknown as Element;
+    expect(snimiLayoutMobilnogFokusa({ forma: el, input: el })).toEqual({});
+    expect(getBoundingClientRect).not.toHaveBeenCalled();
+  });
+
+  it('prviPotezCovjeka se resetira po partiji i gasi tek nakon završetka', () => {
+    ls.set('kaladont_dijagnostika_mobilni_fokus_v1', '1');
+    inicijalizirajDijagnostikuMobilnogFokusa({ okruzenje: 'development' });
+    resetirajPrviPotezCovjekaZaPartiju('p1');
+    zabiljeziMobilniFokus('autofokus_zahtjev');
+    const api = (
+      window as unknown as {
+        __kaladontMobilniFokus?: { izvezi: () => string };
+      }
+    ).__kaladontMobilniFokus;
+    const prvi = JSON.parse(api!.izvezi()) as { zapisi: Array<{ prviPotezCovjeka?: boolean }> };
+    expect(prvi.zapisi.at(-1)?.prviPotezCovjeka).toBe(true);
+
+    oznaciPotezCovjekaZavrsen();
+    zabiljeziMobilniFokus('layout');
+    const drugi = JSON.parse(api!.izvezi()) as { zapisi: Array<{ prviPotezCovjeka?: boolean }> };
+    expect(drugi.zapisi.at(-1)?.prviPotezCovjeka).toBe(false);
+
+    resetirajPrviPotezCovjekaZaPartiju('p2');
+    zabiljeziMobilniFokus('autofokus_zahtjev');
+    const treci = JSON.parse(api!.izvezi()) as { zapisi: Array<{ prviPotezCovjeka?: boolean }> };
+    expect(treci.zapisi.at(-1)?.prviPotezCovjeka).toBe(true);
   });
 });

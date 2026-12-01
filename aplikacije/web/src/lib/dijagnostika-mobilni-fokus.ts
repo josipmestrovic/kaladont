@@ -71,6 +71,7 @@ let ring: ZapisMobilnogFokusa[] = [];
 let apiIzlozen = false;
 let redniUlazak = 0;
 let prviPotezCovjeka = true;
+let dijagnostikaPartijaId: string | null = null;
 
 function procitajOptIn(): boolean {
   if (typeof window === 'undefined') return false;
@@ -124,9 +125,19 @@ export function zabiljeziMobilniFokus(
 }
 
 export function biljeziUlazakUMobilniFokus(): void {
+  if (!dijagnostikaMobilnogFokusaAktivna()) return;
   redniUlazak += 1;
 }
 
+/** Reset zastavice za svaku novu partiju (ne na privremeni flicker jeNaPotezu). */
+export function resetirajPrviPotezCovjekaZaPartiju(partijaId: string | null | undefined): void {
+  if (!partijaId) return;
+  if (partijaId === dijagnostikaPartijaId) return;
+  dijagnostikaPartijaId = partijaId;
+  prviPotezCovjeka = true;
+}
+
+/** Tek nakon stvarnog završetka prvog poteza čovjeka (novi ključ / terminal). */
 export function oznaciPotezCovjekaZavrsen(): void {
   prviPotezCovjeka = false;
 }
@@ -139,6 +150,8 @@ export function snimiLayoutMobilnogFokusa(opcije: {
   timer?: Element | null;
   scrollLock?: boolean;
 }): Partial<ZapisMobilnogFokusa> {
+  // Bez opt-ina nema querySelector / getBoundingClientRect mjerenja.
+  if (!dijagnostikaMobilnogFokusaAktivna()) return {};
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
   return {
     vvHeight: vv?.height,
@@ -254,4 +267,5 @@ export function resetirajDijagnostikuMobilnogFokusaZaTest(): void {
   apiIzlozen = false;
   redniUlazak = 0;
   prviPotezCovjeka = true;
+  dijagnostikaPartijaId = null;
 }

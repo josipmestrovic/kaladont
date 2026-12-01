@@ -38,6 +38,31 @@ export function kljucAutofokusaPoteza(opcije: {
   return `${opcije.partijaId ?? ''}|${opcije.turnToken ?? ''}|${opcije.prefiks}`;
 }
 
+/**
+ * Tehnički gubitak fokusa (remount, reconnect, dijalog, sustavski blur)
+ * ne smije se tretirati kao namjerno zatvaranje tipkovnice.
+ */
+export function jeTehnickiGubitakFokusa(opcije: {
+  zatvaramBezPovijesti: boolean;
+  dijalogOtvoren: boolean;
+  input: HTMLInputElement | null | undefined;
+  relatedTarget: EventTarget | null;
+}): boolean {
+  if (opcije.zatvaramBezPovijesti || opcije.dijalogOtvoren) return true;
+  const input = opcije.input;
+  if (!input || (typeof input.isConnected === 'boolean' && !input.isConnected)) return true;
+  const next = opcije.relatedTarget;
+  if (next && typeof next === 'object') {
+    const zona = typeof input.closest === 'function' ? input.closest('.zona-poteza') : null;
+    if (zona && typeof zona.contains === 'function' && zona.contains(next as Node)) return true;
+    const el = next as { closest?: (s: string) => Element | null };
+    if (typeof el.closest === 'function' && el.closest('[role="dialog"], dialog, .dijalog-overlay')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export type AutofokusPoteza = {
   noviPotez: (kljuc: string) => void;
   /** Isti ključ nakon remounta — ne resetira namjerni blur. */

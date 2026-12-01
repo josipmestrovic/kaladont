@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  jeTehnickiGubitakFokusa,
   kljucAutofokusaPoteza,
   smijePokusatiAutofokus,
   stvoriAutofokusPoteza,
@@ -159,5 +160,63 @@ describe('mobilni-fokus-autofokus', () => {
         input: mockInput(),
       }),
     ).toBe(false);
+  });
+
+  it('isti turnToken nakon otkaza: istiPotez vraća pending, namjerni ostaje', () => {
+    const a = stvoriAutofokusPoteza();
+    const k = kljucAutofokusaPoteza({ partijaId: 'p', turnToken: 't1', prefiks: 'ka' });
+    a.noviPotez(k);
+    a.potrosiRecovery();
+    expect(a.preostaliRecovery()).toBe(1);
+    a.otkazi();
+    expect(a.trebaPokusaj()).toBe(false);
+    a.istiPotez(k);
+    expect(a.trebaPokusaj()).toBe(true);
+    expect(a.preostaliRecovery()).toBe(1);
+
+    a.obiljeziNamjerniBlur();
+    a.otkazi();
+    a.istiPotez(k);
+    expect(a.trebaPokusaj()).toBe(false);
+    expect(a.namjernoZatvoren()).toBe(true);
+  });
+
+  it('razlikuje tehnički blur (remount/dijalog) od namjernog', () => {
+    const connected = {
+      isConnected: true,
+      closest: () => ({ contains: () => false }),
+    } as unknown as HTMLInputElement;
+    expect(
+      jeTehnickiGubitakFokusa({
+        zatvaramBezPovijesti: false,
+        dijalogOtvoren: false,
+        input: connected,
+        relatedTarget: null,
+      }),
+    ).toBe(false);
+    expect(
+      jeTehnickiGubitakFokusa({
+        zatvaramBezPovijesti: false,
+        dijalogOtvoren: false,
+        input: { isConnected: false } as HTMLInputElement,
+        relatedTarget: null,
+      }),
+    ).toBe(true);
+    expect(
+      jeTehnickiGubitakFokusa({
+        zatvaramBezPovijesti: false,
+        dijalogOtvoren: true,
+        input: connected,
+        relatedTarget: null,
+      }),
+    ).toBe(true);
+    expect(
+      jeTehnickiGubitakFokusa({
+        zatvaramBezPovijesti: true,
+        dijalogOtvoren: false,
+        input: connected,
+        relatedTarget: null,
+      }),
+    ).toBe(true);
   });
 });

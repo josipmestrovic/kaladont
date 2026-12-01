@@ -24,8 +24,6 @@ __kaladontMobilniFokus.status()
 copy(__kaladontMobilniFokus.izvezi())  // JSON ring buffer
 ```
 
-Zapisuje relativno vrijeme, partijaId, turnToken, redni ulazak, disabled/ref, focus zahtjev vs `activeElement`, focusin/out, `visualViewport` + `innerHeight` + scrollY + scroll lock, te bounding rect forme, inputa, Pošalji, Ne znam i timera.
+Zapisuje relativno vrijeme, partijaId, turnToken, redni ulazak, `prviPotezCovjeka` (reset po partiji; false tek nakon stvarnog završetka prvog poteza), disabled/ref, focus zahtjev vs `activeElement`, focusin/out, `visualViewport` + `innerHeight` + scrollY + scroll lock, te bounding rect forme, inputa, Pošalji, Ne znam i timera.
 
-## Napomena o blur pozadine
-
-Mobilni fokus koristi jedan `body::before` sloj (`backdrop-filter` ≈ 28px + zatamnjenje), bez animacije i bez `filter`/`backdrop-filter` na ancestoru forme, da fixed pozicioniranje i tipkovnica ostanu stabilni na slabijim Android uređajima.
+Bounding rect mjerenja (`querySelector` / `getBoundingClientRect`) izvršavaju se **samo** dok je dijagnostika aktivna.

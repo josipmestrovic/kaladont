@@ -116,13 +116,16 @@
   } from '$lib/najava-prvog-igraca.js';
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
   import {
+    jeTehnickiGubitakFokusa,
     kljucAutofokusaPoteza,
     smijePokusatiAutofokus,
     stvoriAutofokusPoteza,
   } from '$lib/mobilni-fokus-autofokus.js';
   import {
     biljeziUlazakUMobilniFokus,
+    dijagnostikaMobilnogFokusaAktivna,
     oznaciPotezCovjekaZavrsen,
+    resetirajPrviPotezCovjekaZaPartiju,
     snimiLayoutMobilnogFokusa,
     zabiljeziMobilniFokus,
   } from '$lib/dijagnostika-mobilni-fokus.js';
@@ -1040,15 +1043,27 @@
     const mobitel = window.matchMedia('(max-width: 999px)');
     let okvir = 0;
     let otpustanje = 0;
+    let rafFollowId = 0;
     let zadrziPolozaj = false;
     let pozadinaZakljucana = false;
     let rafFollowPreostalo = 0;
+    let unisten = false;
     const pritisni = () => { zadrziPolozaj = element.classList.contains('mobilni-potez'); };
     const otpusti = () => {
       cancelAnimationFrame(otpustanje);
-      otpustanje = requestAnimationFrame(() => { zadrziPolozaj = false; osvjezi('pointerup'); });
+      otpustanje = requestAnimationFrame(() => {
+        if (unisten) return;
+        zadrziPolozaj = false;
+        osvjezi('pointerup');
+      });
+    };
+    const zaustaviRafFollow = () => {
+      rafFollowPreostalo = 0;
+      cancelAnimationFrame(rafFollowId);
+      rafFollowId = 0;
     };
     const ocisti = () => {
+      zaustaviRafFollow();
       element.classList.remove('mobilni-potez');
       if (!dijalog) uMobilnomFokusu = false;
       for (const svojstvo of ['top', 'left', 'width', 'height', 'max-height']) element.style.removeProperty(svojstvo);
@@ -1057,10 +1072,11 @@
         pozadinaZakljucana = false;
         zabiljeziMobilniFokus('scroll_lock', { scrollLock: false, detalj: 'otkljucaj' });
       }
-      rafFollowPreostalo = 0;
     };
-    const layoutZapisa = () =>
-      snimiLayoutMobilnogFokusa({
+    const layoutZapisa = () => {
+      // Bez aktivne dijagnostike ne radi querySelector / getBoundingClientRect.
+      if (!dijagnostikaMobilnogFokusaAktivna()) return {};
+      return snimiLayoutMobilnogFokusa({
         forma: element,
         input: unosInput,
         gumbPosalji: element.querySelector('.posalji-gumb'),
@@ -1068,9 +1084,11 @@
         timer: element.querySelector('.mobilni-timer-crta'),
         scrollLock: pozadinaZakljucana,
       });
+    };
     const osvjezi = (razlog = 'osvjezi') => {
       cancelAnimationFrame(okvir);
       okvir = requestAnimationFrame(() => {
+        if (unisten) return;
         // #156: tijekom slanja drži overlay i ako input kratko izgubi activeElement.
         const fokusiran =
           dijalog ||
@@ -1125,12 +1143,18 @@
         );
         if (rafFollowPreostalo > 0) {
           rafFollowPreostalo -= 1;
-          requestAnimationFrame(() => osvjezi('raf-follow'));
+          cancelAnimationFrame(rafFollowId);
+          rafFollowId = requestAnimationFrame(() => {
+            if (unisten) return;
+            osvjezi('raf-follow');
+          });
         }
       });
     };
     if (!dijalog) osvjeziMobilniFokus = () => osvjezi('effect');
-    const dimenzije = new ResizeObserver(() => osvjezi('resize-observer'));
+    const dimenzije = new ResizeObserver(() => {
+      if (!unisten) osvjezi('resize-observer');
+    });
     dimenzije.observe(element);
     const naFocusIn = () => {
       zabiljeziMobilniFokus('focusin', {
@@ -1165,8 +1189,10 @@
     });
     osvjezi('mount');
     return { destroy() {
+      unisten = true;
       cancelAnimationFrame(okvir);
       cancelAnimationFrame(otpustanje);
+      zaustaviRafFollow();
       dimenzije.disconnect();
       element.removeEventListener('focusin', naFocusIn);
       element.removeEventListener('focusout', naFocusOut);
@@ -1260,8 +1286,11 @@
   }
 
   $effect(() => {
+    resetirajPrviPotezCovjekaZaPartiju(stanje.partijaId);
+  });
+
+  $effect(() => {
     if (!jeNaPotezu || gameplayZavrsen) {
-      korisnikJeFokusiraoUnos = false;
       porukaPoteza = null;
       odbijenaNepostojecaRijec = null;
       iskoristenaRijec = null;
@@ -1272,16 +1301,17 @@
         clearTimeout(odbijanjeGumbaTimeout);
         odbijanjeGumbaTimeout = null;
       }
+      // Privremeni flicker jeNaPotezu: zadrži ocekivano + namjerni/korisnik status za isti ključ.
       autofokusPoteza.otkazi();
-      ocekivaniAutofokusPartijaId = null;
-      ocekivaniAutofokusTurnToken = null;
       if (gameplayZavrsen) {
+        korisnikJeFokusiraoUnos = false;
+        ocekivaniAutofokusPartijaId = null;
+        ocekivaniAutofokusTurnToken = null;
+        if (zadnjiKljucOciscenogUnosa) oznaciPotezCovjekaZavrsen();
         zabiljeziMobilniFokus('terminal_otkaz', {
           partijaId: stanje.partijaId ?? undefined,
           gameplayZavrsen: true,
         });
-      } else {
-        oznaciPotezCovjekaZavrsen();
       }
       if (mobilniZaslon()) {
         if (zastitaPovijesti === 'fokus') spustiFokusNaIgruBezPovijesti();
@@ -1301,6 +1331,9 @@
       prefiks: prefiksRijeci,
     });
     if (kljucPoteza === zadnjiKljucOciscenogUnosa) {
+      // Isti turnToken nakon remounta / privremenog !jeNaPotezu — obnovi očekivano.
+      ocekivaniAutofokusPartijaId = stanje.partijaId;
+      ocekivaniAutofokusTurnToken = stanje.turnToken;
       autofokusPoteza.istiPotez(kljucPoteza);
       if (autofokusPoteza.trebaPokusaj()) {
         zakaziAutofokus('isti-potez-remount');
@@ -1334,6 +1367,7 @@
       }
       return;
     }
+    if (zadnjiKljucOciscenogUnosa) oznaciPotezCovjekaZavrsen();
     zadnjiKljucOciscenogUnosa = kljucPoteza;
     unosNastavkaRijeci = '';
     korisnikJeFokusiraoUnos = false;
@@ -3622,7 +3656,7 @@
                     korisnikJeFokusiraoUnos = true;
                     if (mobilniZaslon()) osigurajZastituPovijesti('fokus');
                   }}
-                  onblur={() => {
+                  onblur={(event) => {
                     // #161: tijekom validacije ne dopusti gubitak fokusa (iOS spušta tipkovnicu).
                     if (jeNaPotezu && slanjeUTijeku && !gameplayZavrsen) {
                       queueMicrotask(() => {
@@ -3632,8 +3666,15 @@
                       });
                       return;
                     }
-                    // Namjerno zatvaranje tipkovnice / blur — bez auto-recovery na istom potezu.
-                    if (jeNaPotezu && !gameplayZavrsen && !zatvaramFokusBezPovijesti) {
+                    const tehnicki = jeTehnickiGubitakFokusa({
+                      zatvaramBezPovijesti: zatvaramFokusBezPovijesti,
+                      dijalogOtvoren: neZnamDijalog,
+                      input: unosInput,
+                      relatedTarget: event.relatedTarget,
+                    });
+                    // Namjerno zatvaranje tipkovnice — ne auto-recovery na istom potezu.
+                    // Remount / reconnect / dijalog = tehnički blur, zadrži recovery.
+                    if (jeNaPotezu && !gameplayZavrsen && !tehnicki) {
                       autofokusPoteza.obiljeziNamjerniBlur();
                       zabiljeziMobilniFokus('namjerni_blur', {
                         partijaId: stanje.partijaId ?? undefined,
@@ -3644,7 +3685,8 @@
                     if (
                       mobilniZaslon() &&
                       zastitaPovijesti === 'fokus' &&
-                      !zatvaramFokusBezPovijesti
+                      !zatvaramFokusBezPovijesti &&
+                      !tehnicki
                     ) {
                       ignorirajSljedeciPopstate = true;
                       zastitaPovijesti = 'igra';
@@ -4988,17 +5030,6 @@
     pointer-events: none;
     user-select: none;
   }
-  /* Blur pozadine na ::before bodyja — ne filter na ancestoru forme (containing block). */
-  :global(body.mobilni-fokus-pozadina)::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: 1050;
-    pointer-events: none;
-    background: rgb(4 14 12 / 0.42);
-    -webkit-backdrop-filter: blur(28px) saturate(0.65);
-    backdrop-filter: blur(28px) saturate(0.65);
-  }
   .zona-poteza:global(.mobilni-potez) {
     position: fixed;
     z-index: 1100;
@@ -5014,10 +5045,10 @@
     pointer-events: auto;
     border: 1px solid color-mix(in srgb, var(--boja-obrub-jaci) 55%, transparent);
     border-radius: var(--radijus-kontrola);
-    /* Neprozirnija podloga: sadržaj forme ostaje oštar; blur je na body::before. */
+    /* Neprozirna podloga bez blur/backdrop-filter sloja (C03 review). */
     background: color-mix(in srgb, var(--boja-zastor) 78%, rgb(4 14 12 / 98%));
     box-shadow: var(--sjena-modal);
-    /* Bez ulazne animacije — neposredan stabilan prikaz (C03). */
+    /* Bez ulazne/izlazne animacije — neposredan stabilan prikaz. */
   }
   :global(.mobilni-potez) .mobilni-zaglavlje {
     position: relative;
