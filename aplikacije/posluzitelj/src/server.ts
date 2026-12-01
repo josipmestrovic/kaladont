@@ -1083,6 +1083,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     if (zatvoreno) return;
     zatvoreno = true;
     clearInterval(cistacNepotvrdjenih);
+    clearInterval(cistacAuthZapisa);
     clearInterval(cistacSanducica);
     clearInterval(cistacGostIzazova);
     zatvoriNadzor();

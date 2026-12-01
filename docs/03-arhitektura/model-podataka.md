@@ -149,7 +149,11 @@ Trajni OIDC subjekt (`provider` = `google`) vezan uz igrača. UNIQUE(`provider`,
 
 ### registracije_na_cekanju
 
-Privremena pending registracija (`metoda` email|google, TTL 24 h od `stvoren`). Status eksplicitno: `aktivna` | `potrosena` | `opozvana` | `istekla`. Snimak inicijalne sesije: `inicijalna_sesija_vrsta` + ID-ovi (FK na `sesije`/`igraci` ON DELETE SET NULL; vrsta i snimljeni ID-ovi ostaju kao dokaz). Jedinstvenost aktivnog emaila: advisory lock + servisna provjera (bez partial unique s `now()`). CHECK metode: email ⇒ lozinka + email; google ⇒ `provider_subject`, bez lozinke. Resend ne produžuje `istice`. Atomic consume: jedan `UPDATE … RETURNING` (hash + preglednik + istice + status + `potroseno_at IS NULL`).
+Privremena pending registracija (`metoda` email|google, TTL 24 h od `stvoren`). Status eksplicitno: `aktivna` | `potrosena` | `opozvana` | `istekla`. Snimak inicijalne sesije: `inicijalna_sesija_vrsta` + ID-ovi (FK na `sesije`/`igraci` ON DELETE SET NULL; vrsta ostaje kao dokaz). Jedinstvenost aktivnog emaila: **`pg_advisory_xact_lock` + opoziv + INSERT u istoj transakciji** (bez partial unique s `now()`).
+
+Konflikt pri novom unosu istog emaila: aktivni **verificirani** pending drugog preglednika se **ne** opoziva — servis baca `KonfliktVerificiranogPendinga` (`KONFLIKT_VERIFICIRANOG_PENDINGA`); C03 prikazuje kontrolirani restart / „dovrši postojeći tok”. Nepotvrđeni pending (bilo koji preglednik) ili verificirani isti preglednik smiju se zamijeniti.
+
+CHECK metode vrijedi za `status = aktivna`; neaktivni redovi smiju biti scrubani. Pri prijelazu u `potrosena` / `opozvana` / `istekla` odmah se brišu `email`, `lozinka_hash`, `potvrda_email_token_hash`, `provider_subject`. Cleanup zatim briše neaktivne ljuske nakon 1 dana (ne 7 dana s tajnama). Resend (`rotirajPotvrduEmaila`) je atomski UPDATE (status, expiry, browser, nepotvrđenost) i **ne** produžuje `istice`. Atomic consume: jedan `UPDATE … RETURNING`.
 
 ### oauth_transakcije
 
@@ -157,7 +161,7 @@ Kratkotrajna OAuth transakcija (TTL 15 min). `state_hash` unique; **`pkce_verifi
 
 ### autentikacijski_handoff
 
-Jednokratni browser-bound handoff (TTL 5 min) nakon OIDC/email toka — bez Kaladont bearera. `tip_ishoda` + `referenca_vrsta`/`referenca_id` uz CHECK konzistentnosti (npr. `prijavljen` ⇒ `igrac`).
+Jednokratni browser-bound handoff (TTL 5 min) nakon OIDC/email toka — bez Kaladont bearera. `tip_ishoda` + `referenca_vrsta`/`referenca_id` uz CHECK konzistentnosti (npr. `prijavljen` ⇒ `igrac`). Snimak inicijalne sesije (`inicijalna_sesija_vrsta` + id-ovi **bez FK**) razlikuje tok bez bindinga (`vrsta IS NULL` → `nije_trazeno`) od nestale/opozvane sesije (`nedostaje_ili_opozvano`). Živi `sesija_id` FK je opcionalan (SET NULL). Revalidacija odbija soft-delete i botove.
 
 Konfiguracija: `GOOGLE_AUTH_OMOGUCEN` default `false`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` smiju biti prazni dok je flag off. Cleanup (`auth-ciscenje`) ne dira igrače, sesije ni provider identitete.
 

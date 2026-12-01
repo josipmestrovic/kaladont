@@ -34,8 +34,10 @@ CREATE TABLE IF NOT EXISTS "registracije_na_cekanju" (
   CONSTRAINT "chk_registracije_na_cekanju_metoda" CHECK ("metoda" IN ('email', 'google')),
   CONSTRAINT "chk_registracije_na_cekanju_sesija_vrsta" CHECK ("inicijalna_sesija_vrsta" IN ('gost', 'registriran')),
   CONSTRAINT "chk_registracije_na_cekanju_status" CHECK ("status" IN ('aktivna', 'potrosena', 'opozvana', 'istekla')),
+  -- Aktivni redovi moraju imati konzistentna polja metode; neaktivni smiju biti scrubani (bez lozinke/emaila).
   CONSTRAINT "chk_registracije_na_cekanju_metoda_polja" CHECK (
-    ("metoda" = 'email' AND "email" IS NOT NULL AND "lozinka_hash" IS NOT NULL AND "provider_subject" IS NULL)
+    ("status" <> 'aktivna')
+    OR ("metoda" = 'email' AND "email" IS NOT NULL AND "lozinka_hash" IS NOT NULL AND "provider_subject" IS NULL)
     OR ("metoda" = 'google' AND "provider_subject" IS NOT NULL AND "lozinka_hash" IS NULL)
   ),
   CONSTRAINT "fk_registracije_na_cekanju_sesija" FOREIGN KEY ("inicijalna_sesija_id") REFERENCES "sesije"("id") ON DELETE SET NULL,
@@ -74,6 +76,10 @@ CREATE TABLE IF NOT EXISTS "autentikacijski_handoff" (
   "token_hash" text NOT NULL,
   "preglednik_hash" text NOT NULL,
   "sesija_id" uuid,
+  -- Snimak bindinga bez FK: ostaje i kad je živa sesija obrisana (razlikuje „nije traženo” od „opozvano”).
+  "inicijalna_sesija_vrsta" text,
+  "inicijalna_sesija_id" uuid,
+  "inicijalni_igrac_id" uuid,
   "tip_ishoda" text NOT NULL,
   "referenca_vrsta" text NOT NULL,
   "referenca_id" uuid NOT NULL,
@@ -98,6 +104,18 @@ CREATE TABLE IF NOT EXISTS "autentikacijski_handoff" (
     OR ("tip_ishoda" IN ('potrebno_dovrsavanje_registracije', 'potrebna_potvrda_emaila') AND "referenca_vrsta" = 'registracija_na_cekanju')
     OR ("tip_ishoda" = 'potrebno_povezivanje' AND "referenca_vrsta" = 'igrac')
     OR ("tip_ishoda" = 'istekao_ili_neuspjesan')
+  ),
+  CONSTRAINT "chk_autentikacijski_handoff_inicijalna_sesija" CHECK (
+    (
+      "inicijalna_sesija_vrsta" IS NULL
+      AND "inicijalna_sesija_id" IS NULL
+      AND "inicijalni_igrac_id" IS NULL
+    )
+    OR (
+      "inicijalna_sesija_vrsta" IN ('gost', 'registriran')
+      AND "inicijalna_sesija_id" IS NOT NULL
+      AND "inicijalni_igrac_id" IS NOT NULL
+    )
   ),
   CONSTRAINT "fk_autentikacijski_handoff_sesija" FOREIGN KEY ("sesija_id") REFERENCES "sesije"("id") ON DELETE SET NULL
 );

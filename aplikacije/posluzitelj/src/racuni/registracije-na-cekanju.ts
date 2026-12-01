@@ -16,9 +16,33 @@ type Izvrsitelj = Pick<Tx, 'execute' | 'insert' | 'select' | 'update'>;
 /** Odvojena klasa od zaključavanja nadimaka. */
 export const KLASA_ZAKLJUCAVANJA_PENDING_EMAILA = 1_784_120_341;
 
-export async function zakljucajPendingEmail(email: string, izvrsitelj: Izvrsitelj): Promise<void> {
-  await izvrsitelj.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_PENDING_EMAILA}, hashtext(${email}))`);
+/**
+ * Samo unutar stvarnog `baza.transaction` / proslijeđenog `tx`.
+ * `pg_advisory_xact_lock` izvan TX traje samo jednu naredbu i ne štiti INSERT.
+ */
+export async function zakljucajPendingEmail(email: string, tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_PENDING_EMAILA}, hashtext(${email}))`);
 }
+
+/** Aktivna verificirana pending registracija već postoji u drugom pregledniku. */
+export class KonfliktVerificiranogPendinga extends Error {
+  readonly kod = 'KONFLIKT_VERIFICIRANOG_PENDINGA' as const;
+
+  constructor(readonly postojeciId: string) {
+    super(
+      'Za ovaj email već postoji aktivna verificirana registracija na čekanju u drugom pregledniku. Dovrši taj tok ili pričekaj istek.',
+    );
+    this.name = 'KonfliktVerificiranogPendinga';
+  }
+}
+
+/** Briše osjetljive privremene podatke čim red više nije aktivan. */
+const OSJETLJIVA_PENDING_POLJA = {
+  email: null,
+  lozinkaHash: null,
+  potvrdaEmailTokenHash: null,
+  providerSubject: null,
+} as const;
 
 export interface UlazNoveRegistracijeNaCekanju {
   preglednikToken: string;
@@ -32,32 +56,66 @@ export interface UlazNoveRegistracijeNaCekanju {
   emailPotvrdjen?: boolean;
 }
 
-export async function stvoriRegistracijuNaCekanju(ulaz: UlazNoveRegistracijeNaCekanju, izvrsitelj: Izvrsitelj = baza) {
+async function opozoviIScrubajAktivne(
+  tx: Izvrsitelj,
+  uvjeti: ReturnType<typeof and>,
+): Promise<void> {
+  await tx
+    .update(registracijeNaCekanju)
+    .set({ status: 'opozvana', ...OSJETLJIVA_PENDING_POLJA })
+    .where(uvjeti);
+}
+
+async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
   const token = generirajOpaqueToken(PREFIKS_PENDING);
   const potvrdaToken =
     ulaz.metoda === 'email' && !ulaz.emailPotvrdjen ? generirajOpaqueToken(PREFIKS_PENDING) : null;
   const sada = new Date();
   const istice = new Date(sada.getTime() + TTL_PENDING_EMAIL_MS);
+  const preglednikHash = hashirajOpaqueToken(ulaz.preglednikToken);
 
   if (ulaz.metoda === 'email' && ulaz.email) {
-    await zakljucajPendingEmail(ulaz.email, izvrsitelj);
-    await izvrsitelj
-      .update(registracijeNaCekanju)
-      .set({ status: 'opozvana' })
+    await zakljucajPendingEmail(ulaz.email, tx);
+
+    const aktivni = await tx
+      .select({
+        id: registracijeNaCekanju.id,
+        preglednikHash: registracijeNaCekanju.preglednikHash,
+        emailPotvrdjen: registracijeNaCekanju.emailPotvrdjen,
+      })
+      .from(registracijeNaCekanju)
       .where(
         and(
           eq(registracijeNaCekanju.email, ulaz.email),
           eq(registracijeNaCekanju.status, 'aktivna'),
           gt(registracijeNaCekanju.istice, sada),
+          isNull(registracijeNaCekanju.potrosenoAt),
         ),
       );
+
+    for (const postojeci of aktivni) {
+      if (postojeci.emailPotvrdjen && postojeci.preglednikHash !== preglednikHash) {
+        throw new KonfliktVerificiranogPendinga(postojeci.id);
+      }
+    }
+
+    // Nepotvrđeni (bilo koji preglednik) ili verificirani isti preglednik → zamjena.
+    await opozoviIScrubajAktivne(
+      tx,
+      and(
+        eq(registracijeNaCekanju.email, ulaz.email),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, sada),
+        isNull(registracijeNaCekanju.potrosenoAt),
+      ),
+    );
   }
 
-  const [red] = await izvrsitelj
+  const [red] = await tx
     .insert(registracijeNaCekanju)
     .values({
       tokenHash: hashirajOpaqueToken(token),
-      preglednikHash: hashirajOpaqueToken(ulaz.preglednikToken),
+      preglednikHash,
       metoda: ulaz.metoda,
       email: ulaz.email ?? null,
       emailPotvrdjen: ulaz.emailPotvrdjen ?? false,
@@ -74,6 +132,15 @@ export async function stvoriRegistracijuNaCekanju(ulaz: UlazNoveRegistracijeNaCe
     .returning();
 
   return { red, token, potvrdaEmailToken: potvrdaToken };
+}
+
+/**
+ * Lock + opoziv konflikata + INSERT uvijek u jednoj stvarnoj DB transakciji.
+ * Ako pozivatelj već ima `tx`, koristi ga; inače otvara novu.
+ */
+export async function stvoriRegistracijuNaCekanju(ulaz: UlazNoveRegistracijeNaCekanju, tx?: Tx) {
+  if (tx) return stvoriUnutarTx(ulaz, tx);
+  return baza.transaction((novaTx) => stvoriUnutarTx(ulaz, novaTx));
 }
 
 export async function dohvatiAktivnuRegistracijuPoTokenu(
@@ -97,30 +164,33 @@ export async function dohvatiAktivnuRegistracijuPoTokenu(
   return red ?? null;
 }
 
-/** Resend rotira confirmation token; ne produžuje `istice`. */
-export async function rotirajPotvrduEmaila(id: string, izvrsitelj: Izvrsitelj = baza) {
+/**
+ * Atomski resend: rotira confirmation token uz status/expiry/browser/nepotvrđenost.
+ * Ne produžuje `istice`. Brojač: SQL `+ 1`, ne read-modify-write.
+ */
+export async function rotirajPotvrduEmaila(
+  id: string,
+  preglednikToken: string,
+  izvrsitelj: Izvrsitelj = baza,
+) {
   const potvrdaToken = generirajOpaqueToken(PREFIKS_PENDING);
-  const [postojeci] = await izvrsitelj
-    .select({ broj: registracijeNaCekanju.ponovnoSlanjeBroj })
-    .from(registracijeNaCekanju)
+  const [red] = await izvrsitelj
+    .update(registracijeNaCekanju)
+    .set({
+      potvrdaEmailTokenHash: hashirajOpaqueToken(potvrdaToken),
+      ponovnoSlanjeBroj: sql`${registracijeNaCekanju.ponovnoSlanjeBroj} + 1`,
+      ponovnoSlanjeAt: new Date(),
+    })
     .where(
       and(
         eq(registracijeNaCekanju.id, id),
         eq(registracijeNaCekanju.status, 'aktivna'),
         gt(registracijeNaCekanju.istice, new Date()),
         isNull(registracijeNaCekanju.potrosenoAt),
+        eq(registracijeNaCekanju.preglednikHash, hashirajOpaqueToken(preglednikToken)),
+        eq(registracijeNaCekanju.emailPotvrdjen, false),
       ),
     )
-    .limit(1);
-  if (!postojeci) return null;
-  const [red] = await izvrsitelj
-    .update(registracijeNaCekanju)
-    .set({
-      potvrdaEmailTokenHash: hashirajOpaqueToken(potvrdaToken),
-      ponovnoSlanjeBroj: postojeci.broj + 1,
-      ponovnoSlanjeAt: new Date(),
-    })
-    .where(eq(registracijeNaCekanju.id, id))
     .returning();
   return red ? { red, potvrdaEmailToken: potvrdaToken } : null;
 }
@@ -144,7 +214,11 @@ export async function potrosiRegistracijuNaCekanju(opcije: {
 
   const [red] = await izvrsitelj
     .update(registracijeNaCekanju)
-    .set({ potrosenoAt: new Date(), status: 'potrosena' })
+    .set({
+      potrosenoAt: new Date(),
+      status: 'potrosena',
+      ...OSJETLJIVA_PENDING_POLJA,
+    })
     .where(and(...uvjeti))
     .returning();
   return red ?? null;
@@ -153,7 +227,7 @@ export async function potrosiRegistracijuNaCekanju(opcije: {
 export async function opozoviRegistracijuNaCekanju(id: string, izvrsitelj: Izvrsitelj = baza) {
   const [red] = await izvrsitelj
     .update(registracijeNaCekanju)
-    .set({ status: 'opozvana' })
+    .set({ status: 'opozvana', ...OSJETLJIVA_PENDING_POLJA })
     .where(and(eq(registracijeNaCekanju.id, id), eq(registracijeNaCekanju.status, 'aktivna')))
     .returning();
   return red ?? null;
@@ -162,7 +236,7 @@ export async function opozoviRegistracijuNaCekanju(id: string, izvrsitelj: Izvrs
 export async function oznaciIstekleRegistracijeNaCekanju(izvrsitelj: Izvrsitelj = baza): Promise<number> {
   const rezultat = await izvrsitelj
     .update(registracijeNaCekanju)
-    .set({ status: 'istekla' })
+    .set({ status: 'istekla', ...OSJETLJIVA_PENDING_POLJA })
     .where(and(eq(registracijeNaCekanju.status, 'aktivna'), sql`${registracijeNaCekanju.istice} <= now()`))
     .returning({ id: registracijeNaCekanju.id });
   return rezultat.length;
@@ -173,4 +247,8 @@ export async function revalidirajBindingRegistracije(
   izvrsitelj: Izvrsitelj = baza,
 ) {
   return revalidirajInicijalnuSesiju(red, izvrsitelj);
+}
+
+export function jeKonfliktVerificiranogPendinga(greska: unknown): greska is KonfliktVerificiranogPendinga {
+  return greska instanceof KonfliktVerificiranogPendinga;
 }

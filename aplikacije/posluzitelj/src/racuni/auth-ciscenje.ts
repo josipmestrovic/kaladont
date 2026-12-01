@@ -16,7 +16,10 @@ function jeNedostajucaRelacija(greska: unknown): boolean {
 /**
  * Idempotentni cleanup privremenih auth zapisa.
  * Ne dira igraci, sesije ni autentikacijski_identiteti.
- * Ako migracija 0081 još nije primijenjena, vraća nule (bez bacanja).
+ *
+ * Pending: osjetljiva polja (email, lozinka_hash, potvrda token, provider_subject)
+ * scrubaju se već pri prijelazu u potrosena/opozvana/istekla. Ovdje brišemo
+ * neaktivne ljuske nakon kratkog retencijskog prozora (1 dan), ne 7 dana s tajnama.
  */
 export async function ocistiIstekleAuthZapise(): Promise<{
   pendingOznaceno: number;
@@ -31,8 +34,14 @@ export async function ocistiIstekleAuthZapise(): Promise<{
       .delete(registracijeNaCekanju)
       .where(
         or(
-          and(lt(registracijeNaCekanju.istice, sql`now() - interval '7 days'`), sql`${registracijeNaCekanju.status} <> 'aktivna'`),
-          and(isNotNull(registracijeNaCekanju.potrosenoAt), lt(registracijeNaCekanju.potrosenoAt, sql`now() - interval '1 day'`)),
+          and(
+            sql`${registracijeNaCekanju.status} <> 'aktivna'`,
+            lt(registracijeNaCekanju.istice, sql`now() - interval '1 day'`),
+          ),
+          and(
+            isNotNull(registracijeNaCekanju.potrosenoAt),
+            lt(registracijeNaCekanju.potrosenoAt, sql`now() - interval '1 day'`),
+          ),
         ),
       )
       .returning({ id: registracijeNaCekanju.id });

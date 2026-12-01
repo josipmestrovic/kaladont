@@ -219,7 +219,8 @@ export const registracijeNaCekanju = pgTable(
     check(
       'chk_registracije_na_cekanju_metoda_polja',
       sql`(
-        (${tablica.metoda} = 'email' and ${tablica.email} is not null and ${tablica.lozinkaHash} is not null and ${tablica.providerSubject} is null)
+        (${tablica.status} <> 'aktivna')
+        or (${tablica.metoda} = 'email' and ${tablica.email} is not null and ${tablica.lozinkaHash} is not null and ${tablica.providerSubject} is null)
         or (${tablica.metoda} = 'google' and ${tablica.providerSubject} is not null and ${tablica.lozinkaHash} is null)
       )`,
     ),
@@ -254,7 +255,11 @@ export const oauthTransakcije = pgTable(
   ],
 );
 
-/** Jednokratni browser-bound handoff nakon OIDC/email toka — bez Kaladont bearera. */
+/**
+ * Jednokratni browser-bound handoff nakon OIDC/email toka — bez Kaladont bearera.
+ * Snimak inicijalne sesije (vrsta+id) je bez FK da preživi brisanje sesije;
+ * `inicijalna_sesija_vrsta IS NULL` = tok bez inicijalne sesije.
+ */
 export const autentikacijskiHandoff = pgTable(
   'autentikacijski_handoff',
   {
@@ -262,6 +267,9 @@ export const autentikacijskiHandoff = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     preglednikHash: text('preglednik_hash').notNull(),
     sesijaId: uuid('sesija_id').references(() => sesije.id, { onDelete: 'set null' }),
+    inicijalnaSesijaVrsta: text('inicijalna_sesija_vrsta'),
+    inicijalnaSesijaId: uuid('inicijalna_sesija_id'),
+    inicijalniIgracId: uuid('inicijalni_igrac_id'),
     tipIshoda: text('tip_ishoda').notNull(),
     referencaVrsta: text('referenca_vrsta').notNull(),
     referencaId: uuid('referenca_id').notNull(),
@@ -283,6 +291,17 @@ export const autentikacijskiHandoff = pgTable(
         or (${tablica.tipIshoda} in ('potrebno_dovrsavanje_registracije', 'potrebna_potvrda_emaila') and ${tablica.referencaVrsta} = 'registracija_na_cekanju')
         or (${tablica.tipIshoda} = 'potrebno_povezivanje' and ${tablica.referencaVrsta} = 'igrac')
         or (${tablica.tipIshoda} = 'istekao_ili_neuspjesan')
+      )`,
+    ),
+    check(
+      'chk_autentikacijski_handoff_inicijalna_sesija',
+      sql`(
+        (${tablica.inicijalnaSesijaVrsta} is null and ${tablica.inicijalnaSesijaId} is null and ${tablica.inicijalniIgracId} is null)
+        or (
+          ${tablica.inicijalnaSesijaVrsta} in ('gost', 'registriran')
+          and ${tablica.inicijalnaSesijaId} is not null
+          and ${tablica.inicijalniIgracId} is not null
+        )
       )`,
     ),
   ],

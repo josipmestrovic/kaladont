@@ -5,23 +5,36 @@ import {
   TTL_HANDOFF_MS,
   type AuthIshodTip,
   type AuthReferencaVrsta,
+  type InicijalnaSesijaVrsta,
 } from './auth-ishodi.js';
+import { razrijesiInicijalnuSesiju } from './inicijalna-sesija.js';
 import { generirajOpaqueToken, hashirajOpaqueToken, PREFIKS_HANDOFF } from './opaque-tokeni.js';
 
 type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
-type Izvrsitelj = Pick<Tx, 'insert' | 'update'>;
+type Izvrsitelj = Pick<Tx, 'insert' | 'select' | 'update'>;
 
 export interface UlazNovogHandoffa {
   preglednikToken: string;
   tipIshoda: AuthIshodTip;
   referencaVrsta: AuthReferencaVrsta;
   referencaId: string;
+  /** Živa FK sesija (opcionalno); briše se SET NULL bez gubitka snimka. */
   sesijaId?: string | null;
+  /**
+   * Ako je zadano, handoff zahtijeva valjanu inicijalnu sesiju pri finishu.
+   * Ako je izostavljeno, tok je bez inicijalne sesije (`nije_trazeno`).
+   */
+  inicijalnaSesija?: {
+    vrsta: InicijalnaSesijaVrsta;
+    sesijaId: string;
+    igracId: string;
+  } | null;
 }
 
 export async function stvoriAuthHandoff(ulaz: UlazNovogHandoffa, izvrsitelj: Izvrsitelj = baza) {
   const token = generirajOpaqueToken(PREFIKS_HANDOFF);
   const sada = new Date();
+  const binding = ulaz.inicijalnaSesija ?? null;
   const [red] = await izvrsitelj
     .insert(autentikacijskiHandoff)
     .values({
@@ -30,7 +43,10 @@ export async function stvoriAuthHandoff(ulaz: UlazNovogHandoffa, izvrsitelj: Izv
       tipIshoda: ulaz.tipIshoda,
       referencaVrsta: ulaz.referencaVrsta,
       referencaId: ulaz.referencaId,
-      sesijaId: ulaz.sesijaId ?? null,
+      sesijaId: ulaz.sesijaId ?? binding?.sesijaId ?? null,
+      inicijalnaSesijaVrsta: binding?.vrsta ?? null,
+      inicijalnaSesijaId: binding?.sesijaId ?? null,
+      inicijalniIgracId: binding?.igracId ?? null,
       stvoren: sada,
       istice: new Date(sada.getTime() + TTL_HANDOFF_MS),
     })
@@ -59,4 +75,12 @@ export async function potrosiAuthHandoff(opcije: {
     .where(and(...uvjeti))
     .returning();
   return red ?? null;
+}
+
+/** Revalidacija snimka: `nije_trazeno` | `valjan` | `nedostaje_ili_opozvano`. */
+export async function revalidirajBindingHandoffa(
+  red: typeof autentikacijskiHandoff.$inferSelect,
+  izvrsitelj: Izvrsitelj = baza,
+) {
+  return razrijesiInicijalnuSesiju(red, izvrsitelj);
 }
