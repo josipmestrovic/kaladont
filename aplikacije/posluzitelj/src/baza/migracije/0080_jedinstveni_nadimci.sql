@@ -20,6 +20,9 @@ DECLARE
   osnova text;
   kanonski_kandidat text;
 BEGIN
+  -- Spriječi konkurentne upise starih klijenata tijekom sanacije + kasnijeg unique indeksa.
+  LOCK TABLE igraci IN SHARE ROW EXCLUSIVE MODE;
+
   CREATE TEMP TABLE tmp_rezervirani_botovi (
     kanonski text PRIMARY KEY
   ) ON COMMIT DROP;

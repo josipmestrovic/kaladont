@@ -50,7 +50,20 @@ Jedinstvena tablica za goste, registrirane i administratore. Registracija gosta 
 | id | uuid PK | Javni trajni identitet; gost ga ne koristi kao pristupni token |
 | vrsta | enum: `gost`, `registriran`, `admin` | |
 | upravljac | enum: `covjek`, `bot` | Tko upravlja identitetom (ADR-017). Bot nikad ne dobiva sesiju; zadano `covjek` |
-| nadimak | text | Fiksni "Gost" za goste; case-insensitive jedinstven za aktivne registrirane ljude/admine (partial UNIQUE na kanonskom `translate`). Migracija `0080` prije indeksa deterministički sanira postojeće ljudske duplikate: najstariji (`coalesce(registriran_at, stvoren)`, zatim `stvoren`, zatim `id`) zadržava original; ostali dobivaju `_1`, `_2`… uz skraćivanje osnove na max 12 znakova. Mapiranje stari→novi: tablica `migracija_nadimak_sanacija_0080`. Gosti, botovi i soft-delete se ne preimenuju. |
+| nadimak | text | Fiksni "Gost" za goste; case-insensitive jedinstven za aktivne registrirane ljude/admine (partial UNIQUE na kanonskom `translate`). Migracija `0080` prije indeksa deterministički sanira postojeće ljudske duplikate: najstariji (`coalesce(registriran_at, stvoren)`, zatim `stvoren`, zatim `id`) zadržava original; ostali dobivaju `_1`, `_2`… uz skraćivanje osnove na max 12 znakova. Mapiranje stari→novi: tablica `migracija_nadimak_sanacija_0080`. Gosti, botovi i soft-delete se ne preimenuju. Tijekom sanacije SQL drži `LOCK TABLE igraci IN SHARE ROW EXCLUSIVE MODE` (maintenance / bez konkurentnih upisa starih klijenata). |
+
+### Audit sanacije nadimaka (`migracija_nadimak_sanacija_0080`)
+
+| Stupac | Tip | Opis |
+|---|---|---|
+| igrac_id | uuid PK, FK → igraci ON DELETE CASCADE | Igrač čiji je nadimak promijenjen u 0080 |
+| stari_nadimak | text | Vrijednost prije sanacije |
+| novi_nadimak | text | Vrijednost nakon sufiksa |
+| saniran_at | timestamptz | Trenutak zapisa |
+
+**Namjena:** operativni oporavak starih nadimaka nakon migracije (read-only inventura + ručni restore uz odobrenje). Soft-delete računa **eksplicitno** briše audit red (CASCADE se ne okida). Zadržati dok staging/prod smoke ne potvrdi stabilnost; uklanjanje tablice tek po odluci vlasnika.
+
+**Oporavak (samo uz izričito odobrenje):** iz audita `UPDATE igraci SET nadimak = stari_nadimak …` po `igrac_id`, uz privremeno spuštanje unique indeksa ili jedan-po-jedan red bez kolizija; ne resetirati drizzle journal. Lokalni dev gdje je starija inačica 0080 već primijenjena: nova SQL inačica se neće sama ponovno izvršiti — inventura journala/indeksa/audita je read-only.
 | avatar_id | smallint | Stabilni ID avatara iz statičkog kataloga web aplikacije |
 | email | text, null | Samo registrirani; jedinstven |
 | email_na_cekanju | text, null | Nova adresa registriranog računa dok ne bude potvrđena; stari potvrđeni email ostaje aktivan |

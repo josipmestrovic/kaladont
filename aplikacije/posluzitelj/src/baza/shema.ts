@@ -137,6 +137,20 @@ export const igraci = pgTable('igraci', {
     .where(sql`${tablica.upravljac} = 'covjek' and ${tablica.vrsta} in ('registriran', 'admin') and ${tablica.obrisanAt} is null`),
 ]);
 
+/**
+ * Audit mapiranje sanacije nadimaka iz migracije 0080 (oporavak stari→novi).
+ * Soft-delete ne pokreće ON DELETE CASCADE — brisanje u racuni/brisanje.ts briše red eksplicitno.
+ * Namjena: operativni oporavak nakon migracije; zadržati dok staging/prod smoke ne potvrdi stabilnost, zatim po odluci vlasnika.
+ */
+export const migracijaNadimakSanacija0080 = pgTable('migracija_nadimak_sanacija_0080', {
+  igracId: uuid('igrac_id')
+    .primaryKey()
+    .references(() => igraci.id, { onDelete: 'cascade' }),
+  stariNadimak: text('stari_nadimak').notNull(),
+  noviNadimak: text('novi_nadimak').notNull(),
+  saniranAt: timestamp('saniran_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const sesije = pgTable(
   'sesije',
   {
