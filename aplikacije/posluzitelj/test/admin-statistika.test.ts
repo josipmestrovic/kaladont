@@ -28,7 +28,7 @@ beforeAll(async () => {
   adresa = `http://127.0.0.1:${typeof podaci === 'object' && podaci ? podaci.port : 0}`;
   const registriraj = async (email: string) => {
     const odgovor = await fetch(`${adresa}/api/racuni/registracija`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: `S${randomUUID().replaceAll('-', '').slice(0, 11)}` }),
     });
     return (await odgovor.json()) as { igracId: string; sesijskiToken: string };
   };

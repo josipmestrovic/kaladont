@@ -73,6 +73,7 @@ describe('GET /api/naslovnica/sazetak', () => {
         lozinka: LOZINKA,
         potvrdaDob16: true,
         prihvacamUvjete: true,
+        nadimak: `Ns${NASUMICNI_SUFIKS}`,
       }),
     });
     const { sesijskiToken, igracId } = (await registracija.json()) as {

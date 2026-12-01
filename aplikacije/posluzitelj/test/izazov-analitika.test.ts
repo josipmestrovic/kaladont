@@ -390,6 +390,7 @@ describe('Admin rute Izazov analitike', () => {
         lozinka: 'lozinka123',
         potvrdaDob16: true,
         prihvacamUvjete: true,
+        nadimak: `O${randomUUID().replaceAll('-', '').slice(0, 11)}`,
       }),
     });
     expect(registracija.statusCode).toBe(200);
@@ -419,6 +420,7 @@ describe('Admin rute Izazov analitike', () => {
         lozinka: 'lozinka123',
         potvrdaDob16: true,
         prihvacamUvjete: true,
+        nadimak: `A${randomUUID().replaceAll('-', '').slice(0, 11)}`,
       }),
     });
     expect(registracija.statusCode).toBe(200);

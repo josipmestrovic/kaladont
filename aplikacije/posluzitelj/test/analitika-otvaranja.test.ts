@@ -163,7 +163,7 @@ describe('analitika otvaranja upis i admin', () => {
       url: '/api/racuni/registracija',
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: `obicni-analitika-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: `obicni-analitika-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: `O${randomUUID().replaceAll('-', '').slice(0, 11)}` }),
     });
     expect(registracija.statusCode).toBe(200);
     const { sesijskiToken } = registracija.json() as { sesijskiToken: string };
@@ -180,7 +180,7 @@ describe('analitika otvaranja upis i admin', () => {
       url: '/api/racuni/registracija',
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: `admin-analitika-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: `admin-analitika-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: `A${randomUUID().replaceAll('-', '').slice(0, 11)}` }),
     });
     expect(registracija.statusCode).toBe(200);
     const { igracId, sesijskiToken } = registracija.json() as { igracId: string; sesijskiToken: string };
