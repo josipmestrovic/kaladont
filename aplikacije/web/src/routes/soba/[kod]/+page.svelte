@@ -59,11 +59,14 @@
       izvor: 'privatna_soba',
       ...(deadlineIso ? { deadlineIso } : {}),
       onGreska: () => {
-        // Match već trči na serveru — ne čisti jeUPartiji (inače onDestroy → soba:izadji)
-        // i ne otključavaj Započni (retry bi pao na SOBA_U_TIJEKU). Kao red: ponudi nastavak.
+        // Match već trči — Započni ostaje zaključan preko dodijeljenaPartijaId.
+        // jeUPartiji=false tek SAD (nakon greške): napuštanje lobbyja emitira soba:izadji
+        // (tijekom u_tijeku server ne zatvara sobu vlasniku). Mid-goto i dalje drži jeUPartiji.
         if (!dodijeljenaPartijaId) return;
+        jeUPartiji = false;
+        pokretanjeUTijeku = false;
         greskaPrijelaza =
-          'Prijelaz na partiju nije uspio. Možeš nastaviti u dodijeljenu partiju.';
+          'Prijelaz na partiju nije uspio. Možeš nastaviti u dodijeljenu partiju ili izaći.';
       },
     });
   }
@@ -71,6 +74,15 @@
   function nastaviDodijeljenuPartiju() {
     if (!dodijeljenaPartijaId) return;
     idiNaStol(dodijeljenaPartijaId);
+  }
+
+  function izadjiIzLobbyja() {
+    // Eksplicitni izlaz: onDestroy šalje soba:izadji (u_tijeku ≠ zatvaranje sobe).
+    jeUPartiji = false;
+    pokretanjeUTijeku = false;
+    dodijeljenaPartijaId = null;
+    greskaPrijelaza = null;
+    void goto('/');
   }
 
   onMount(() => {
@@ -86,6 +98,19 @@
       // nakon neuspjelog starta — emitirajStanje inače pregazi poruku.
       if (novoStanje.status === 'u_tijeku' || !bioUTijeku) {
         obavijest = null;
+      }
+      // Povratak / reconnect dok partija trči: obnovi Nastavi iz serverskog partijaId.
+      if (
+        novoStanje.status === 'u_tijeku' &&
+        novoStanje.partijaId &&
+        !jeUPartiji
+      ) {
+        dodijeljenaPartijaId = novoStanje.partijaId;
+        pokretanjeUTijeku = false;
+        if (!greskaPrijelaza) {
+          greskaPrijelaza =
+            'Partija je u tijeku. Možeš nastaviti u dodijeljenu partiju ili izaći.';
+        }
       }
       // Lobby opet u čekanju (neuspješan start ili kraj partije) — otključaj Započni.
       if (novoStanje.status === 'cekanje' && bioUTijeku) {
@@ -265,14 +290,24 @@
             <p role="alert" class="lobby-obavijest" data-testid="soba-prijelaz-greska">
               {greskaPrijelaza}
             </p>
-            <button
-              type="button"
-              class="glavni-gumb"
-              data-testid="soba-nastavi-partiju"
-              onclick={nastaviDodijeljenuPartiju}
-            >
-              Nastavi u partiju
-            </button>
+            <div class="akcije-prijelaza">
+              <button
+                type="button"
+                class="glavni-gumb"
+                data-testid="soba-nastavi-partiju"
+                onclick={nastaviDodijeljenuPartiju}
+              >
+                Nastavi u partiju
+              </button>
+              <button
+                type="button"
+                class="sporedni-gumb"
+                data-testid="soba-izadji-prijelaz"
+                onclick={izadjiIzLobbyja}
+              >
+                Izađi
+              </button>
+            </div>
           {:else}
             {#if obavijest}
               <p role="alert" class="lobby-obavijest">{obavijest}</p>
@@ -559,6 +594,12 @@
     text-align: center;
   }
 
+  .akcije-prijelaza {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
   .glavni-gumb {
     font-family: var(--font-naslov);
     font-size: 20px;
@@ -576,6 +617,20 @@
   .glavni-gumb:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+
+  .sporedni-gumb {
+    font-family: var(--font-naslov);
+    font-size: 16px;
+    letter-spacing: 0.5px;
+    font-weight: 700;
+    border: 1px solid var(--boja-rub);
+    border-radius: var(--radijus-kontrola);
+    padding: 10px 28px;
+    background: transparent;
+    color: var(--boja-tekst-osnovni);
+    cursor: pointer;
+    width: 100%;
   }
 
   .cekanje-tekst,
