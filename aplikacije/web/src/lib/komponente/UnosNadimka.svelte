@@ -15,8 +15,6 @@
     UZORAK_NADIMKA,
   } from 'zajednicko';
 
-  export type { StatusNadimka };
-
   let {
     vrijednost = $bindable(''),
     oznaka = 'Nadimak',

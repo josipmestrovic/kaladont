@@ -12,7 +12,8 @@
   import AudioKontrola from '$lib/komponente/AudioKontrola.svelte';
   import PrekidacPostavke from '$lib/komponente/PrekidacPostavke.svelte';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
-  import UnosNadimka, { type StatusNadimka } from '$lib/komponente/UnosNadimka.svelte';
+  import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
+  import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   interface Profil {

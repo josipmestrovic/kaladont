@@ -4,7 +4,8 @@
   import { spremiSesijskiToken } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
-  import UnosNadimka, { type StatusNadimka } from '$lib/komponente/UnosNadimka.svelte';
+  import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
+  import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let korak = $state<1 | 2>(1);
