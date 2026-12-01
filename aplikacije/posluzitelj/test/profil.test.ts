@@ -63,7 +63,7 @@ describe('GET /profil', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N026ygnx'}),
     });
     const { sesijskiToken, igracId } = (await registracija.json()) as { sesijskiToken: string; igracId: string };
 
@@ -134,7 +134,7 @@ describe('GET /profil', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N027pw3m'}),
     });
     const { igracId, sesijskiToken } = (await registracija.json()) as { igracId: string; sesijskiToken: string };
 
@@ -166,7 +166,7 @@ describe('GET /profil', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N028niws'}),
     });
     const { igracId, sesijskiToken } = (await registracija.json()) as { igracId: string; sesijskiToken: string };
     const headers = { authorization: `Bearer ${sesijskiToken}` };
@@ -191,7 +191,7 @@ describe('GET /aktivnost i /povijest', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N029ou3o'}),
     });
     const { igracId, sesijskiToken } = (await registracija.json()) as { igracId: string; sesijskiToken: string };
     const headers = { authorization: `Bearer ${sesijskiToken}` };
@@ -230,7 +230,7 @@ describe('GET /ljestvica', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N030bi0t'}),
     });
     const { igracId, sesijskiToken } = (await registracija.json()) as { igracId: string; sesijskiToken: string };
     // PR11 legacy min = 5; formatni brojači kvalifikuju za listu; naslovni rang = univerzalni agregat.
@@ -262,7 +262,7 @@ describe('GET /ljestvica', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N031c3j9'}),
     });
     const { igracId, sesijskiToken } = (await registracija.json()) as { igracId: string; sesijskiToken: string };
     const partijaId = randomUUID();
@@ -321,7 +321,7 @@ describe('GET /aktivnost/:igracId i /partije/:partijaId/plasmani', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N032ckci'}),
     });
     const { igracId, sesijskiToken } = (await registracija.json()) as { igracId: string; sesijskiToken: string };
     await baza.update(igraci).set({ vrsta: 'admin' }).where(eq(igraci.id, igracId));
@@ -357,7 +357,7 @@ describe('GET /aktivnost/:igracId i /partije/:partijaId/plasmani', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N033pxsj'}),
     });
     const { igracId } = (await registracija.json()) as { igracId: string };
     const kraj = new Date();
@@ -503,7 +503,7 @@ describe('PUT /profil/avatar', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N034el2u'}),
     });
     const { sesijskiToken } = (await registracija.json()) as { sesijskiToken: string };
 
@@ -529,7 +529,7 @@ describe('PUT /profil/avatar', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N035uhq6'}),
     });
     const { sesijskiToken, igracId } = (await registracija.json()) as { sesijskiToken: string; igracId: string };
 
@@ -561,7 +561,7 @@ describe('PUT /profil/avatar', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N036cqmo'}),
     });
     const { sesijskiToken } = (await registracija.json()) as { sesijskiToken: string };
 
@@ -603,7 +603,7 @@ describe('PUT /profil/avatar', () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N037i8t2'}),
     });
     const { sesijskiToken } = (await registracija.json()) as { sesijskiToken: string };
 
@@ -668,6 +668,36 @@ describe('PUT /profil/nadimak', () => {
     } finally {
       await baza.delete(igraci).where(eq(igraci.id, gost.id));
     }
+  });
+
+  it('dopušta vlastitu case-only promjenu i odbija tuđi zauzeti nadimak', async () => {
+    const emailDrugog = `drugi-${EMAIL}`;
+    const prvi = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'CaseNick' }),
+    });
+    const { sesijskiToken } = (await prvi.json()) as { sesijskiToken: string };
+    await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: emailDrugog, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'DrugiNick' }),
+    });
+
+    const caseOnly = await fetch(`${adresa}/api/profil/nadimak`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${sesijskiToken}` },
+      body: JSON.stringify({ nadimak: 'casenick' }),
+    });
+    expect(caseOnly.status).toBe(200);
+
+    const konflikt = await fetch(`${adresa}/api/profil/nadimak`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${sesijskiToken}` },
+      body: JSON.stringify({ nadimak: 'druginick' }),
+    });
+    expect(konflikt.status).toBe(409);
+    await baza.delete(igraci).where(eq(igraci.email, emailDrugog));
   });
 });
 

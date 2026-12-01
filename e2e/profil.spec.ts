@@ -7,7 +7,7 @@ async function registrirajIgraca(page: import('@playwright/test').Page) {
     data: {
       email: `profil-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
       lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true,
-      nadimak: 'ProfilIgrac',
+      nadimak: `Prf${Date.now().toString(36).slice(-7)}`.slice(0, 12),
     },
   });
   const tijelo = await odgovor.json();

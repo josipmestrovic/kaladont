@@ -47,7 +47,7 @@ test('stranice s queryjem, hashom, ljestvicom i javnim profilom rade nakon refre
 
   const email = `http-e2e-${Date.now()}@example.com`;
   const registracija = await request.post('/api/racuni/registracija', {
-    data: { email, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'HttpE2E' },
+    data: { email, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: `Http${Date.now().toString(36).slice(-6)}`.slice(0, 12) },
   });
   expect(registracija.ok()).toBe(true);
   const podaci = (await registracija.json()) as { igracId: string };

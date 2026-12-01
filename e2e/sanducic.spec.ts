@@ -94,7 +94,7 @@ test('registrirani desktop: pager, čitanje miče poruku, prazno stanje', async 
       lozinka: 'lozinka123',
       potvrdaDob16: true,
       prihvacamUvjete: true,
-      nadimak: 'ObavE2E',
+      nadimak: `Obv${Date.now().toString(36).slice(-7)}`.slice(0, 12),
     },
   });
   const tijelo = await odgovor.json() as { sesijskiToken: string };

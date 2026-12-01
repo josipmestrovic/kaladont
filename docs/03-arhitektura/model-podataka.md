@@ -50,7 +50,7 @@ Jedinstvena tablica za goste, registrirane i administratore. Registracija gosta 
 | id | uuid PK | Javni trajni identitet; gost ga ne koristi kao pristupni token |
 | vrsta | enum: `gost`, `registriran`, `admin` | |
 | upravljac | enum: `covjek`, `bot` | Tko upravlja identitetom (ADR-017). Bot nikad ne dobiva sesiju; zadano `covjek` |
-| nadimak | text | Fiksni "Gost" za goste; jedinstven za registrirane |
+| nadimak | text | Fiksni "Gost" za goste; case-insensitive jedinstven za aktivne registrirane ljude/admine (partial UNIQUE na kanonskom `translate`) |
 | avatar_id | smallint | Stabilni ID avatara iz statičkog kataloga web aplikacije |
 | email | text, null | Samo registrirani; jedinstven |
 | email_na_cekanju | text, null | Nova adresa registriranog računa dok ne bude potvrđena; stari potvrđeni email ostaje aktivan |
@@ -81,7 +81,7 @@ Nepotvrđeni registrirani račun može se prijaviti i promijeniti email, ali ne 
 
 Prijave riječi vežu se uz završenu partiju, konkretan odigrani potez i sudionika partije. Svaki sudionik, uključujući gosta, može prijaviti najviše tri različita poteza po partiji; isti potez ne može prijaviti dvaput. Privatne partije također se označavaju kao završene u `partije`, iako ne ulaze u javno bodovanje, kako bi ovaj auditni trag imao stabilnu vezu.
 
-Indeksi: parcijalni unique funkcionalni indeks na `lower(email)` uz `email IS NOT NULL`. Email se u aplikaciji sprema kanoniziran kao lowercase, a indeks dodatno štiti od utrke između istodobnih registracija.
+Indeksi: parcijalni unique funkcionalni indeks na `lower(email)` uz `email IS NOT NULL`. Email se u aplikaciji sprema kanoniziran kao lowercase, a indeks dodatno štiti od utrke između istodobnih registracija. Parcijalni unique na kanonskom nadimku (`translate` ASCII+hrvatska velika→mala) za aktivne ljudske `registriran`/`admin` retke (`obrisan_at IS NULL`); gosti i soft-delete nisu u indeksu.
 
 ## botovi
 

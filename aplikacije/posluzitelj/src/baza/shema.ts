@@ -131,6 +131,10 @@ export const igraci = pgTable('igraci', {
   zadnjaAktivnost: timestamp('zadnja_aktivnost', { withTimezone: true }).notNull().defaultNow(),
 }, (tablica) => [
   uniqueIndex('uq_igraci_email_lower').on(sql`lower(${tablica.email})`).where(sql`${tablica.email} is not null`),
+  // C01: case-insensitive jedinstvenost aktivnih registriranih ljudi/admina (paritet s kanonizirajNadimak).
+  uniqueIndex('uq_igraci_nadimak_kanonski_aktivni_ljudi')
+    .on(sql`translate(${tablica.nadimak}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZČĆĐŠŽ', 'abcdefghijklmnopqrstuvwxyzčćđšž')`)
+    .where(sql`${tablica.upravljac} = 'covjek' and ${tablica.vrsta} in ('registriran', 'admin') and ${tablica.obrisanAt} is null`),
 ]);
 
 export const sesije = pgTable(

@@ -19,6 +19,7 @@ import {
   MAKSIMALNA_DULJINA_NADIMKA,
   MINIMALNA_DULJINA_NADIMKA,
   PORUKA_NEVALJANOG_NADIMKA,
+  PORUKA_ZAUZETOG_NADIMKA,
   UZORAK_NADIMKA,
   validirajAvatarConfig,
   ZADANI_AVATAR_CONFIG,
@@ -31,6 +32,11 @@ import {
   provjeriTokenPotvrdeEmaila,
   provjeriTokenResetaLozinke,
 } from './tokeni.js';
+import {
+  jeUniqueViolacijaNadimka,
+  provjeriDostupnostNadimka,
+  zatraziLjudskiNadimak,
+} from './nadimak-servis.js';
 import { stvoriDobrodoslicu, stvoriPorukuPotvrdeEmaila } from '../sanducic/okidaci.js';
 import { preuzmiGostovskeRangDoprinose } from '../igra/univerzalni-rang.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
@@ -61,7 +67,7 @@ const COOLDOWN_PONOVNOG_SLanja_EMAILA_MS = 5 * 60 * 1000;
 const ShemaRegistracije = z.object({
   email: z.string().email(),
   lozinka: z.string().min(8),
-  nadimak: z.string().min(MINIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA).max(MAKSIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA).regex(UZORAK_NADIMKA, PORUKA_NEVALJANOG_NADIMKA).optional(),
+  nadimak: z.string().min(MINIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA).max(MAKSIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA).regex(UZORAK_NADIMKA, PORUKA_NEVALJANOG_NADIMKA),
   avatarId: z
     .number()
     .int()
@@ -153,6 +159,41 @@ export async function registrirajRacuneRute(
   const ogranicenje = (postavke: typeof limitPokusaja) =>
     opcijeRateLimita.omogucen ? { config: { rateLimit: postavke } } : {};
 
+  app.get<{ Querystring: { nadimak?: string } }>(
+    '/racuni/nadimak-dostupnost',
+    {
+      ...ogranicenje({ max: 30, timeWindow: '1 minute' }),
+    },
+    async (zahtjev, odgovor) => {
+      odgovor.header('Cache-Control', 'no-store');
+      const sirovi = typeof zahtjev.query.nadimak === 'string' ? zahtjev.query.nadimak : '';
+      const sesija = await dohvatiSesijuZahtjeva(zahtjev);
+      let iskljuciIgracId: string | undefined;
+      if (sesija) {
+        const [igrac] = await baza
+          .select({ id: igraci.id, vrsta: igraci.vrsta, upravljac: igraci.upravljac, obrisanAt: igraci.obrisanAt })
+          .from(igraci)
+          .where(eq(igraci.id, sesija.igracId))
+          .limit(1);
+        if (
+          igrac
+          && !igrac.obrisanAt
+          && igrac.upravljac === 'covjek'
+          && (igrac.vrsta === 'registriran' || igrac.vrsta === 'admin')
+        ) {
+          iskljuciIgracId = igrac.id;
+        }
+      }
+
+      const rezultat = await provjeriDostupnostNadimka(sirovi, { iskljuciIgracId });
+      if (!rezultat.ok) {
+        const status = rezultat.status === 'NEVALJAN_NADIMAK' ? 400 : 409;
+        return odgovor.code(status).send({ ok: false, kod: rezultat.status, greska: rezultat.greska });
+      }
+      return { ok: true, dostupno: true };
+    },
+  );
+
   app.post('/racuni/registracija', ogranicenje(limitPokusaja), async (zahtjev, odgovor) => {
     const rezultat = ShemaRegistracije.safeParse(zahtjev.body);
     if (!rezultat.success) {
@@ -197,6 +238,10 @@ export async function registrirajRacuneRute(
       const avatarSeMijenja = !avatarKonfiguracijeJednake(gostovAvatarConfig, ZADANI_AVATAR_CONFIG);
       try {
         await baza.transaction(async (tx) => {
+          const claim = await zatraziLjudskiNadimak(tx, nadimak);
+          if (!claim.ok) {
+            throw Object.assign(new Error(claim.status), { claim });
+          }
           const [azuriraniGost] = await tx
             .update(igraci)
             .set({
@@ -207,7 +252,7 @@ export async function registrirajRacuneRute(
               emailPotvrdjen: false,
               emailPotvrdaZatrazenAt: new Date(),
               ...prihvatUvjeta,
-              ...(nadimak ? { nadimak } : {}),
+              nadimak,
               avatarConfig: ZADANI_AVATAR_CONFIG,
               ...(avatarSeMijenja ? { avatarRevision: sql`${igraci.avatarRevision} + 1` } : {}),
             })
@@ -222,35 +267,69 @@ export async function registrirajRacuneRute(
         if (greska instanceof Error && greska.message === 'RS20_KONFLIKT') {
           return odgovor.code(409).send({ ok: false, greska: 'Registracija nije uspjela jer se stanje računa promijenilo.' });
         }
+        const claim = (greska as { claim?: { status: string; greska: string } }).claim;
+        if (claim?.status === 'NEVALJAN_NADIMAK') {
+          return odgovor.code(400).send({ ok: false, kod: claim.status, greska: claim.greska });
+        }
+        if (claim?.status === 'NADIMAK_ZAUZET' || jeUniqueViolacijaNadimka(greska)) {
+          return odgovor.code(409).send({
+            ok: false,
+            kod: 'NADIMAK_ZAUZET',
+            greska: claim?.greska ?? PORUKA_ZAUZETOG_NADIMKA,
+          });
+        }
         console.error('PR09: registracija gosta / preuzimanje rang doprinosa nije uspjelo', greska);
         return odgovor.code(500).send({ ok: false, greska: 'Registracija nije uspjela. Pokušaj ponovno.' });
       }
       igracId = postojeciGost.id;
-      konacniNadimak = nadimak ?? postojeciGost.nadimak;
+      konacniNadimak = nadimak;
       // Nadimak/vrsta/avatar u poretku moraju biti svježi odmah, ne tek nakon 30 s TTL-a.
       ocistiMemorijuLjestvica();
     } else {
-      const [novi] = await baza
-        .insert(igraci)
-        .values({
-          vrsta: 'registriran',
-          email: normaliziraniEmail,
-          lozinkaHash,
-          emailPotvrdjen: false,
-          emailPotvrdaZatrazenAt: new Date(),
-          registriranAt: sql`now()`,
-          stvoren: sql`now()`,
-          nadimak: nadimak ?? normaliziraniEmail.split('@')[0]!,
-          avatarId: avatarId ?? Math.floor(Math.random() * BROJ_AVATARA),
-          avatarConfig: ZADANI_AVATAR_CONFIG,
-          ...prihvatUvjeta,
-        })
-        .returning();
-      if (!novi) {
+      try {
+        const novi = await baza.transaction(async (tx) => {
+          const claim = await zatraziLjudskiNadimak(tx, nadimak);
+          if (!claim.ok) {
+            throw Object.assign(new Error(claim.status), { claim });
+          }
+          const [umetnuti] = await tx
+            .insert(igraci)
+            .values({
+              vrsta: 'registriran',
+              email: normaliziraniEmail,
+              lozinkaHash,
+              emailPotvrdjen: false,
+              emailPotvrdaZatrazenAt: new Date(),
+              registriranAt: sql`now()`,
+              stvoren: sql`now()`,
+              nadimak,
+              avatarId: avatarId ?? Math.floor(Math.random() * BROJ_AVATARA),
+              avatarConfig: ZADANI_AVATAR_CONFIG,
+              ...prihvatUvjeta,
+            })
+            .returning();
+          if (!umetnuti) {
+            throw new Error('REGISTRACIJA_UPSERT');
+          }
+          return umetnuti;
+        });
+        igracId = novi.id;
+        konacniNadimak = novi.nadimak;
+      } catch (greska) {
+        const claim = (greska as { claim?: { status: string; greska: string } }).claim;
+        if (claim?.status === 'NEVALJAN_NADIMAK') {
+          return odgovor.code(400).send({ ok: false, kod: claim.status, greska: claim.greska });
+        }
+        if (claim?.status === 'NADIMAK_ZAUZET' || jeUniqueViolacijaNadimka(greska)) {
+          return odgovor.code(409).send({
+            ok: false,
+            kod: 'NADIMAK_ZAUZET',
+            greska: claim?.greska ?? PORUKA_ZAUZETOG_NADIMKA,
+          });
+        }
+        console.error('Registracija novog računa nije uspjela', greska);
         return odgovor.code(500).send({ ok: false, greska: 'Registracija nije uspjela.' });
       }
-      igracId = novi.id;
-      konacniNadimak = novi.nadimak;
     }
 
     const sesija = await izdajSesiju(igracId);

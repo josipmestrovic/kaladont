@@ -70,7 +70,15 @@ import {
   zahtijevajPrijavu,
   type ZahtjevSIgracem,
 } from '../racuni/autentikacija.js';
-import { MAKSIMALNA_DULJINA_NADIMKA, MINIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA, UZORAK_NADIMKA } from 'zajednicko';
+import {
+  MAKSIMALNA_DULJINA_NADIMKA,
+  MINIMALNA_DULJINA_NADIMKA,
+  PORUKA_NEVALJANOG_NADIMKA,
+  PORUKA_ZAUZETOG_NADIMKA,
+  UZORAK_NADIMKA,
+} from 'zajednicko';
+import { jeUniqueViolacijaNadimka, zatraziLjudskiNadimak } from '../racuni/nadimak-servis.js';
+import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 
 const ShemaAvatar = z.object({
   avatarId: z
@@ -923,11 +931,43 @@ export async function registrirajProfilRute(
       return odgovor.code(400).send({ ok: false, greska: rezultat.error.issues[0]?.message ?? PORUKA_NEVALJANOG_NADIMKA });
     }
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
-    await baza
-      .update(igraci)
-      .set({ nadimak: rezultat.data.nadimak })
-      .where(eq(igraci.id, igrac.id));
-    return { ok: true, nadimak: rezultat.data.nadimak };
+    const noviNadimak = rezultat.data.nadimak;
+
+    // Gost rename ostaje slobodan (gosti ne rezerviraju jedinstvenost).
+    if (igrac.vrsta === 'gost') {
+      await baza.update(igraci).set({ nadimak: noviNadimak }).where(eq(igraci.id, igrac.id));
+      return { ok: true, nadimak: noviNadimak };
+    }
+
+    if (igrac.upravljac !== 'covjek' || igrac.obrisanAt) {
+      return odgovor.code(403).send({ ok: false, greska: 'Promjena nadimka nije dopuštena.' });
+    }
+
+    try {
+      await baza.transaction(async (tx) => {
+        const claim = await zatraziLjudskiNadimak(tx, noviNadimak, { iskljuciIgracId: igrac.id });
+        if (!claim.ok) {
+          throw Object.assign(new Error(claim.status), { claim });
+        }
+        await tx.update(igraci).set({ nadimak: noviNadimak }).where(eq(igraci.id, igrac.id));
+      });
+    } catch (greska) {
+      const claim = (greska as { claim?: { status: string; greska: string } }).claim;
+      if (claim?.status === 'NEVALJAN_NADIMAK') {
+        return odgovor.code(400).send({ ok: false, kod: claim.status, greska: claim.greska });
+      }
+      if (claim?.status === 'NADIMAK_ZAUZET' || jeUniqueViolacijaNadimka(greska)) {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'NADIMAK_ZAUZET',
+          greska: claim?.greska ?? PORUKA_ZAUZETOG_NADIMKA,
+        });
+      }
+      throw greska;
+    }
+
+    ocistiMemorijuLjestvica();
+    return { ok: true, nadimak: noviNadimak };
   });
 
   app.put('/profil/email', { preHandler: zahtijevajPrijavu }, async (zahtjev, odgovor) => {

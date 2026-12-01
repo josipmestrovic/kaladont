@@ -1,14 +1,15 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { api } from '$lib/api.js';
+  import { ApiGreska, api } from '$lib/api.js';
   import { spremiSesijskiToken } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
+  import UnosNadimka, { type StatusNadimka } from '$lib/komponente/UnosNadimka.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
-  import { jeValjanNadimak, MAKSIMALNA_DULJINA_NADIMKA, MINIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA, UZORAK_NADIMKA } from 'zajednicko';
 
   let korak = $state<1 | 2>(1);
   let nadimak = $state('');
+  let statusNadimka = $state<StatusNadimka>('prazno');
   let email = $state('');
   let lozinka = $state('');
   let potvrdaDob16 = $state(false);
@@ -18,7 +19,7 @@
 
   function daljeKorak(e: SubmitEvent) {
     e.preventDefault();
-    if (jeValjanNadimak(nadimak)) {
+    if (statusNadimka === 'dostupan') {
       poruka = null;
       korak = 2;
     }
@@ -46,7 +47,12 @@
       window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
       void goto('/potvrdi-email?dobrodosao=1', { replaceState: true });
     } catch (greska) {
-      poruka = greska instanceof Error ? greska.message : 'Registracija nije uspjela.';
+      if (greska instanceof ApiGreska && greska.kod === 'NADIMAK_ZAUZET') {
+        poruka = greska.message;
+        korak = 1;
+      } else {
+        poruka = greska instanceof Error ? greska.message : 'Registracija nije uspjela.';
+      }
       slanjeUTijeku = false;
     }
   }
@@ -77,18 +83,12 @@
     </div>
 
     <form onsubmit={daljeKorak}>
-      <input
-        type="text"
-        bind:value={nadimak}
-        minlength={MINIMALNA_DULJINA_NADIMKA}
-        maxlength={MAKSIMALNA_DULJINA_NADIMKA}
-        pattern={UZORAK_NADIMKA.source}
-        title={PORUKA_NEVALJANOG_NADIMKA}
-        placeholder="Tvoj nadimak"
-        aria-label="Tvoj nadimak"
-        required
+      <UnosNadimka
+        bind:vrijednost={nadimak}
+        oznaka="Tvoj nadimak"
+        onStatusPromjena={(s) => { statusNadimka = s; }}
       />
-      <button type="submit" disabled={!jeValjanNadimak(nadimak)}>
+      <button type="submit" disabled={statusNadimka !== 'dostupan'}>
         Dalje
       </button>
     </form>

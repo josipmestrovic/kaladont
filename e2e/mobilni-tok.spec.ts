@@ -883,10 +883,12 @@ test('mobilni tok registracije čuva fokus, tipkovničku navigaciju i raspored',
   await page.goto('/registracija');
 
   const nadimak = page.getByPlaceholder('Tvoj nadimak');
-  await nadimak.fill('Mobilni_7');
+  const nadimakVrijednost = `Mob${Date.now().toString(36).slice(-7)}`.slice(0, 12);
+  await nadimak.fill(nadimakVrijednost);
   await expect(nadimak).toBeFocused();
   await expect(nadimak).toHaveAttribute('maxlength', '12');
   await expect(nadimak).toHaveAttribute('minlength', '3');
+  await expect(page.getByText('Nadimak je dostupan.')).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Dalje' })).toBeFocused();
   await page.keyboard.press('Enter');

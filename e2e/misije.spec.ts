@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ispuniNadimakRegistracije, jedinstveniNadimak } from './pomocnici/nadimak.js';
 
-async function registrirajSe(page: Page, nadimak: string): Promise<void> {
+async function registrirajSe(page: Page, nadimak = jedinstveniNadimak('Mis')): Promise<void> {
   const email = `e2e-misije-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
   await page.goto('/registracija');
-  await page.getByPlaceholder('Tvoj nadimak').fill(nadimak);
-  await page.getByRole('button', { name: 'Dalje', exact: true }).click();
+  await ispuniNadimakRegistracije(page, nadimak);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Lozinka').fill('lozinka123');
   await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
@@ -28,7 +28,7 @@ test('navigacija vodi na Misije; gost vidi objašnjenje', async ({ page }) => {
 });
 
 test('registrirani igrač vidi 1 dnevnu i 3 tjedne; zamjena s potvrdom', async ({ page }) => {
-  await registrirajSe(page, 'MisE2E');
+  await registrirajSe(page);
   await page.goto('/misije');
 
   await expect(page.getByRole('heading', { name: 'Dnevne misije' })).toBeVisible();
@@ -62,7 +62,7 @@ test('registrirani igrač vidi 1 dnevnu i 3 tjedne; zamjena s potvrdom', async (
 });
 
 test('druga zamjena iste vrste pokazuje grešku kvote', async ({ page }) => {
-  await registrirajSe(page, 'MisKvota');
+  await registrirajSe(page);
   await page.goto('/misije');
   const dnevna = page.locator('.sekcija').filter({ has: page.getByRole('heading', { name: 'Dnevne misije' }) }).locator('.kartica-misije').first();
   await dnevna.getByRole('button', { name: /Zamijeni misiju/ }).click();
