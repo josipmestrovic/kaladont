@@ -1,6 +1,6 @@
 /**
  * Zajedničko pokretanje Treninga za /trening i legacy /zagrijavanje.
- * Jedan emit, ACK timeout, filtriranje događaja po kontekstu/pokušaju,
+ * Jedan emit, ACK + post-ACK recovery, korelacija događaja po pokušaju,
  * navigacija bez lokalnog ID-dedupea (idiNaPartiju već deduplicira).
  */
 
@@ -11,20 +11,25 @@ import type {
   RundaOtvorena,
   StanjePartije,
 } from 'zajednicko';
-import { idiNaPartiju, type RazlogGreskeNavigacijePartije } from './navigacija-partija.js';
+import {
+  idiNaPartiju,
+  otkaziAktivnuNavigacijuPartijeAko,
+  type RazlogGreskeNavigacijePartije,
+} from './navigacija-partija.js';
 
 const PRAVILNIK_TRENINGA = 'klasicni' as const;
 const ACK_TIMEOUT_MS = 8_000;
+const POST_ACK_TIMEOUT_MS = 8_000;
 
 export type TreningSocket = {
   emit: (
-    dogadaj: 'trening:zapocni',
-    payload: {
-      pravila: typeof PRAVILNIK_TRENINGA;
+    dogadaj: 'trening:zapocni' | 'partija:stanje',
+    payload?: {
+      pravila?: typeof PRAVILNIK_TRENINGA;
       brojRacunala?: 1 | 2 | 3;
-      profileId: ProfilBotaIzazova;
+      profileId?: ProfilBotaIzazova;
     },
-    potvrda: PotvrdaTreninga,
+    potvrda?: PotvrdaTreninga,
   ) => void;
   on: (dogadaj: string, handler: (...args: never[]) => void) => void;
   off: (dogadaj: string, handler: (...args: never[]) => void) => void;
@@ -51,10 +56,12 @@ export type OvisnostiPokretanjaTreninga = {
 
 export type KontrolerPokretanjaTreninga = {
   zapocni: (opcije: OpcijeZapocinjanjaTreninga) => void;
-  odustani: () => void;
+  odustani: (opcije?: { otkaziNavigaciju?: boolean }) => void;
   pretplatiSocket: () => () => void;
   jeAktivan: () => boolean;
+  jePrijelazPokrenut: () => boolean;
   dohvatiPokusajZaTestove: () => number;
+  dohvatiAckZaPokusajZaTestove: () => number;
 };
 
 function jeTreningKontekst(kontekst: string | null | undefined): boolean {
@@ -66,6 +73,10 @@ export function stvoriPokretanjeTreninga(
 ): KontrolerPokretanjaTreninga {
   let pokusaj = 0;
   let pending = false;
+  /** Pokušaj za koji je ACK `pokrenut` (ili VEC_U_PARTIJI navigacija) već prošao. */
+  let ackZaPokusaj = 0;
+  let prihvaceniPartijaId: string | null = null;
+  let prijelazPokrenut = false;
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
   let aktivniIzvor = 'trening';
   let aktivniReplaceState = false;
@@ -82,15 +93,37 @@ export function stvoriPokretanjeTreninga(
     }
   }
 
+  function pokreniPostAckTimeout(lokalniPokusaj: number) {
+    ocistiTimeout();
+    // Sinkronizacija postojećeg stanja — ne emitira novi trening:zapocni.
+    try {
+      ovisnosti.dohvatiSocket().emit('partija:stanje');
+    } catch {
+      /* ignore */
+    }
+    timeoutPotvrde = setTimeout(() => {
+      if (pokusaj !== lokalniPokusaj || !pending) return;
+      if (prihvaceniPartijaId) return;
+      postaviPending(false);
+      ackZaPokusaj = 0;
+      ovisnosti.onPoruka('Partija nije spremna. Pokušaj ponovno.');
+    }, POST_ACK_TIMEOUT_MS);
+  }
+
   function navigiraj(partijaId: string, izvor: string, deadlineIso?: string) {
     if (!partijaId || !pending) return;
+    if (prihvaceniPartijaId && prihvaceniPartijaId !== partijaId) return;
+    prihvaceniPartijaId = partijaId;
+    ocistiTimeout();
     const lokalniPokusaj = pokusaj;
+    prijelazPokrenut = true;
     idiNaPartiju(partijaId, {
       izvor,
       replaceState: aktivniReplaceState,
       ...(deadlineIso ? { deadlineIso } : {}),
       onGreska: (razlog: RazlogGreskeNavigacijePartije) => {
         if (pokusaj !== lokalniPokusaj) return;
+        prijelazPokrenut = false;
         postaviPending(false);
         if (razlog === 'reject') {
           ovisnosti.onPoruka('Prijelaz na partiju nije uspio. Pokušaj ponovno.');
@@ -103,6 +136,9 @@ export function stvoriPokretanjeTreninga(
     if (pending) return;
     pokusaj += 1;
     const lokalniPokusaj = pokusaj;
+    ackZaPokusaj = 0;
+    prihvaceniPartijaId = null;
+    prijelazPokrenut = false;
     aktivniIzvor = opcije.izvor;
     aktivniReplaceState = opcije.replaceState === true;
     postaviPending(true);
@@ -117,8 +153,9 @@ export function stvoriPokretanjeTreninga(
     const potvrda: PotvrdaTreninga = (ishod) => {
       if (pokusaj !== lokalniPokusaj) return;
       if (ishod.pokrenut) {
-        // Valjana potvrda dodjele — stani ACK timeout; pending ostaje do navigacije/unmounta.
-        ocistiTimeout();
+        // ACK bez ID-a — zadrži pending, sinkroniziraj, čekaj događaj ili post-ACK timeout.
+        ackZaPokusaj = lokalniPokusaj;
+        pokreniPostAckTimeout(lokalniPokusaj);
         return;
       }
       ocistiTimeout();
@@ -126,6 +163,7 @@ export function stvoriPokretanjeTreninga(
       if (ishod.kod === 'VEC_U_PARTIJI') {
         const postojeca = ovisnosti.dohvatiPartijaId();
         if (postojeca) {
+          ackZaPokusaj = lokalniPokusaj;
           postaviPending(true);
           navigiraj(postojeca, `${aktivniIzvor}_vec_u_partiji`);
           return;
@@ -154,26 +192,36 @@ export function stvoriPokretanjeTreninga(
     }
   }
 
-  function odustani() {
+  function odustani(opcije?: { otkaziNavigaciju?: boolean }) {
+    // Default true: ručni Odustani. Unmount nakon uspješnog goto šalje false
+    // (otkaziAko ionako ne dira stanje `gotovo`).
+    const otkaziNavigaciju = opcije?.otkaziNavigaciju !== false;
+    const idZaOtkaz = prihvaceniPartijaId;
     pokusaj += 1;
+    ackZaPokusaj = 0;
     ocistiTimeout();
     postaviPending(false);
     ovisnosti.onPoruka(null);
+    if (otkaziNavigaciju) {
+      if (idZaOtkaz) otkaziAktivnuNavigacijuPartijeAko(idZaOtkaz);
+      prijelazPokrenut = false;
+      prihvaceniPartijaId = null;
+    }
   }
 
   function pretplatiSocket() {
     const socket = ovisnosti.dohvatiSocket();
     const naPocetak = ((pocetak: PocetakPartije) => {
       if (!pending) return;
+      if (pokusaj !== ackZaPokusaj) return;
       if (!jeTreningKontekst(pocetak.kontekst)) return;
-      ocistiTimeout();
       navigiraj(pocetak.partijaId, aktivniIzvor, pocetak.pocetakIso ?? undefined);
     }) as (...args: never[]) => void;
     const naStanje = ((stanje: StanjePartije) => {
       if (!pending) return;
+      if (pokusaj !== ackZaPokusaj) return;
       if (!jeTreningKontekst(stanje.kontekst)) return;
       if (stanje.zavrsena) return;
-      ocistiTimeout();
       navigiraj(
         stanje.partijaId,
         `${aktivniIzvor}_stanje`,
@@ -182,10 +230,10 @@ export function stvoriPokretanjeTreninga(
     }) as (...args: never[]) => void;
     const naRundu = ((_runda: RundaOtvorena) => {
       if (!pending) return;
+      if (pokusaj !== ackZaPokusaj) return;
       if (!jeTreningKontekst(ovisnosti.dohvatiKontekst())) return;
       const partijaId = ovisnosti.dohvatiPartijaId();
       if (!partijaId) return;
-      ocistiTimeout();
       navigiraj(
         partijaId,
         `${aktivniIzvor}_runda`,
@@ -208,6 +256,8 @@ export function stvoriPokretanjeTreninga(
     odustani,
     pretplatiSocket,
     jeAktivan: () => pending,
+    jePrijelazPokrenut: () => prijelazPokrenut,
     dohvatiPokusajZaTestove: () => pokusaj,
+    dohvatiAckZaPokusajZaTestove: () => ackZaPokusaj,
   };
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   idiNaPartiju,
+  dohvatiAktivnuNavigacijuPartijeZaTestove,
   postaviNavigacijaOvisnostiZaTestove,
   resetirajNavigacijuPartijeZaTestove,
 } from './navigacija-partija.js';
@@ -15,13 +16,20 @@ afterEach(() => {
 
 function mockSocket() {
   const handleri = new Map<string, Set<(...args: unknown[]) => void>>();
-  let zadnjiEmit: {
+  const emisije: Array<{ dogadaj: string; payload: unknown }> = [];
+  let zadnjiTreningEmit: {
     payload: unknown;
     potvrda: (ishod: unknown) => void;
   } | null = null;
   const socket: TreningSocket = {
-    emit: (_dogadaj, payload, potvrda) => {
-      zadnjiEmit = { payload, potvrda: potvrda as (ishod: unknown) => void };
+    emit: (dogadaj, payload, potvrda) => {
+      emisije.push({ dogadaj, payload });
+      if (dogadaj === 'trening:zapocni') {
+        zadnjiTreningEmit = {
+          payload,
+          potvrda: potvrda as (ishod: unknown) => void,
+        };
+      }
     },
     on: (dogadaj, handler) => {
       const skup = handleri.get(dogadaj) ?? new Set();
@@ -37,7 +45,8 @@ function mockSocket() {
     emitaj: (dogadaj: string, payload: unknown) => {
       for (const h of handleri.get(dogadaj) ?? []) h(payload);
     },
-    zadnjiEmit: () => zadnjiEmit,
+    zadnjiEmit: () => zadnjiTreningEmit,
+    emisije: () => emisije,
   };
 }
 
@@ -95,7 +104,70 @@ describe('stvoriPokretanjeTreninga', () => {
     expect(goto).not.toHaveBeenCalled();
   });
 
-  it('valjan pocetak gasi ACK timeout, drži pending i navigira bez replaceState za trening', async () => {
+  it('ACK bez događaja: post-ACK timeout emitira partija:stanje, gasi pending, bez novog trening:zapocni', async () => {
+    vi.useFakeTimers();
+    const goto = vi.fn(() => Promise.resolve());
+    postaviNavigacijaOvisnostiZaTestove({
+      goto,
+      preloadCode: vi.fn(() => Promise.resolve()),
+    });
+    const { socket, zadnjiEmit, emisije } = mockSocket();
+    const onPoruka = vi.fn();
+    const kontroler = stvoriPokretanjeTreninga({
+      dohvatiSocket: () => socket,
+      dohvatiPartijaId: () => null,
+      dohvatiKontekst: () => 'trening',
+      onPending: vi.fn(),
+      onPoruka,
+    });
+    kontroler.pretplatiSocket();
+    kontroler.zapocni({ profileId: 'iskusni', brojRacunala: 1, izvor: 'trening' });
+    zadnjiEmit()!.potvrda({ pokrenut: true });
+    expect(kontroler.jeAktivan()).toBe(true);
+    expect(emisije().some((e) => e.dogadaj === 'partija:stanje')).toBe(true);
+    expect(emisije().filter((e) => e.dogadaj === 'trening:zapocni')).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(kontroler.jeAktivan()).toBe(false);
+    expect(onPoruka).toHaveBeenCalledWith('Partija nije spremna. Pokušaj ponovno.');
+    expect(goto).not.toHaveBeenCalled();
+    expect(emisije().filter((e) => e.dogadaj === 'trening:zapocni')).toHaveLength(1);
+  });
+
+  it('zakašnjeli pocetak starog pokušaja tijekom novog pendinga ne navigira', async () => {
+    const goto = vi.fn(() => Promise.resolve());
+    postaviNavigacijaOvisnostiZaTestove({
+      goto,
+      preloadCode: vi.fn(() => Promise.resolve()),
+    });
+    const { socket, zadnjiEmit, emitaj } = mockSocket();
+    const kontroler = stvoriPokretanjeTreninga({
+      dohvatiSocket: () => socket,
+      dohvatiPartijaId: () => null,
+      dohvatiKontekst: () => 'trening',
+      onPending: vi.fn(),
+      onPoruka: vi.fn(),
+    });
+    kontroler.pretplatiSocket();
+
+    kontroler.zapocni({ profileId: 'iskusni', brojRacunala: 1, izvor: 'trening' });
+    const stariAck = zadnjiEmit()!.potvrda;
+    kontroler.odustani();
+
+    kontroler.zapocni({ profileId: 'iskusni', brojRacunala: 1, izvor: 'trening' });
+    // Novi pending, još bez ACK — stari ACK + događaj ne smiju ugrabiti.
+    stariAck({ pokrenut: true });
+    emitaj('partija:pocetak', {
+      partijaId: 'p-stara',
+      kontekst: 'trening',
+      pocetakIso: null,
+    });
+    await Promise.resolve();
+    expect(goto).not.toHaveBeenCalled();
+    expect(kontroler.dohvatiAckZaPokusajZaTestove()).toBe(0);
+  });
+
+  it('valjan pocetak nakon ACK-a gasi post-ACK timeout, drži pending i navigira bez replaceState', async () => {
     vi.useFakeTimers();
     const goto = vi.fn(() => Promise.resolve());
     postaviNavigacijaOvisnostiZaTestove({
@@ -103,13 +175,12 @@ describe('stvoriPokretanjeTreninga', () => {
       preloadCode: vi.fn(() => Promise.resolve()),
     });
     const { socket, zadnjiEmit, emitaj } = mockSocket();
-    const onPending = vi.fn();
     const onPoruka = vi.fn();
     const kontroler = stvoriPokretanjeTreninga({
       dohvatiSocket: () => socket,
       dohvatiPartijaId: () => 'p-trening',
       dohvatiKontekst: () => 'trening',
-      onPending,
+      onPending: vi.fn(),
       onPoruka,
     });
     kontroler.pretplatiSocket();
@@ -126,8 +197,10 @@ describe('stvoriPokretanjeTreninga', () => {
     await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
     expect(goto).toHaveBeenCalledWith('/partija/p-trening', undefined);
     expect(kontroler.jeAktivan()).toBe(true);
+    expect(kontroler.jePrijelazPokrenut()).toBe(true);
 
     await vi.advanceTimersByTimeAsync(8_000);
+    expect(onPoruka).not.toHaveBeenCalledWith('Partija nije spremna. Pokušaj ponovno.');
     expect(onPoruka).not.toHaveBeenCalledWith('Poslužitelj ne odgovara. Pokušaj ponovno.');
   });
 
@@ -137,7 +210,7 @@ describe('stvoriPokretanjeTreninga', () => {
       goto,
       preloadCode: vi.fn(() => Promise.resolve()),
     });
-    const { socket, emitaj } = mockSocket();
+    const { socket, zadnjiEmit, emitaj } = mockSocket();
     const kontroler = stvoriPokretanjeTreninga({
       dohvatiSocket: () => socket,
       dohvatiPartijaId: () => 'p1',
@@ -147,6 +220,7 @@ describe('stvoriPokretanjeTreninga', () => {
     });
     kontroler.pretplatiSocket();
     kontroler.zapocni({ profileId: 'iskusni', brojRacunala: 1, izvor: 'trening' });
+    zadnjiEmit()!.potvrda({ pokrenut: true });
     emitaj('partija:pocetak', {
       partijaId: 'p-izazov',
       kontekst: 'izazov',
@@ -194,24 +268,59 @@ describe('stvoriPokretanjeTreninga', () => {
     expect(goto).toHaveBeenCalledWith('/partija/p-stara', { replaceState: true });
   });
 
+  it('odustani invalidira pokušaj i otkazuje u_tijeku navigaciju', async () => {
+    const goto = vi.fn(
+      () =>
+        new Promise<void>(() => {
+          /* visi */
+        }),
+    );
+    postaviNavigacijaOvisnostiZaTestove({
+      goto,
+      preloadCode: vi.fn(() => Promise.resolve()),
+    });
+    const { socket, zadnjiEmit, emitaj } = mockSocket();
+    const kontroler = stvoriPokretanjeTreninga({
+      dohvatiSocket: () => socket,
+      dohvatiPartijaId: () => null,
+      dohvatiKontekst: () => 'trening',
+      onPending: vi.fn(),
+      onPoruka: vi.fn(),
+    });
+    kontroler.pretplatiSocket();
+    kontroler.zapocni({ profileId: 'iskusni', brojRacunala: 1, izvor: 'trening' });
+    zadnjiEmit()!.potvrda({ pokrenut: true });
+    emitaj('partija:pocetak', {
+      partijaId: 'p-odustani',
+      kontekst: 'trening',
+      pocetakIso: null,
+    });
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()?.stanje).toBe('u_tijeku');
+
+    kontroler.odustani({ otkaziNavigaciju: true });
+    expect(kontroler.jeAktivan()).toBe(false);
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()).toBeNull();
+  });
+
   it('neuspješan goto otključava pending aktualnog pokušaja', async () => {
     const goto = vi.fn(() => Promise.reject(new Error('mreza')));
     postaviNavigacijaOvisnostiZaTestove({
       goto,
       preloadCode: vi.fn(() => Promise.resolve()),
     });
-    const { socket, emitaj } = mockSocket();
-    const onPending = vi.fn();
+    const { socket, zadnjiEmit, emitaj } = mockSocket();
     const onPoruka = vi.fn();
     const kontroler = stvoriPokretanjeTreninga({
       dohvatiSocket: () => socket,
       dohvatiPartijaId: () => null,
       dohvatiKontekst: () => 'trening',
-      onPending,
+      onPending: vi.fn(),
       onPoruka,
     });
     kontroler.pretplatiSocket();
     kontroler.zapocni({ profileId: 'iskusni', brojRacunala: 1, izvor: 'trening' });
+    zadnjiEmit()!.potvrda({ pokrenut: true });
     emitaj('partija:pocetak', {
       partijaId: 'p-fail',
       kontekst: 'trening',
@@ -253,7 +362,6 @@ describe('idiNaPartiju onGreska sekvenca', () => {
       preload: false,
       onGreska: onGreskaNovi,
     });
-    // Kasni reject starog goto ne postoji; stari callback se ne smije ponovno zvati.
     expect(onGreskaNovi).not.toHaveBeenCalled();
     expect(onGreskaStari).toHaveBeenCalledTimes(1);
   });

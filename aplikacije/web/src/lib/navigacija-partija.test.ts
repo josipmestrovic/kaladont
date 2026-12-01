@@ -5,6 +5,7 @@ import {
   idiNaPartiju,
   oslobodiNavigacijuPartije,
   otkaziAktivnuNavigacijuPartije,
+  otkaziAktivnuNavigacijuPartijeAko,
   postaviNavigacijaOvisnostiZaTestove,
   preloadKodaRutePartije,
   preloadRutePartije,
@@ -187,6 +188,26 @@ describe('životni ciklus idiNaPartiju', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(goto).not.toHaveBeenCalled();
+  });
+
+  it('SvelteKit navigation aborted → onGreska(otkazano), nije gotovo', async () => {
+    const goto = vi.fn(() => Promise.reject(new Error('navigation aborted')));
+    mockApi({ goto });
+    const onGreska = vi.fn();
+    idiNaPartiju('p-abort', { izvor: 't', preload: false, onGreska });
+    await vi.waitFor(() => expect(onGreska).toHaveBeenCalledWith('otkazano'));
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()).toBeNull();
+  });
+
+  it('otkaziAktivnuNavigacijuPartijeAko dira samo u_tijeku za taj ID', async () => {
+    const { goto } = mockApi();
+    const onGreska = vi.fn();
+    idiNaPartiju('p-a', { izvor: 't', preload: false, onGreska });
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()?.stanje).toBe('gotovo');
+    expect(otkaziAktivnuNavigacijuPartijeAko('p-a')).toBe(false);
+    expect(onGreska).not.toHaveBeenCalled();
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()?.partijaId).toBe('p-a');
   });
 });
 

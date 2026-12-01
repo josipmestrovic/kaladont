@@ -54,6 +54,10 @@
     });
   }
 
+  function odustani() {
+    kontroler.odustani({ otkaziNavigaciju: true });
+  }
+
   onMount(() => {
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
@@ -62,7 +66,8 @@
   });
 
   onDestroy(() => {
-    kontroler.odustani();
+    // Uspješan prijelaz: ne otkazuj gotovo/u_tijeku goto istog pokušaja.
+    kontroler.odustani({ otkaziNavigaciju: !kontroler.jePrijelazPokrenut() });
   });
 </script>
 
@@ -138,6 +143,12 @@
         <p class="pending-tekst" data-testid="trening-pending" aria-live="polite">
           Pripremamo trening · {NAZIVI_PROFILA_BOTA[profil]}…
         </p>
+        <button
+          type="button"
+          class="sporedni-gumb"
+          data-testid="trening-odustani"
+          onclick={odustani}
+        >Odustani</button>
       {:else}
         <button
           type="button"
@@ -314,8 +325,11 @@
     padding: 10px 16px;
     border: 1px solid var(--boja-obrub);
     border-radius: var(--radijus-kontrola);
+    background: none;
     color: inherit;
+    font: inherit;
     font-weight: 700;
+    cursor: pointer;
     text-decoration: none;
   }
 

@@ -132,6 +132,11 @@
     greskaPrijelaza = null;
     prijelazNaPartiju = true;
     napustaRadiPartije = true;
+    // Zaustavi matchmaking retry nakon dodjele partije.
+    if (cekanjeStanjaTimeout) {
+      clearTimeout(cekanjeStanjaTimeout);
+      cekanjeStanjaTimeout = null;
+    }
     ocistiAktivniPokusajReda();
     idiNaPartiju(partijaId, {
       izvor,
@@ -160,6 +165,12 @@
     // Ustajala najava (npr. povratak u red nakon napuštene partije) ne smije katapultirati igrača
     if (najavaPocetkaZastarjela(pocetakIso)) {
       return;
+    }
+    dodijeljenaPartijaId = partijaId;
+    // Zaustavi matchmaking timeout/retry — reconnect više ne smije red:udji.
+    if (cekanjeStanjaTimeout) {
+      clearTimeout(cekanjeStanjaTimeout);
+      cekanjeStanjaTimeout = null;
     }
     const sidro = novoSidroOdbrojavanja();
     const maxSek = Math.max(1, Math.ceil(ODGODA_POCETKA_PARTIJE_MS / 1000));
@@ -295,13 +306,17 @@
     const naStanjeReda = (novoStanje: StanjeReda) => {
       if (!aktivna() || !dopustenUlazakURed) return;
       if (novoStanje.mod !== trazeneMod || !novoStanje.mjesta.some((mjesto) => mjesto?.igracId === novoStanje.mojIgracId)) return;
+      // Tijekom odbrojavanja/prijelaza: ugasi matchmaking timeout, ali ne oznaci/ne resetaj join.
+      if (countdown !== null || prijelazNaPartiju || dodijeljenaPartijaId) {
+        if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
+        cekanjeStanjaTimeout = null;
+        return;
+      }
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       cekanjeStanjaTimeout = null;
       brojPokusajaUlaska = 0;
       stanjeUcitano = true;
       oznaciAktivniPokusajReda();
-      // Tijekom odbrojavanja/prijelaza zadrži lobby red; kasniji red:stanje ne smije isprazniti sjedala.
-      if (countdown !== null || prijelazNaPartiju || dodijeljenaPartijaId) return;
       const noviIgraci = new Set(
         novoStanje.mjesta.filter(Boolean).map((mjesto) => `${mjesto!.nadimak}:${mjesto!.avatarId}`),
       );
@@ -386,12 +401,21 @@
     socket.on('disconnect', naPrekidVeze);
     const udjiURed = () => {
       if (!aktivna() || !dopustenUlazakURed) return;
+      // Nakon dodjele/odbrojavanja/prijelaza — samo sync partije, nikad ponovni red:udji.
+      if (dodijeljenaPartijaId || prijelazNaPartiju || countdown !== null) {
+        socket.emit('partija:stanje');
+        return;
+      }
       if (ulazakPoslan) return;
       ulazakPoslan = true;
       socket.emit('partija:stanje');
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       cekanjeStanjaTimeout = setTimeout(() => {
         if (!aktivna() || !dopustenUlazakURed) return;
+        if (dodijeljenaPartijaId || prijelazNaPartiju || countdown !== null) {
+          cekanjeStanjaTimeout = null;
+          return;
+        }
         if (brojPokusajaUlaska === 0) {
           ulazakPoslan = false;
           brojPokusajaUlaska = 1;

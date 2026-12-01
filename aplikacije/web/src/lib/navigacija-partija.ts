@@ -123,6 +123,13 @@ export function oslobodiNavigacijuPartije(partijaId?: string): void {
   aktivnaNavigacija = null;
 }
 
+/** SvelteKit prekida goto s „navigation aborted” — nije klasični mrežni reject. */
+export function jeOtkazNavigacije(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const poruka = err.message.toLowerCase();
+  return poruka.includes('navigation aborted') || poruka.includes('navigation was aborted');
+}
+
 /**
  * #208: sinkrono poništi in-flight idiNaPartiju (npr. odustajanje iz reda).
  * Bump sekvence sprječava kasni `goto` nakon što je await započeo.
@@ -140,6 +147,17 @@ export function otkaziAktivnuNavigacijuPartije(): void {
       /* ignore */
     }
   }
+}
+
+/**
+ * Otkaži samo nedovršenu navigaciju za dani partijaId.
+ * Ne dira `gotovo` niti tuđi ID (uspješan prijelaz / drugi pokušaj).
+ */
+export function otkaziAktivnuNavigacijuPartijeAko(partijaId?: string): boolean {
+  if (!aktivnaNavigacija || aktivnaNavigacija.stanje !== 'u_tijeku') return false;
+  if (partijaId && aktivnaNavigacija.partijaId !== partijaId) return false;
+  otkaziAktivnuNavigacijuPartije();
+  return true;
 }
 
 /** Samo za testove / dijagnostiku. */
@@ -288,14 +306,14 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
       } catch {
         /* ignore */
       }
-    } catch {
-      if (aktivnaNavigacija?.sekvenca === sekvenca) {
-        aktivnaNavigacija = null;
-        try {
-          onGreska?.('reject');
-        } catch {
-          /* ignore */
-        }
+    } catch (err) {
+      if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
+      aktivnaNavigacija = null;
+      const razlog: RazlogGreskeNavigacijePartije = jeOtkazNavigacije(err) ? 'otkazano' : 'reject';
+      try {
+        onGreska?.(razlog);
+      } catch {
+        /* ignore */
       }
     }
   })();

@@ -37,15 +37,20 @@
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   let startPokusaj = 0;
+  /** Pokušaj za koji je ACK (rezerviran/pokrenut ili VEC_U_PARTIJI) već prošao. */
+  let ackZaPokusaj = 0;
+  let prijelazPokrenut = false;
 
   function idiNaPartijuIzazova(partijaId: string, izvor: string, deadlineIso?: string) {
     // Trajna ruta /izazovi ostaje u historyju — Back nakon igre vraća na izazove (#208).
     const lokalniPokusaj = startPokusaj;
+    prijelazPokrenut = true;
     idiNaPartiju(partijaId, {
       izvor,
       ...(deadlineIso ? { deadlineIso } : {}),
       onGreska: () => {
         if (startPokusaj !== lokalniPokusaj) return;
+        prijelazPokrenut = false;
         startUTijeku = false;
         startPoruka = 'Prijelaz na partiju nije uspio. Pokušaj ponovno.';
       },
@@ -241,6 +246,8 @@
     }
     startPokusaj += 1;
     const lokalniPokusaj = startPokusaj;
+    ackZaPokusaj = 0;
+    prijelazPokrenut = false;
     startUTijeku = true;
     startPoruka = null;
     spremiZadnjiChallengeId(challengeId);
@@ -255,6 +262,8 @@
     const potvrda: PotvrdaIzazova = (ishod) => {
       if (startPokusaj !== lokalniPokusaj) return;
       if (ishod.rezerviran) {
+        // ACK rezervacije — socket događaji smiju navigirati samo za ovaj pokušaj.
+        ackZaPokusaj = lokalniPokusaj;
         if (ishod.partijaId && ishod.pokrenut) {
           // Valjana dodjela — ugasi ACK timeout; pending ostaje do navigacije/unmounta.
           if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
@@ -265,6 +274,7 @@
         if (ishod.pokrenut === false) {
           if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
           timeoutPotvrde = null;
+          ackZaPokusaj = 0;
           startUTijeku = false;
           startPoruka =
             ishod.status === 'tehnicki_prekinuto'
@@ -278,6 +288,7 @@
       if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
       timeoutPotvrde = null;
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
+        ackZaPokusaj = lokalniPokusaj;
         startUTijeku = true;
         idiNaPartijuIzazova(igra.partijaId, 'izazov_vec_u_partiji');
         return;
@@ -329,6 +340,7 @@
     const naPocetak = (pocetak: PocetakPartije) => {
       if (pocetak.kontekst !== 'izazov') return;
       if (!startUTijeku) return;
+      if (startPokusaj !== ackZaPokusaj) return;
       if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
       timeoutPotvrde = null;
       // Pending ostaje aktivan do unmounta / onGreska — kartice se ne otključavaju prije goto.
@@ -337,6 +349,7 @@
     const naStanje = (stanje: StanjePartije) => {
       if (stanje.kontekst === 'izazov' && !stanje.zavrsena) {
         if (!startUTijeku) return;
+        if (startPokusaj !== ackZaPokusaj) return;
         if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
         timeoutPotvrde = null;
         idiNaPartijuIzazova(
@@ -349,6 +362,7 @@
     const naRundu = (_runda: RundaOtvorena) => {
       if (igra.kontekst === 'izazov' && igra.partijaId) {
         if (!startUTijeku) return;
+        if (startPokusaj !== ackZaPokusaj) return;
         if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
         timeoutPotvrde = null;
         idiNaPartijuIzazova(
@@ -375,7 +389,15 @@
 
   onDestroy(() => {
     if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+    timeoutPotvrde = null;
     if (pollTimer) clearInterval(pollTimer);
+    // Invalidiraj zakašnjele ACK/socket handlere. Uspješan odlazak na partiju
+    // ne gasi pending kroz cleanup (goto već u tijeku / gotov).
+    startPokusaj += 1;
+    ackZaPokusaj = 0;
+    if (!prijelazPokrenut) {
+      startUTijeku = false;
+    }
   });
 </script>
 

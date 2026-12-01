@@ -73,7 +73,7 @@
   });
 
   onDestroy(() => {
-    kontroler.odustani();
+    kontroler.odustani({ otkaziNavigaciju: !kontroler.jePrijelazPokrenut() });
   });
 </script>
 

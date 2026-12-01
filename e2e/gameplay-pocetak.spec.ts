@@ -1,43 +1,48 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stvoriIgrace, zatvoriIgrace } from './pomocnici/igraci.js';
 import { otvoriZagrijavanjeKorak1 } from './pomocnici/naslovnica.js';
 
-/** Odgodi idiNaPartiju.goto dok test ne resolvea hanging promise. */
+/**
+ * Odgodi stvarni SvelteKit goto: isti idiNaPartiju lifecycle ostaje u_tijeku
+ * dok test ne oslobodi gate, zatim se izvrši pravi goto (bez hanging resolve +
+ * oslobodiNavigacijuPartije + novi idiNaPartiju).
+ */
 async function postaviOdgodeniGoto(page: Page) {
   await page.evaluate(async () => {
     const mod = await import('/src/lib/navigacija-partija.ts');
-    let resolveGoto!: () => void;
-    const hanging = new Promise<void>((resolve) => {
-      resolveGoto = resolve;
+    // Isti virtualni modul koji navigacija-partija koristi kao default API.
+    const navigacija = await import('$app/navigation');
+    let oslobodi!: () => void;
+    const kapija = new Promise<void>((resolve) => {
+      oslobodi = resolve;
     });
     (
       window as unknown as {
-        __kaladontResolveGoto?: () => void;
+        __kaladontOslobodiGoto?: () => void;
       }
-    ).__kaladontResolveGoto = () => resolveGoto();
+    ).__kaladontOslobodiGoto = () => oslobodi();
+
     mod.postaviNavigacijaOvisnostiZaTestove({
-      goto: async () => hanging,
-      preloadCode: async () => undefined,
+      goto: async (url, opcije) => {
+        await kapija;
+        return navigacija.goto(
+          url,
+          opcije?.replaceState ? { replaceState: true } : undefined,
+        );
+      },
+      preloadCode: (pathname) => navigacija.preloadCode(pathname),
     });
   });
 }
 
-async function skiniOdgodeniGotoINavigiraj(page: Page, partijaId?: string) {
-  await page.evaluate(async (cid) => {
-    const w = window as unknown as { __kaladontResolveGoto?: () => void };
-    w.__kaladontResolveGoto?.();
-    const mod = await import('/src/lib/navigacija-partija.ts');
-    mod.postaviNavigacijaOvisnostiZaTestove(null);
-    // Hanging goto je već označio isti ID kao gotovo — oslobodi za pravi SvelteKit goto.
-    mod.oslobodiNavigacijuPartije();
-    const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-    const id = cid || dohvatiStanjeIgre().partijaId;
-    if (id) {
-      mod.idiNaPartiju(id, {
-        izvor: 'e2e_odgodjeni_goto',
-        replaceState: Boolean(cid),
-      });
-    }
-  }, partijaId);
+async function oslobodiOdgodeniGoto(page: Page) {
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        __kaladontOslobodiGoto?: () => void;
+      }
+    ).__kaladontOslobodiGoto?.();
+  });
 }
 
 test('Trening: pending na /trening bez punog /zagrijavanje; odgođeni goto drži pending', async ({
@@ -48,11 +53,12 @@ test('Trening: pending na /trening bez punog /zagrijavanje; odgođeni goto drži
 
   await setup.getByTestId('trening-zapocni').click();
   await expect(page.getByTestId('trening-pending')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('trening-odustani')).toBeVisible();
   await expect(page).toHaveURL(/\/trening$/);
   await expect(page).not.toHaveURL(/\/zagrijavanje/);
   await expect(page.getByTestId('trening-zapocni')).toHaveCount(0);
 
-  await skiniOdgodeniGotoINavigiraj(page);
+  await oslobodiOdgodeniGoto(page);
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
   await expect(page.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
 });
@@ -65,27 +71,26 @@ test('Legacy /zagrijavanje: kompaktan pending, bez punog međuekrana savjeta', a
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
 });
 
-test('Brza igra: nakon isteka odbrojavanja Ulazak u igru, ne Čekamo još', async ({ page }) => {
+test('Izazovi: pending kartice + odgođeni goto drži pokretanje', async ({ page }) => {
+  await page.goto('/izazovi');
+  await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible({ timeout: 15_000 });
+  await postaviOdgodeniGoto(page);
+
+  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').click();
+  await expect(page.getByTestId('izazov-pokretanje')).toBeVisible({ timeout: 10_000 });
+  await expect(page).toHaveURL(/\/izazovi/);
+
+  await oslobodiOdgodeniGoto(page);
+  await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
+});
+
+test('Brza igra: 3s countdown pa Ulazak u igru; odgođeni goto drži prijelaz', async ({ page }) => {
   const mod = 'tri_igraca' as const;
   await page.goto('/red?mod=tri_igraca&pravila=klasicni');
   await expect(page.locator('.mjesta li.moje-sjedalo')).toHaveCount(1);
+  await postaviOdgodeniGoto(page);
 
   await page.evaluate(async (nacin) => {
-    const nav = await import('/src/lib/navigacija-partija.ts');
-    let resolveGoto!: () => void;
-    const hanging = new Promise<void>((resolve) => {
-      resolveGoto = resolve;
-    });
-    (
-      window as unknown as {
-        __kaladontResolveGoto?: () => void;
-      }
-    ).__kaladontResolveGoto = () => resolveGoto();
-    nav.postaviNavigacijaOvisnostiZaTestove({
-      goto: async () => hanging,
-      preloadCode: async () => undefined,
-    });
-
     const modul = await import('/src/lib/socket.ts');
     const socket = modul.dohvatiSocket();
     const stanje = await new Promise<{ mojIgracId: string }>((resolve) => {
@@ -116,6 +121,7 @@ test('Brza igra: nakon isteka odbrojavanja Ulazak u igru, ne Čekamo još', asyn
         mjesta: lobbyMjesta,
       },
     ]);
+    // Usklađeno s red.spec.ts — injektirani 3s rok (CI serverski ODGODA=0 ostaje).
     socket.emitEvent([
       'partija:pocetak',
       {
@@ -123,15 +129,46 @@ test('Brza igra: nakon isteka odbrojavanja Ulazak u igru, ne Čekamo još', asyn
         mojIgracId: stanje.mojIgracId,
         mod: nacin,
         kontekst: 'javna',
-        pocetakIso: new Date(Date.now() + 900).toISOString(),
+        pocetakIso: new Date(Date.now() + 3_000).toISOString(),
         sjedala: lobbyMjesta,
       },
     ]);
   }, mod);
 
-  await expect(page.getByTestId('red-prijelaz-partija')).toBeVisible({ timeout: 5_000 });
+  const naslov = page.getByRole('heading', { name: /Igra kreće za \d/ });
+  await expect(naslov).toHaveText(/Igra kreće za 3/, { timeout: 2_000 });
+  await expect(page.getByTestId('red-prijelaz-partija')).toBeVisible({ timeout: 6_000 });
   await expect(page.getByRole('heading', { name: /Čekamo još/ })).toHaveCount(0);
 
-  await skiniOdgodeniGotoINavigiraj(page, 'test-prijelaz-red-odgoda');
+  await oslobodiOdgodeniGoto(page);
   await expect(page).toHaveURL(/\/partija\/test-prijelaz-red-odgoda$/, { timeout: 10_000 });
+});
+
+test('Privatna soba: host i gost vide stabilni pocetno-odbrojavanje shell', async ({
+  browser,
+}) => {
+  const igraci = await stvoriIgrace(browser, 2);
+  try {
+    const vlasnik = igraci[0]!.stranica;
+    const gost = igraci[1]!.stranica;
+
+    await vlasnik.goto('/soba/kreiraj');
+    await vlasnik.getByRole('button', { name: 'Stvori privatnu sobu' }).click();
+    await expect(vlasnik).toHaveURL(/\/soba\/[A-Z0-9]+$/);
+
+    const kodSobe = await vlasnik.locator('.oznaka-koda strong').innerText();
+    await gost.goto(`/soba/${kodSobe}`);
+    await expect(gost.getByText(/Prijavljeni igrači \(2 \/ 8\)/)).toBeVisible();
+
+    await vlasnik.getByRole('button', { name: 'Započni igru' }).click();
+
+    await expect(vlasnik).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
+    await expect(gost).toHaveURL(vlasnik.url(), { timeout: 20_000 });
+
+    // Shell Client Ready — bez širenja na gameplay protokol u ovom testu.
+    await expect(vlasnik.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
+    await expect(gost.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
 });
