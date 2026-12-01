@@ -63,6 +63,39 @@ test('Trening: setup ostaje do goto; bez pending teksta/Odustani', async ({ page
   await expect(page.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
 });
 
+test('Trening: injektirani 3s rok daje isto 3-2-1 kao Izazovi (CI ODGODA=0)', async ({ page }) => {
+  const setup = await otvoriZagrijavanjeKorak1(page);
+  await setup.getByTestId('trening-zapocni').click();
+  await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
+  await expect(page.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
+
+  const partijaId = page.url().match(/\/partija\/([0-9a-f-]+)/)?.[1];
+  expect(partijaId).toBeTruthy();
+
+  await page.evaluate(async (id) => {
+    const modul = await import('/src/lib/socket.ts');
+    const socket = modul.dohvatiSocket();
+    const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
+    const igra = dohvatiStanjeIgre();
+    socket.emitEvent([
+      'partija:pocetak',
+      {
+        partijaId: id,
+        mojIgracId: igra.mojIgracId,
+        mod: igra.mod ?? 'dva_igraca',
+        kontekst: 'trening',
+        fazaPocetka: 'odbrojavanje',
+        pocetakIso: new Date(Date.now() + 3_000).toISOString(),
+        sjedala: igra.sjedala,
+      },
+    ]);
+  }, partijaId);
+
+  const shell = page.getByTestId('pocetno-odbrojavanje');
+  await expect(shell.getByText(/Igra počinje za/)).toBeVisible({ timeout: 2_000 });
+  await expect(shell.locator('.pocetno-odbrojavanje-broj')).toHaveText(/^[123]$/, { timeout: 2_000 });
+});
+
 test('Legacy /zagrijavanje: tihi pending, bez međuekrana savjeta', async ({ page }) => {
   await page.goto('/zagrijavanje?pravila=klasicni&botovi=1&profil=iskusni');
   await expect(page.getByTestId('zagrijavanje-pending')).toBeVisible();

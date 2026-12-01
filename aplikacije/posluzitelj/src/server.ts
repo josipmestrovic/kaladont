@@ -979,13 +979,13 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       const broj = sudionici.length;
       const mod =
         broj <= 2 ? ('dva_igraca' as const) : broj === 3 ? ('tri_igraca' as const) : ('cetiri_igraca' as const);
-      const { ishod } = await upravitelj.zapocniPartiju(sudionici, mod, {
+      const { ishod, partijaId } = await upravitelj.zapocniPartiju(sudionici, mod, {
         kontekst: 'trening',
         pravila,
         botKonfiguracija,
         botAnalitika,
       });
-      return ishod;
+      return { ishod, partijaId };
     },
     igracImaAktivnuPartiju: upravitelj.imaAktivnuPartiju,
     igracImaPrivatnuSobu: sobaServis.imaPrivatnuSobu,

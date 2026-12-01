@@ -153,8 +153,14 @@ export function stvoriPokretanjeTreninga(
     const potvrda: PotvrdaTreninga = (ishod) => {
       if (pokusaj !== lokalniPokusaj) return;
       if (ishod.pokrenut) {
-        // ACK bez ID-a — zadrži pending, sinkroniziraj, čekaj događaj ili post-ACK timeout.
         ackZaPokusaj = lokalniPokusaj;
+        // Kao Izazovi: navigacija iz ACK-a s partijaId (rani pocetak smije pasti na filter).
+        if (ishod.partijaId) {
+          ocistiTimeout();
+          navigiraj(ishod.partijaId, aktivniIzvor);
+          return;
+        }
+        // Fallback: stari ACK bez ID-a — sync + post-ACK timeout.
         pokreniPostAckTimeout(lokalniPokusaj);
         return;
       }

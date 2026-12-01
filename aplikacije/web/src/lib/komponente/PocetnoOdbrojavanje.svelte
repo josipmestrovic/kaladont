@@ -94,6 +94,7 @@
       const preostaloSek = tick.prikazana;
 
       if (preostaloSek == null) {
+        // Zamrzni zadnji broj do montaže prve runde — ne vraćaj „Igra počinje…”.
         if (prikazaniBroj !== null && dijagnostikaAktivna()) {
           try {
             zabiljeziKlijentskoOdbrojavanje({
@@ -101,16 +102,14 @@
               partijaId: pid || undefined,
               faza: 'pocetak',
               deadlineIso: rok,
-              broj: null,
+              broj: prikazaniBroj,
               preostaloMsDateNow: Date.parse(rok) - Date.now(),
-              detalj: 'broj_promjena',
+              detalj: 'zamrznuto_nakon_isteka',
             });
           } catch {
             /* ignore */
           }
         }
-        prikazaniBroj = null;
-        broj = null;
         ocisti();
         return;
       }

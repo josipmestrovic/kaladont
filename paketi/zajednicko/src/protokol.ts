@@ -672,7 +672,11 @@ export interface PayloadTreningZapocni {
 export type PotvrdaUlaskaURed = (stanje: StanjeReda | null) => void;
 
 /** Potvrda pokretanja treninga: partija kreće kroz redovne `partija:*` događaje. */
-export type PotvrdaTreninga = (ishod: { pokrenut: true } | { pokrenut: false; kod: KodGreske; poruka: string }) => void;
+export type PotvrdaTreninga = (
+  ishod:
+    | { pokrenut: true; partijaId?: string }
+    | { pokrenut: false; kod: KodGreske; poruka: string },
+) => void;
 
 /** Start kampanjskog Izazova; challengeId ≠ dokaz izazovId. */
 export interface PayloadIzazovZapocni {

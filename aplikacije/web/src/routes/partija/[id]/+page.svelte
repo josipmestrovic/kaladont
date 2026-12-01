@@ -2487,8 +2487,6 @@
         {/if}
       </div>
     </div>
-  {:else if !jePocetniPrijelaz}
-    <p class="priprema-partije">Igra počinje…</p>
   {/if}
 {/snippet}
 
@@ -2523,8 +2521,6 @@
         </div>
       {/key}
     </div>
-  {:else if !jePocetniPrijelaz}
-    <p class="priprema-partije">Igra počinje…</p>
   {/if}
 {/snippet}
 

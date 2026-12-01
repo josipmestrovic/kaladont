@@ -90,7 +90,7 @@ export interface OpcijeServisaTreninga {
     pravila: PravilnikPartije,
     botKonfiguracija: KonfiguracijaBota,
     botAnalitika: SnimkaBotAnalitike,
-  ) => Promise<RezultatPokretanja>;
+  ) => Promise<{ ishod: RezultatPokretanja; partijaId?: string | null }>;
   igracImaAktivnuPartiju: (igracId: string) => boolean;
   igracImaPrivatnuSobu: (igracId: string) => boolean;
   ukloniIzJavnogReda: (igracId: string) => void;
@@ -182,14 +182,16 @@ export function registrirajTrening(io: KaladontIo, opcije: OpcijeServisaTreninga
       }
 
       void opcije.zapocniTrening([covjek, ...racunala], pravila, botKonfiguracija, botAnalitika).then((rezultat) => {
-        if (rezultat === 'pokrenuta') {
+        if (rezultat.ishod === 'pokrenuta' && rezultat.partijaId) {
           brojaci.zapoceti += 1;
-          potvrda?.({ pokrenut: true });
+          // partijaId u ACK-u — klijent navigira odmah (kao Izazovi), ne čeka post-ACK event.
+          potvrda?.({ pokrenut: true, partijaId: rezultat.partijaId });
           return;
         }
         brojaci.neuspjeli += 1;
-        const kod: KodGreske = rezultat === 'limit' ? 'PREVISE_PARTIJA' : rezultat === 'zaustavljanje' ? 'TRENING_NEDOSTUPAN' : 'INTERNA';
-        const poruka = rezultat === 'limit'
+        const ishod = rezultat.ishod;
+        const kod: KodGreske = ishod === 'limit' ? 'PREVISE_PARTIJA' : ishod === 'zaustavljanje' ? 'TRENING_NEDOSTUPAN' : 'INTERNA';
+        const poruka = ishod === 'limit'
           ? 'Poslužitelj je trenutačno zauzet. Pokušaj ponovno za koji trenutak.'
           : 'Trening nije moguće pokrenuti. Pokušaj ponovno.';
         socket.emit('greska', { kod, poruka });
