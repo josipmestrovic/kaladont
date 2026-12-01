@@ -1194,7 +1194,8 @@ test('eliminator nakon zadnje eliminacije vidi sažetak bez Nove runde/Spremanja
 });
 
 test('Spremanje rezultata samo kao recovery bez kraja', async ({ browser }) => {
-  const igraci = await stvoriIgrace(browser, 2);
+  // Tri čovjeka: E2E (NODE_ENV=test) nema BOTOVI_TROBOJ, pa 2 igrača zauvijek čekaju 3. mjesto.
+  const igraci = await stvoriIgrace(browser, 3);
   try {
     await udjiUJavniRed(igraci);
     await cekajIstuPartiju(igraci);
