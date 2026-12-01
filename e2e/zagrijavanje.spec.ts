@@ -40,12 +40,15 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await expect(page.getByRole('heading', { name: 'Kolekcija riječi' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Registriraj se' })).toHaveCount(0);
 
+  const zavrsenaPartijaId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('link', { name: 'Igraj novi trening' }).click();
-  // Replay ide preko legacy /zagrijavanje; CI ODGODA=0 često odmah skoči na /partija.
+  // Replay ide preko legacy /zagrijavanje; CI ODGODA=0 često odmah skoči na novu /partija.
+  // Ne prihvaćaj URL završene partije — click preventDefault + async goto ostavlja stari URL kratko.
   await expect
     .poll(async () => {
       const url = page.url();
-      if (/\/partija\/[0-9a-f-]+$/.test(url)) return 'partija';
+      const partijaId = url.match(/\/partija\/([0-9a-f-]+)$/)?.[1];
+      if (partijaId && partijaId !== zavrsenaPartijaId) return 'partija';
       if (/\/zagrijavanje\?/.test(url) && (await page.getByTestId('zagrijavanje-pending').isVisible().catch(() => false))) {
         return 'pending';
       }
@@ -56,5 +59,7 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
     await expect(page.getByText(/Pripremamo trening/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Korisne informacije' })).toHaveCount(0);
   }
-  await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`/partija/(?!${zavrsenaPartijaId}$)[0-9a-f-]+$`), {
+    timeout: 20_000,
+  });
 });
