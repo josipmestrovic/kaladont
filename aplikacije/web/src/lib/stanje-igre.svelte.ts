@@ -26,6 +26,7 @@ import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
 import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
 import { oznaciPartijuZavrsenom } from './zavrsene-partije.js';
+import { jeZavrsnaEliminacija } from './zavrsni-prijelaz.js';
 import { resetirajSatPartije } from './klijentski-sat.js';
 import { resetirajOdbrojavanjeZvukoveZaPartiju } from './odbrojavanje-prikaz.js';
 import { odlukaPrijemaPocetkaPartije } from './pocetak-partije.js';
@@ -64,6 +65,10 @@ interface StanjeIgre {
   kraj: KrajPartije | null;
   ponistenaPoruka: string | null;
   statusSpremanja: 'nije_zavrsena' | 'spremanje_rezultata' | 'rezultati_spremljeni';
+  /** Terminalna elim / rani stop — bez Nove runde / promatrača do partija:kraj. */
+  partijaZavrsava: boolean;
+  /** Rok sažetka iz snimke prije bogatog partija:kraj. */
+  prikazRezultataOdIso: string | null;
   rezultatiPrikazaniPartijaId: string | null;
   obracunIskustva: ObracunIskustvaTijekomPartije | null;
   sustavBiraRijec: boolean;
@@ -130,6 +135,8 @@ const stanje = $state<StanjeIgre>({
   kraj: null,
   ponistenaPoruka: null,
   statusSpremanja: 'nije_zavrsena',
+  partijaZavrsava: false,
+  prikazRezultataOdIso: null,
   rezultatiPrikazaniPartijaId: null,
   obracunIskustva: null,
   sustavBiraRijec: false,
@@ -332,7 +339,41 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.brojIskoristenih = p.brojIskoristenih;
   stanje.eliminacije = p.eliminacije;
   stanje.zadnjaEliminacija = p.eliminacije.at(-1) ?? null;
-  stanje.sustavBiraRijec = p.sustavBiraRijec;
+  if (p.zavrsena || p.eliminacije.some((e) => e.partijaZavrsava)) {
+    stanje.partijaZavrsava = true;
+  }
+  if (p.prikazRezultataOdIso) {
+    stanje.prikazRezultataOdIso = p.prikazRezultataOdIso;
+  }
+  // Privremeni sažetak iz snimke — dok ne stigne bogati partija:kraj (XP/misije).
+  if (
+    p.zavrsena
+    && p.privremeniPlasmani
+    && p.prikazRezultataOdIso
+    && !stanje.kraj
+  ) {
+    stanje.kraj = {
+      partijaId: p.partijaId,
+      prikazRezultataOdIso: p.prikazRezultataOdIso,
+      serverVrijemeIso: p.serverVrijemeIso,
+      plasmani: p.privremeniPlasmani,
+      mojNoviProsjek: 0,
+      mojRang: null,
+      mojeIskustvo: null,
+      mojaOcjenaIgre: null,
+      bonusOcjenaIgre: 0,
+      novaDostignuca: [],
+      mod: p.mod,
+      pravila: p.pravila,
+      spojeniDvoboj: p.spojeniDvoboj,
+      kontekst: p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna'),
+      ...(p.jePrivatna ? { jePrivatna: true, kodSobe: p.kodSobe } : {}),
+    };
+    stanje.partijaZavrsava = true;
+    oznaciPartijuZavrsenom(p.partijaId);
+  }
+  // Završena partija: snimka ne smije vratiti „Nova runda” (izborUToku).
+  stanje.sustavBiraRijec = p.zavrsena || stanje.partijaZavrsava ? false : p.sustavBiraRijec;
   stanje.istekIzboraIso = p.istekIzboraIso;
   // Nedostajuće polje briše staru najavu — ne zadržavaj id iz prethodne runde/partije.
   stanje.sljedeciNaPotezuId = p.sustavBiraRijec
@@ -416,10 +457,12 @@ function primijeniStanjePartije(p: StanjePartije): void {
       stanje.sustavBiraRijec = false;
       zatvoriDokazNakonHold(() => {
         stanje.dokaz = null;
-        if (zavrsavaSe) {
+        if (zavrsavaSe || stanje.partijaZavrsava || stanje.kraj) {
           stanje.faza = 'zavrsena';
           stanje.sustavBiraRijec = false;
-          if (stanje.statusSpremanja === 'nije_zavrsena') {
+          stanje.partijaZavrsava = true;
+          // Happy path: rani partija:kraj već postavlja sažetak — bez Spremanje flasha.
+          if (!stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena') {
             stanje.statusSpremanja = 'spremanje_rezultata';
           }
         } else {
@@ -623,6 +666,8 @@ export function pokreniSlusateljeIgre(): void {
     stanje.kraj = null;
     stanje.ponistenaPoruka = null;
     stanje.statusSpremanja = 'nije_zavrsena';
+    stanje.partijaZavrsava = false;
+    stanje.prikazRezultataOdIso = null;
     stanje.rezultatiPrikazaniPartijaId = null;
     stanje.obracunIskustva = null;
     stanje.zadnjaNagrada = null;
@@ -679,6 +724,8 @@ export function pokreniSlusateljeIgre(): void {
 
   socket.on('partija:spremanje-rezultata', (p) => {
     if (p.partijaId !== stanje.partijaId) return;
+    // Happy path već ima rani kraj — Spremanje je samo recovery (retry / dugo čekanje).
+    if (stanje.kraj?.partijaId === p.partijaId) return;
     stanje.statusSpremanja = 'spremanje_rezultata';
     stanje.poruka = p.poruka;
   });
@@ -811,6 +858,23 @@ export function pokreniSlusateljeIgre(): void {
       stanje.zadnjaRijecIgracId = p.bodZa;
       stanje.zadnjaRijecVrsta = 'rijec';
     }
+    // #142 E / #211: terminalna elim (plasman 2 ili partijaZavrsava za rani stop Trening/Izazov).
+    const zavrsnaEliminacija = jeZavrsnaEliminacija(p);
+    if (zavrsnaEliminacija) {
+      stanje.partijaZavrsava = true;
+    }
+    const idiNaTerminalNakonDokaza = () => {
+      stanje.dokaz = null;
+      stanje.faza = 'zavrsena';
+      stanje.sustavBiraRijec = false;
+      stanje.naPotezuId = null;
+      stanje.istekPotezaIso = null;
+    };
+    const idiNaSustavBiraNakonDokaza = () => {
+      stanje.dokaz = null;
+      stanje.faza = 'sustav_bira';
+      stanje.sustavBiraRijec = true;
+    };
     // HINT Bugbot: napuštanje čekača (prekid) dok traje dokaz → cekateljVecIspao, dokaz ostaje otvoren.
     if (bioDokaz && dokazSnimka) {
       const autor = nadimakIgraca(dokazSnimka.autorId);
@@ -820,9 +884,11 @@ export function pokreniSlusateljeIgre(): void {
       } else if (p.igracId === dokazSnimka.cekateljId) {
         const poruka = `${autor} je dokazao nastavak. ${cekatelj} ispada.`;
         zatvoriDokazNakonHold(() => {
-          stanje.dokaz = null;
-          stanje.faza = 'sustav_bira';
-          stanje.sustavBiraRijec = true;
+          if (zavrsnaEliminacija || stanje.partijaZavrsava || stanje.kraj) {
+            idiNaTerminalNakonDokaza();
+          } else {
+            idiNaSustavBiraNakonDokaza();
+          }
           zapisiIshodDokaza(poruka);
         });
       } else if (p.igracId === dokazSnimka.autorId) {
@@ -830,9 +896,11 @@ export function pokreniSlusateljeIgre(): void {
           ? `Na ‘${(p.slova ?? dokazSnimka.trazenaSlova).toUpperCase()}’ nema dostupnog nastavka. ${autor} ispada.`
           : `${autor} nije dokazao nastavak. ${autor} ispada.`;
         zatvoriDokazNakonHold(() => {
-          stanje.dokaz = null;
-          stanje.faza = 'sustav_bira';
-          stanje.sustavBiraRijec = true;
+          if (zavrsnaEliminacija || stanje.partijaZavrsava || stanje.kraj) {
+            idiNaTerminalNakonDokaza();
+          } else {
+            idiNaSustavBiraNakonDokaza();
+          }
           zapisiIshodDokaza(poruka);
         });
       }
@@ -840,15 +908,20 @@ export function pokreniSlusateljeIgre(): void {
     }
     // #142 E: kraj i statusSpremanja određuje samo server (snimka / terminalni eventi).
     // Vizualni prijelaz na sustav_bira ostaje prezentacijski dok ne stigne snimka —
-    // ali ne kad je ovo završna eliminacija (plasman 2 = ostaje jedan pobjednik → kraj),
-    // inače bljesne „Nova runda” / promatrač prije partija:kraj.
+    // ali ne kad je ovo završna eliminacija, inače bljesne „Nova runda” / promatrač.
     const dokazJosTraje = stanje.faza === 'dokaz_nastavka' && stanje.dokaz !== null;
-    const zavrsnaEliminacija = p.plasman === 2;
-    if (
+    if (zavrsnaEliminacija) {
+      if (!dokazJosTraje) {
+        stanje.sustavBiraRijec = false;
+        stanje.faza = 'zavrsena';
+        stanje.naPotezuId = null;
+        stanje.istekPotezaIso = null;
+      }
+    } else if (
       !dokazJosTraje &&
-      !zavrsnaEliminacija &&
       p.razlog !== 'prekid' &&
       !stanje.kraj &&
+      !stanje.partijaZavrsava &&
       stanje.statusSpremanja === 'nije_zavrsena' &&
       stanje.faza !== 'zavrsena'
     ) {
@@ -862,6 +935,8 @@ export function pokreniSlusateljeIgre(): void {
 
   socket.on('partija:sustav-bira-rijec', (p) => {
     if (napustioPartiju) return;
+    // Terminalni prijelaz: ignoriraj zakasnjeli sustav-bira (npr. dokaz hold vs zakljuci).
+    if (stanje.partijaZavrsava || stanje.kraj || stanje.faza === 'zavrsena') return;
     if (
       !smijePrimijenitiSustavBiraNajavu({
         aktivnaPartijaId: stanje.partijaId,
@@ -886,6 +961,12 @@ export function pokreniSlusateljeIgre(): void {
     if (dokazPrikazanOdMs !== null && stanje.dokaz) {
       // Ne skidaj dokaz-zonu dok traje hold; faza/sustav se primijene nakon holda.
       zatvoriDokazNakonHold(() => {
+        if (stanje.partijaZavrsava || stanje.kraj) {
+          stanje.dokaz = null;
+          stanje.faza = 'zavrsena';
+          stanje.sustavBiraRijec = false;
+          return;
+        }
         stanje.sustavBiraRijec = true;
         stanje.faza = 'sustav_bira';
         stanje.dokaz = null;
@@ -968,6 +1049,10 @@ export function pokreniSlusateljeIgre(): void {
     stanje.dokaz = null;
     stanje.ishodDokazaPoruka = null;
     stanje.kraj = p;
+    stanje.partijaZavrsava = true;
+    if (p.prikazRezultataOdIso) stanje.prikazRezultataOdIso = p.prikazRezultataOdIso;
+    stanje.sustavBiraRijec = false;
+    stanje.faza = 'zavrsena';
     oznaciPartijuZavrsenom(p.partijaId);
     if (p.serverVrijemeIso) {
       stanje.serverVrijemeIso = p.serverVrijemeIso;
@@ -1163,6 +1248,8 @@ export function napustiLokalnuPartiju(): void {
   stanje.kraj = null;
   stanje.ponistenaPoruka = null;
   stanje.statusSpremanja = 'nije_zavrsena';
+  stanje.partijaZavrsava = false;
+  stanje.prikazRezultataOdIso = null;
   stanje.rezultatiPrikazaniPartijaId = null;
   stanje.obracunIskustva = null;
   stanje.sustavBiraRijec = false;

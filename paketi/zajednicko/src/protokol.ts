@@ -314,6 +314,13 @@ export interface StanjePartije {
   zadnjaRijecVrsta: 'rijec' | 'sustav_rijec' | null;
   zavrsena: boolean;
   statusSpremanja: 'nije_zavrsena' | 'spremanje_rezultata' | 'rezultati_spremljeni';
+  /**
+   * Autoritativni rok prikaza rezultata — emitira se u snimci čim partija završi,
+   * prije async DB / partija:kraj (happy path sažetak bez „Spremanje…”).
+   */
+  prikazRezultataOdIso?: string | null;
+  /** Privremeni plasmani uz završetak (isti redoslijed kao u partija:kraj). */
+  privremeniPlasmani?: PlasmanPartije[];
   mod?: ModPartije;
   pravila?: PravilnikPartije;
   spojeniDvoboj?: boolean;
@@ -496,6 +503,11 @@ export interface Eliminacija {
   partijaId?: string;
   dogadajId?: string;
   verzijaStanja?: number;
+  /**
+   * Terminalna eliminacija (kraj igre slijedi odmah) — uklj. rani stop Treninga/Izazova
+   * kad plasman !== 2. Klijent ne smije bljesnuti „Nova runda” / promatrača.
+   */
+  partijaZavrsava?: boolean;
 }
 
 export interface KrajPartije {

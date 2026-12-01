@@ -15,6 +15,10 @@
     trebaOcistitiStorePriNavigaciji,
   } from '$lib/zavrsene-partije.js';
   import {
+    smijePrikazatiPromatraca,
+    smijePrikazatiSpremanje,
+  } from '$lib/zavrsni-prijelaz.js';
+  import {
     jeUlazPartijePopstate,
     potrosiUlazPartijePopstate,
   } from '$lib/ulaz-partije-povijest.js';
@@ -3250,7 +3254,16 @@
         </p>
       </div>
     {:else}
-      {#if stanje.statusSpremanja === 'spremanje_rezultata'}
+      {#if stanje.partijaZavrsava && stanje.statusSpremanja !== 'spremanje_rezultata'}
+        <!-- Terminalna elim prije raniog kraja: isti sažetak, bez Nove runde / Spremanja. -->
+        <div class="zavrsni-sazetak" aria-live="polite" data-testid="zavrsni-sazetak-prijelaz">
+          {#if stanje.ishodDokazaPoruka}
+            <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
+          {:else if stanje.eliminacije.at(-1)}
+            <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
+          {/if}
+        </div>
+      {:else if smijePrikazatiSpremanje({ imaKraj: Boolean(stanje.kraj), statusSpremanja: stanje.statusSpremanja })}
         <div class="zavrsni-sazetak" aria-live="polite">
           {#if jeIzazov && stanje.izazovTerminal?.status === 'neuspjeh'}
             <p class="sustav-bira-obrazlozenje" data-testid="izazov-kraj-sazetak">
@@ -3270,7 +3283,7 @@
           tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
           bind:cekanjeEl={pocetnoCekanjeEl}
         />
-      {:else if stanje.sustavBiraRijec}
+      {:else if stanje.sustavBiraRijec && !stanje.partijaZavrsava}
         <div class="sustav-bira-inline" aria-live="polite">
           {#if stanje.ishodDokazaPoruka}
             <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
@@ -3487,7 +3500,13 @@
       <aside class="promatranje-traka dokaz-cekam" aria-live="polite" data-testid="dokaz-cekam">
         <p>Čekaš dokaz. Još nisi ispao.</p>
       </aside>
-    {:else if jeEliminiran && !stanje.ponistenaPoruka && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena'}
+    {:else if smijePrikazatiPromatraca({
+      jeEliminiran,
+      imaKraj: Boolean(stanje.kraj),
+      partijaZavrsava: stanje.partijaZavrsava,
+      statusSpremanja: stanje.statusSpremanja,
+      ponistena: Boolean(stanje.ponistenaPoruka),
+    })}
       <aside class="promatranje-traka" aria-live="polite">
         {#if stanje.obracunIskustva && !jeTrening}
           <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
