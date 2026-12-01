@@ -170,7 +170,10 @@ test('press transition je na baznom selektoru; disabled nema scale', async ({ pa
     gumb.textContent = 'press';
     document.body.appendChild(gumb);
 
+    // getComputedStyle je live — snapshot prije remove, inače propertyji ostanu prazni.
     const bazni = getComputedStyle(gumb);
+    const transition = `${bazni.transitionProperty}|${bazni.transitionDuration}`;
+
     const disabled = document.createElement('button');
     disabled.type = 'button';
     disabled.className = 'animacija-pritisak';
@@ -179,13 +182,11 @@ test('press transition je na baznom selektoru; disabled nema scale', async ({ pa
     disabled.textContent = 'off';
     document.body.appendChild(disabled);
     const disabledStil = getComputedStyle(disabled);
+    const disabledTransition = `${disabledStil.transitionProperty}|${disabledStil.transitionDuration}`;
 
     gumb.remove();
     disabled.remove();
-    return {
-      transition: bazni.transitionProperty + '|' + bazni.transitionDuration,
-      disabledTransition: disabledStil.transitionProperty + '|' + disabledStil.transitionDuration,
-    };
+    return { transition, disabledTransition };
   });
 
   expect(mjerenje.transition).toMatch(/opacity/i);
