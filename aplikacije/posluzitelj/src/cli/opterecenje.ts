@@ -5,7 +5,15 @@
 import { randomUUID } from 'node:crypto';
 import { io, type Socket } from 'socket.io-client';
 import { and, eq } from 'drizzle-orm';
-import type { Eliminacija, KrajPartije, PrihvacenPotez, PocetakPartije, RundaOtvorena, SpremanjeRezultataPartije } from 'zajednicko';
+import type {
+  Eliminacija,
+  KrajPartije,
+  PrihvacenPotez,
+  PocetakPartije,
+  RundaOtvorena,
+  SpremanjeRezultataPartije,
+  StanjePartije,
+} from 'zajednicko';
 import { zadnjaDva } from 'zajednicko';
 import { baza, zatvoriBazu } from '../baza/klijent.js';
 import { rijeci } from '../baza/shema.js';
@@ -688,6 +696,14 @@ async function scenarijIgra(postavke: Postavke, tokeni: readonly string[]) {
 
     bot.socket.on('greska', (poruka) => {
       greske.push(`${poruka.kod}: ${poruka.poruka}`);
+    });
+
+    // Happy path više ne emitira partija:spremanje-rezultata (samo retry) —
+    // mjeri početak spremanja iz snimke statusSpremanja.
+    bot.socket.on('partija:stanje', (poruka: StanjePartije) => {
+      if (poruka.statusSpremanja !== 'spremanje_rezultata') return;
+      const partija = pronadjiPartiju(poruka.partijaId);
+      if (partija && partija.spremanjeMs === null) partija.spremanjeMs = performance.now();
     });
 
     bot.socket.on('partija:spremanje-rezultata', (poruka: SpremanjeRezultataPartije) => {

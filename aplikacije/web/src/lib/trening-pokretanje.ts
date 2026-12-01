@@ -8,7 +8,6 @@ import type {
   PocetakPartije,
   PotvrdaTreninga,
   ProfilBotaIzazova,
-  RundaOtvorena,
   StanjePartije,
 } from 'zajednicko';
 import {
@@ -234,7 +233,7 @@ export function stvoriPokretanjeTreninga(
         ovisnosti.dohvatiPocetakPartijeIso?.() ?? undefined,
       );
     }) as (...args: never[]) => void;
-    const naRundu = ((_runda: RundaOtvorena) => {
+    const naRundu = (() => {
       if (!pending) return;
       if (pokusaj !== ackZaPokusaj) return;
       if (!jeTreningKontekst(ovisnosti.dohvatiKontekst())) return;
