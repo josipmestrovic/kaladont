@@ -1,8 +1,9 @@
 /*
  * Temeljni motion sustav (C02 / #217).
- * Klase su eksplicitni opt-in. Ulazne klase su one-shot: potrošač skida klasu
- * nakon animationend da ponovno uključivanje animacija ne replaya elemente.
+ * Klase su eksplicitni opt-in. Ulazne klase su one-shot (vidi docs).
  * Ne koristiti backwards/both fill — sadržaj ostaje vidljiv tijekom odgode.
+ * Kill switch gase samo animation / naš press transform — ne forsira
+ * transform:none ni opacity:1 na elementima s vlastitim stilovima.
  */
 
 :root {
@@ -69,35 +70,39 @@
   animation: animacija-pop-kf var(--anim-trajanje-pop) var(--anim-ease-standard) 1;
 }
 
-.animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
-  transform: scale(var(--anim-skala-pritisak));
-  transition: transform var(--anim-trajanje-brzo) var(--anim-ease-standard);
-}
-
 .animacija-slide {
   animation: animacija-slide-kf var(--anim-trajanje-slide) var(--anim-ease-ulaz) 1;
 }
 
+/*
+ * Press: transition na baznom selektoru (ne samo :active) radi glatkog
+ * povratka. Hover transformi ostalih stilova ostaju C03 posao.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacije-sucelja='iskljucene'])
+    .animacija-pritisak:not(:disabled):not([aria-disabled='true']) {
+    transition: transform var(--anim-trajanje-brzo) var(--anim-ease-standard);
+  }
+
+  html:not([data-animacije-sucelja='iskljucene'])
+    .animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
+    transform: scale(var(--anim-skala-pritisak));
+  }
+}
+
+/* Gasi samo naše keyframe animacije; ne dira izvorni transform/opacity. */
 html[data-animacije-sucelja='iskljucene'] .animacija-ulaz,
 html[data-animacije-sucelja='iskljucene'] .animacija-stagger,
 html[data-animacije-sucelja='iskljucene'] .animacija-pop,
-html[data-animacije-sucelja='iskljucene'] .animacija-slide,
-html[data-animacije-sucelja='iskljucene'] .animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
+html[data-animacije-sucelja='iskljucene'] .animacija-slide {
   animation: none !important;
-  transition: none !important;
-  transform: none !important;
-  opacity: 1 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animacija-ulaz,
   .animacija-stagger,
   .animacija-pop,
-  .animacija-slide,
-  .animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
+  .animacija-slide {
     animation: none !important;
-    transition: none !important;
-    transform: none !important;
-    opacity: 1 !important;
   }
 }

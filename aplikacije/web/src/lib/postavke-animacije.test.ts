@@ -3,10 +3,12 @@ import { get as getStore } from 'svelte/store';
 import {
   __resetirajAnimacijeZaTestove,
   animacijeSuceljaDopustene,
+  animacijeSuceljaSpremne,
   animacijeSuceljaUkljucene,
   animiranaPozadinaUkljucena,
   inicijalizirajAnimacijeSucelja,
   inicijalizirajAnimacijuPozadine,
+  oznaciAnimacijeSuceljaSpremnima,
   postaviAnimacijeSucelja,
   postaviAnimiranuPozadinu,
   postaviSmanjenoKretanje,
@@ -44,6 +46,13 @@ function stubBrowser(opcije?: {
   vi.stubGlobal('window', { localStorage });
   vi.stubGlobal('document', { documentElement });
   return { localStorage, documentElement, atributi };
+}
+
+function spremiIDopusti(odabir = true, reduced = false) {
+  stubBrowser();
+  postaviAnimacijeSucelja(odabir);
+  postaviSmanjenoKretanje(reduced);
+  oznaciAnimacijeSuceljaSpremnima();
 }
 
 describe('animacije sučelja — pohrana i default', () => {
@@ -120,15 +129,28 @@ describe('animacije sučelja — setter i sesija', () => {
     expect(getStore(animacijeSuceljaUkljucene)).toBe(true);
   });
 
-  it('setter bez windowa ažurira store bez localStoragea', () => {
+  it('setteri bez windowa ne mutiraju module-level stanje', () => {
     vi.stubGlobal('window', undefined);
     vi.stubGlobal('document', undefined);
     expect(() => postaviAnimacijeSucelja(false)).not.toThrow();
-    expect(getStore(animacijeSuceljaUkljucene)).toBe(false);
+    expect(() => postaviSmanjenoKretanje(true)).not.toThrow();
+    expect(() => oznaciAnimacijeSuceljaSpremnima()).not.toThrow();
+    expect(getStore(animacijeSuceljaUkljucene)).toBe(true);
+    expect(getStore(smanjenoKretanje)).toBe(false);
+    expect(getStore(animacijeSuceljaSpremne)).toBe(false);
+    expect(getStore(animacijeSuceljaDopustene)).toBe(false);
   });
 });
 
 describe('animacije sučelja — efektivna dozvola i neovisnost', () => {
+  it('prije oznake spremnosti efektivna dozvola je false', () => {
+    stubBrowser();
+    postaviAnimacijeSucelja(true);
+    postaviSmanjenoKretanje(false);
+    expect(getStore(animacijeSuceljaSpremne)).toBe(false);
+    expect(getStore(animacijeSuceljaDopustene)).toBe(false);
+  });
+
   it.each([
     { odabir: true, reduced: false, dopustene: true },
     { odabir: false, reduced: false, dopustene: false },
@@ -137,9 +159,7 @@ describe('animacije sučelja — efektivna dozvola i neovisnost', () => {
   ])(
     'odabir=$odabir reduced=$reduced → dopustene=$dopustene',
     ({ odabir, reduced, dopustene }) => {
-      stubBrowser();
-      postaviAnimacijeSucelja(odabir);
-      postaviSmanjenoKretanje(reduced);
+      spremiIDopusti(odabir, reduced);
       expect(getStore(animacijeSuceljaDopustene)).toBe(dopustene);
       expect(getStore(animacijeSuceljaUkljucene)).toBe(odabir);
       expect(getStore(smanjenoKretanje)).toBe(reduced);

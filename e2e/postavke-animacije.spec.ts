@@ -109,8 +109,6 @@ test('opt-in klase poštuju tokene i kill switch bez demo rute', async ({ page }
     const ugašeno = getComputedStyle(el);
     const nakon = {
       animacija: ugašeno.animationName,
-      transform: ugašeno.transform,
-      opacity: ugašeno.opacity,
     };
 
     el.remove();
@@ -125,5 +123,72 @@ test('opt-in klase poštuju tokene i kill switch bez demo rute', async ({ page }
   expect(mjerenje.rezultat.odgoda).toMatch(/0\.16s|160ms/);
   expect(Number(mjerenje.rezultat.opacity)).toBeGreaterThan(0);
   expect(mjerenje.nakon.animacija === 'none' || mjerenje.nakon.animacija === '').toBe(true);
-  expect(mjerenje.nakon.opacity).toBe('1');
+});
+
+test('kill switch ne pregazi vlastiti transform i opacity elementa', async ({ page }) => {
+  await otvoriPostavke(page);
+
+  const mjerenje = await page.evaluate(() => {
+    const el = document.createElement('div');
+    el.id = 'c02-vlastiti-stil';
+    el.className = 'animacija-ulaz';
+    el.style.cssText =
+      'position:fixed;left:-9999px;top:0;opacity:0.42;transform:translateX(12px) scale(1.1)';
+    el.textContent = 'probe';
+    document.body.appendChild(el);
+
+    document.documentElement.setAttribute('data-animacije-sucelja', 'iskljucene');
+    const stil = getComputedStyle(el);
+    const rezultat = {
+      animacija: stil.animationName,
+      opacity: stil.opacity,
+      transform: stil.transform,
+    };
+
+    el.remove();
+    document.documentElement.removeAttribute('data-animacije-sucelja');
+    return rezultat;
+  });
+
+  expect(mjerenje.animacija === 'none' || mjerenje.animacija === '').toBe(true);
+  expect(mjerenje.opacity).toBe('0.42');
+  expect(mjerenje.transform).toContain('matrix');
+  expect(mjerenje.transform).not.toBe('none');
+});
+
+test('press transition je na baznom selektoru; disabled nema scale', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await otvoriPostavke(page);
+
+  const mjerenje = await page.evaluate(() => {
+    document.documentElement.removeAttribute('data-animacije-sucelja');
+
+    const gumb = document.createElement('button');
+    gumb.type = 'button';
+    gumb.className = 'animacija-pritisak';
+    gumb.style.cssText = 'position:fixed;left:-9999px;top:0';
+    gumb.textContent = 'press';
+    document.body.appendChild(gumb);
+
+    const bazni = getComputedStyle(gumb);
+    const disabled = document.createElement('button');
+    disabled.type = 'button';
+    disabled.className = 'animacija-pritisak';
+    disabled.disabled = true;
+    disabled.style.cssText = 'position:fixed;left:-9999px;top:0';
+    disabled.textContent = 'off';
+    document.body.appendChild(disabled);
+    const disabledStil = getComputedStyle(disabled);
+
+    gumb.remove();
+    disabled.remove();
+    return {
+      transition: bazni.transitionProperty + '|' + bazni.transitionDuration,
+      disabledTransition: disabledStil.transitionProperty + '|' + disabledStil.transitionDuration,
+    };
+  });
+
+  expect(mjerenje.transition).toMatch(/transform/i);
+  expect(mjerenje.transition).toMatch(/0\.1s|100ms/);
+  expect(mjerenje.disabledTransition).not.toMatch(/transform.*0\.1s|transform.*100ms/i);
 });

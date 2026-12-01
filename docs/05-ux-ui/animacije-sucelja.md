@@ -12,16 +12,20 @@ Temeljni motion sustav Kaladonta (C02 / #217). Dekorativne animacije su eksplici
 Efektivna dozvola UI animacija:
 
 ```ts
-animacijeSuceljaDopustene = animacijeSuceljaUkljucene && !smanjenoKretanje
+animacijeSuceljaDopustene =
+  animacijeSuceljaSpremne && animacijeSuceljaUkljucene && !smanjenoKretanje
 ```
+
+`animacijeSuceljaSpremne` ostaje `false` dok root layout ne završi inicijalizaciju postavke i prvi sync `prefers-reduced-motion`. JS potrošači **ne** smiju pokrenuti dekorativni efekt dok je `animacijeSuceljaDopustene` false — CSS pre-paint ionako gasi klase, ali store signal sprječava rane one-shot mountove.
 
 `prefers-reduced-motion: reduce` ima prednost, ali ne mijenja spremljenu preferenciju. Prekidači su na `/postavke` (sekcija Animacije).
 
 Javni API: `aplikacije/web/src/lib/postavke-animacije.ts`
 
-- `animacijeSuceljaUkljucene`, `smanjenoKretanje`, `animacijeSuceljaDopustene`
-- `inicijalizirajAnimacijeSucelja()`, `postaviAnimacijeSucelja(boolean)`, `postaviSmanjenoKretanje(boolean)`
+- `animacijeSuceljaUkljucene`, `smanjenoKretanje`, `animacijeSuceljaSpremne`, `animacijeSuceljaDopustene`
+- `inicijalizirajAnimacijeSucelja()`, `postaviAnimacijeSucelja(boolean)`, `postaviSmanjenoKretanje(boolean)`, `oznaciAnimacijeSuceljaSpremnima()`
 - postojeći API animirane pozadine ostaje nepromijenjen
+- Setteri sučelja i reduced motiona ne mutiraju store na SSR-u (browser guard prije mutacije)
 
 Inicijalizacija UI postavke ide samo iz root `+layout.svelte` (plus pre-paint u `app.html`). Ne čitati storage ponovno na svakoj navigaciji.
 
@@ -51,7 +55,7 @@ Isti tokeni na desktopu i mobitelu. Ne duplicirati trajanja u komponentama.
 | `.animacija-ulaz` | Jednokratni fade-up (opacity ~0.85→1, translateY 8px→0, 200ms) |
 | `.animacija-stagger` | Isti ulaz + odgoda preko `--anim-indeks` (korak 40ms, max 160ms) |
 | `.animacija-pop` | Nagrade / zvjezdice (scale 0.96 → 1.035 → 1, 300ms) |
-| `.animacija-pritisak` | Feedback na `:active` (scale 0.97, 100ms); ne na disabled |
+| `.animacija-pritisak` | Feedback na `:active` (scale 0.97, 100ms transition na baznom selektoru); ne na disabled |
 | `.animacija-slide` | Pomoćni elementi (180ms); ne globalno na toastove |
 
 Primjer:
@@ -64,20 +68,52 @@ Primjer:
 
 ## One-shot ugovor
 
-Ulazne klase (`.animacija-ulaz`, `.animacija-stagger`, `.animacija-pop`, `.animacija-slide`) su **privremeni** opt-in, ne trajni markeri.
+Ulazne klase (`.animacija-ulaz`, `.animacija-stagger`, `.animacija-pop`, `.animacija-slide`) su **privremeni** opt-in, ne trajni markeri. Nema globalnog lifecycle enginea — potrošač osigurava one-shot.
 
-1. Dodaj klasu kad element treba ući.
-2. Na `animationend` skini klasu.
-3. Ne ostavljaj klasu trajno na DOM-u — ponovno uključivanje animacija inače može replayati sve.
+### Obavezni cleanup
 
-Nema globalnog lifecycle enginea; potrošač osigurava one-shot ponašanje.
+Skini klasu (ili označi „potrošeno”) u svim ovim slučajevima:
+
+| Događaj | Ponašanje |
+|---|---|
+| `animationend` | Klasa se skida; animacija je potrošena. |
+| `animationcancel` | Klasa se skida; animacija je potrošena (npr. kill switch usred izvođenja). |
+| Isključivanje animacija tijekom izvođenja | CSS gasi `animation`; potrošač i dalje skida klasu / bilježi potrošeno. |
+| Mount dok su animacije isključene | Ne dodavaj ulaznu klasu **ili** odmah označi potrošeno bez pokretanja. Jednokratna prilika je potrošena. |
+| Promjena `prefers-reduced-motion` usred animacije | Isto kao cancel: skini klasu, potrošeno. |
+| Ponovno uključivanje animacija | Ne replayaj stare elemente. Samo **novi** opt-in nakon uključivanja smije animirati. |
+
+Jednokratna animacija smatra se **potrošenom i ako je preskočena** zbog korisničke ili OS postavke. Ne čuvaj „na čekanju” klasu da bi se kasnije sama pokrenula.
+
+Preporučeni obrazac:
+
+```ts
+function pokreniUlaz(el: HTMLElement) {
+  if (!get(animacijeSuceljaDopustene)) {
+    // Preskočeno = potrošeno; nema odgode za kasniji replay.
+    return;
+  }
+  const zavrsi = () => {
+    el.classList.remove('animacija-ulaz');
+    el.removeEventListener('animationend', zavrsi);
+    el.removeEventListener('animationcancel', zavrsi);
+  };
+  el.addEventListener('animationend', zavrsi);
+  el.addEventListener('animationcancel', zavrsi);
+  el.classList.add('animacija-ulaz');
+}
+```
 
 ## Reduced motion i gašenje
 
-Dvije neovisne zaštite gase samo `.animacija-*` klase (ne `* { animation: none }`):
+Dvije neovisne zaštite gase samo naše motion efekte (ne `* { animation: none }`):
 
-1. `html[data-animacije-sucelja='iskljucene']`
-2. `@media (prefers-reduced-motion: reduce)`
+1. `html[data-animacije-sucelja='iskljucene']` → `animation: none` na ulaznim klasama; press se ne primjenjuje
+2. `@media (prefers-reduced-motion: reduce)` → isto
+
+Kill switch **ne** forsira `transform: none` ni `opacity: 1`. Elementi zadržavaju vlastiti transform i opacity.
+
+Press se aktivira samo uz `prefers-reduced-motion: no-preference` i bez atributa isključenih animacija; transition je na baznom selektoru radi glatkog povratka.
 
 CSS zaštita radi i prije hidratacije (pre-paint u `app.html`).
 

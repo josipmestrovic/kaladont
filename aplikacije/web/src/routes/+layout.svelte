@@ -38,6 +38,7 @@
     animiranaPozadinaUkljucena,
     inicijalizirajAnimacijeSucelja,
     inicijalizirajAnimacijuPozadine,
+    oznaciAnimacijeSuceljaSpremnima,
     postaviSmanjenoKretanje,
   } from '$lib/postavke-animacije.js';
   import { glasUkljucen, inicijalizirajGlas } from '$lib/glasovni-manager.js';
@@ -268,6 +269,7 @@
     };
     osvjeziPadajuce();
     osvjeziReduced();
+    oznaciAnimacijeSuceljaSpremnima();
     upitPadajucih.addEventListener('change', osvjeziPadajuce);
     upitReduced.addEventListener('change', osvjeziReduced);
 

@@ -5,6 +5,10 @@ const KLJUC_SUCELJA = 'kaladont_animacije_sucelja_v1';
 const ATRIBUT_SUCELJA = 'data-animacije-sucelja';
 const VRIJEDNOST_ISKLJUCENE = 'iskljucene';
 
+function jeBrowser(): boolean {
+  return typeof window !== 'undefined' && typeof document !== 'undefined';
+}
+
 /** Zadano uključeno; reduced motion ima prednost u UI sloju (padajuće riječi). */
 export const animiranaPozadinaUkljucena = writable(true);
 
@@ -14,17 +18,23 @@ export const animacijeSuceljaUkljucene = writable(true);
 /** OS prefers-reduced-motion; sinkronizira root layout. */
 export const smanjenoKretanje = writable(false);
 
-/** Efektivna dozvola: korisnički odabir && !reduced motion. */
+/**
+ * True tek nakon klijentske inicijalizacije postavke i prvog synca reduced motiona.
+ * JS potrošači ne smiju pokretati efekte dok je false.
+ */
+export const animacijeSuceljaSpremne = writable(false);
+
+/** Efektivna dozvola: spremno && korisnički odabir && !reduced motion. */
 export const animacijeSuceljaDopustene = derived(
-  [animacijeSuceljaUkljucene, smanjenoKretanje],
-  ([$odabir, $reduced]) => $odabir && !$reduced,
+  [animacijeSuceljaSpremne, animacijeSuceljaUkljucene, smanjenoKretanje],
+  ([$spremne, $odabir, $reduced]) => $spremne && $odabir && !$reduced,
 );
 
 /** Ručni odabir kada localStorage nije dostupan — re-init ne smije pregaziti. */
 let sesijskaPreferencijaBezPohrane: boolean | null = null;
 
 function primijeniAtributSucelja(ukljucene: boolean): void {
-  if (typeof document === 'undefined') return;
+  if (!jeBrowser()) return;
   const root = document.documentElement;
   if (ukljucene) root.removeAttribute(ATRIBUT_SUCELJA);
   else root.setAttribute(ATRIBUT_SUCELJA, VRIJEDNOST_ISKLJUCENE);
@@ -58,7 +68,7 @@ export function postaviAnimiranuPozadinu(ukljucena: boolean): void {
 }
 
 export function inicijalizirajAnimacijeSucelja(): void {
-  if (typeof window === 'undefined') return;
+  if (!jeBrowser()) return;
 
   if (sesijskaPreferencijaBezPohrane !== null) {
     primijeniAtributSucelja(sesijskaPreferencijaBezPohrane);
@@ -72,10 +82,11 @@ export function inicijalizirajAnimacijeSucelja(): void {
 }
 
 export function postaviAnimacijeSucelja(ukljucene: boolean): void {
+  if (!jeBrowser()) return;
+
   primijeniAtributSucelja(ukljucene);
   animacijeSuceljaUkljucene.set(ukljucene);
 
-  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(KLJUC_SUCELJA, String(ukljucene));
     sesijskaPreferencijaBezPohrane = null;
@@ -85,7 +96,14 @@ export function postaviAnimacijeSucelja(ukljucene: boolean): void {
 }
 
 export function postaviSmanjenoKretanje(reduced: boolean): void {
+  if (!jeBrowser()) return;
   smanjenoKretanje.set(reduced);
+}
+
+/** Poziva root layout nakon init postavke i prvog synca prefers-reduced-motion. */
+export function oznaciAnimacijeSuceljaSpremnima(): void {
+  if (!jeBrowser()) return;
+  animacijeSuceljaSpremne.set(true);
 }
 
 /** Samo za Vitest — vraća module u početno stanje. */
@@ -94,6 +112,7 @@ export function __resetirajAnimacijeZaTestove(): void {
   animiranaPozadinaUkljucena.set(true);
   animacijeSuceljaUkljucene.set(true);
   smanjenoKretanje.set(false);
+  animacijeSuceljaSpremne.set(false);
   if (typeof document !== 'undefined') {
     document.documentElement.removeAttribute(ATRIBUT_SUCELJA);
   }
