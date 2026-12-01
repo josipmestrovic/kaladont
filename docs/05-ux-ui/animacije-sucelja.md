@@ -79,7 +79,7 @@ Klase se **ne** stavljaju u statični SSR markup. Hard load SSR sadržaja ne ani
 
 ## Reduced motion i gašenje
 
-1. `html[data-animacije-sucelja='iskljucene']` → `animation: none` na ulaznim klasama; `.animacija-pritisak { transition: none }` (bez globalnog gašenja svih gumba)
+1. `html[data-animacije-sucelja='iskljucene']` → `animation: none` na ulaznim klasama; unutarnji press child (`--unutarnji` ikona/avatar) dobiva `transition: none` — ne blanket na `.animacija-pritisak` (čuva globalni opacity hover iz `app.css`)
 2. `@media (prefers-reduced-motion: reduce)` → isto
 
 Kill switch **ne** forsira `transform: none` ni `opacity: 1`.

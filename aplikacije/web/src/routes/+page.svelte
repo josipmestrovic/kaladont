@@ -884,18 +884,20 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    /* Lift/strelica samo uz UI motion; boja/obrub ostaju. */
-    :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover {
-      transform: translateY(-2px);
-    }
-
     .navigacijska-stavka:hover {
       border-color: color-mix(in srgb, var(--boja-mint) 55%, var(--boja-plocica-obrub));
       box-shadow: var(--sjena-stavke-hover);
     }
 
-    :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover .strelica {
-      transform: translateX(3px);
+    /* Lift/strelica samo uz UI motion + OS reduced-motion off (ne pregazi reset ispod). */
+    @media (prefers-reduced-motion: no-preference) {
+      :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover {
+        transform: translateY(-2px);
+      }
+
+      :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover .strelica {
+        transform: translateX(3px);
+      }
     }
 
     .navigacijska-stavka.primarna:hover {

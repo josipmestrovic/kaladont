@@ -47,6 +47,8 @@
   let clanoviListaEl: HTMLElement | undefined = $state();
   let ocistiUlaze: Array<() => void> = [];
   let lobbyUlazPotrosen = false;
+  /** Generacija vizuala — poništava stale tick nakon cancel/start/unmount. */
+  let lobbyVizualniCiklus = 0;
   /** Vizualni baseline članova — odvojen od stanjeSobe. */
   let clanBaseline: Set<string> | null = null;
 
@@ -61,8 +63,19 @@
   );
 
   function ocistiSveUlaze() {
-    for (const ocisti of ocistiUlaze) ocisti();
+    lobbyVizualniCiklus += 1;
+    const kopija = ocistiUlaze;
     ocistiUlaze = [];
+    for (const ocisti of kopija) ocisti();
+  }
+
+  function zabiljeziUlaz(ocisti: () => void) {
+    const omot = () => {
+      ocisti();
+      if (ocistiUlaze.length === 0) return;
+      ocistiUlaze = ocistiUlaze.filter((fn) => fn !== omot);
+    };
+    ocistiUlaze.push(omot);
   }
 
   function resetirajVizualniLobby() {
@@ -74,9 +87,11 @@
   async function pokreniUlazLobbyja() {
     if (lobbyUlazPotrosen) return;
     lobbyUlazPotrosen = true;
+    const ciklus = lobbyVizualniCiklus;
     await tick();
+    if (ciklus !== lobbyVizualniCiklus) return;
     if (zaglavljeEl) {
-      ocistiUlaze.push(
+      zabiljeziUlaz(
         pokreniJednokratniUlaz(zaglavljeEl, {
           klasa: 'animacija-fade',
           imeAnimacije: 'animacija-fade-kf',
@@ -85,7 +100,7 @@
     }
     if (clanoviSekcijaEl) {
       clanoviSekcijaEl.style.setProperty('--anim-indeks', '1');
-      ocistiUlaze.push(
+      zabiljeziUlaz(
         pokreniJednokratniUlaz(clanoviSekcijaEl, {
           klasa: 'animacija-fade-stagger',
           imeAnimacije: 'animacija-fade-kf',
@@ -94,7 +109,7 @@
     }
     if (pravilaSekcijaEl) {
       pravilaSekcijaEl.style.setProperty('--anim-indeks', '2');
-      ocistiUlaze.push(
+      zabiljeziUlaz(
         pokreniJednokratniUlaz(pravilaSekcijaEl, {
           klasa: 'animacija-fade-stagger',
           imeAnimacije: 'animacija-fade-kf',
@@ -105,14 +120,16 @@
 
   async function animirajNoveClanove(noviIds: string[]) {
     if (noviIds.length === 0) return;
+    const ciklus = lobbyVizualniCiklus;
     await tick();
+    if (ciklus !== lobbyVizualniCiklus) return;
     const limit = Math.min(noviIds.length, 4);
     for (let i = 0; i < limit; i += 1) {
       const id = noviIds[i]!;
       const el = clanoviListaEl?.querySelector<HTMLElement>(`[data-igrac-id="${CSS.escape(id)}"]`);
       if (!el) continue;
       el.style.setProperty('--anim-indeks', String(i));
-      ocistiUlaze.push(
+      zabiljeziUlaz(
         pokreniJednokratniUlaz(el, {
           klasa: 'animacija-fade-stagger',
           imeAnimacije: 'animacija-fade-kf',

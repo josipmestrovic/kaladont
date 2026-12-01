@@ -3,8 +3,17 @@
   import { api } from '$lib/api.js';
   import { goto } from '$app/navigation';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
+  import {
+    animacijeSuceljaUkljucene,
+    animiranaPozadinaUkljucena,
+    inicijalizirajAnimacijuPozadine,
+    postaviAnimacijeSucelja,
+    postaviAnimiranuPozadinu,
+    smanjenoKretanje,
+  } from '$lib/postavke-animacije.js';
   import AudioKontrola from './AudioKontrola.svelte';
   import KontrolePristupacnosti from './KontrolePristupacnosti.svelte';
+  import PrekidacPostavke from './PrekidacPostavke.svelte';
   import PrekidacTeme from './PrekidacTeme.svelte';
   import UnosLozinke from './UnosLozinke.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -21,14 +30,34 @@
   let trenutnaLozinka = $state('');
   let novaLozinka = $state('');
   let porukaLozinka = $state<string | null>(null);
+  let animacijaUkljucena = $state(true);
+  let animacijeSucelja = $state(true);
+  let reducedMotionAktivan = $state(false);
   const registriran = jeRegistriranKorisnik();
 
-  onMount(async () => {
-    try {
-      profil = await api<Profil>('/profil');
-    } catch (e) {
-      greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
-    }
+  onMount(() => {
+    inicijalizirajAnimacijuPozadine();
+    const odjavaPozadine = animiranaPozadinaUkljucena.subscribe((v) => {
+      animacijaUkljucena = v;
+    });
+    const odjavaSucelja = animacijeSuceljaUkljucene.subscribe((v) => {
+      animacijeSucelja = v;
+    });
+    const odjavaReduced = smanjenoKretanje.subscribe((v) => {
+      reducedMotionAktivan = v;
+    });
+    void (async () => {
+      try {
+        profil = await api<Profil>('/profil');
+      } catch (e) {
+        greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
+      }
+    })();
+    return () => {
+      odjavaPozadine();
+      odjavaSucelja();
+      odjavaReduced();
+    };
   });
 
   async function promijeniEmail(event: SubmitEvent) {
@@ -71,6 +100,37 @@
       <PrekidacTeme />
     </section>
   </div>
+
+  <section class="sekcija">
+    <h3>Animacije</h3>
+    <PrekidacPostavke
+      checked={animacijeSucelja}
+      ariaLabel="Animacije sučelja"
+      testId="postavka-animacije-sucelja"
+      onchange={(ukljucen) => postaviAnimacijeSucelja(ukljucen)}
+    >
+      <span class="prekidac-opis">
+        <strong>Animacije sučelja</strong>
+        <span class="podtekst">Animacije stranica, kartica i elemenata sučelja.</span>
+      </span>
+    </PrekidacPostavke>
+    {#if reducedMotionAktivan}
+      <p class="podtekst" data-testid="napomena-reduced-motion">
+        Animacije sučelja trenutačno su isključene zbog postavki uređaja.
+      </p>
+    {/if}
+    <PrekidacPostavke
+      checked={animacijaUkljucena}
+      ariaLabel="Animirana pozadina"
+      testId="postavka-animirana-pozadina"
+      onchange={(ukljucen) => postaviAnimiranuPozadinu(ukljucen)}
+    >
+      <span class="prekidac-opis">
+        <strong>Animirana pozadina</strong>
+        <span class="podtekst">Padajuće riječi na naslovnici.</span>
+      </span>
+    </PrekidacPostavke>
+  </section>
 
   {#if !registriran}
     <div class="red-postavki">
@@ -153,6 +213,13 @@
   .zvuk-okvir { padding: 4px 0; }
   .gost-napomena { border-color: var(--boja-zlato-obrub); background: var(--boja-zlato-pozadina); }
   .gost-napomena p, .podtekst { margin: 0; color: var(--boja-tekst-sekundarni); }
+  .prekidac-opis {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .prekidac-opis .podtekst { font-weight: 400; }
   .cta-gumb, .spremnik-gumb { align-self: flex-start; padding: 10px 20px; border: 0; border-radius: var(--radijus-kontrola); background: var(--boja-cta-pozadina); color: var(--boja-cta-tekst); font: inherit; font-size: var(--tekst-sitni); font-weight: 700; text-decoration: none; cursor: pointer; }
   .forma { display: flex; flex-direction: column; gap: 12px; }
   .labela { display: flex; flex-direction: column; gap: 6px; font-size: var(--tekst-sitni); font-weight: 600; }

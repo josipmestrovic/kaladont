@@ -18,12 +18,19 @@ describe('animacija-pritisak CSS ugovor', () => {
     expect(css).not.toMatch(/opacity:\s*1\s*!important/);
   });
 
-  it('gasi transition na press kontrolama pri motion-off i reduced motion', () => {
-    expect(css).toMatch(
-      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak[\s\S]*?transition:\s*none/,
+  it('gasi samo unutarnji transform transition; ne dira globalni opacity hover', () => {
+    // Ne smije biti blanket transition:none na .animacija-pritisak (app.css opacity).
+    expect(css).not.toMatch(
+      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak\s*,/,
+    );
+    expect(css).not.toMatch(
+      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak\s*\{/,
     );
     expect(css).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.animacija-pritisak[\s\S]*?transition:\s*none/,
+      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak--unutarnji[\s\S]*?transition:\s*none/,
+    );
+    expect(css).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.animacija-pritisak--unutarnji[\s\S]*?transition:\s*none/,
     );
   });
 

@@ -131,8 +131,11 @@
   }
 }
 
-/* Motion-off / reduced: bez opacity i transform transitiona na migriranim kontrolama. */
-html[data-animacije-sucelja='iskljucene'] .animacija-pritisak,
+/*
+ * Motion-off / reduced: ugasi samo press transform na unutarnjem childu.
+ * Ne stavljati transition:none na .animacija-pritisak — pregazio bi globalni
+ * opacity hover iz app.css (a/button).
+ */
 html[data-animacije-sucelja='iskljucene']
   .animacija-pritisak--unutarnji
   :is(.header-ikona, .header-avatar, .ikona) {
@@ -140,7 +143,6 @@ html[data-animacije-sucelja='iskljucene']
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animacija-pritisak,
   .animacija-pritisak--unutarnji :is(.header-ikona, .header-avatar, .ikona) {
     transition: none;
   }

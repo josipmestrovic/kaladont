@@ -331,10 +331,7 @@
   }
 
   @media (min-width: 1000px) {
-    .header--naslovnica .header-sadrzaj {
-      padding-inline: 0;
-    }
-
+    /* Bez padding-inline:0 — inače avatar skače 16px naslovnica→profil (E2E). */
     .header--naslovnica .logo-naslovnica {
       align-items: baseline;
     }
