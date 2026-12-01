@@ -50,7 +50,7 @@ Jedinstvena tablica za goste, registrirane i administratore. Registracija gosta 
 | id | uuid PK | Javni trajni identitet; gost ga ne koristi kao pristupni token |
 | vrsta | enum: `gost`, `registriran`, `admin` | |
 | upravljac | enum: `covjek`, `bot` | Tko upravlja identitetom (ADR-017). Bot nikad ne dobiva sesiju; zadano `covjek` |
-| nadimak | text | Fiksni "Gost" za goste; case-insensitive jedinstven za aktivne registrirane ljude/admine (partial UNIQUE na kanonskom `translate`) |
+| nadimak | text | Fiksni "Gost" za goste; case-insensitive jedinstven za aktivne registrirane ljude/admine (partial UNIQUE na kanonskom `translate`). Migracija `0080` prije indeksa deterministički sanira postojeće ljudske duplikate: najstariji (`coalesce(registriran_at, stvoren)`, zatim `stvoren`, zatim `id`) zadržava original; ostali dobivaju `_1`, `_2`… uz skraćivanje osnove na max 12 znakova. Mapiranje stari→novi: tablica `migracija_nadimak_sanacija_0080`. Gosti, botovi i soft-delete se ne preimenuju. |
 | avatar_id | smallint | Stabilni ID avatara iz statičkog kataloga web aplikacije |
 | email | text, null | Samo registrirani; jedinstven |
 | email_na_cekanju | text, null | Nova adresa registriranog računa dok ne bude potvrđena; stari potvrđeni email ostaje aktivan |
