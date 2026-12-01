@@ -13,7 +13,10 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await setup.getByRole('radio', { name: '1 bot' }).click();
   await setup.getByTestId('trening-zapocni').click();
 
-  await expect(page).toHaveURL(/\/zagrijavanje\?pravila=klasicni&botovi=1&profil=iskusni$/);
+  // Setup ostaje vizualno isti (bez pending flasha); nema punog /zagrijavanje međuekrana.
+  await expect(page.getByTestId('trening-zapocni')).toBeVisible();
+  await expect(page.getByTestId('trening-pending')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\/zagrijavanje/);
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
   const sjedala = page.locator('.igraci-red > li');
@@ -37,6 +40,26 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await expect(page.getByRole('heading', { name: 'Kolekcija riječi' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Registriraj se' })).toHaveCount(0);
 
+  const zavrsenaPartijaId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('link', { name: 'Igraj novi trening' }).click();
-  await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
+  // Replay ide preko legacy /zagrijavanje; CI ODGODA=0 često odmah skoči na novu /partija.
+  // Ne prihvaćaj URL završene partije — click preventDefault + async goto ostavlja stari URL kratko.
+  await expect
+    .poll(async () => {
+      const url = page.url();
+      const partijaId = url.match(/\/partija\/([0-9a-f-]+)$/)?.[1];
+      if (partijaId && partijaId !== zavrsenaPartijaId) return 'partija';
+      if (/\/zagrijavanje\?/.test(url) && (await page.getByTestId('zagrijavanje-pending').isVisible().catch(() => false))) {
+        return 'pending';
+      }
+      return 'cekanje';
+    }, { timeout: 20_000 })
+    .toMatch(/^(pending|partija)$/);
+  if (/\/zagrijavanje\?/.test(page.url())) {
+    await expect(page.getByText(/Pripremamo trening/)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Korisne informacije' })).toHaveCount(0);
+  }
+  await expect(page).toHaveURL(new RegExp(`/partija/(?!${zavrsenaPartijaId}$)[0-9a-f-]+$`), {
+    timeout: 20_000,
+  });
 });

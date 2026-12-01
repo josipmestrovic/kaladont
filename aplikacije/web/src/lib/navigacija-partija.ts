@@ -24,6 +24,8 @@ export type NavigacijaPartijeApi = {
   preloadCode: (pathname: string) => Promise<unknown>;
 };
 
+export type RazlogGreskeNavigacijePartije = 'reject' | 'otkazano';
+
 export type IdiNaPartijuOpcije = {
   izvor: string;
   /** Zadano true — fire-and-forget preload koda rute prije goto. */
@@ -33,6 +35,14 @@ export type IdiNaPartijuOpcije = {
   faza?: FazaOdbrojavanja;
   /** #208: zamijeni prolaznu rutu (red/zagrijavanje) umjesto pusha u history. */
   replaceState?: boolean;
+  /**
+   * Samo za ovu navigacijsku sekvencu. Zastarjeli callback (otkaz / supersede)
+   * ne dira novo stanje — poziva se isključivo dok je sekvenca još aktualna
+   * ili u trenutku otkaza te sekvence.
+   */
+  onGreska?: (razlog: RazlogGreskeNavigacijePartije) => void;
+  /** Uspješan goto ove sekvence (ne poziva se nakon otkaza/supersedea). */
+  onGotovo?: () => void;
 };
 
 type PreloadStanju = 'idle' | 'u_tijeku' | 'ok' | 'fail';
@@ -41,6 +51,8 @@ type AktivnaNavigacija = {
   partijaId: string;
   sekvenca: number;
   stanje: 'u_tijeku' | 'gotovo';
+  onGreska?: (razlog: RazlogGreskeNavigacijePartije) => void;
+  onGotovo?: () => void;
 };
 
 let aktivnaNavigacija: AktivnaNavigacija | null = null;
@@ -66,6 +78,20 @@ async function dohvatiApi(): Promise<NavigacijaPartijeApi> {
 export function postaviNavigacijaOvisnostiZaTestove(api: NavigacijaPartijeApi | null): void {
   apiOverride = api;
   defaultApiPromise = null;
+}
+
+/**
+ * E2E: stvarni SvelteKit API bez overridea.
+ * Ne importaj `$app/navigation` izravno unutar `page.evaluate` — Vite virtualni
+ * modul ostaje u app kodu; testovi ga dohvaćaju ovim helperom.
+ */
+export async function dohvatiZadaniNavigacijaApiZaTestove(): Promise<NavigacijaPartijeApi> {
+  const m = await import('$app/navigation');
+  return {
+    goto: (url, opcije) =>
+      m.goto(url, opcije?.replaceState ? { replaceState: true } : undefined),
+    preloadCode: (pathname) => m.preloadCode(pathname),
+  };
 }
 
 export function resetirajNavigacijuPartijeZaTestove(): void {
@@ -111,13 +137,41 @@ export function oslobodiNavigacijuPartije(partijaId?: string): void {
   aktivnaNavigacija = null;
 }
 
+/** SvelteKit prekida goto s „navigation aborted” — nije klasični mrežni reject. */
+export function jeOtkazNavigacije(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const poruka = err.message.toLowerCase();
+  return poruka.includes('navigation aborted') || poruka.includes('navigation was aborted');
+}
+
 /**
  * #208: sinkrono poništi in-flight idiNaPartiju (npr. odustajanje iz reda).
  * Bump sekvence sprječava kasni `goto` nakon što je await započeo.
+ * Ako je goto još u tijeku, javlja `onGreska('otkazano')` toj sekvenci
+ * (otkaz bez Promise rejecta).
  */
 export function otkaziAktivnuNavigacijuPartije(): void {
+  const prethodna = aktivnaNavigacija;
   navigacijaSekvenca += 1;
   aktivnaNavigacija = null;
+  if (prethodna?.stanje === 'u_tijeku' && prethodna.onGreska) {
+    try {
+      prethodna.onGreska('otkazano');
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Otkaži samo nedovršenu navigaciju za dani partijaId.
+ * Ne dira `gotovo` niti tuđi ID (uspješan prijelaz / drugi pokušaj).
+ */
+export function otkaziAktivnuNavigacijuPartijeAko(partijaId?: string): boolean {
+  if (!aktivnaNavigacija || aktivnaNavigacija.stanje !== 'u_tijeku') return false;
+  if (partijaId && aktivnaNavigacija.partijaId !== partijaId) return false;
+  otkaziAktivnuNavigacijuPartije();
+  return true;
 }
 
 /** Samo za testove / dijagnostiku. */
@@ -190,10 +244,19 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
   if (!partijaId) return;
 
   // Isti ID već u tijeku ili uspješno zadržan do napuštanja stranice → no-op.
+  // Ne pozivaj zastarjeli onGreska/onGotovo novog pozivatelja.
   if (aktivnaNavigacija?.partijaId === partijaId) return;
 
   const sekvenca = ++navigacijaSekvenca;
-  aktivnaNavigacija = { partijaId, sekvenca, stanje: 'u_tijeku' };
+  const onGreska = opcije.onGreska;
+  const onGotovo = opcije.onGotovo;
+  aktivnaNavigacija = {
+    partijaId,
+    sekvenca,
+    stanje: 'u_tijeku',
+    ...(onGreska ? { onGreska } : {}),
+    ...(onGotovo ? { onGotovo } : {}),
+  };
   const putanja = putanjaPartije(partijaId);
   const izvor = opcije.izvor;
   const faza: FazaOdbrojavanja = opcije.faza ?? 'pocetak';
@@ -229,9 +292,15 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
       // Otkazano tijekom dohvata API-ja — ne pokreći goto.
       if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
       await api.goto(putanja, replaceState ? { replaceState: true } : undefined);
-      // Prekinuto / zamijenjeno novijom navigacijom — ne diraj novo stanje.
+      // Prekinuto / zamijenjeno novijom navigacijom — ne diraj novo stanje ni callbacke.
       if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
-      aktivnaNavigacija = { partijaId, sekvenca, stanje: 'gotovo' };
+      aktivnaNavigacija = {
+        partijaId,
+        sekvenca,
+        stanje: 'gotovo',
+        ...(onGreska ? { onGreska } : {}),
+        ...(onGotovo ? { onGotovo } : {}),
+      };
       if (dijagnostikaAktivna()) {
         try {
           zabiljeziKlijentskoOdbrojavanje({
@@ -246,9 +315,19 @@ export function idiNaPartiju(partijaId: string, opcije: IdiNaPartijuOpcije): voi
           /* ignore */
         }
       }
-    } catch {
-      if (aktivnaNavigacija?.sekvenca === sekvenca) {
-        aktivnaNavigacija = null;
+      try {
+        onGotovo?.();
+      } catch {
+        /* ignore */
+      }
+    } catch (err) {
+      if (aktivnaNavigacija?.sekvenca !== sekvenca) return;
+      aktivnaNavigacija = null;
+      const razlog: RazlogGreskeNavigacijePartije = jeOtkazNavigacije(err) ? 'otkazano' : 'reject';
+      try {
+        onGreska?.(razlog);
+      } catch {
+        /* ignore */
       }
     }
   })();

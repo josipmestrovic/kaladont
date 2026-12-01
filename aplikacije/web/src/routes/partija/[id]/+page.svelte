@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { page } from '$app/stores';
   import { beforeNavigate, goto, pushState } from '$app/navigation';
   import { api } from '$lib/api.js';
@@ -14,6 +14,14 @@
     oznaciPartijuZavrsenom,
     trebaOcistitiStorePriNavigaciji,
   } from '$lib/zavrsene-partije.js';
+  import {
+    jeGameplayZavrsen,
+    odaberiDeadlineRezultata,
+    smijeOtkritiKonacneRezultate,
+    smijePrikazatiPromatraca,
+    smijePrikazatiSpremanje,
+    trebaZavrsniSazetak,
+  } from '$lib/zavrsni-prijelaz.js';
   import {
     jeUlazPartijePopstate,
     potrosiUlazPartijePopstate,
@@ -107,6 +115,20 @@
     tekstNajavePrvogIgraca,
   } from '$lib/najava-prvog-igraca.js';
   import { otkljucajPozadinu, zakljucajPozadinu } from '$lib/zakljucaj-pozadinu.js';
+  import {
+    jeTehnickiGubitakFokusa,
+    kljucAutofokusaPoteza,
+    smijePokusatiAutofokus,
+    stvoriAutofokusPoteza,
+  } from '$lib/mobilni-fokus-autofokus.js';
+  import {
+    biljeziUlazakUMobilniFokus,
+    dijagnostikaMobilnogFokusaAktivna,
+    oznaciPotezCovjekaZavrsen,
+    resetirajPrviPotezCovjekaZaPartiju,
+    snimiLayoutMobilnogFokusa,
+    zabiljeziMobilniFokus,
+  } from '$lib/dijagnostika-mobilni-fokus.js';
   import { pokusajPljesakPobjede, trebaKonfetiRezultata } from '$lib/nagrade-efekti.js';
   import { izracunajFeedbackPrihvacenogPoteza } from '$lib/feedback-prihvacenog-poteza.js';
   import {
@@ -860,8 +882,18 @@
   }
 
   function pobjednikPartije() {
-    return stanje.kraj?.plasmani.find((igrac) => igrac.plasman === 1) ?? null;
+    const plasmani = stanje.kraj?.plasmani ?? stanje.zavrsniPrijelaz?.plasmani;
+    return plasmani?.find((igrac) => igrac.plasman === 1) ?? null;
   }
+
+  const prikaziZavrsniSazetak = $derived(
+    trebaZavrsniSazetak({
+      partijaZavrsava: stanje.partijaZavrsava,
+      zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+      imaKraj: Boolean(stanje.kraj),
+      prikaziRezultate,
+    }),
+  );
 
   function statusEliminacije(eliminacija: Eliminacija): string {
     const oznake = {
@@ -899,16 +931,54 @@
   const dokaz = $derived(stanje.dokaz);
   // HINT: Bruno koji čeka dokaz NIJE u eliminacije dok cekateljVecIspao=false.
   const jeEliminiran = $derived(stanje.eliminacije.some((e) => e.igracId === stanje.mojIgracId));
-  const cekamDokaz = $derived(
-    fazaDokaza && dokaz !== null && dokaz.cekateljId === stanje.mojIgracId && !dokaz.cekateljVecIspao,
+  const gameplayZavrsen = $derived(
+    jeGameplayZavrsen({
+      partijaZavrsava: stanje.partijaZavrsava,
+      zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+      imaKraj: Boolean(stanje.kraj),
+      statusSpremanja: stanje.statusSpremanja,
+    }),
   );
-  const jaDokazujem = $derived(fazaDokaza && dokaz !== null && dokaz.autorId === stanje.mojIgracId);
+  /** Početno 3-2-1 na stolu (privatna/trening/izazov, ili rani ulazak u javnu). */
+  const jePocetnoOdbrojavanje = $derived(
+    stanje.runda === 0
+      && !gameplayZavrsen
+      && Boolean(stanje.pocetakPartijeIso ?? (stanje.sustavBiraRijec && stanje.istekIzboraIso)),
+  );
+  const rokPocetnogOdbrojavanja = $derived(
+    stanje.pocetakPartijeIso ?? stanje.istekIzboraIso ?? null,
+  );
+  /** Client Ready waiting shell (Trening/Izazov) — postojeći „Igra počinje…”. */
+  const jePripremaPocetka = $derived(
+    !gameplayZavrsen
+      && cekaClientReady({
+        rutaPartijaId: partijaId ?? '',
+        stanjePartijaId: stanje.partijaId,
+        kontekst: stanje.kontekst,
+        fazaPocetka: stanje.fazaPocetka,
+        runda: stanje.runda,
+        pocetakPartijeIso: stanje.pocetakPartijeIso,
+        istekIzboraIso: stanje.istekIzboraIso,
+        overlayMontiran: true,
+      }),
+  );
+  /** Jedan početni shell: priprema, aktivno odbrojavanje i čekanje prve runde. */
+  const jePocetniPrijelaz = $derived(jePripremaPocetka || jePocetnoOdbrojavanje);
+  const cekamDokaz = $derived(
+    fazaDokaza
+      && dokaz !== null
+      && dokaz.cekateljId === stanje.mojIgracId
+      && !dokaz.cekateljVecIspao
+      && !gameplayZavrsen,
+  );
+  const jaDokazujem = $derived(
+    fazaDokaza && dokaz !== null && dokaz.autorId === stanje.mojIgracId && !gameplayZavrsen,
+  );
   const jeNaPotezu = $derived(
     stanje.naPotezuId === stanje.mojIgracId &&
       !jeEliminiran &&
       !stanje.sustavBiraRijec &&
-      !stanje.kraj &&
-      stanje.statusSpremanja === 'nije_zavrsena',
+      !gameplayZavrsen,
   );
   const prikazanaSjedala = $derived(
     izvediLokalniRedSjedala(stanje.sjedala, stanje.mojIgracId),
@@ -942,13 +1012,13 @@
     stanje.trenutniStreak >= 20 ? 3 : stanje.trenutniStreak >= 10 ? 2 : 1,
   );
   $effect(() => {
-    const sadaJeNaPotezu = jeNaPotezu && !stanje.ponistenaPoruka && !stanje.sustavBiraRijec && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena';
+    const sadaJeNaPotezu = jeNaPotezu && !stanje.ponistenaPoruka && !stanje.sustavBiraRijec && !gameplayZavrsen;
     if (sadaJeNaPotezu && !prethodnoJeNaPotezu) porukaNaPotezu = 'Na tebi je red.';
     prethodnoJeNaPotezu = sadaJeNaPotezu;
   });
 
   $effect(() => {
-    if (stanje.ponistenaPoruka || stanje.sustavBiraRijec || stanje.kraj || stanje.statusSpremanja !== 'nije_zavrsena') zatvoriIzbornikReakcija();
+    if (stanje.ponistenaPoruka || stanje.sustavBiraRijec || gameplayZavrsen) zatvoriIzbornikReakcija();
   });
 
   let unosInput: HTMLInputElement | null = $state(null);
@@ -973,25 +1043,52 @@
     const mobitel = window.matchMedia('(max-width: 999px)');
     let okvir = 0;
     let otpustanje = 0;
+    let rafFollowId = 0;
     let zadrziPolozaj = false;
     let pozadinaZakljucana = false;
+    let rafFollowPreostalo = 0;
+    let unisten = false;
     const pritisni = () => { zadrziPolozaj = element.classList.contains('mobilni-potez'); };
     const otpusti = () => {
       cancelAnimationFrame(otpustanje);
-      otpustanje = requestAnimationFrame(() => { zadrziPolozaj = false; osvjezi(); });
+      otpustanje = requestAnimationFrame(() => {
+        if (unisten) return;
+        zadrziPolozaj = false;
+        osvjezi('pointerup');
+      });
+    };
+    const zaustaviRafFollow = () => {
+      rafFollowPreostalo = 0;
+      cancelAnimationFrame(rafFollowId);
+      rafFollowId = 0;
     };
     const ocisti = () => {
+      zaustaviRafFollow();
       element.classList.remove('mobilni-potez');
       if (!dijalog) uMobilnomFokusu = false;
       for (const svojstvo of ['top', 'left', 'width', 'height', 'max-height']) element.style.removeProperty(svojstvo);
       if (pozadinaZakljucana) {
         otkljucajPozadinu();
         pozadinaZakljucana = false;
+        zabiljeziMobilniFokus('scroll_lock', { scrollLock: false, detalj: 'otkljucaj' });
       }
     };
-    const osvjezi = () => {
+    const layoutZapisa = () => {
+      // Bez aktivne dijagnostike ne radi querySelector / getBoundingClientRect.
+      if (!dijagnostikaMobilnogFokusaAktivna()) return {};
+      return snimiLayoutMobilnogFokusa({
+        forma: element,
+        input: unosInput,
+        gumbPosalji: element.querySelector('.posalji-gumb'),
+        gumbNeZnam: element.querySelector('.ne-znam-gumb'),
+        timer: element.querySelector('.mobilni-timer-crta'),
+        scrollLock: pozadinaZakljucana,
+      });
+    };
+    const osvjezi = (razlog = 'osvjezi') => {
       cancelAnimationFrame(okvir);
       okvir = requestAnimationFrame(() => {
+        if (unisten) return;
         // #156: tijekom slanja drži overlay i ako input kratko izgubi activeElement.
         const fokusiran =
           dijalog ||
@@ -1013,10 +1110,15 @@
           element.style.height = `${vidljiviZaslon.height}px`;
           return;
         }
+        const bioPotez = element.classList.contains('mobilni-potez');
         // Puni pokrov vidljivog viewporta: avatari ostaju u DOM-u, ali se ne vide iza forme.
-        if (!element.classList.contains('mobilni-potez')) {
+        if (!bioPotez) {
           zakljucajPozadinu();
           pozadinaZakljucana = true;
+          biljeziUlazakUMobilniFokus();
+          zabiljeziMobilniFokus('scroll_lock', { scrollLock: true, detalj: 'zakljucaj' });
+          // Dopunska zaštita: nekoliko RAF-ova nakon ulaska (glavni izvor ostaje vv resize/scroll).
+          rafFollowPreostalo = 3;
         }
         element.classList.add('mobilni-potez');
         uMobilnomFokusu = true;
@@ -1027,35 +1129,82 @@
         const visina = Math.max(0, vidljiviZaslon.height - umetak * 2);
         element.style.height = `${visina}px`;
         element.style.maxHeight = `${visina}px`;
+        zabiljeziMobilniFokus(
+          razlog === 'resize' ? 'vv_resize' : razlog === 'scroll' ? 'vv_scroll' : 'layout',
+          {
+            partijaId: stanje.partijaId ?? undefined,
+            turnToken: stanje.turnToken,
+            jeNaPotezu,
+            gameplayZavrsen,
+            activeJeUnos: document.activeElement === unosInput,
+            detalj: razlog,
+            ...layoutZapisa(),
+          },
+        );
+        if (rafFollowPreostalo > 0) {
+          rafFollowPreostalo -= 1;
+          cancelAnimationFrame(rafFollowId);
+          rafFollowId = requestAnimationFrame(() => {
+            if (unisten) return;
+            osvjezi('raf-follow');
+          });
+        }
       });
     };
-    if (!dijalog) osvjeziMobilniFokus = osvjezi;
-    const dimenzije = new ResizeObserver(osvjezi);
+    if (!dijalog) osvjeziMobilniFokus = () => osvjezi('effect');
+    const dimenzije = new ResizeObserver(() => {
+      if (!unisten) osvjezi('resize-observer');
+    });
     dimenzije.observe(element);
-    element.addEventListener('focusin', osvjezi);
-    element.addEventListener('focusout', osvjezi);
+    const naFocusIn = () => {
+      zabiljeziMobilniFokus('focusin', {
+        partijaId: stanje.partijaId ?? undefined,
+        turnToken: stanje.turnToken,
+        activeJeUnos: document.activeElement === unosInput,
+      });
+      osvjezi('focusin');
+    };
+    const naFocusOut = () => {
+      zabiljeziMobilniFokus('focusout', {
+        partijaId: stanje.partijaId ?? undefined,
+        turnToken: stanje.turnToken,
+      });
+      osvjezi('focusout');
+    };
+    const naVvResize = () => osvjezi('resize');
+    const naVvScroll = () => osvjezi('scroll');
+    const naMq = () => osvjezi('mq');
+    element.addEventListener('focusin', naFocusIn);
+    element.addEventListener('focusout', naFocusOut);
     element.addEventListener('pointerdown', pritisni);
     window.addEventListener('pointerup', otpusti);
     window.addEventListener('pointercancel', otpusti);
-    vidljiviZaslon?.addEventListener('resize', osvjezi);
-    vidljiviZaslon?.addEventListener('scroll', osvjezi);
-    window.addEventListener('resize', osvjezi);
-    mobitel.addEventListener('change', osvjezi);
-    osvjezi();
+    vidljiviZaslon?.addEventListener('resize', naVvResize);
+    vidljiviZaslon?.addEventListener('scroll', naVvScroll);
+    window.addEventListener('resize', naVvResize);
+    mobitel.addEventListener('change', naMq);
+    zabiljeziMobilniFokus('mount_forme', {
+      partijaId: stanje.partijaId ?? undefined,
+      inputDostupan: Boolean(unosInput),
+    });
+    osvjezi('mount');
     return { destroy() {
+      unisten = true;
       cancelAnimationFrame(okvir);
       cancelAnimationFrame(otpustanje);
+      zaustaviRafFollow();
       dimenzije.disconnect();
-      element.removeEventListener('focusin', osvjezi);
-      element.removeEventListener('focusout', osvjezi);
+      element.removeEventListener('focusin', naFocusIn);
+      element.removeEventListener('focusout', naFocusOut);
       element.removeEventListener('pointerdown', pritisni);
       window.removeEventListener('pointerup', otpusti);
       window.removeEventListener('pointercancel', otpusti);
-      vidljiviZaslon?.removeEventListener('resize', osvjezi);
-      vidljiviZaslon?.removeEventListener('scroll', osvjezi);
-      window.removeEventListener('resize', osvjezi);
-      mobitel.removeEventListener('change', osvjezi);
-      if (osvjeziMobilniFokus === osvjezi) osvjeziMobilniFokus = null;
+      vidljiviZaslon?.removeEventListener('resize', naVvResize);
+      vidljiviZaslon?.removeEventListener('scroll', naVvScroll);
+      window.removeEventListener('resize', naVvResize);
+      mobitel.removeEventListener('change', naMq);
+      if (!dijalog) osvjeziMobilniFokus = null;
+      zabiljeziMobilniFokus('unmount_forme', { partijaId: stanje.partijaId ?? undefined });
       ocisti();
     } };
   }
@@ -1070,13 +1219,78 @@
 
   // Briši unos samo na stvarno novi potez (novi turnToken/prefiks).
   // Flicker jeNaPotezu (destroy forme + partija:stanje) ne smije obrisati tipkanje.
-  // Autofokus je uvijek uključen (mobitel i desktop).
+  // Autofokus: readiness + ograničeni recovery; namjerni blur ne restarta isti potez.
+  const autofokusPoteza = stvoriAutofokusPoteza();
   let zadnjiKljucOciscenogUnosa: string | null = null;
-  // Preživljava remount inputa: activeElement se gubi, ali korisnik je već tipkao.
   let korisnikJeFokusiraoUnos = false;
+  let ocekivaniAutofokusPartijaId: string | null = null;
+  let ocekivaniAutofokusTurnToken: string | null = null;
+
+  function pokusajAutofokusSada(razlog: string) {
+    if (!trebaAutofokusPoteza()) return;
+    if (!autofokusPoteza.trebaPokusaj()) return;
+    const uvjeti = {
+      partijaId: stanje.partijaId,
+      ocekivaniPartijaId: ocekivaniAutofokusPartijaId,
+      turnToken: stanje.turnToken,
+      ocekivaniTurnToken: ocekivaniAutofokusTurnToken,
+      jeNaPotezu,
+      jePocetniPrijelaz,
+      gameplayZavrsen,
+      namjernoZatvoren: autofokusPoteza.namjernoZatvoren(),
+      input: unosInput,
+    };
+    if (!smijePokusatiAutofokus(uvjeti)) {
+      zabiljeziMobilniFokus('autofokus_skip', {
+        partijaId: stanje.partijaId ?? undefined,
+        turnToken: stanje.turnToken,
+        jeNaPotezu,
+        gameplayZavrsen,
+        namjernoZatvoren: autofokusPoteza.namjernoZatvoren(),
+        inputDostupan: Boolean(unosInput),
+        inputDisabled: Boolean(unosInput?.disabled),
+        detalj: razlog,
+      });
+      return;
+    }
+    zabiljeziMobilniFokus('autofokus_okusaj', {
+      partijaId: stanje.partijaId ?? undefined,
+      turnToken: stanje.turnToken,
+      detalj: razlog,
+    });
+    unosInput!.focus({ preventScroll: true });
+    if (document.activeElement === unosInput) {
+      autofokusPoteza.biljeziUspjeh();
+      zabiljeziMobilniFokus('autofokus_uspjeh', {
+        partijaId: stanje.partijaId ?? undefined,
+        turnToken: stanje.turnToken,
+        activeJeUnos: true,
+        detalj: razlog,
+      });
+    } else {
+      autofokusPoteza.potrosiRecovery();
+      zabiljeziMobilniFokus('autofokus_neuspjeh', {
+        partijaId: stanje.partijaId ?? undefined,
+        turnToken: stanje.turnToken,
+        activeJeUnos: false,
+        detalj: `${razlog};recovery=${autofokusPoteza.preostaliRecovery()}`,
+      });
+      if (autofokusPoteza.preostaliRecovery() <= 0) autofokusPoteza.otkazi();
+    }
+  }
+
+  function zakaziAutofokus(razlog: string) {
+    queueMicrotask(() => {
+      void tick().then(() => pokusajAutofokusSada(razlog));
+    });
+  }
+
   $effect(() => {
-    if (!jeNaPotezu) {
-      korisnikJeFokusiraoUnos = false;
+    resetirajPrviPotezCovjekaZaPartiju(stanje.partijaId);
+  });
+
+  $effect(() => {
+    if (!jeNaPotezu || gameplayZavrsen) {
       porukaPoteza = null;
       odbijenaNepostojecaRijec = null;
       iskoristenaRijec = null;
@@ -1087,28 +1301,76 @@
         clearTimeout(odbijanjeGumbaTimeout);
         odbijanjeGumbaTimeout = null;
       }
-      // Na mobitelu skini fokus/overlay kad red prođe (forma ostaje mountana radi desktopa).
+      // Privremeni flicker jeNaPotezu: zadrži ocekivano + namjerni/korisnik status za isti ključ.
+      autofokusPoteza.otkazi();
+      if (gameplayZavrsen) {
+        korisnikJeFokusiraoUnos = false;
+        ocekivaniAutofokusPartijaId = null;
+        ocekivaniAutofokusTurnToken = null;
+        if (zadnjiKljucOciscenogUnosa) oznaciPotezCovjekaZavrsen();
+        zabiljeziMobilniFokus('terminal_otkaz', {
+          partijaId: stanje.partijaId ?? undefined,
+          gameplayZavrsen: true,
+        });
+      }
       if (mobilniZaslon()) {
         if (zastitaPovijesti === 'fokus') spustiFokusNaIgruBezPovijesti();
         else unosInput?.blur();
-        // blur je no-op ako input već nije fokusiran (npr. tijekom slanja) — forsira teardown.
         queueMicrotask(() => osvjeziMobilniFokus?.());
       }
       return;
     }
-    if (!prefiksRijeci) return;
-    const kljucPoteza = `${stanje.turnToken ?? ''}|${prefiksRijeci}`;
+    if (jePocetniPrijelaz) {
+      autofokusPoteza.otkazi();
+      return;
+    }
+    if (!prefiksRijeci || !stanje.partijaId || !stanje.turnToken) return;
+    const kljucPoteza = kljucAutofokusaPoteza({
+      partijaId: stanje.partijaId,
+      turnToken: stanje.turnToken,
+      prefiks: prefiksRijeci,
+    });
     if (kljucPoteza === zadnjiKljucOciscenogUnosa) {
-      // Flicker: forma se može unmountati; activeElement više nije unosInput.
-      if (trebaAutofokusPoteza() || korisnikJeFokusiraoUnos) {
-        queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
+      // Isti turnToken nakon remounta / privremenog !jeNaPotezu — obnovi očekivano.
+      ocekivaniAutofokusPartijaId = stanje.partijaId;
+      ocekivaniAutofokusTurnToken = stanje.turnToken;
+      autofokusPoteza.istiPotez(kljucPoteza);
+      if (autofokusPoteza.trebaPokusaj()) {
+        zakaziAutofokus('isti-potez-remount');
+      } else if (
+        korisnikJeFokusiraoUnos &&
+        !autofokusPoteza.namjernoZatvoren() &&
+        trebaAutofokusPoteza()
+      ) {
+        // Remount nakon uspješnog fokusa: vrati tipkovnicu bez nove recovery petlje.
+        queueMicrotask(() => {
+          void tick().then(() => {
+            if (!korisnikJeFokusiraoUnos || autofokusPoteza.namjernoZatvoren()) return;
+            if (
+              !smijePokusatiAutofokus({
+                partijaId: stanje.partijaId,
+                ocekivaniPartijaId: ocekivaniAutofokusPartijaId,
+                turnToken: stanje.turnToken,
+                ocekivaniTurnToken: ocekivaniAutofokusTurnToken,
+                jeNaPotezu,
+                jePocetniPrijelaz,
+                gameplayZavrsen,
+                namjernoZatvoren: false,
+                input: unosInput,
+              })
+            ) {
+              return;
+            }
+            unosInput?.focus({ preventScroll: true });
+          });
+        });
       }
       return;
     }
+    if (zadnjiKljucOciscenogUnosa) oznaciPotezCovjekaZavrsen();
     zadnjiKljucOciscenogUnosa = kljucPoteza;
     unosNastavkaRijeci = '';
     korisnikJeFokusiraoUnos = false;
-    // Novi turnToken (i isti igrač na potezu): ne prenosi odbijenu riječ u drugi potez/partiju.
     porukaPoteza = null;
     odbijenaNepostojecaRijec = null;
     iskoristenaRijec = null;
@@ -1119,9 +1381,29 @@
       clearTimeout(odbijanjeGumbaTimeout);
       odbijanjeGumbaTimeout = null;
     }
+    autofokusPoteza.noviPotez(kljucPoteza);
+    ocekivaniAutofokusPartijaId = stanje.partijaId;
+    ocekivaniAutofokusTurnToken = stanje.turnToken;
+    zabiljeziMobilniFokus('autofokus_zahtjev', {
+      partijaId: stanje.partijaId,
+      turnToken: stanje.turnToken,
+      detalj: 'novi-potez',
+    });
     if (trebaAutofokusPoteza()) {
-      queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
+      zakaziAutofokus('novi-potez');
     }
+  });
+
+  // Recovery kad input naknadno postane enabled / bindan (isti turnToken).
+  $effect(() => {
+    void vezaSpremna;
+    void unosInput;
+    void jeNaPotezu;
+    void gameplayZavrsen;
+    void jePocetniPrijelaz;
+    if (!autofokusPoteza.trebaPokusaj()) return;
+    if (autofokusPoteza.preostaliRecovery() <= 0) return;
+    zakaziAutofokus('recovery-reaktivno');
   });
 
   /** Sustavski Back: fokus → blur; igra → dijalog; rezultati → naslovna (#192); drugi Back na dijalogu = potvrda. */
@@ -1146,7 +1428,7 @@
     odlukaPrikazaRutePartije({
       rutaPartijaId: partijaId,
       stanjePartijaId: stanje.partijaId,
-      krajPartijaId: stanje.kraj?.partijaId,
+      krajPartijaId: stanje.kraj?.partijaId ?? stanje.zavrsniPrijelaz?.partijaId,
       prikaziRezultate,
       poznatoZavrsena: jePartijaPoznatoZavrsena(partijaId),
       partijaNedostupna: stanjeVeze.partijaNedostupna || storeDrugaZivaPartija,
@@ -1733,8 +2015,7 @@
     const trebaBitiZakljucano =
       jeEliminiran ||
       stanje.ponistenaPoruka ||
-      stanje.kraj ||
-      stanje.statusSpremanja !== 'nije_zavrsena' ||
+      gameplayZavrsen ||
       stanje.sustavBiraRijec ||
       !jeNaPotezu;
     if (!trebaBitiZakljucano) return;
@@ -1742,7 +2023,7 @@
     napustiDijalog = false;
     // Ne završavaj aktivni zahtjev samo zbog UI zaključavanja — čisti se na
     // potvrđenom ishodu, kraju partije ili unmountu.
-    if (stanje.kraj || stanje.ponistenaPoruka || stanje.statusSpremanja !== 'nije_zavrsena') {
+    if (gameplayZavrsen || stanje.ponistenaPoruka) {
       kontrolerSlanja.ocisti({ partijaId: stanje.partijaId });
     }
   });
@@ -1780,31 +2061,6 @@
   let sustavBrojacIntervalId: ReturnType<typeof setInterval> | null = null;
   let prikaziKonfetiRezultata = $state(false);
 
-  /** Početno 3-2-1 na stolu (privatna/trening/izazov, ili rani ulazak u javnu). */
-  const jePocetnoOdbrojavanje = $derived(
-    stanje.runda === 0
-      && !stanje.kraj
-      && stanje.statusSpremanja === 'nije_zavrsena'
-      && Boolean(stanje.pocetakPartijeIso ?? (stanje.sustavBiraRijec && stanje.istekIzboraIso)),
-  );
-  const rokPocetnogOdbrojavanja = $derived(
-    stanje.pocetakPartijeIso ?? stanje.istekIzboraIso ?? '',
-  );
-  /** Client Ready waiting shell (Trening/Izazov) — postojeći „Igra počinje…”. */
-  const jePripremaPocetka = $derived(
-    !stanje.kraj
-      && stanje.statusSpremanja === 'nije_zavrsena'
-      && cekaClientReady({
-        rutaPartijaId: partijaId ?? '',
-        stanjePartijaId: stanje.partijaId,
-        kontekst: stanje.kontekst,
-        fazaPocetka: stanje.fazaPocetka,
-        runda: stanje.runda,
-        pocetakPartijeIso: stanje.pocetakPartijeIso,
-        istekIzboraIso: stanje.istekIzboraIso,
-        overlayMontiran: true,
-      }),
-  );
   /** Stvarni mount osnovnog waiting elementa (ne hardkodirani true). */
   let pocetnoCekanjeEl = $state<HTMLElement | null>(null);
   const overlayPocetkaMontiran = $derived(Boolean(pocetnoCekanjeEl));
@@ -1955,18 +2211,35 @@
   });
 
   $effect(() => {
-    const kraj = stanje.kraj;
-    if (!kraj) return;
+    // Countdown iz zavrsniPrijelaz / zaključani rok. Kraj:
+    // - reactive samo kad countdown još nije zaključan (E2E inject / sam kraj);
+    // - inače untrack — interval već polla otkrijRezultate; reactive kraj bi
+    //   cancel+rebuild sidra/3-2-1 i hitchao audio.
+    const prijelaz = stanje.zavrsniPrijelaz;
+    const zakljucani = stanje.zakljucaniPrikazRezultataOdIso;
+    const countdownZakljucan = Boolean(prijelaz || zakljucani);
+    const krajZaUlaz = countdownZakljucan
+      ? untrack(() => stanje.kraj)
+      : stanje.kraj;
+    const krajPartijaId = krajZaUlaz?.partijaId ?? null;
+    const partijaIdZaRez = prijelaz?.partijaId ?? krajPartijaId ?? null;
+    if (!partijaIdZaRez && !zakljucani) return;
+    const aktivnaPartijaId = partijaIdZaRez ?? stanje.partijaId;
+    if (!aktivnaPartijaId) return;
 
-    if (stanje.rezultatiPrikazaniPartijaId === kraj.partijaId) {
+    if (stanje.rezultatiPrikazaniPartijaId === aktivnaPartijaId) {
       prikaziRezultate = true;
       sekundeDoRezultata = 0;
-      const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
-      const uspjehIzazova = jeIzazov && stanje.izazovTerminal?.status === 'uspjeh';
-      const pobjedaOstalo = !jeIzazov && pobjednikId === stanje.mojIgracId;
-      if ((uspjehIzazova || pobjedaOstalo) && trebaKonfetiRezultata(kraj.partijaId)) {
-        prikaziKonfetiRezultata = true;
-      }
+      untrack(() => {
+        const kraj = stanje.kraj;
+        if (kraj?.partijaId !== aktivnaPartijaId) return;
+        const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
+        const uspjehIzazova = jeIzazov && stanje.izazovTerminal?.status === 'uspjeh';
+        const pobjedaOstalo = !jeIzazov && pobjednikId === stanje.mojIgracId;
+        if ((uspjehIzazova || pobjedaOstalo) && trebaKonfetiRezultata(kraj.partijaId)) {
+          prikaziKonfetiRezultata = true;
+        }
+      });
       return;
     }
 
@@ -1974,28 +2247,59 @@
     const odgodaRezultataMs = odgodaPrikazaRezultataMs(
       stanje.kontekst ?? (jeTrening ? 'trening' : jeIzazov ? 'izazov' : 'javna'),
     );
-    const serverskiDeadlineIso =
-      stanje.izazovTerminal?.resultsVisibleAtIso ?? kraj.prikazRezultataOdIso ?? null;
+    const serverskiDeadlineIso = odaberiDeadlineRezultata({
+      zakljucaniDeadlineIso: zakljucani,
+      prikazRezultataOdIso: prijelaz?.prikazRezultataOdIso ?? null,
+      // Krajov rok samo kao fallback ulaza; ne subscribe na kraj tijekom zaključanog countdowna.
+      resultsVisibleAtIso: untrack(() => stanje.kraj?.prikazRezultataOdIso ?? null),
+    });
     const maxSekRezultata = Math.max(1, Math.ceil(odgodaRezultataMs / 1000));
 
-    // #159: pljesak pobjede lokalnom ljudskom pobjedniku; ne duplirati nakon Kaladonta.
-    // U Izazovima samo uz uspješan izazov — pobjeda partije bez ispunjenih uvjeta ne svira pljesak.
-    const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
-    const pljesakIzazovaOk = !jeIzazov || stanje.izazovTerminal?.status === 'uspjeh';
-    if (pljesakIzazovaOk) {
-      pokusajPljesakPobjede(kraj.partijaId, stanje.mojIgracId, pobjednikId);
-    }
+    let pljesakOdsviren = false;
+    const pokusajPljesak = () => {
+      if (pljesakOdsviren) return;
+      const kraj = stanje.kraj;
+      if (!kraj || kraj.partijaId !== aktivnaPartijaId) return;
+      // #159: pljesak pobjede lokalnom ljudskom pobjedniku; ne duplirati nakon Kaladonta.
+      // U Izazovima samo uz uspješan izazov — pobjeda partije bez ispunjenih uvjeta ne svira pljesak.
+      if (jeIzazov && !stanje.izazovTerminal) return;
+      const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
+      const pljesakIzazovaOk = !jeIzazov || stanje.izazovTerminal?.status === 'uspjeh';
+      if (pljesakIzazovaOk) {
+        pokusajPljesakPobjede(kraj.partijaId, stanje.mojIgracId, pobjednikId);
+      }
+      pljesakOdsviren = true;
+    };
 
     const otkrijRezultate = () => {
+      const kraj = stanje.kraj;
+      // Server šalje partija:kraj tek nakon upisa — prisutnost kraja ≡ spremljeno
+      // (E2E inject / race gdje statusSpremanja još nije osvježen).
+      const statusZaOtkrivanje =
+        kraj && kraj.partijaId === aktivnaPartijaId
+          ? 'rezultati_spremljeni'
+          : stanje.statusSpremanja;
+      if (
+        !smijeOtkritiKonacneRezultate({
+          rokIstekao: true,
+          imaKraj: Boolean(kraj && kraj.partijaId === aktivnaPartijaId),
+          statusSpremanja: statusZaOtkrivanje,
+        })
+      ) {
+        return false;
+      }
+      if (!kraj) return false;
       stanje.rezultatiPrikazaniPartijaId = kraj.partijaId;
       prikaziRezultate = true;
       sekundeDoRezultata = 0;
       pustiAudio('partija-kraj');
+      const pobjednikId = kraj.plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
       const uspjehIzazova = jeIzazov && stanje.izazovTerminal?.status === 'uspjeh';
       const pobjedaOstalo = !jeIzazov && pobjednikId === stanje.mojIgracId;
       if ((uspjehIzazova || pobjedaOstalo) && trebaKonfetiRezultata(kraj.partijaId)) {
         prikaziKonfetiRezultata = true;
       }
+      return true;
     };
 
     // Serverski ISO → zajednički sat. Lokalni rezervni rok nije serverski deadline.
@@ -2009,21 +2313,23 @@
         sadaMonotonicMs: performance.now(),
       });
       if (trenutni.prikazana == null) {
-        otkrijRezultate();
-        return;
+        sekundeDoRezultata = 0;
+        // Ne čitaj kraj/status u sync putu (untrack) — inače dolazak kraja restarta effect/zvukove.
+        if (untrack(() => otkrijRezultate())) return;
+        // Rok istekao, DB još nije gotov — zadrži sažetak na 0; interval čeka kraj.
       }
       if (dijagnostikaAktivna()) {
         zabiljeziKlijentskoOdbrojavanje({
           dogadaj: 'countdown_mount',
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineIso: serverskiDeadlineIso,
         });
       }
       const deadlineMs = Date.parse(serverskiDeadlineIso);
-      if (Number.isFinite(deadlineMs)) {
+      if (Number.isFinite(deadlineMs) && trenutni.prikazana != null) {
         zakaziZvukoveOdbrojavanja({
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineKljuc: serverskiDeadlineIso,
           deadlineMs,
@@ -2031,9 +2337,10 @@
           koristiPomakSata: true,
         });
       }
-      let prikazaniBroj: number | null = null;
+      let prikazaniBroj: number | null = trenutni.prikazana;
       let zadnjiBrojRez: number | null = null;
       const azuriraj = () => {
+        pokusajPljesak();
         const tick = izracunajPrijelazniTick({
           deadlineIso: serverskiDeadlineIso,
           maxSek: maxSekRezultata,
@@ -2048,7 +2355,7 @@
           zadnjiBrojRez = preostalo;
           zabiljeziKlijentskoOdbrojavanje({
             dogadaj: 'tick',
-            partijaId: kraj.partijaId,
+            partijaId: aktivnaPartijaId,
             faza: 'rezultati',
             deadlineIso: serverskiDeadlineIso,
             broj: preostalo,
@@ -2060,21 +2367,21 @@
         }
         if (tick.prikazana != null) {
           const kljuc = kljucOdbrojavanjeTicka({
-            partijaId: kraj.partijaId,
+            partijaId: aktivnaPartijaId,
             faza: 'rezultati',
             deadlineIso: serverskiDeadlineIso,
             sekunda: tick.prikazana,
           });
           if (smijePustitiOdbrojavanjeTick(kljuc)) {
             postaviKontekstAudioOdbrojavanja({
-              partijaId: kraj.partijaId,
+              partijaId: aktivnaPartijaId,
               faza: 'rezultati',
               deadlineIso: serverskiDeadlineIso,
               broj: tick.prikazana,
             });
             try {
               pustiAudio('odbrojavanje-single-count-sound', {
-                partijaId: kraj.partijaId,
+                partijaId: aktivnaPartijaId,
                 faza: 'rezultati',
                 deadlineIso: serverskiDeadlineIso,
                 broj: tick.prikazana,
@@ -2084,14 +2391,17 @@
             }
           }
         }
-        if (tick.prikazana == null) otkrijRezultate();
+        if (tick.prikazana == null) {
+          sekundeDoRezultata = 0;
+          otkrijRezultate();
+        }
       };
       azuriraj();
       const intervalId = setInterval(azuriraj, 250);
       return () => {
         clearInterval(intervalId);
         otkaziZvukoveOdbrojavanja({
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineKljuc: serverskiDeadlineIso,
         });
@@ -2107,11 +2417,11 @@
       sadaWallMs: Date.now(),
     });
     if (trenutniLokalni.prikazana == null) {
-      otkrijRezultate();
-      return;
+      sekundeDoRezultata = 0;
+      if (untrack(() => otkrijRezultate())) return;
     }
     zakaziZvukoveOdbrojavanja({
-      partijaId: kraj.partijaId,
+      partijaId: aktivnaPartijaId,
       faza: 'rezultati',
       deadlineKljuc: lokalniKljuc,
       deadlineMs: rezervniRokRezultataMs,
@@ -2120,6 +2430,7 @@
     });
     let prikazaniBroj: number | null = null;
     const azurirajLokalni = () => {
+      pokusajPljesak();
       const tick = izracunajLokalniPrijelazniTick({
         rokWallMs: rezervniRokRezultataMs!,
         maxSek: maxSekRezultata,
@@ -2130,28 +2441,31 @@
       sekundeDoRezultata = tick.prikazana ?? 0;
       if (tick.prikazana != null) {
         const kljuc = kljucOdbrojavanjeTicka({
-          partijaId: kraj.partijaId,
+          partijaId: aktivnaPartijaId,
           faza: 'rezultati',
           deadlineIso: lokalniKljuc,
           sekunda: tick.prikazana,
         });
         if (smijePustitiOdbrojavanjeTick(kljuc)) {
           pustiAudio('odbrojavanje-single-count-sound', {
-            partijaId: kraj.partijaId,
+            partijaId: aktivnaPartijaId,
             faza: 'rezultati',
             deadlineIso: lokalniKljuc,
             broj: tick.prikazana,
           });
         }
       }
-      if (tick.prikazana == null) otkrijRezultate();
+      if (tick.prikazana == null) {
+        sekundeDoRezultata = 0;
+        otkrijRezultate();
+      }
     };
     azurirajLokalni();
     const intervalId = setInterval(azurirajLokalni, 250);
     return () => {
       clearInterval(intervalId);
       otkaziZvukoveOdbrojavanja({
-        partijaId: kraj.partijaId,
+        partijaId: aktivnaPartijaId,
         faza: 'rezultati',
         deadlineKljuc: lokalniKljuc,
       });
@@ -2485,8 +2799,6 @@
         {/if}
       </div>
     </div>
-  {:else}
-    <p class="priprema-partije">Igra počinje…</p>
   {/if}
 {/snippet}
 
@@ -2521,8 +2833,6 @@
         </div>
       {/key}
     </div>
-  {:else}
-    <p class="priprema-partije">Igra počinje…</p>
   {/if}
 {/snippet}
 
@@ -2988,7 +3298,7 @@
   {#if jeTrening && !prikaziRezultate}
     <TreningMeta pravila={stanje.pravila} profileId={treningProfileId} />
   {/if}
-  {#if !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !stanje.sustavBiraRijec && !fazaDokaza && !jePocetnoOdbrojavanje}
+  {#if !gameplayZavrsen && !stanje.sustavBiraRijec && !fazaDokaza && !jePocetniPrijelaz}
     <div class="mobilni-trazena-iznad">
       {@render karticaTrazenaSlova()}
     </div>
@@ -3006,7 +3316,7 @@
         stanje.kraj !== null &&
         !(jeTrening && jeEliminiran) &&
         pobjednikPartije()?.igracId === sjedalo.igracId}
-      {@const aktivno = !stanje.sustavBiraRijec && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena' && !eliminacija && sjedalo.igracId === stanje.naPotezuId}
+      {@const aktivno = !stanje.sustavBiraRijec && !gameplayZavrsen && !eliminacija && sjedalo.igracId === stanje.naPotezuId}
       <li
         data-igrac-id={sjedalo.igracId}
         class:naPotezu={aktivno}
@@ -3031,7 +3341,7 @@
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
-                  {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                  {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                     <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                   {/if}
                 </span>
@@ -3065,7 +3375,7 @@
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
-                  {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                  {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                     <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                   {/if}
                 </span>
@@ -3123,7 +3433,7 @@
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                 {/key}
-                {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                   <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                 {/if}
               </span>
@@ -3163,7 +3473,7 @@
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, false)} /></span>
                 {/key}
-                {#if aktivno && stanje.istekPotezaIso && !stanje.kraj}
+                {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
                   <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
                 {/if}
               </span>
@@ -3200,7 +3510,7 @@
     {/each}
   </ul>
   {/if}
-  {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !stanje.kraj}
+  {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
     <section class="trening-neaktivnost" role="status" aria-live="polite">
       <p>Trening će se zatvoriti nakon pet minuta neaktivnosti.</p>
       <button type="button" onclick={nastaviTrening}>Nastavi trening</button>
@@ -3211,73 +3521,43 @@
     {#if stanje.ponistenaPoruka}
       <p class="obavijest-igre" role="alert">{stanje.ponistenaPoruka} <a href="/">Povratak</a></p>
     {/if}
-    {#if stanje.kraj}
-      <div class="zavrsni-sazetak">
+    {#if prikaziZavrsniSazetak}
+      <!-- Jedan stabilan sažetak: bez elim/dokaz copy i bez zamjene tekstova do otkrivanja rezultata. -->
+      <div class="zavrsni-sazetak" data-testid="zavrsni-sazetak">
         {#if jeIzazov}
-          {#if stanje.izazovTerminal?.status === 'uspjeh'}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov uspješno odrađen!</p>
-          {:else if stanje.izazovTerminal?.status === 'tehnicki_prekinuto'}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">
-              Izazov je prekinut zbog tehničke greške. Možeš pokušati ponovno.
-            </p>
-          {:else if stanje.izazovTerminal?.status === 'neuspjeh'}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">
-              {kratkiSazetakNeuspjehaIzazova(stanje.izazovTerminal.reason, odbijenaRijecZaIzazov)}
-            </p>
-            {#if stanje.izazovTerminal.reason === 'nevaljana_rijec'}
-              <p class="sustav-bira-obrazlozenje">Možeš pokušati ponovno.</p>
-            {:else if stanje.izazovTerminal.reason === 'eliminiran' && stanje.eliminacije.at(-1)}
-              <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
-            {/if}
-          {:else if stanje.eliminacije.at(-1)}
-            <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
-          {:else}
-            <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
-          {/if}
+          <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
         {:else if jeTrening && jeEliminiran}
           <p class="pobjednik-sazetak">Trening je završen, igrač je eliminiran.</p>
+        {:else if pobjednikPartije()}
+          <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
         {:else}
-          {#if stanje.eliminacije.at(-1)}
-            <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
-          {/if}
-          {#if pobjednikPartije()}
-            <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
-          {:else}
-            <p class="pobjednik-sazetak">Nitko nije pobijedio</p>
-          {/if}
+          <p class="pobjednik-sazetak">Igra je završena.</p>
         {/if}
         <p class="odbrojavanje-najava" aria-live="polite">
           Rezultati za: <strong>{sekundeDoRezultata}</strong>
         </p>
       </div>
     {:else}
-      {#if stanje.statusSpremanja === 'spremanje_rezultata'}
+      {#if smijePrikazatiSpremanje({
+        imaKraj: Boolean(stanje.kraj),
+        zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+        partijaZavrsava: stanje.partijaZavrsava,
+        statusSpremanja: stanje.statusSpremanja,
+      })}
         <div class="zavrsni-sazetak" aria-live="polite">
-          {#if jeIzazov && stanje.izazovTerminal?.status === 'neuspjeh'}
-            <p class="sustav-bira-obrazlozenje" data-testid="izazov-kraj-sazetak">
-              {kratkiSazetakNeuspjehaIzazova(stanje.izazovTerminal.reason, odbijenaRijecZaIzazov)}
-            </p>
-          {:else if stanje.ishodDokazaPoruka}
-            <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
-          {:else if stanje.eliminacije.at(-1)}
+          {#if stanje.eliminacije.at(-1)}
             <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(stanje.eliminacije.at(-1)!)}</p>
           {/if}
           <p class="odbrojavanje-najava">Spremanje rezultata…</p>
         </div>
-      {:else if jePocetnoOdbrojavanje && rokPocetnogOdbrojavanja}
+      {:else if jePocetniPrijelaz}
         <PocetnoOdbrojavanje
-          rokIso={rokPocetnogOdbrojavanja}
+          rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
           partijaId={stanje.partijaId ?? ''}
-          tekstNajave={tekstNajavePrvog}
+          tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
+          bind:cekanjeEl={pocetnoCekanjeEl}
         />
-      {:else if jePripremaPocetka}
-        <p
-          class="priprema-partije"
-          data-testid="pocetno-odbrojavanje-cekanje"
-          bind:this={pocetnoCekanjeEl}
-        >Igra počinje…</p>
-      {:else if stanje.sustavBiraRijec}
+      {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
         <div class="sustav-bira-inline" aria-live="polite">
           {#if stanje.ishodDokazaPoruka}
             <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
@@ -3291,7 +3571,7 @@
           {/if}
           <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
         </div>
-      {:else if fazaDokaza && dokaz}
+      {:else if fazaDokaza && dokaz && !gameplayZavrsen}
         <div class="dokaz-zona" aria-live="polite" data-testid="dokaz-zona">
           {#if jaDokazujem}
             <p class="dokaz-naslov">
@@ -3307,13 +3587,13 @@
             </p>
           {/if}
         </div>
-      {:else}
+      {:else if !gameplayZavrsen}
         <div class="desktop-trazena">
           {@render karticaTrazenaSlovaDesktop()}
         </div>
       {/if}
 
-      {#if stanje.statusSpremanja !== 'spremanje_rezultata' && !stanje.sustavBiraRijec}
+      {#if !gameplayZavrsen && !stanje.sustavBiraRijec}
         <form
           class="zona-poteza"
           class:zona-poteza-neaktivna={!jeNaPotezu}
@@ -3383,24 +3663,44 @@
                   bind:value={unosNastavkaRijeci}
                   placeholder={!jeNaPotezu ? (jeEliminiran ? 'Ispao si' : 'Pričekaj svoj red') : ''}
                   onfocus={() => {
-                    if (!jeNaPotezu) {
+                    if (!jeNaPotezu || gameplayZavrsen) {
                       unosInput?.blur();
                       return;
                     }
                     korisnikJeFokusiraoUnos = true;
                     if (mobilniZaslon()) osigurajZastituPovijesti('fokus');
                   }}
-                  onblur={() => {
+                  onblur={(event) => {
                     // #161: tijekom validacije ne dopusti gubitak fokusa (iOS spušta tipkovnicu).
-                    if (jeNaPotezu && slanjeUTijeku) {
-                      queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
+                    if (jeNaPotezu && slanjeUTijeku && !gameplayZavrsen) {
+                      queueMicrotask(() => {
+                        if (jeNaPotezu && !gameplayZavrsen && !autofokusPoteza.namjernoZatvoren()) {
+                          unosInput?.focus({ preventScroll: true });
+                        }
+                      });
                       return;
                     }
-                    // Ručni blur: pop shallow fokus entry (ne replaceState — inače se gomilaju zapisi).
+                    const tehnicki = jeTehnickiGubitakFokusa({
+                      zatvaramBezPovijesti: zatvaramFokusBezPovijesti,
+                      dijalogOtvoren: neZnamDijalog,
+                      input: unosInput,
+                      relatedTarget: event.relatedTarget,
+                    });
+                    // Namjerno zatvaranje tipkovnice — ne auto-recovery na istom potezu.
+                    // Remount / reconnect / dijalog = tehnički blur, zadrži recovery.
+                    if (jeNaPotezu && !gameplayZavrsen && !tehnicki) {
+                      autofokusPoteza.obiljeziNamjerniBlur();
+                      zabiljeziMobilniFokus('namjerni_blur', {
+                        partijaId: stanje.partijaId ?? undefined,
+                        turnToken: stanje.turnToken,
+                        namjernoZatvoren: true,
+                      });
+                    }
                     if (
                       mobilniZaslon() &&
                       zastitaPovijesti === 'fokus' &&
-                      !zatvaramFokusBezPovijesti
+                      !zatvaramFokusBezPovijesti &&
+                      !tehnicki
                     ) {
                       ignorirajSljedeciPopstate = true;
                       zastitaPovijesti = 'igra';
@@ -3490,11 +3790,18 @@
         </form>
       {/if}
     {/if}
-    {#if cekamDokaz && !stanje.ponistenaPoruka && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena'}
+    {#if cekamDokaz && !stanje.ponistenaPoruka}
       <aside class="promatranje-traka dokaz-cekam" aria-live="polite" data-testid="dokaz-cekam">
         <p>Čekaš dokaz. Još nisi ispao.</p>
       </aside>
-    {:else if jeEliminiran && !stanje.ponistenaPoruka && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena'}
+    {:else if smijePrikazatiPromatraca({
+      jeEliminiran,
+      imaKraj: Boolean(stanje.kraj),
+      partijaZavrsava: stanje.partijaZavrsava,
+      zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+      statusSpremanja: stanje.statusSpremanja,
+      ponistena: Boolean(stanje.ponistenaPoruka),
+    })}
       <aside class="promatranje-traka" aria-live="polite">
         {#if stanje.obracunIskustva && !jeTrening}
           <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
@@ -4752,26 +5059,10 @@
     pointer-events: auto;
     border: 1px solid color-mix(in srgb, var(--boja-obrub-jaci) 55%, transparent);
     border-radius: var(--radijus-kontrola);
-    background: color-mix(in srgb, var(--boja-zastor) 55%, rgb(4 14 12 / 96%));
+    /* Potpuno neprozirna solid podloga — bez alpha / color-mix s --boja-zastor. */
+    background: var(--boja-povrsina-3);
     box-shadow: var(--sjena-modal);
-    -webkit-backdrop-filter: blur(28px) saturate(0.7);
-    backdrop-filter: blur(28px) saturate(0.7);
-    animation: mobilni-fokus-ulaz 180ms ease-out both;
-  }
-  @keyframes mobilni-fokus-ulaz {
-    from {
-      opacity: 0.72;
-      transform: translateY(8px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .zona-poteza:global(.mobilni-potez) {
-      animation: none;
-    }
+    /* Bez ulazne/izlazne animacije — neposredan stabilan prikaz. */
   }
   :global(.mobilni-potez) .mobilni-zaglavlje {
     position: relative;

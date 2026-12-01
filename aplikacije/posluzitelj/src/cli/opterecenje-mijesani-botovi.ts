@@ -8,6 +8,7 @@ import type {
   PocetakPartije,
   RundaOtvorena,
   SpremanjeRezultataPartije,
+  StanjePartije,
   StanjePrivatneSobe,
 } from 'zajednicko';
 import type { RaspodjelaMijesanogTesta } from './opterecenje-postavke.js';
@@ -321,6 +322,12 @@ export class SimulatorMijesanihBotova {
     bot.socket.on('partija:eliminacija', (poruka: Eliminacija) => this.naEliminaciju(bot, poruka));
     bot.socket.on('potez:prihvacen', (poruka: PrihvacenPotez) => this.naPrihvacenPotez(bot, poruka));
     bot.socket.on('potez:odbijen', (poruka) => this.naOdbijenPotez(bot, poruka));
+    // Happy path više ne emitira partija:spremanje-rezultata (samo retry) —
+    // mjeri početak spremanja iz snimke statusSpremanja.
+    bot.socket.on('partija:stanje', (poruka: StanjePartije) => {
+      if (poruka.statusSpremanja !== 'spremanje_rezultata') return;
+      this.naSpremanje(bot, { partijaId: poruka.partijaId, poruka: '' });
+    });
     bot.socket.on('partija:spremanje-rezultata', (poruka: SpremanjeRezultataPartije) => this.naSpremanje(bot, poruka));
     bot.socket.on('partija:kraj', (poruka: KrajPartije) => this.naKrajPartije(bot, poruka));
     bot.socket.on('greska', (poruka: { kod: string; poruka: string }) => {

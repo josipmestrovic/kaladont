@@ -32,6 +32,13 @@
   let obavijest = $state<string | null>(null);
   let kopirano = $state(false);
   let jeUPartiji = $state(false);
+  /** Interni lock nakon Započni — bez novog UI teksta do goto. */
+  let pokretanjeUTijeku = $state(false);
+  /** Partija već na serveru — retry goto umjesto novog soba:pokreni. */
+  let dodijeljenaPartijaId = $state<string | null>(null);
+  let greskaPrijelaza = $state<string | null>(null);
+  /** Izađi u tijeku — ne briši recovery lock dok goto ne uspije. */
+  let izlazakUTijeku = $state(false);
 
   const jeVlasnik = $derived(
     Boolean(stanjeSobe && stanjeSobe.vlasnikId === stanjeSobe.mojIgracId)
@@ -45,11 +52,41 @@
 
   function idiNaStol(partijaId: string, deadlineIso?: string) {
     if (!partijaId) return;
+    pokretanjeUTijeku = true;
     jeUPartiji = true;
+    dodijeljenaPartijaId = partijaId;
+    greskaPrijelaza = null;
     // Trajna soba ostaje u historyju — legitimni povratak u lobby (#208).
     idiNaPartiju(partijaId, {
       izvor: 'privatna_soba',
       ...(deadlineIso ? { deadlineIso } : {}),
+      onGreska: () => {
+        // Match već trči — Započni zaključan preko dodijeljenaPartijaId.
+        // jeUPartiji=false tek nakon greške (mid-goto i dalje match-safe);
+        // eksplicitni Izađi → onDestroy emitira soba:izadji nakon uspješnog unmounta.
+        if (!dodijeljenaPartijaId) return;
+        jeUPartiji = false;
+        pokretanjeUTijeku = false;
+        greskaPrijelaza =
+          'Prijelaz na partiju nije uspio. Možeš nastaviti u dodijeljenu partiju ili izaći.';
+      },
+    });
+  }
+
+  function nastaviDodijeljenuPartiju() {
+    if (!dodijeljenaPartijaId || izlazakUTijeku) return;
+    idiNaStol(dodijeljenaPartijaId);
+  }
+
+  function izadjiIzLobbyja() {
+    if (izlazakUTijeku) return;
+    izlazakUTijeku = true;
+    // Stabilni leave: soba:izadji tek u onDestroy nakon uspješnog unmounta.
+    // Rani emit bi orphan-ao SOBA_PREFIX ako goto padne; zato ostajemo subscribed
+    // i zadržavamo recovery lock (Započni ne oživi) dok smo na stranici.
+    jeUPartiji = false;
+    void goto('/').catch(() => {
+      izlazakUTijeku = false;
     });
   }
 
@@ -66,6 +103,27 @@
       // nakon neuspjelog starta — emitirajStanje inače pregazi poruku.
       if (novoStanje.status === 'u_tijeku' || !bioUTijeku) {
         obavijest = null;
+      }
+      // Povratak / reconnect dok partija trči: obnovi Nastavi iz serverskog partijaId.
+      if (
+        novoStanje.status === 'u_tijeku' &&
+        novoStanje.partijaId &&
+        !jeUPartiji
+      ) {
+        dodijeljenaPartijaId = novoStanje.partijaId;
+        pokretanjeUTijeku = false;
+        if (!greskaPrijelaza) {
+          greskaPrijelaza =
+            'Partija je u tijeku. Možeš nastaviti u dodijeljenu partiju ili izaći.';
+        }
+      }
+      // Lobby opet u čekanju (neuspješan start ili kraj partije) — otključaj Započni.
+      if (novoStanje.status === 'cekanje' && bioUTijeku) {
+        jeUPartiji = false;
+        pokretanjeUTijeku = false;
+        dodijeljenaPartijaId = null;
+        greskaPrijelaza = null;
+        izlazakUTijeku = false;
       }
     };
 
@@ -96,6 +154,7 @@
       // bi preko „početna” zatvorio sobu za sve.
       if (stanjeSobe) {
         obavijest = p.poruka;
+        if (!jeUPartiji) pokretanjeUTijeku = false;
         return;
       }
       greska = p.poruka;
@@ -141,6 +200,8 @@
   });
 
   onDestroy(() => {
+    // Leave samo na unmount kad ne idemo u partiju (Izađi / obični izlaz / recovery).
+    // Mid-goto drži jeUPartiji pa ne emitira; uspješan idiNaPartiju također.
     if (!jeUPartiji) {
       const socket = dohvatiSocket();
       socket.emit('soba:izadji');
@@ -160,7 +221,8 @@
   }
 
   function pokreniIgru() {
-    if (!jeVlasnik) return;
+    if (!jeVlasnik || pokretanjeUTijeku || dodijeljenaPartijaId || !mozePokrenuti) return;
+    pokretanjeUTijeku = true;
     const socket = dohvatiSocket();
     socket.emit('soba:pokreni');
   }
@@ -232,24 +294,50 @@
         </div>
 
         <div class="akcija-sekcija">
-          {#if obavijest}
-            <p role="alert" class="lobby-obavijest">{obavijest}</p>
-          {/if}
-          {#if jeVlasnik}
-            <button
-              type="button"
-              class="glavni-gumb"
-              disabled={!mozePokrenuti}
-              onclick={pokreniIgru}
-            >
-              {stanjeSobe.clanovi.length < 2
-                ? 'Čekaju se igrači (min. 2)...'
-                : imaOdspojenogClana
-                  ? 'Čeka se povratak igrača...'
-                  : 'Započni igru'}
-            </button>
+          {#if greskaPrijelaza && dodijeljenaPartijaId}
+            <p role="alert" class="lobby-obavijest" data-testid="soba-prijelaz-greska">
+              {greskaPrijelaza}
+            </p>
+            <div class="akcije-prijelaza">
+              <button
+                type="button"
+                class="glavni-gumb"
+                data-testid="soba-nastavi-partiju"
+                disabled={izlazakUTijeku}
+                onclick={nastaviDodijeljenuPartiju}
+              >
+                Nastavi u partiju
+              </button>
+              <button
+                type="button"
+                class="sporedni-gumb"
+                data-testid="soba-izadji-prijelaz"
+                disabled={izlazakUTijeku}
+                onclick={izadjiIzLobbyja}
+              >
+                Izađi
+              </button>
+            </div>
           {:else}
-            <p class="cekanje-tekst">Čekanje da vlasnik sobe započne igru...</p>
+            {#if obavijest}
+              <p role="alert" class="lobby-obavijest">{obavijest}</p>
+            {/if}
+            {#if jeVlasnik}
+              <button
+                type="button"
+                class="glavni-gumb"
+                disabled={!mozePokrenuti || pokretanjeUTijeku}
+                onclick={pokreniIgru}
+              >
+                {stanjeSobe.clanovi.length < 2
+                  ? 'Čekaju se igrači (min. 2)...'
+                  : imaOdspojenogClana
+                    ? 'Čeka se povratak igrača...'
+                    : 'Započni igru'}
+              </button>
+            {:else}
+              <p class="cekanje-tekst">Čekanje da vlasnik sobe započne igru...</p>
+            {/if}
           {/if}
         </div>
       </section>
@@ -516,6 +604,12 @@
     text-align: center;
   }
 
+  .akcije-prijelaza {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
   .glavni-gumb {
     font-family: var(--font-naslov);
     font-size: 20px;
@@ -533,6 +627,20 @@
   .glavni-gumb:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+
+  .sporedni-gumb {
+    font-family: var(--font-naslov);
+    font-size: 16px;
+    letter-spacing: 0.5px;
+    font-weight: 700;
+    border: 1px solid var(--boja-rub);
+    border-radius: var(--radijus-kontrola);
+    padding: 10px 28px;
+    background: transparent;
+    color: var(--boja-tekst-osnovni);
+    cursor: pointer;
+    width: 100%;
   }
 
   .cekanje-tekst,

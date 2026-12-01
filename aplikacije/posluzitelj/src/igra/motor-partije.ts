@@ -414,6 +414,10 @@ interface StanjeStola {
   prekidiUTijeku: Map<string, PrekidUTijeku>;
   obradaPrekidaZakazana: boolean;
   rezultatiKraja: Map<string, KrajPartije>;
+  /** Autoritativni rok prikaza rezultata (prije async DB). */
+  prikazRezultataOdIso: string | null;
+  /** Privremeni plasmani za snimku / reconnect prije bogatog partija:kraj. */
+  privremeniPlasmani: KrajPartije['plasmani'] | null;
   /**
    * Cache upisa kolekcije/XP/dostignuća riječi (trening/izazov) — sprječava dvostruki zbroj
    * pri retryju `pokreniSpremanjeRezultata` u istom procesu.
@@ -1228,6 +1232,12 @@ export function stvoriUpraviteljPartija(
       trajanjePotezaSek: trajanjePotezaSekZaKlijenta(stanje),
       dopusteneVrste: stanje.dopusteneVrste ? [...stanje.dopusteneVrste] : undefined,
       statusSpremanja: stanje.statusSpremanja,
+      ...(stanje.prikazRezultataOdIso
+        ? {
+          prikazRezultataOdIso: stanje.prikazRezultataOdIso,
+          ...(stanje.privremeniPlasmani ? { privremeniPlasmani: stanje.privremeniPlasmani } : {}),
+        }
+        : {}),
       ...(stanje.treningNeaktivnost && stanje.kontekst === 'trening' ? { treningNeaktivnost: { ...stanje.treningNeaktivnost } } : {}),
       // PR05→PR14: reconnect vraća baš ovu snimku (faza+dokaz), bez ponovnog izvlačenja roka.
       faza: fazaStola(stanje),
@@ -1257,6 +1267,19 @@ export function stvoriUpraviteljPartija(
     for (const sudionik of stanje.sudionici) {
       aktivneVeze.dohvatiSocket(sudionik.igracId)?.emit('partija:spremanje-rezultata', poruka);
     }
+  }
+
+  /**
+   * Prije async DB: rok + plasmani u snimci (terminalni sažetak).
+   * Ne piši u `rezultatiKraja` — taj cache je samo za konačni spremljeni `partija:kraj`.
+   */
+  function zabiljeziRaniZavrsniPrijelaz(
+    stanje: StanjeStola,
+    plasmani: KrajPartije['plasmani'],
+    prikazRezultataOdIso: string,
+  ): void {
+    stanje.prikazRezultataOdIso = prikazRezultataOdIso;
+    stanje.privremeniPlasmani = plasmani;
   }
 
   async function zaustavi(): Promise<void> {
@@ -1319,6 +1342,8 @@ export function stvoriUpraviteljPartija(
     stanje.statusSpremanja = 'spremanje_rezultata';
     povecajVerzijuStanja(stanje);
     posaljiStanjeSvima(stanje);
+    // Happy path: rani terminalni sažetak (snimka) nosi prikazRezultataOdIso — bez flasha „Spremanje…”.
+    // emitirajSpremanjeRezultata samo na retry (dugo / neuspjelo).
     const upisSaCekanjemPoteza = async () => {
       // Najprije osiguraj redak partije — inače in-flight / retry upisi poteza padaju na FK.
       if (stanje.osigurajPocetakPartije) await stanje.osigurajPocetakPartije();
@@ -1350,7 +1375,6 @@ export function stvoriUpraviteljPartija(
     };
     stanje.zavrsnoSpremanje = upisSaCekanjemPoteza;
     stanje.brojPokusajaSpremanja = 0;
-    emitirajSpremanjeRezultata(stanje);
 
     // Handle označava samo čekanje backoffa. Dok traje upis mora biti null, inače
     // reconnect otkaže "timer" i pokrene drugi pokusaj preko većeg upisa u tijeku.
@@ -1819,6 +1843,8 @@ export function stvoriUpraviteljPartija(
       prekidiUTijeku: new Map(),
       obradaPrekidaZakazana: false,
       rezultatiKraja: new Map(),
+      prikazRezultataOdIso: null,
+      privremeniPlasmani: null,
       ishodGamifikacijeRijeci: null,
       zavrsena: false,
       // PR05: nema dokaza do Brunina Ne znam/isteka/napusti.
@@ -1993,7 +2019,12 @@ export function stvoriUpraviteljPartija(
       odgodaMs: odgodaPrikazaMs,
     });
     if (stanje.timerHandle) sat.otkazi(stanje.timerHandle);
+    stanje.timerHandle = null;
     if (stanje.izborHandle) sat.otkazi(stanje.izborHandle);
+    stanje.izborHandle = null;
+    stanje.izborUToku = false;
+    stanje.istekIzboraIso = null;
+    stanje.sljedeciNaPotezuId = null;
     for (const prekid of stanje.prekidiUTijeku.values()) sat.otkazi(prekid.timerHandle);
     stanje.prekidiUTijeku.clear();
     objaviPromjenuPoteza(stanje);
@@ -2033,6 +2064,9 @@ export function stvoriUpraviteljPartija(
         ...(profilBota !== undefined ? { profilBota } : {}),
       };
     });
+
+    // Prije async DB: rok + plasmani u snimci (bez praznog partija:kraj — XP ostaje na bogatom kraju).
+    zabiljeziRaniZavrsniPrijelaz(stanje, plasmani, prikazRezultataOdIso);
 
     stanje.zadnjiPotezi.clear();
     stanje.zadnjeReakcije.clear();
@@ -2853,6 +2887,21 @@ export function stvoriUpraviteljPartija(
 
     const plasman = stanje.aktivni.size + 1;
     povecajVerzijuStanja(stanje);
+    // Žrtva je već maknuta iz aktivni — predvidi terminal (uklj. rani stop Trening/Izazov).
+    const eliminiranJeCovjek =
+      stanje.sudionici.find((s) => s.igracId === igracId)?.upravljac === 'covjek';
+    const imaAktivnogCovjeka = [...stanje.aktivni].some(
+      (id) => stanje.sudionici.find((s) => s.igracId === id)?.upravljac === 'covjek',
+    );
+    const raniStopBezCovjeka =
+      (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
+      && eliminiranJeCovjek
+      && !imaAktivnogCovjeka;
+    // Nepovratna odluka o završetku — usklađeno s stvarnim zakljuci u ovoj funkciji /
+    // pozivatelju (≤1 aktivan; rani stop bez preskociNastavak dokaz-puta).
+    const partijaZavrsava =
+      stanje.aktivni.size <= 1
+      || (raniStopBezCovjeka && !opcije?.preskociNastavak);
     const poruka: Eliminacija = {
       igracId,
       plasman,
@@ -2861,6 +2910,7 @@ export function stvoriUpraviteljPartija(
       slova: razlog.startsWith('mrtva_slova') ? stanje.trazenaSlova : null,
       rijecUzrok: razlog.startsWith('mrtva_slova') || razlog === 'kaladont' ? stanje.zadnjaRijec : null,
       iskustvo: stavkaEliminacije,
+      ...(partijaZavrsava ? { partijaZavrsava: true } : {}),
       ...metaDogadaja(stanje),
     };
     stanje.eliminacije.push(poruka);
@@ -2914,17 +2964,10 @@ export function stvoriUpraviteljPartija(
     if (opcije?.preskociNastavak) return;
 
     // Zagrijavanje / Izazov: čim ispadne jedini čovjek, ne čekaj bot-vs-bot do kraja.
-    if (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov') {
-      const eliminiranJeCovjek =
-        stanje.sudionici.find((s) => s.igracId === igracId)?.upravljac === 'covjek';
-      const imaAktivnogCovjeka = [...stanje.aktivni].some(
-        (id) => stanje.sudionici.find((s) => s.igracId === id)?.upravljac === 'covjek',
-      );
-      if (eliminiranJeCovjek && !imaAktivnogCovjeka) {
-        sabijPreostaleZaRaniStop(stanje);
-        zakljuciPartiju(stanje);
-        return;
-      }
+    if (raniStopBezCovjeka) {
+      sabijPreostaleZaRaniStop(stanje);
+      zakljuciPartiju(stanje);
+      return;
     }
 
     // Sigurno mjesto za završetak: nakon svih obveznih prijelaza ovog događaja.
@@ -3975,21 +4018,25 @@ export function stvoriUpraviteljPartija(
     obradiIsteklePrekide(stanje);
     ponistiCekanjePovratka(stanje, igracId);
     socket.join(SOBA_PARTIJE(stanje.partijaId));
+    // Terminalna snimka nosi prikazRezultataOdIso + privremeniPlasmani + statusSpremanja.
     posaljiStanje(socket);
     if (stanje.statusSpremanja === 'spremanje_rezultata') {
-      socket.emit('partija:spremanje-rezultata', {
-        partijaId: stanje.partijaId,
-        poruka: 'Igra je završila. Konačni rezultat se još sprema, pokušavamo ponovno.',
-      });
-      // Reconnect: retrySpremanjaHandle postoji samo dok čekamo backoff (ne dok traje upis).
+      // Recovery samo uz stvarni retry backoff (neuspio upis) — ne happy-path flash.
       if (stanje.ponoviZavrsnoSpremanje && stanje.retrySpremanjaHandle) {
+        socket.emit('partija:spremanje-rezultata', {
+          partijaId: stanje.partijaId,
+          poruka: 'Igra je završila. Konačni rezultat se još sprema, pokušavamo ponovno.',
+        });
         sat.otkazi(stanje.retrySpremanjaHandle);
         stanje.retrySpremanjaHandle = null;
         stanje.ponoviZavrsnoSpremanje();
       }
     }
-    const rezultatKraja = stanje.rezultatiKraja.get(igracId);
-    if (rezultatKraja) socket.emit('partija:kraj', rezultatKraja);
+    // Konačni partija:kraj tek kad je spremanje gotovo (ne privremeni plasmani).
+    if (stanje.statusSpremanja === 'rezultati_spremljeni') {
+      const rezultatKraja = stanje.rezultatiKraja.get(igracId);
+      if (rezultatKraja) socket.emit('partija:kraj', rezultatKraja);
+    }
   }
 
   function registrirajHandlere(socket: KaladontSocket): void {
@@ -4591,6 +4638,8 @@ export function stvoriUpraviteljPartija(
       prekidiUTijeku: new Map(),
       obradaPrekidaZakazana: false,
       rezultatiKraja: new Map(),
+      prikazRezultataOdIso: null,
+      privremeniPlasmani: null,
       ishodGamifikacijeRijeci: null,
       zavrsena: false,
       dokaz: null,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
   import { Check, Cpu, Play, Users } from 'lucide-svelte';
   import {
     NAZIVI_PROFILA_BOTA,
@@ -6,8 +7,14 @@
     ZADANI_PROFIL_TRENINGA,
     type ProfilBotaIzazova,
   } from 'zajednicko';
-  import { putanjaZagrijavanjaBotova } from '$lib/igraj-rute.js';
-  import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
+  import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
+  import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
+  import { dohvatiSocket } from '$lib/socket.js';
+  import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
+  import {
+    stvoriPokretanjeTreninga,
+    type TreningSocket,
+  } from '$lib/trening-pokretanje.js';
 
   const OPCIJE_BOTOVA = [
     { broj: 1 as const, naziv: '1 bot' },
@@ -15,10 +22,59 @@
     { broj: 3 as const, naziv: '3 bota' },
   ];
 
+  const igra = dohvatiStanjeIgre();
   let profil = $state<ProfilBotaIzazova>(ZADANI_PROFIL_TRENINGA);
   let brojBotova = $state<1 | 2 | 3>(OPCIJE_BOTOVA[0]!.broj);
+  let pokretanjeUTijeku = $state(false);
+  let poruka = $state<string | null>(null);
 
-  const startHref = $derived(putanjaZagrijavanjaBotova(brojBotova, profil));
+  const kontroler = stvoriPokretanjeTreninga({
+    dohvatiSocket: () => dohvatiSocket() as unknown as TreningSocket,
+    dohvatiPartijaId: () => igra.partijaId,
+    dohvatiKontekst: () => igra.kontekst,
+    dohvatiPocetakPartijeIso: () => igra.pocetakPartijeIso,
+    onPending: (pending) => {
+      pokretanjeUTijeku = pending;
+    },
+    onPoruka: (nova) => {
+      poruka = nova;
+    },
+  });
+
+  function zapocni() {
+    if (pokretanjeUTijeku) return;
+    zagrijGameplayZvukove();
+    aktivirajAudio();
+    kontroler.zapocni({
+      profileId: profil,
+      brojRacunala: brojBotova,
+      izvor: 'trening',
+      // Trajna setup ruta — ne replaceState (Back ostaje na /trening).
+      replaceState: false,
+    });
+  }
+
+  function odaberiProfil(p: ProfilBotaIzazova) {
+    if (pokretanjeUTijeku) return;
+    profil = p;
+  }
+
+  function odaberiBotove(broj: 1 | 2 | 3) {
+    if (pokretanjeUTijeku) return;
+    brojBotova = broj;
+  }
+
+  onMount(() => {
+    preloadKodaRutePartije();
+    zagrijGameplayZvukove();
+    pokreniSlusateljeIgre();
+    return kontroler.pretplatiSocket();
+  });
+
+  onDestroy(() => {
+    // Uspješan prijelaz: ne otkazuj gotovo/u_tijeku goto istog pokušaja.
+    kontroler.odustani({ otkaziNavigaciju: !kontroler.jePrijelazPokrenut() });
+  });
 </script>
 
 <svelte:head>
@@ -31,7 +87,7 @@
     <p class="podnaslov">Odaberi težinu i broj botova. Pobjeda donosi XP: Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 (1/2/3 bota).</p>
   </header>
 
-  <div class="postavke">
+  <div class="postavke" aria-busy={pokretanjeUTijeku}>
     <section class="grupa" aria-labelledby="naslov-tezina">
       <div class="grupa-glava">
         <span class="grupa-ikona" aria-hidden="true">
@@ -48,7 +104,7 @@
             class:odabran={profil === p}
             role="radio"
             aria-checked={profil === p}
-            onclick={() => (profil = p)}
+            onclick={() => odaberiProfil(p)}
           >
             {#if profil === p}
               <Check size={16} strokeWidth={2.6} aria-hidden="true" />
@@ -75,7 +131,7 @@
             class:odabran={brojBotova === opcija.broj}
             role="radio"
             aria-checked={brojBotova === opcija.broj}
-            onclick={() => (brojBotova = opcija.broj)}
+            onclick={() => odaberiBotove(opcija.broj)}
           >
             {#if brojBotova === opcija.broj}
               <Check size={16} strokeWidth={2.6} aria-hidden="true" />
@@ -87,17 +143,21 @@
     </section>
 
     <section class="akcije">
-      <a
+      <button
+        type="button"
         class="glavni-gumb"
-        href={startHref}
         data-testid="trening-zapocni"
-        onclick={() => zagrijGameplayZvukove()}
+        onclick={zapocni}
       >
         <Play size={18} strokeWidth={2.6} aria-hidden="true" />
         Pokreni trening
-      </a>
+      </button>
       <a class="sporedni-gumb" href="/">Povratak</a>
     </section>
+
+    {#if poruka}
+      <p class="poruka" role="alert" data-testid="trening-greska">{poruka}</p>
+    {/if}
   </div>
 </main>
 
@@ -209,6 +269,12 @@
     padding-top: 4px;
   }
 
+  .poruka {
+    margin: 0;
+    color: var(--boja-upozorenje, #b45309);
+    font-size: var(--tekst-mali);
+  }
+
   .glavni-gumb {
     display: inline-flex;
     align-items: center;
@@ -216,11 +282,13 @@
     gap: 8px;
     min-height: 48px;
     padding: 12px 22px;
+    border: none;
     border-radius: var(--radijus-kontrola);
     background: var(--boja-cta-pozadina);
     color: var(--boja-cta-tekst);
     font: inherit;
     font-weight: 800;
+    cursor: pointer;
     text-decoration: none;
   }
 
@@ -231,8 +299,11 @@
     padding: 10px 16px;
     border: 1px solid var(--boja-obrub);
     border-radius: var(--radijus-kontrola);
+    background: none;
     color: inherit;
+    font: inherit;
     font-weight: 700;
+    cursor: pointer;
     text-decoration: none;
   }
 

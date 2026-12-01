@@ -1063,7 +1063,7 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
   }
 });
 
-test('eliminator nakon zadnje eliminacije vidi spremanje a ne zamrznuti stol', async ({ browser }) => {
+test('eliminator nakon zadnje eliminacije vidi sažetak bez Nove runde/Spremanja/promatrača', async ({ browser }) => {
   const igraci = await stvoriIgrace(browser, 3);
   try {
     await udjiUJavniRed(igraci);
@@ -1098,7 +1098,9 @@ test('eliminator nakon zadnje eliminacije vidi spremanje a ne zamrznuti stol', a
         const { dohvatiSocket } = await import(putanja);
         const { dohvatiStanjeIgre } = await import(putanjaStanja);
         const socket = dohvatiSocket();
-        const partijaId = dohvatiStanjeIgre().partijaId;
+        const stanje = dohvatiStanjeIgre();
+        const partijaId = stanje.partijaId;
+        const sjedala = stanje.sjedala;
         for (const [indeks, zrtvaId] of ostali.slice(0, 2).entries()) {
           socket.emitEvent([
             'partija:eliminacija',
@@ -1138,26 +1140,87 @@ test('eliminator nakon zadnje eliminacije vidi spremanje a ne zamrznuti stol', a
             bodZa: autorId,
             slova: null,
             rijecUzrok: 'kaladont',
+            partijaZavrsava: true,
           },
         ]);
-        // #142 E: klijent više ne zaključuje kraj iz broja aktivnih — server emitira spremanje.
+        // Happy path: snimka s rokom + privremenim plasmanima (ne Spremanje flash).
         if (partijaId) {
+          const rok = new Date(Date.now() + 5_000).toISOString();
           socket.emitEvent([
-            'partija:spremanje-rezultata',
-            { partijaId, poruka: 'Spremanje rezultata…' },
+            'partija:stanje',
+            {
+              partijaId,
+              mojIgracId: autorId,
+              sjedala,
+              turnToken: null,
+              verzijaStanja: 99_001,
+              naPotezuId: null,
+              trazenaSlova: null,
+              istekPotezaIso: null,
+              serverVrijemeIso: new Date().toISOString(),
+              runda: 3,
+              brojIskoristenih: 8,
+              eliminacije: [],
+              sustavBiraRijec: false,
+              istekIzboraIso: null,
+              zadnjaRijec: 'kaladont',
+              zadnjaRijecIgracId: autorId,
+              zadnjaRijecVrsta: 'rijec',
+              zavrsena: true,
+              statusSpremanja: 'spremanje_rezultata',
+              prikazRezultataOdIso: rok,
+              privremeniPlasmani: [
+                { igracId: autorId, nadimak: 'Ja', plasman: 1, bodovi: 3, eliminacije: 2, nacinIspadanja: 'pobjednik', javniProfil: false, jeBot: false },
+                { igracId: zadnjaZrtva, nadimak: 'Zrtva', plasman: 2, bodovi: 0, eliminacije: 0, nacinIspadanja: 'kaladont', javniProfil: false, jeBot: false },
+              ],
+              kontekst: 'javna',
+              faza: 'zavrsena',
+            },
           ]);
         }
       },
       { autorId: ids.mojIgracId, ostali: ids.ostali },
     );
 
-    await expect(stranica.getByText(/Spremanje rezultata/)).toBeVisible();
+    await expect(stranica.getByText(/Rezultati za:/)).toBeVisible({ timeout: 5_000 });
+    await expect(stranica.getByText(/Spremanje rezultata/)).toHaveCount(0);
+    await expect(stranica.getByText(/Nova runda za:/)).toHaveCount(0);
+    await expect(stranica.getByText(/Promatraš igru/)).toHaveCount(0);
     await expect(stranica.getByText(/Traži se riječ na:/)).toHaveCount(0);
     await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
-    await expect(stranica.locator('.dijalog-overlay')).toHaveCount(0);
-    await expect(stranica.getByRole('button', { name: 'Otvori brze poruke' })).toBeEnabled();
-    await stranica.getByRole('button', { name: 'Otvori brze poruke' }).click();
-    await expect(stranica.locator('#izbornik-brzih-poruka')).toBeVisible();
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
+
+test('Spremanje rezultata samo kao recovery bez kraja', async ({ browser }) => {
+  // Tri čovjeka: E2E (NODE_ENV=test) nema BOTOVI_TROBOJ, pa 2 igrača zauvijek čekaju 3. mjesto.
+  const igraci = await stvoriIgrace(browser, 3);
+  try {
+    await udjiUJavniRed(igraci);
+    await cekajIstuPartiju(igraci);
+    const stranica = igraci[0]!.stranica;
+    await expect(stranica).toHaveURL(/\/partija\//);
+
+    await stranica.evaluate(async () => {
+      const { dohvatiSocket } = await import('/src/lib/socket.ts');
+      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
+      const stanje = dohvatiStanjeIgre();
+      const partijaId = stanje.partijaId;
+      if (!partijaId) return;
+      // Recovery UI samo bez terminalnog sažetka — očisti rani prijelaz ako je race već stigao.
+      stanje.kraj = null;
+      stanje.zavrsniPrijelaz = null;
+      stanje.partijaZavrsava = false;
+      stanje.statusSpremanja = 'nije_zavrsena';
+      dohvatiSocket().emitEvent([
+        'partija:spremanje-rezultata',
+        { partijaId, poruka: 'Spremanje rezultata…' },
+      ]);
+    });
+
+    await expect(stranica.getByText(/Spremanje rezultata/)).toBeVisible();
+    await expect(stranica.getByText(/Nova runda za:/)).toHaveCount(0);
   } finally {
     await zatvoriIgrace(igraci);
   }

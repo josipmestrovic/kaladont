@@ -886,6 +886,93 @@ describe('motor partije - kraj do kraja koristeći samo "ne znam"', () => {
     odspojiIgrace([...igraci, rezultat.igrac, ponovljeni.igrac]);
   });
 
+  it('reconnect tijekom spremanja: terminalna snimka bez privremenog partija:kraj', async () => {
+    const { igraci, pocetak, runda } = await pokreniPartiju();
+    const pobjednik = igraci.find((igrac) => igrac.token === runda.naPotezuId)!;
+    const ostali = igraci.filter((igrac) => igrac !== pobjednik);
+
+    const terminalnaSnimka = new Promise<StanjePartije>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('nema terminalne snimke')), 8_000);
+      pobjednik.socket.on('partija:stanje', (stanje: StanjePartije) => {
+        if (
+          stanje.partijaId === pocetak.partijaId
+          && stanje.zavrsena
+          && stanje.statusSpremanja === 'spremanje_rezultata'
+          && stanje.privremeniPlasmani?.length
+          && stanje.prikazRezultataOdIso
+        ) {
+          clearTimeout(timer);
+          resolve(stanje);
+        }
+      });
+    });
+
+    for (const igrac of ostali) igrac.socket.emit('partija:izadji');
+    const snimka = await terminalnaSnimka;
+    const rok = snimka.prikazRezultataOdIso!;
+
+    pobjednik.socket.disconnect();
+    // Prva snimka na reconnect + sync mikrotask: privremeni kraj ne smije doći
+    // u istom handleru dok je status još spremanje_rezultata.
+    const reconnect = await new Promise<{
+      igrac: Igrac;
+      stanje: StanjePartije;
+      krajPriSnimci: KrajPartije | null;
+      spremanjePriSnimci: boolean;
+    }>((resolve, reject) => {
+      const socket = ioClient(adresa, {
+        auth: { token: pobjednik.authToken },
+        forceNew: true,
+        autoConnect: false,
+      });
+      let krajPriSnimci: KrajPartije | null = null;
+      let spremanjePriSnimci = false;
+      const timer = setTimeout(() => reject(new Error('reconnect bez snimke')), 8_000);
+      socket.once('connect_error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      socket.on('partija:kraj', (poruka: KrajPartije) => {
+        krajPriSnimci = poruka;
+      });
+      socket.on('partija:spremanje-rezultata', () => {
+        spremanjePriSnimci = true;
+      });
+      socket.once('partija:stanje', (stanje: StanjePartije) => {
+        queueMicrotask(() => {
+          clearTimeout(timer);
+          void javniIgracId(pobjednik.authToken).then((igracId) => {
+            resolve({
+              igrac: {
+                token: igracId,
+                igracId,
+                authToken: pobjednik.authToken,
+                socket,
+              },
+              stanje,
+              krajPriSnimci,
+              spremanjePriSnimci,
+            });
+          });
+        });
+      });
+      socket.connect();
+    });
+
+    expect(reconnect.stanje.zavrsena).toBe(true);
+    expect(reconnect.stanje.prikazRezultataOdIso).toBe(rok);
+    expect(reconnect.stanje.privremeniPlasmani?.length).toBeGreaterThan(0);
+    if (reconnect.stanje.statusSpremanja === 'spremanje_rezultata') {
+      expect(reconnect.krajPriSnimci).toBeNull();
+      expect(reconnect.spremanjePriSnimci).toBe(false);
+    } else {
+      expect(reconnect.stanje.statusSpremanja).toBe('rezultati_spremljeni');
+      expect(reconnect.krajPriSnimci?.prikazRezultataOdIso).toBe(rok);
+    }
+
+    odspojiIgrace([...igraci, reconnect.igrac]);
+  });
+
   it('RS-13: kod istodobnih prekida igrač koji je bio na potezu nema prednost', async () => {
     const { igraci, pocetak, runda } = await pokreniPartiju();
     let rezultat: Awaited<ReturnType<typeof spojiIgracaIPricekajStanjeIKraj>> | null = null;
@@ -1823,6 +1910,8 @@ describe('motor partije - Dokaži nastavak (PR05)', () => {
       ana.socket.emit('potez:rijec', { rijec: dokazRijec, turnToken: dokaz.turnToken });
       const elimBruno = await elimBrunoPromise;
       expect(elimBruno.bodZa).toBe(ana.token);
+      // Mid-dokaz elim uz preostale aktivne: nije nepovratni završetak.
+      expect(elimBruno.partijaZavrsava).toBeFalsy();
       const novaRunda = await novaRundaPromise;
       const aktivni = new Set(pocetak.sjedala.map((s) => s.igracId).filter((id) => id !== bruno.token));
       expect(novaRunda.naPotezuId).toBe(sljedeciUKrugu(pocetak.sjedala, bruno.token, aktivni));
@@ -1878,6 +1967,7 @@ describe('motor partije - Dokaži nastavak (PR05)', () => {
       ana.socket.emit('potez:rijec', { rijec: dokazRijec, turnToken: dokaz.turnToken });
       const elimBruno = await elimBrunoPromise;
       expect(elimBruno.bodZa).toBe(ana.token);
+      expect(elimBruno.partijaZavrsava).toBe(true);
       const kraj = await krajPromise;
       const anaPlasman = kraj.plasmani.find((p) => p.igracId === ana.token);
       expect(anaPlasman?.plasman).toBe(1);

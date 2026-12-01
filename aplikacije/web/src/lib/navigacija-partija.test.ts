@@ -5,6 +5,7 @@ import {
   idiNaPartiju,
   oslobodiNavigacijuPartije,
   otkaziAktivnuNavigacijuPartije,
+  otkaziAktivnuNavigacijuPartijeAko,
   postaviNavigacijaOvisnostiZaTestove,
   preloadKodaRutePartije,
   preloadRutePartije,
@@ -151,6 +152,62 @@ describe('životni ciklus idiNaPartiju', () => {
     await Promise.resolve();
     expect(goto).not.toHaveBeenCalled();
     expect(dohvatiAktivnuNavigacijuPartijeZaTestove()).toBeNull();
+  });
+
+  it('onGreska(reject) samo za aktualnu sekvencu; supersede ne zove stari callback', async () => {
+    let resolvePrvi!: () => void;
+    const goto = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvePrvi = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new Error('pad'));
+    mockApi({ goto });
+    const onGreskaStari = vi.fn();
+    const onGreskaNovi = vi.fn();
+
+    idiNaPartiju('stara', { izvor: 'a', preload: false, onGreska: onGreskaStari });
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    idiNaPartiju('nova', { izvor: 'b', preload: false, onGreska: onGreskaNovi });
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(2));
+    resolvePrvi();
+    await Promise.resolve();
+    expect(onGreskaStari).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onGreskaNovi).toHaveBeenCalledWith('reject'));
+  });
+
+  it('otkaz bez Promise rejecta javlja onGreska(otkazano)', async () => {
+    const { goto } = mockApi();
+    const onGreska = vi.fn();
+    idiNaPartiju('p-otkaz', { izvor: 'x', preload: false, onGreska });
+    otkaziAktivnuNavigacijuPartije();
+    expect(onGreska).toHaveBeenCalledWith('otkazano');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(goto).not.toHaveBeenCalled();
+  });
+
+  it('SvelteKit navigation aborted → onGreska(otkazano), nije gotovo', async () => {
+    const goto = vi.fn(() => Promise.reject(new Error('navigation aborted')));
+    mockApi({ goto });
+    const onGreska = vi.fn();
+    idiNaPartiju('p-abort', { izvor: 't', preload: false, onGreska });
+    await vi.waitFor(() => expect(onGreska).toHaveBeenCalledWith('otkazano'));
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()).toBeNull();
+  });
+
+  it('otkaziAktivnuNavigacijuPartijeAko dira samo u_tijeku za taj ID', async () => {
+    const { goto } = mockApi();
+    const onGreska = vi.fn();
+    idiNaPartiju('p-a', { izvor: 't', preload: false, onGreska });
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()?.stanje).toBe('gotovo');
+    expect(otkaziAktivnuNavigacijuPartijeAko('p-a')).toBe(false);
+    expect(onGreska).not.toHaveBeenCalled();
+    expect(dohvatiAktivnuNavigacijuPartijeZaTestove()?.partijaId).toBe('p-a');
   });
 });
 

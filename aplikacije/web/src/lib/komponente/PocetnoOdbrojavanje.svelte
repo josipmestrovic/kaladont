@@ -20,13 +20,19 @@
   } from '$lib/odbrojavanje-prikaz.js';
   import { ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
 
-  /** Autoritativni rok prve runde (ISO). */
+  /** Autoritativni rok prve runde (ISO). Null/prazno = waiting shell (Client Ready / post-expiry). */
   let {
-    rokIso,
+    rokIso = null,
     partijaId = '',
     /** #188: tekst najave prvog igrača; undefined/null = bez najave (flag off / <2 aktivna). */
     tekstNajave = null,
-  }: { rokIso: string; partijaId?: string; tekstNajave?: string | null } = $props();
+    cekanjeEl = $bindable(null),
+  }: {
+    rokIso?: string | null;
+    partijaId?: string;
+    tekstNajave?: string | null;
+    cekanjeEl?: HTMLElement | null;
+  } = $props();
 
   let broj = $state<number | null>(null);
   let intervalId: ReturnType<typeof setInterval> | null = null;
@@ -39,7 +45,7 @@
   }
 
   $effect(() => {
-    const rok = rokIso;
+    const rok = rokIso?.trim() ? rokIso : '';
     const pid = partijaId;
     ocisti();
     let prikazaniBroj: number | null = null;
@@ -88,6 +94,7 @@
       const preostaloSek = tick.prikazana;
 
       if (preostaloSek == null) {
+        // Zamrzni zadnji broj do montaže prve runde — ne vraćaj „Igra počinje…”.
         if (prikazaniBroj !== null && dijagnostikaAktivna()) {
           try {
             zabiljeziKlijentskoOdbrojavanje({
@@ -95,16 +102,14 @@
               partijaId: pid || undefined,
               faza: 'pocetak',
               deadlineIso: rok,
-              broj: null,
+              broj: prikazaniBroj,
               preostaloMsDateNow: Date.parse(rok) - Date.now(),
-              detalj: 'broj_promjena',
+              detalj: 'zamrznuto_nakon_isteka',
             });
           } catch {
             /* ignore */
           }
         }
-        prikazaniBroj = null;
-        broj = null;
         ocisti();
         return;
       }
@@ -183,17 +188,22 @@
   onDestroy(ocisti);
 </script>
 
-{#if broj !== null}
-  <div class="pocetno-odbrojavanje" data-testid="pocetno-odbrojavanje" aria-live="polite">
+<div
+  class="pocetno-odbrojavanje"
+  data-testid="pocetno-odbrojavanje"
+  aria-live="polite"
+  bind:this={cekanjeEl}
+>
+  {#if broj !== null}
     {#if tekstNajave}
       <p class="pocetno-odbrojavanje-najava" data-testid="najava-prvog-igraca">{tekstNajave}</p>
     {/if}
     <p class="pocetno-odbrojavanje-naslov">Igra počinje za</p>
     <p class="pocetno-odbrojavanje-broj">{broj}</p>
-  </div>
-{:else}
-  <p class="priprema-partije" data-testid="pocetno-odbrojavanje-cekanje">Igra počinje…</p>
-{/if}
+  {:else}
+    <p class="priprema-partije" data-testid="pocetno-odbrojavanje-cekanje">Igra počinje…</p>
+  {/if}
+</div>
 
 <style>
   .pocetno-odbrojavanje {
@@ -228,7 +238,7 @@
     min-width: 1.2em;
   }
   .priprema-partije {
-    padding: 16px 0;
+    margin: 0;
     color: var(--boja-tekst-sekundarni);
     text-align: center;
   }

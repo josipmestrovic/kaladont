@@ -6,15 +6,23 @@ import { baza } from '../baza/klijent.js';
 import { botPoolClanovi, operativnePrimjene, rijeci } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 import type { KategorijaPoola } from './poolovi.js';
-import { normalizirajPoolRijec, pripremiSeedClanove, pripremiSeedDopunuR4 } from './poolovi.js';
+import {
+  normalizirajPoolRijec,
+  pripremiSeedClanove,
+  pripremiSeedDopunuR5,
+  pripremiSeedDopunuR5NaR4,
+} from './poolovi.js';
 
 /**
  * Bump pri dopuni SEED_POOL*.
- * Postojeće baze (raniji seed ključ): samo delta r4.
- * Nove baze: kompletan seed.
- * onConflictDoNothing ne vraća admin-obrisana članstva izvan delte.
+ * - Nove baze: kompletan seed.
+ * - Baze s r4: samo cajt.
+ * - Starije baze (pre-r4): kumulativna delta r5 (r4 ∪ {cajt}).
+ * onConflictDoNothing ne vraća admin-obrisana članstva.
+ * Seed ne stvara riječi u rječniku — samo članstvo; aktivnost ostaje na rječniku.
  */
-export const KLJUC_SEEDA = 'bot-poolovi-v8-seed-r4';
+export const KLJUC_SEEDA = 'bot-poolovi-v8-seed-r5';
+export const KLJUC_SEEDA_R4 = 'bot-poolovi-v8-seed-r4';
 export const PREFIKS_SEED_KLJUCA = 'bot-poolovi-v8-seed-';
 
 type Izvrsitelj = MisijeTx | typeof baza;
@@ -45,9 +53,23 @@ export async function seedajPooloveAkoTreba(db: Izvrsitelj): Promise<
     ))
     .limit(1);
 
-  const nacin = ranijiSeed ? 'dopuna' as const : 'puni' as const;
-  const { pool1, pool2 } = nacin === 'dopuna' ? pripremiSeedDopunuR4() : pripremiSeedClanove();
+  let nacin: 'puni' | 'dopuna';
+  let pool1: string[];
+  let pool2: string[];
+  if (!ranijiSeed) {
+    nacin = 'puni';
+    ({ pool1, pool2 } = pripremiSeedClanove());
+  } else {
+    nacin = 'dopuna';
+    const [imaR4] = await db
+      .select({ kljuc: operativnePrimjene.kljuc })
+      .from(operativnePrimjene)
+      .where(eq(operativnePrimjene.kljuc, KLJUC_SEEDA_R4))
+      .limit(1);
+    ({ pool1, pool2 } = imaR4 ? pripremiSeedDopunuR5NaR4() : pripremiSeedDopunuR5());
+  }
   const sveRijeci = [...pool1, ...pool2];
+
   const aktivneURjecniku = sveRijeci.length
     ? await db
       .select({ rijec: rijeci.rijec, aktivna: rijeci.aktivna })

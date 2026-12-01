@@ -68,6 +68,11 @@
   let poruka = $state<string | null>(null);
   let obavijestLegacy = $state<string | null>(null);
   let countdown = $state<number | null>(null);
+  /** Odvojeno od countdowna: uspješan prijelaz ne smije vratiti „Čekamo još…”. */
+  let prijelazNaPartiju = $state(false);
+  /** Dodijeljena partija dok goto traje ili nakon neuspjelog goto. */
+  let dodijeljenaPartijaId = $state<string | null>(null);
+  let greskaPrijelaza = $state<string | null>(null);
   let stanjeUcitano = $state(false);
   let odbrojavanjePartije: ReturnType<typeof setInterval> | null = null;
   let cekanjeStanjaTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -86,6 +91,7 @@
   const objasnjenjeLobbyja = 'Igra utječe na rang i mjesto na ljestvici.';
   /** #188: ista najava kao na /partija — flag + serverski sljedeciNaPotezuId. */
   const tekstNajavePrvog = $derived.by(() => {
+    // Zadrži najavu i tijekom prijelaza (zamrznuti zadnji countdown prikaz).
     if (countdown === null) return null;
     const igracId = igra.sljedeciNaPotezuId;
     if (!igracId) return null;
@@ -118,11 +124,56 @@
     return delta == null || delta < -3000;
   }
 
+  function pokreniPrijelazNaPartiju(
+    partijaId: string,
+    izvor: string,
+    deadlineIso?: string,
+  ) {
+    dodijeljenaPartijaId = partijaId;
+    stanjeUcitano = true;
+    greskaPrijelaza = null;
+    prijelazNaPartiju = true;
+    napustaRadiPartije = true;
+    // Zaustavi matchmaking retry nakon dodjele partije.
+    if (cekanjeStanjaTimeout) {
+      clearTimeout(cekanjeStanjaTimeout);
+      cekanjeStanjaTimeout = null;
+    }
+    ocistiAktivniPokusajReda();
+    idiNaPartiju(partijaId, {
+      izvor,
+      replaceState: true,
+      ...(deadlineIso ? { deadlineIso } : {}),
+      onGreska: () => {
+        // Odustani već gasi dopustenUlazakURed prije otkaza — ne diraj UI.
+        if (!dopustenUlazakURed || !dodijeljenaPartijaId) return;
+        // Partija je već dodijeljena — ne vraćaj obični matchmaking.
+        napustaRadiPartije = false;
+        prijelazNaPartiju = false;
+        greskaPrijelaza =
+          'Prijelaz na stol nije uspio. Možeš nastaviti u dodijeljenu partiju ili izaći.';
+      },
+    });
+  }
+
+  function nastaviDodijeljenuPartiju() {
+    if (!dodijeljenaPartijaId) return;
+    greskaPrijelaza = null;
+    pokreniPrijelazNaPartiju(dodijeljenaPartijaId, 'red_nastavi_dodijeljenu');
+  }
+
   function pokreniOdbrojavanje(pocetakIso: string, partijaId: string) {
     if (odbrojavanjePartije) clearInterval(odbrojavanjePartije);
     // Ustajala najava (npr. povratak u red nakon napuštene partije) ne smije katapultirati igrača
     if (najavaPocetkaZastarjela(pocetakIso)) {
       return;
+    }
+    dodijeljenaPartijaId = partijaId;
+    stanjeUcitano = true;
+    // Zaustavi matchmaking timeout/retry — reconnect više ne smije red:udji.
+    if (cekanjeStanjaTimeout) {
+      clearTimeout(cekanjeStanjaTimeout);
+      cekanjeStanjaTimeout = null;
     }
     const sidro = novoSidroOdbrojavanja();
     const maxSek = Math.max(1, Math.ceil(ODGODA_POCETKA_PARTIJE_MS / 1000));
@@ -156,17 +207,19 @@
         sidro,
         sadaMonotonicMs: performance.now(),
       });
-      const preostalo = tick.prikazana ?? 0;
+      // Ne prikazuj 0 kao dodatnu sekundu — null = prijelaz / waiting.
+      if (tick.prikazana != null) {
+        countdown = tick.prikazana;
+      }
       prikazaniBroj = tick.prikazana;
-      countdown = preostalo;
-      if (dijagnostikaAktivna() && preostalo !== zadnjiBroj) {
-        zadnjiBroj = preostalo;
+      if (dijagnostikaAktivna() && tick.prikazana !== zadnjiBroj) {
+        zadnjiBroj = tick.prikazana;
         zabiljeziKlijentskoOdbrojavanje({
           dogadaj: 'tick',
           partijaId,
           faza: 'pocetak',
           deadlineIso: pocetakIso,
-          broj: preostalo,
+          broj: tick.prikazana,
           preostaloMsDateNow: Date.parse(pocetakIso) - Date.now(),
           preostaloMsPomakSata: tick.preostaloMs,
           pomakSataMs: dohvatiPomakSataMs(),
@@ -211,13 +264,7 @@
         igra.pocetakPartijeIso = null; // najava je potrošena - točno jedna navigacija po najavi
         // pocetak-partije svira stanje-igre na runda-otvorena (runda 1), ne ovdje —
         // early goto na runda-otvorena/stanje inače ugasi countdown prije ovog poziva.
-        napustaRadiPartije = true;
-        ocistiAktivniPokusajReda();
-        idiNaPartiju(partijaId, {
-          izvor: 'red_countdown_istek',
-          deadlineIso: pocetakIso,
-          replaceState: true,
-        });
+        pokreniPrijelazNaPartiju(partijaId, 'red_countdown_istek', pocetakIso);
       }
     };
     odbrojavanjePartije = setInterval(azuriraj, 250);
@@ -262,13 +309,20 @@
     const naStanjeReda = (novoStanje: StanjeReda) => {
       if (!aktivna() || !dopustenUlazakURed) return;
       if (novoStanje.mod !== trazeneMod || !novoStanje.mjesta.some((mjesto) => mjesto?.igracId === novoStanje.mojIgracId)) return;
+      // Tijekom odbrojavanja/prijelaza: ugasi matchmaking timeout, ali ne oznaci/ne resetaj join.
+      if (countdown !== null || prijelazNaPartiju || dodijeljenaPartijaId) {
+        if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
+        cekanjeStanjaTimeout = null;
+        // partija:pocetak može stići prije red:stanje — skeleton ne smije sakriti countdown/recovery.
+        stanjeUcitano = true;
+        stanje = novoStanje;
+        return;
+      }
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       cekanjeStanjaTimeout = null;
       brojPokusajaUlaska = 0;
       stanjeUcitano = true;
       oznaciAktivniPokusajReda();
-      // Tijekom odbrojavanja zadrži lobby red; kasniji red:stanje (npr. match lock) ne smije isprazniti sjedala.
-      if (countdown !== null) return;
       const noviIgraci = new Set(
         novoStanje.mjesta.filter(Boolean).map((mjesto) => `${mjesto!.nadimak}:${mjesto!.avatarId}`),
       );
@@ -316,13 +370,12 @@
       // Tijekom lobby odbrojavanja ostani na /red — inače bi bilo dvostruko 3-2-1.
       if (stanjePartije.zavrsena) return;
       if (stanjePartije.runda === 0 && countdown !== null) return;
-      napustaRadiPartije = true;
-      ocistiAktivniPokusajReda();
-      idiNaPartiju(stanjePartije.partijaId, {
-        izvor: 'red_stanje',
-        replaceState: true,
-        ...(igra.pocetakPartijeIso ? { deadlineIso: igra.pocetakPartijeIso } : {}),
-      });
+      if (prijelazNaPartiju) return;
+      pokreniPrijelazNaPartiju(
+        stanjePartije.partijaId,
+        'red_stanje',
+        igra.pocetakPartijeIso ?? undefined,
+      );
     };
     const naRunduOtvorenu = (_runda: RundaOtvorena) => {
       if (!aktivna() || !dopustenUlazakURed) return;
@@ -332,15 +385,9 @@
         clearInterval(odbrojavanjePartije);
         odbrojavanjePartije = null;
       }
-      countdown = null;
+      // Ne nullaj countdown — zadrži zadnji stabilni prikaz do montaže stola.
       igra.pocetakPartijeIso = null;
-      napustaRadiPartije = true;
-      ocistiAktivniPokusajReda();
-      idiNaPartiju(igra.partijaId, {
-        izvor: 'red_runda_otvorena',
-        replaceState: true,
-        ...(deadlineIso ? { deadlineIso } : {}),
-      });
+      pokreniPrijelazNaPartiju(igra.partijaId, 'red_runda_otvorena', deadlineIso);
     };
     const naPocetakPartije = (pocetak: PocetakPartije) => {
       if (!aktivna() || !dopustenUlazakURed) return;
@@ -360,12 +407,21 @@
     socket.on('disconnect', naPrekidVeze);
     const udjiURed = () => {
       if (!aktivna() || !dopustenUlazakURed) return;
+      // Nakon dodjele/odbrojavanja/prijelaza — samo sync partije, nikad ponovni red:udji.
+      if (dodijeljenaPartijaId || prijelazNaPartiju || countdown !== null) {
+        socket.emit('partija:stanje');
+        return;
+      }
       if (ulazakPoslan) return;
       ulazakPoslan = true;
       socket.emit('partija:stanje');
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       cekanjeStanjaTimeout = setTimeout(() => {
         if (!aktivna() || !dopustenUlazakURed) return;
+        if (dodijeljenaPartijaId || prijelazNaPartiju || countdown !== null) {
+          cekanjeStanjaTimeout = null;
+          return;
+        }
         if (brojPokusajaUlaska === 0) {
           ulazakPoslan = false;
           brojPokusajaUlaska = 1;
@@ -423,6 +479,9 @@
   function odustani() {
     // #208 B: sinkrono invalidiraj prije goto — kasni ACK/match/countdown ne smiju navigirati.
     napustaRadiPartije = false;
+    prijelazNaPartiju = false;
+    dodijeljenaPartijaId = null;
+    greskaPrijelaza = null;
     generacijaMontaze += 1;
     ocistiAktivniPokusajReda();
     otkaziAktivnuNavigacijuPartije();
@@ -453,12 +512,21 @@
   <RedCekanjaKostur ukupnoMjesta={ukupnoMjesta} />
 {:else}
 <main class="red-sadrzaj">
-{#if countdown !== null}
-  <h1 aria-live="polite">Svi igrači su tu! Igra kreće za {countdown}…</h1>
+{#if greskaPrijelaza && dodijeljenaPartijaId}
+  <h1 data-testid="red-prijelaz-greska">Partija je spremna</h1>
+  <p role="alert">{greskaPrijelaza}</p>
+  <div class="akcije-prijelaza">
+    <button type="button" class="primarni-gumb" data-testid="red-nastavi-partiju" onclick={nastaviDodijeljenuPartiju}>
+      Nastavi u partiju
+    </button>
+    <button type="button" class="sporedni-gumb" onclick={odustani}>Izađi</button>
+  </div>
+{:else if countdown !== null}
+  <h1 data-testid="red-odbrojavanje" aria-live="polite">Svi igrači su tu! Igra kreće za {countdown}…</h1>
   {#if tekstNajavePrvog}
     <p class="najava-prvog-igraca" data-testid="najava-prvog-igraca" aria-live="polite">{tekstNajavePrvog}</p>
   {/if}
-{:else}
+{:else if !prijelazNaPartiju}
   <h1>Čekamo još {preostaloIgraca} {preostaloIgraca === 1 ? 'igrač' : 'igrača'}...</h1>
 {/if}
 
@@ -515,7 +583,7 @@
   {/each}
 </ul>
 
-{#if countdown === null}
+{#if !prijelazNaPartiju && !greskaPrijelaza && countdown === null}
   <button type="button" class="odustani-gumb" onclick={odustani}>Odustani</button>
 {/if}
 
@@ -630,6 +698,33 @@
     margin: 0 0 24px;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
+  }
+
+  .akcije-prijelaza {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 8px 0 16px;
+  }
+  .primarni-gumb,
+  .sporedni-gumb {
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radijus-kontrola);
+    padding: 10px 20px;
+    font-size: var(--tekst-baza);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .primarni-gumb {
+    background: var(--boja-akcent);
+    border: 1px solid var(--boja-akcent);
+    color: #1a1815;
+  }
+  .sporedni-gumb {
+    background: none;
+    border: 1px solid var(--boja-akcent);
+    color: var(--boja-akcent);
   }
 
   .odustani-gumb {

@@ -36,11 +36,24 @@
   } from '$lib/izazovi-klijent.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
+  let startPokusaj = 0;
+  /** Pokušaj za koji je ACK (rezerviran/pokrenut ili VEC_U_PARTIJI) već prošao. */
+  let ackZaPokusaj = 0;
+  let prijelazPokrenut = false;
+
   function idiNaPartijuIzazova(partijaId: string, izvor: string, deadlineIso?: string) {
     // Trajna ruta /izazovi ostaje u historyju — Back nakon igre vraća na izazove (#208).
+    const lokalniPokusaj = startPokusaj;
+    prijelazPokrenut = true;
     idiNaPartiju(partijaId, {
       izvor,
       ...(deadlineIso ? { deadlineIso } : {}),
+      onGreska: () => {
+        if (startPokusaj !== lokalniPokusaj) return;
+        prijelazPokrenut = false;
+        startUTijeku = false;
+        startPoruka = 'Prijelaz na partiju nije uspio. Pokušaj ponovno.';
+      },
     });
   }
 
@@ -231,6 +244,10 @@
       startPoruka = 'Izazovi još nisu dostupni.';
       return;
     }
+    startPokusaj += 1;
+    const lokalniPokusaj = startPokusaj;
+    ackZaPokusaj = 0;
+    prijelazPokrenut = false;
     startUTijeku = true;
     startPoruka = null;
     spremiZadnjiChallengeId(challengeId);
@@ -238,18 +255,26 @@
     const socket = dohvatiSocket();
     if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
     timeoutPotvrde = setTimeout(() => {
+      if (startPokusaj !== lokalniPokusaj) return;
       startUTijeku = false;
       startPoruka = 'Poslužitelj ne odgovara. Pokušaj ponovno.';
     }, 10_000);
     const potvrda: PotvrdaIzazova = (ishod) => {
-      if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
-      timeoutPotvrde = null;
+      if (startPokusaj !== lokalniPokusaj) return;
       if (ishod.rezerviran) {
+        // ACK rezervacije — socket događaji smiju navigirati samo za ovaj pokušaj.
+        ackZaPokusaj = lokalniPokusaj;
         if (ishod.partijaId && ishod.pokrenut) {
+          // Valjana dodjela — ugasi ACK timeout; pending ostaje do navigacije/unmounta.
+          if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+          timeoutPotvrde = null;
           idiNaPartijuIzazova(ishod.partijaId, 'izazov_ack');
           return;
         }
         if (ishod.pokrenut === false) {
+          if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+          timeoutPotvrde = null;
+          ackZaPokusaj = 0;
           startUTijeku = false;
           startPoruka =
             ishod.status === 'tehnicki_prekinuto'
@@ -260,11 +285,15 @@
         }
         return;
       }
-      startUTijeku = false;
+      if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+      timeoutPotvrde = null;
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
+        ackZaPokusaj = lokalniPokusaj;
+        startUTijeku = true;
         idiNaPartijuIzazova(igra.partijaId, 'izazov_vec_u_partiji');
         return;
       }
+      startUTijeku = false;
       startPoruka = porukaZaKodIzazova(ishod.kod, ishod.poruka);
     };
     socket.emit('izazov:zapocni', { challengeId, requestId: noviRequestIdIzazova() }, potvrda);
@@ -310,12 +339,19 @@
     const socket = dohvatiSocket();
     const naPocetak = (pocetak: PocetakPartije) => {
       if (pocetak.kontekst !== 'izazov') return;
-      startUTijeku = false;
+      if (!startUTijeku) return;
+      if (startPokusaj !== ackZaPokusaj) return;
+      if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+      timeoutPotvrde = null;
+      // Pending ostaje aktivan do unmounta / onGreska — kartice se ne otključavaju prije goto.
       idiNaPartijuIzazova(pocetak.partijaId, 'izazov_pocetak', pocetak.pocetakIso ?? undefined);
     };
     const naStanje = (stanje: StanjePartije) => {
       if (stanje.kontekst === 'izazov' && !stanje.zavrsena) {
-        startUTijeku = false;
+        if (!startUTijeku) return;
+        if (startPokusaj !== ackZaPokusaj) return;
+        if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+        timeoutPotvrde = null;
         idiNaPartijuIzazova(
           stanje.partijaId,
           'izazov_stanje',
@@ -325,7 +361,10 @@
     };
     const naRundu = (_runda: RundaOtvorena) => {
       if (igra.kontekst === 'izazov' && igra.partijaId) {
-        startUTijeku = false;
+        if (!startUTijeku) return;
+        if (startPokusaj !== ackZaPokusaj) return;
+        if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+        timeoutPotvrde = null;
         idiNaPartijuIzazova(
           igra.partijaId,
           'izazov_runda',
@@ -350,7 +389,15 @@
 
   onDestroy(() => {
     if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
+    timeoutPotvrde = null;
     if (pollTimer) clearInterval(pollTimer);
+    // Invalidiraj zakašnjele ACK/socket handlere. Uspješan odlazak na partiju
+    // ne gasi pending kroz cleanup (goto već u tijeku / gotov).
+    startPokusaj += 1;
+    ackZaPokusaj = 0;
+    if (!prijelazPokrenut) {
+      startUTijeku = false;
+    }
   });
 </script>
 
@@ -458,10 +505,6 @@
       <p class="banner-info" role="status" data-testid="izazov-level-obavijest">{levelObavijest}</p>
     {/if}
 
-    {#if startUTijeku}
-      <p class="ucitavanje" role="status" data-testid="izazov-pokretanje">Pokretanje izazova…</p>
-    {/if}
-
     {#each karticePoFormatu as sekcija (sekcija.format)}
       <section
         class="format-sekcija"
@@ -487,13 +530,11 @@
               class:zakljucan={kartica.status === 'zakljucan'}
               class:zavrsen={kartica.status === 'zavrsen'}
               class:dostupan={kartica.status === 'dostupan'}
-              class:ceka={startUTijeku}
               role="button"
-              tabindex={startUTijeku ? -1 : 0}
+              tabindex="0"
               data-testid={`izazov-kartica-${kartica.id}`}
               data-status={kartica.status}
               aria-label={`Izazov ${kartica.redoslijedUFormatu}, ${statusAria(kartica.status)}`}
-              aria-disabled={startUTijeku}
               onclick={() => klikNaKarticu(kartica)}
               onkeydown={(e) => tipkaNaKartici(e, kartica)}
             >
@@ -781,10 +822,6 @@
   .kartica:focus-visible:not(:disabled) {
     border-color: var(--boja-isticanje-tekst);
     outline: none;
-  }
-
-  .kartica.ceka {
-    cursor: wait;
   }
 
   .kartica.zakljucan {
