@@ -37,6 +37,8 @@
   /** Partija već na serveru — retry goto umjesto novog soba:pokreni. */
   let dodijeljenaPartijaId = $state<string | null>(null);
   let greskaPrijelaza = $state<string | null>(null);
+  /** Izađi u tijeku — ne briši recovery lock dok goto ne uspije. */
+  let izlazakUTijeku = $state(false);
 
   const jeVlasnik = $derived(
     Boolean(stanjeSobe && stanjeSobe.vlasnikId === stanjeSobe.mojIgracId)
@@ -72,17 +74,21 @@
   }
 
   function nastaviDodijeljenuPartiju() {
-    if (!dodijeljenaPartijaId) return;
+    if (!dodijeljenaPartijaId || izlazakUTijeku) return;
     idiNaStol(dodijeljenaPartijaId);
   }
 
   function izadjiIzLobbyja() {
-    // Eksplicitni izlaz: onDestroy šalje soba:izadji (u_tijeku ≠ zatvaranje sobe).
+    if (izlazakUTijeku) return;
+    izlazakUTijeku = true;
+    // Dopusti soba:izadji; ne briši dodijeljenaPartijaId/greskaPrijelaza dok smo još na stranici
+    // (inače Započni oživi prije goto). Uspješan goto unmounta; neuspjeh vrati gumbe.
     jeUPartiji = false;
-    pokretanjeUTijeku = false;
-    dodijeljenaPartijaId = null;
-    greskaPrijelaza = null;
-    void goto('/');
+    const socket = dohvatiSocket();
+    socket.emit('soba:izadji');
+    void goto('/').catch(() => {
+      izlazakUTijeku = false;
+    });
   }
 
   onMount(() => {
@@ -118,6 +124,7 @@
         pokretanjeUTijeku = false;
         dodijeljenaPartijaId = null;
         greskaPrijelaza = null;
+        izlazakUTijeku = false;
       }
     };
 
@@ -295,6 +302,7 @@
                 type="button"
                 class="glavni-gumb"
                 data-testid="soba-nastavi-partiju"
+                disabled={izlazakUTijeku}
                 onclick={nastaviDodijeljenuPartiju}
               >
                 Nastavi u partiju
@@ -303,6 +311,7 @@
                 type="button"
                 class="sporedni-gumb"
                 data-testid="soba-izadji-prijelaz"
+                disabled={izlazakUTijeku}
                 onclick={izadjiIzLobbyja}
               >
                 Izađi
