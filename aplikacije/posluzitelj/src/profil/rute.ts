@@ -55,6 +55,7 @@ import type { RjecnikUMemoriji } from '../rjecnik/ucitaj.js';
 import { porukaPotvrdeEmaila, pokusajPoslatiEmail } from '../email.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { izdajTokenPotvrdeEmaila } from '../racuni/tokeni.js';
+import { normalizirajEmail } from '../racuni/email.js';
 import { dohvatiNajboljiNizAktivnosti, dohvatiSažetakAktivnostiDana } from '../racuni/aktivnost-dana.js';
 import { dohvatiGlobalnuOstvarenost, postotakZaPrikazKartice } from '../dostignuca/globalna-ostvarenost.js';
 import {
@@ -130,10 +131,6 @@ function dekodirajCursor<T>(vrijednost: string | undefined): T | null {
   } catch {
     return null;
   }
-}
-
-function normalizirajEmail(email: string): string {
-  return email.trim().toLowerCase();
 }
 
 /** Samo za testove: prazni privremenu memoriju top riječi. */

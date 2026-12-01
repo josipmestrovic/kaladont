@@ -139,6 +139,28 @@ Serverska sesija registriranog igrača. Sirovi token se ne sprema u bazu; `token
 
 Logout briše samo odgovarajući red. Uspješan reset lozinke briše sve sesije tog igrača. Promjene lozinke ili emaila (kad postoje kao zasebne rute) zasad ne brišu sesije. Pri brisanju računa sesije se brišu, privatni podaci se uklanjaju, a red igrača ostaje anonimiziran radi zajedničke povijesti.
 
+## Temelji višestruke autentikacije (migracija `0081`)
+
+Aditivne tablice za Google/email tokove. Ne mijenjaju postojeće račune, XP, rangove ni `sesije`. Privremeni tokeni koriste prefikse `pending.` / `oauth.` / `handoff.` / `preglednik.` (SHA-256 hex u bazi) i **ne** prolaze postojeći auth middleware (`sesija.` / `gost.`). Browser cookie `kaladont_auth_preglednik` (HttpOnly, SameSite=Lax, Secure izvan development, TTL **25 h**) veže pending/OAuth/handoff; nije Kaladont sesija.
+
+### autentikacijski_identiteti
+
+Trajni OIDC subjekt (`provider` = `google`) vezan uz igrača. UNIQUE(`provider`, `provider_subject`) i UNIQUE(`igrac_id`, `provider`). Ne pohranjuje tokene, ime ni sliku.
+
+### registracije_na_cekanju
+
+Privremena pending registracija (`metoda` email|google, TTL 24 h od `stvoren`). Status eksplicitno: `aktivna` | `potrosena` | `opozvana` | `istekla`. Snimak inicijalne sesije: `inicijalna_sesija_vrsta` + ID-ovi (FK na `sesije`/`igraci` ON DELETE SET NULL; vrsta i snimljeni ID-ovi ostaju kao dokaz). Jedinstvenost aktivnog emaila: advisory lock + servisna provjera (bez partial unique s `now()`). CHECK metode: email ⇒ lozinka + email; google ⇒ `provider_subject`, bez lozinke. Resend ne produžuje `istice`. Atomic consume: jedan `UPDATE … RETURNING` (hash + preglednik + istice + status + `potroseno_at IS NULL`).
+
+### oauth_transakcije
+
+Kratkotrajna OAuth transakcija (TTL 15 min). `state_hash` unique; **`pkce_verifier` plaintext** (potreban za code exchange) — zaštita: kratki TTL, samo server-side, nikad u logovima/analytics, brisanje/potrošnja nakon consume ili expiry. Ista shema snimka inicijalne sesije. Atomic consume state+preglednik+namjera.
+
+### autentikacijski_handoff
+
+Jednokratni browser-bound handoff (TTL 5 min) nakon OIDC/email toka — bez Kaladont bearera. `tip_ishoda` + `referenca_vrsta`/`referenca_id` uz CHECK konzistentnosti (npr. `prijavljen` ⇒ `igrac`).
+
+Konfiguracija: `GOOGLE_AUTH_OMOGUCEN` default `false`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` smiju biti prazni dok je flag off. Cleanup (`auth-ciscenje`) ne dira igrače, sesije ni provider identitete.
+
 ### Gamifikacijski agregati igrača
 
 Registrirani igrač ima jedan trajni gamifikacijski agregat za javne i privatne partije. Dijeli se između moda za 4 igrača i 1v1, dok postojeći rezultati, pobjede, bodovi i rangovi ostaju odvojeni po modu. Privatne sobe otključavaju achievemente, ali ne mijenjaju klasične agregate ni ljestvice. Gosti ih mogu privremeno imati u memoriji/profilu, ali nisu javno dostupni i ne smatraju se trajno spremljenima dok se gost ne registrira.

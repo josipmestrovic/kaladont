@@ -60,6 +60,10 @@ const shemaKonfiguracije = z.object({
   BOTOVI_DVOBOJ: z.enum(['true', 'false']).default('false'),
   BOTOVI_TROBOJ: z.enum(['true', 'false']).default('false'),
   BOTOVI_CETVEROBOJ: z.enum(['true', 'false']).default('false'),
+  /** Google OIDC; default off. Credentials smiju biti prazni dok je flag false. */
+  GOOGLE_AUTH_OMOGUCEN: z.enum(['true', 'false']).default('false'),
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().default(''),
   MAKSIMALNO_AKTIVNIH_TRENINGA: z.coerce.number().int().positive().default(100),
   /** Čista vlastita imena/nazivi kao igrive riječi. Zadano isključeno na staging/produkciji. */
   DOPUSTI_VLASTITA_IMENA: z.enum(['true', 'false']).default(() =>

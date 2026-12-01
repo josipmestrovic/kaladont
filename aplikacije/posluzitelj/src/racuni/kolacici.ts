@@ -1,0 +1,46 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { konfiguracija } from '../konfiguracija.js';
+import { TRAJANJE_SESIJE_MS } from './sesije.js';
+
+export const NAZIV_KOLACICA_SESIJE = 'kaladont_sesija';
+/** Browser binding za pending/OAuth/handoff — nije Kaladont sesija. */
+export const NAZIV_KOLACICA_PREGLEDNIKA = 'kaladont_auth_preglednik';
+/** Najkraći razuman TTL: pending 24 h + margina. */
+export const TRAJANJE_PREGLEDNIK_KOLACICA_MS = 25 * 60 * 60 * 1000;
+
+function secureKolacic(): boolean {
+  return konfiguracija.NODE_ENV === 'staging' || konfiguracija.NODE_ENV === 'production';
+}
+
+export function postaviSesijskiKolacic(odgovor: FastifyReply, token: string): void {
+  odgovor.setCookie(NAZIV_KOLACICA_SESIJE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: secureKolacic(),
+    maxAge: TRAJANJE_SESIJE_MS / 1000,
+    path: '/',
+  });
+}
+
+export function obrisiSesijskiKolacic(odgovor: FastifyReply): void {
+  odgovor.clearCookie(NAZIV_KOLACICA_SESIJE, { path: '/' });
+}
+
+export function postaviPreglednikKolacic(odgovor: FastifyReply, token: string): void {
+  odgovor.setCookie(NAZIV_KOLACICA_PREGLEDNIKA, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: secureKolacic(),
+    maxAge: TRAJANJE_PREGLEDNIK_KOLACICA_MS / 1000,
+    path: '/',
+  });
+}
+
+export function obrisiPreglednikKolacic(odgovor: FastifyReply): void {
+  odgovor.clearCookie(NAZIV_KOLACICA_PREGLEDNIKA, { path: '/' });
+}
+
+export function dohvatiPreglednikToken(zahtjev: FastifyRequest): string | null {
+  const vrijednost = zahtjev.cookies?.[NAZIV_KOLACICA_PREGLEDNIKA];
+  return typeof vrijednost === 'string' && vrijednost.length > 0 ? vrijednost : null;
+}

@@ -78,6 +78,7 @@ import { obradiLeaseStaginga, type LeaseStaginga } from './sigurnost/staging-opt
 import type { ZapisSocketHandlerGreske } from './sigurnost/socket-handler.js';
 import { ponistiPartijeUTijekuUBazi } from './igra/upis-partije.js';
 import { ocistiIstekleNepotvrdjeneRacune } from './racuni/ciscenje-nepotvrdjenih.js';
+import { ocistiIstekleAuthZapise } from './racuni/auth-ciscenje.js';
 import { botovi, izmjeneBotova, nizoviPobjedaIgraca } from './baza/shema.js';
 import { omotajSocketHandler } from './sigurnost/socket-handler.js';
 import { MetrikeNadzora } from './nadzor/metrike.js';
@@ -685,6 +686,16 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     void ocistiIstekleNepotvrdjeneRacune().catch((greska) => app.log.error({ greska }, 'Čišćenje nepotvrđenih računa nije uspjelo'));
   }, 24 * 60 * 60 * 1000);
   cistacNepotvrdjenih.unref();
+
+  void ocistiIstekleAuthZapise().then((broj) => {
+    if (broj.pendingOznaceno + broj.pendingObrisano + broj.oauthObrisano + broj.handoffObrisano > 0) {
+      app.log.info(broj, 'Očišćeni su istekli auth zapisi (pending/oauth/handoff)');
+    }
+  }).catch((greska) => app.log.error({ greska }, 'Čišćenje auth zapisa nije uspjelo'));
+  const cistacAuthZapisa = setInterval(() => {
+    void ocistiIstekleAuthZapise().catch((greska) => app.log.error({ greska }, 'Čišćenje auth zapisa nije uspjelo'));
+  }, 15 * 60 * 1000);
+  cistacAuthZapisa.unref();
 
   void ocistiStareSanducicPoruke().then((broj) => {
     if (broj > 0) app.log.info({ broj }, 'Obrisane su istekle sandučic poruke');

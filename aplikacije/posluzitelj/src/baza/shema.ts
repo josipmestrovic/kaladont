@@ -165,6 +165,129 @@ export const sesije = pgTable(
   (tablica) => [index('idx_sesije_igrac_id').on(tablica.igracId), index('idx_sesije_istek').on(tablica.istek)],
 );
 
+/** Trajni Google (OIDC) subjekt vezan uz igrača. Ne pohranjuje tokene, ime ni sliku. */
+export const autentikacijskiIdentiteti = pgTable(
+  'autentikacijski_identiteti',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    igracId: uuid('igrac_id')
+      .notNull()
+      .references(() => igraci.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    providerSubject: text('provider_subject').notNull(),
+    stvoren: timestamp('stvoren', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (tablica) => [
+    unique('uq_autentikacijski_identiteti_provider_subject').on(tablica.provider, tablica.providerSubject),
+    unique('uq_autentikacijski_identiteti_igrac_provider').on(tablica.igracId, tablica.provider),
+    check('chk_autentikacijski_identiteti_provider', sql`${tablica.provider} in ('google')`),
+  ],
+);
+
+/**
+ * Privremena pending registracija (email ili Google) — nije punopravni račun.
+ * Jedinstvenost aktivnog emaila: advisory lock + status, bez partial unique s now().
+ */
+export const registracijeNaCekanju = pgTable(
+  'registracije_na_cekanju',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tokenHash: text('token_hash').notNull().unique(),
+    preglednikHash: text('preglednik_hash').notNull(),
+    metoda: text('metoda').notNull(),
+    email: text('email'),
+    emailPotvrdjen: boolean('email_potvrdjen').notNull().default(false),
+    lozinkaHash: text('lozinka_hash'),
+    providerSubject: text('provider_subject'),
+    inicijalnaSesijaVrsta: text('inicijalna_sesija_vrsta').notNull(),
+    inicijalnaSesijaId: uuid('inicijalna_sesija_id').references(() => sesije.id, { onDelete: 'set null' }),
+    inicijalniIgracId: uuid('inicijalni_igrac_id').references(() => igraci.id, { onDelete: 'set null' }),
+    status: text('status').notNull().default('aktivna'),
+    potvrdaEmailTokenHash: text('potvrda_email_token_hash'),
+    ponovnoSlanjeBroj: integer('ponovno_slanje_broj').notNull().default(0),
+    ponovnoSlanjeAt: timestamp('ponovno_slanje_at', { withTimezone: true }),
+    stvoren: timestamp('stvoren', { withTimezone: true }).notNull().defaultNow(),
+    istice: timestamp('istice', { withTimezone: true }).notNull(),
+    potrosenoAt: timestamp('potroseno_at', { withTimezone: true }),
+  },
+  (tablica) => [
+    index('idx_registracije_na_cekanju_istice').on(tablica.istice),
+    index('idx_registracije_na_cekanju_email').on(tablica.email),
+    check('chk_registracije_na_cekanju_metoda', sql`${tablica.metoda} in ('email', 'google')`),
+    check('chk_registracije_na_cekanju_sesija_vrsta', sql`${tablica.inicijalnaSesijaVrsta} in ('gost', 'registriran')`),
+    check('chk_registracije_na_cekanju_status', sql`${tablica.status} in ('aktivna', 'potrosena', 'opozvana', 'istekla')`),
+    check(
+      'chk_registracije_na_cekanju_metoda_polja',
+      sql`(
+        (${tablica.metoda} = 'email' and ${tablica.email} is not null and ${tablica.lozinkaHash} is not null and ${tablica.providerSubject} is null)
+        or (${tablica.metoda} = 'google' and ${tablica.providerSubject} is not null and ${tablica.lozinkaHash} is null)
+      )`,
+    ),
+  ],
+);
+
+/**
+ * Kratkotrajna OAuth/OIDC transakcija. `pkce_verifier` je namjerno plaintext (potreban za code exchange);
+ * zaštita: TTL 15 min, server-only pristup, bez logiranja, brisanje/potrošnja nakon consume.
+ */
+export const oauthTransakcije = pgTable(
+  'oauth_transakcije',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    stateHash: text('state_hash').notNull().unique(),
+    nonce: text('nonce').notNull(),
+    pkceVerifier: text('pkce_verifier').notNull(),
+    preglednikHash: text('preglednik_hash').notNull(),
+    namjera: text('namjera').notNull(),
+    inicijalnaSesijaVrsta: text('inicijalna_sesija_vrsta').notNull(),
+    inicijalnaSesijaId: uuid('inicijalna_sesija_id').references(() => sesije.id, { onDelete: 'set null' }),
+    inicijalniIgracId: uuid('inicijalni_igrac_id').references(() => igraci.id, { onDelete: 'set null' }),
+    povratniPut: text('povratni_put').notNull(),
+    stvoren: timestamp('stvoren', { withTimezone: true }).notNull().defaultNow(),
+    istice: timestamp('istice', { withTimezone: true }).notNull(),
+    potrosenoAt: timestamp('potroseno_at', { withTimezone: true }),
+  },
+  (tablica) => [
+    index('idx_oauth_transakcije_istice').on(tablica.istice),
+    check('chk_oauth_transakcije_namjera', sql`${tablica.namjera} in ('prijava', 'registracija', 'povezivanje')`),
+    check('chk_oauth_transakcije_sesija_vrsta', sql`${tablica.inicijalnaSesijaVrsta} in ('gost', 'registriran')`),
+  ],
+);
+
+/** Jednokratni browser-bound handoff nakon OIDC/email toka — bez Kaladont bearera. */
+export const autentikacijskiHandoff = pgTable(
+  'autentikacijski_handoff',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tokenHash: text('token_hash').notNull().unique(),
+    preglednikHash: text('preglednik_hash').notNull(),
+    sesijaId: uuid('sesija_id').references(() => sesije.id, { onDelete: 'set null' }),
+    tipIshoda: text('tip_ishoda').notNull(),
+    referencaVrsta: text('referenca_vrsta').notNull(),
+    referencaId: uuid('referenca_id').notNull(),
+    stvoren: timestamp('stvoren', { withTimezone: true }).notNull().defaultNow(),
+    istice: timestamp('istice', { withTimezone: true }).notNull(),
+    potrosenoAt: timestamp('potroseno_at', { withTimezone: true }),
+  },
+  (tablica) => [
+    index('idx_autentikacijski_handoff_istice').on(tablica.istice),
+    check(
+      'chk_autentikacijski_handoff_tip_ishoda',
+      sql`${tablica.tipIshoda} in ('prijavljen', 'potrebno_dovrsavanje_registracije', 'potrebna_potvrda_emaila', 'potrebno_povezivanje', 'istekao_ili_neuspjesan')`,
+    ),
+    check('chk_autentikacijski_handoff_referenca_vrsta', sql`${tablica.referencaVrsta} in ('igrac', 'registracija_na_cekanju')`),
+    check(
+      'chk_autentikacijski_handoff_referenca',
+      sql`(
+        (${tablica.tipIshoda} = 'prijavljen' and ${tablica.referencaVrsta} = 'igrac')
+        or (${tablica.tipIshoda} in ('potrebno_dovrsavanje_registracije', 'potrebna_potvrda_emaila') and ${tablica.referencaVrsta} = 'registracija_na_cekanju')
+        or (${tablica.tipIshoda} = 'potrebno_povezivanje' and ${tablica.referencaVrsta} = 'igrac')
+        or (${tablica.tipIshoda} = 'istekao_ili_neuspjesan')
+      )`,
+    ),
+  ],
+);
+
 export const nizoviPobjedaIgraca = pgTable(
   'nizovi_pobjeda_igraca',
   {

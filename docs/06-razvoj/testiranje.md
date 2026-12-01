@@ -285,15 +285,16 @@ Obvezni testovi i njihovi rizici:
 | `test/botovi-identitet.test.ts` | Bot ne dobiva sesiju ni razrješenje identiteta; nijedan bot (imenovani ni gost) ne ulazi na ljestvicu; fond nadimaka valjan; avatar generator ponovljiv; fond rezervacija bez duplikata, generacija štiti novu rezervaciju. |
 | `test/nadimak-sanacija.test.ts` | Migracija `0080`: TS algoritam sanacije kanonskih ljudskih duplikata (najstariji zadržava, `_N` sufiksi, dijakritike, zauzeti sufiksi, max 12, idempotencija). |
 | `test/nadimak-sanacija-sql.test.ts` | Integracija **stvarnog SQL** bloka iz `0080_jedinstveni_nadimci.sql` na izoliranoj testnoj bazi (oldest-wins, case/dijakritike, zauzeti sufiksi, truncation, gost/obrisani, audit, unique indeks, rollback TX). Ne dirati `kaladont_dev`. |
-
-### Operativa lokalnog 0080 (read-only, 2026-12-01)
-
-Na vlasnikovoj `kaladont_dev`: drizzle journal već sadrži zapis s `created_at=1795600000000` (tag 0080), indeks `uq_igraci_nadimak_kanonski_aktivni_ljudi` **postoji**, tablica `migracija_nadimak_sanacija_0080` **ne postoji** (primijenjena starija inačica bez sanacije/audita). Izmjena SQL datoteke se **neće** sama ponovno izvršiti. Oporavak nadimaka: samo uz odobrenje, iz audita (kad postoji) ili backupa; bez UPDATE/DELETE/reset journala u skriptama agenata.
+| `test/auth-temelj.test.ts` | C02 / `0081`: provider unique + race, atomic consume (pending/oauth/handoff), browser mismatch, expiry, TX rollback, cleanup, CHECK metode, revalidacija bindinga, izolacija opaque tokena od `dohvatiSesiju`, legacy registracija/prijava smoke. |
 | `test/uvjeti-gate.test.ts` | Registracija bez 16+/Uvjeta odbijena; `POST /racuni/prihvati-uvjete` idempotentan; red/soba/trening vraćaju `UVJETI_NISU_PRIHVACENI` bez prihvata. |
 | `test/raspored-popune.test.ts` | Lani sat: granice 19 999/20 000, 29 999/30 000, 39 999/40 000 ms; drugi čovjek prije praga oslobađa bota; izlazak najstarijeg ponovno računa; iscrpljen fond čeka; neuspjeli start oslobađa; isključena zastavica; nikad partija bez čovjeka. |
 | `test/popuna-reda.test.ts` | Integracija s kratkim pragovima (`popunaBotovima` opcija poslužitelja): bot ulazi nakon praga, `partije.broj_botova = 1`, čekanje bota 0, isti javni obračun ljudima, fond oslobođen nakon spremanja; troboj i četveroboj prikazuju rezervirane botove u čekaonici; dva čovjeka prije praga igraju bez bota. |
 | `test/admin-statistika.test.ts` | 401/403/400/200 i izračun čekanja samo ljudima, raspodjela po broju botova, pobjede po sastavu i načini ispadanja botova na fiksturi. |
 | `e2e/zagrijavanje.spec.ts` | Kartica → partija s Računalom → kraj treninga bez napretka → novi trening u stvarnom pregledniku. |
+
+### Operativa lokalnog 0080 (read-only, 2026-12-01)
+
+Na vlasnikovoj `kaladont_dev`: drizzle journal već sadrži zapis s `created_at=1795600000000` (tag 0080), indeks `uq_igraci_nadimak_kanonski_aktivni_ljudi` **postoji**, tablica `migracija_nadimak_sanacija_0080` **ne postoji** (primijenjena starija inačica bez sanacije/audita). Izmjena SQL datoteke se **neće** sama ponovno izvršiti. Oporavak nadimaka: samo uz odobrenje, iz audita (kad postoji) ili backupa; bez UPDATE/DELETE/reset journala u skriptama agenata.
 
 Produkcijske zastavice `BOTOVI_*` zadano su isključene, pa postojeći CI smoke i testovi reda rade bez botova; testovi popune uključuju botove isključivo opcijom `izgradiPosluzitelj({ popunaBotovima })`. Lokalno ručno testiranje popune: `pnpm --filter posluzitelj seed-botova -- --broj=40`, zatim `BOTOVI_DVOBOJ=true` / `BOTOVI_TROBOJ=true` u `.env` i jedan preglednik u odgovarajućem formatu; u developmentu s brzim razvojem botovi ulaze ~1 s (inače Dvoboj ~30 s, Troboj ~20/30 s).
 

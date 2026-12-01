@@ -40,6 +40,8 @@ import {
 import { stvoriDobrodoslicu, stvoriPorukuPotvrdeEmaila } from '../sanducic/okidaci.js';
 import { preuzmiGostovskeRangDoprinose } from '../igra/univerzalni-rang.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
+import { normalizirajEmail } from './email.js';
+import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
 
 export interface OpcijeAuthRateLimita {
   omogucen: boolean;
@@ -60,8 +62,6 @@ export function registrirajStariLinkPotvrdeEmaila(app: FastifyInstance): void {
   );
 }
 
-const NAZIV_KOLACICA = 'kaladont_sesija';
-const TRAJANJE_KOLACICA_MS = 30 * 24 * 60 * 60 * 1000;
 const COOLDOWN_PONOVNOG_SLanja_EMAILA_MS = 5 * 60 * 1000;
 
 const ShemaRegistracije = z.object({
@@ -87,10 +87,6 @@ const ShemaPrijave = z.object({
 const ShemaZaboravljenaLozinka = z.object({ email: z.string().email() });
 const ShemaResetLozinke = z.object({ token: z.string(), novaLozinka: z.string().min(8) });
 const ShemaTokena = z.object({ token: z.string() });
-
-function normalizirajEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
 
 /** Kanonska usporedba dijelova i boja; zanemaruje redoslijed ključeva u JSON-u. */
 function avatarKonfiguracijeJednake(a: AvatarConfigV1 | null | undefined, b: AvatarConfigV1): boolean {
@@ -127,16 +123,6 @@ async function posaljiPotvrduEmailaSigurno(
     `potvrda-emaila:${igracId}`,
   );
   await baza.update(igraci).set({ emailPotvrdaPoslanaAt: new Date() }).where(eq(igraci.id, igracId));
-}
-
-function postaviSesijskiKolacic(odgovor: import('fastify').FastifyReply, token: string): void {
-  odgovor.setCookie(NAZIV_KOLACICA, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: konfiguracija.NODE_ENV === 'staging' || konfiguracija.NODE_ENV === 'production',
-    maxAge: TRAJANJE_KOLACICA_MS / 1000,
-    path: '/',
-  });
 }
 
 export async function registrirajRacuneRute(
@@ -377,7 +363,7 @@ export async function registrirajRacuneRute(
       await opozoviSesiju(sesija.id);
       await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
     }
-    odgovor.clearCookie(NAZIV_KOLACICA, { path: '/' });
+    obrisiSesijskiKolacic(odgovor);
     return { ok: true };
   });
 
