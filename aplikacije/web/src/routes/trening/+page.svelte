@@ -54,8 +54,14 @@
     });
   }
 
-  function odustani() {
-    kontroler.odustani({ otkaziNavigaciju: true });
+  function odaberiProfil(p: ProfilBotaIzazova) {
+    if (pokretanjeUTijeku) return;
+    profil = p;
+  }
+
+  function odaberiBotove(broj: 1 | 2 | 3) {
+    if (pokretanjeUTijeku) return;
+    brojBotova = broj;
   }
 
   onMount(() => {
@@ -81,7 +87,7 @@
     <p class="podnaslov">Odaberi težinu i broj botova. Pobjeda donosi XP: Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 (1/2/3 bota).</p>
   </header>
 
-  <div class="postavke" class:ceka={pokretanjeUTijeku} aria-busy={pokretanjeUTijeku}>
+  <div class="postavke" aria-busy={pokretanjeUTijeku}>
     <section class="grupa" aria-labelledby="naslov-tezina">
       <div class="grupa-glava">
         <span class="grupa-ikona" aria-hidden="true">
@@ -98,8 +104,7 @@
             class:odabran={profil === p}
             role="radio"
             aria-checked={profil === p}
-            disabled={pokretanjeUTijeku}
-            onclick={() => (profil = p)}
+            onclick={() => odaberiProfil(p)}
           >
             {#if profil === p}
               <Check size={16} strokeWidth={2.6} aria-hidden="true" />
@@ -126,8 +131,7 @@
             class:odabran={brojBotova === opcija.broj}
             role="radio"
             aria-checked={brojBotova === opcija.broj}
-            disabled={pokretanjeUTijeku}
-            onclick={() => (brojBotova = opcija.broj)}
+            onclick={() => odaberiBotove(opcija.broj)}
           >
             {#if brojBotova === opcija.broj}
               <Check size={16} strokeWidth={2.6} aria-hidden="true" />
@@ -139,28 +143,16 @@
     </section>
 
     <section class="akcije">
-      {#if pokretanjeUTijeku}
-        <p class="pending-tekst" data-testid="trening-pending" aria-live="polite">
-          Pripremamo trening · {NAZIVI_PROFILA_BOTA[profil]}…
-        </p>
-        <button
-          type="button"
-          class="sporedni-gumb"
-          data-testid="trening-odustani"
-          onclick={odustani}
-        >Odustani</button>
-      {:else}
-        <button
-          type="button"
-          class="glavni-gumb"
-          data-testid="trening-zapocni"
-          onclick={zapocni}
-        >
-          <Play size={18} strokeWidth={2.6} aria-hidden="true" />
-          Pokreni trening
-        </button>
-        <a class="sporedni-gumb" href="/">Povratak</a>
-      {/if}
+      <button
+        type="button"
+        class="glavni-gumb"
+        data-testid="trening-zapocni"
+        onclick={zapocni}
+      >
+        <Play size={18} strokeWidth={2.6} aria-hidden="true" />
+        Pokreni trening
+      </button>
+      <a class="sporedni-gumb" href="/">Povratak</a>
     </section>
 
     {#if poruka}
@@ -198,10 +190,6 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-  }
-
-  .postavke.ceka {
-    opacity: 0.92;
   }
 
   .grupa {
@@ -267,11 +255,6 @@
     text-align: center;
   }
 
-  .odabir-gumb:disabled {
-    cursor: not-allowed;
-    opacity: 0.7;
-  }
-
   .odabir-gumb.odabran {
     background: var(--boja-cta-pozadina);
     border-color: var(--boja-cta-pozadina);
@@ -284,15 +267,6 @@
     align-items: center;
     gap: 12px;
     padding-top: 4px;
-  }
-
-  .pending-tekst {
-    margin: 0;
-    min-height: 48px;
-    display: inline-flex;
-    align-items: center;
-    color: var(--boja-tekst-sekundarni);
-    font-weight: 700;
   }
 
   .poruka {

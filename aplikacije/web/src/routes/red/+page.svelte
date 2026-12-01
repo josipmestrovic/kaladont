@@ -91,7 +91,8 @@
   const objasnjenjeLobbyja = 'Igra utječe na rang i mjesto na ljestvici.';
   /** #188: ista najava kao na /partija — flag + serverski sljedeciNaPotezuId. */
   const tekstNajavePrvog = $derived.by(() => {
-    if (countdown === null || prijelazNaPartiju) return null;
+    // Zadrži najavu i tijekom prijelaza (zamrznuti zadnji countdown prikaz).
+    if (countdown === null) return null;
     const igracId = igra.sljedeciNaPotezuId;
     if (!igracId) return null;
     if (!igracAktivanZaNajavu(igracId, igra.eliminacije.map((e) => e.igracId))) return null;
@@ -379,7 +380,7 @@
         clearInterval(odbrojavanjePartije);
         odbrojavanjePartije = null;
       }
-      countdown = null;
+      // Ne nullaj countdown — zadrži zadnji stabilni prikaz do montaže stola.
       igra.pocetakPartijeIso = null;
       pokreniPrijelazNaPartiju(igra.partijaId, 'red_runda_otvorena', deadlineIso);
     };
@@ -515,14 +516,12 @@
     </button>
     <button type="button" class="sporedni-gumb" onclick={odustani}>Izađi</button>
   </div>
-{:else if prijelazNaPartiju}
-  <h1 data-testid="red-prijelaz-partija" aria-live="polite">Ulazak u igru…</h1>
 {:else if countdown !== null}
-  <h1 aria-live="polite">Svi igrači su tu! Igra kreće za {countdown}…</h1>
+  <h1 data-testid="red-odbrojavanje" aria-live="polite">Svi igrači su tu! Igra kreće za {countdown}…</h1>
   {#if tekstNajavePrvog}
     <p class="najava-prvog-igraca" data-testid="najava-prvog-igraca" aria-live="polite">{tekstNajavePrvog}</p>
   {/if}
-{:else}
+{:else if !prijelazNaPartiju}
   <h1>Čekamo još {preostaloIgraca} {preostaloIgraca === 1 ? 'igrač' : 'igrača'}...</h1>
 {/if}
 
@@ -580,8 +579,6 @@
 </ul>
 
 {#if !prijelazNaPartiju && !greskaPrijelaza && countdown === null}
-  <button type="button" class="odustani-gumb" onclick={odustani}>Odustani</button>
-{:else if prijelazNaPartiju && !greskaPrijelaza}
   <button type="button" class="odustani-gumb" onclick={odustani}>Odustani</button>
 {/if}
 

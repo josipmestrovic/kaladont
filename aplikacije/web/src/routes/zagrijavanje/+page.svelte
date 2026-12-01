@@ -11,7 +11,6 @@
     stvoriPokretanjeTreninga,
     type TreningSocket,
   } from '$lib/trening-pokretanje.js';
-  import { NAZIVI_PROFILA_BOTA } from 'zajednicko';
 
   const igra = dohvatiStanjeIgre();
 
@@ -22,7 +21,6 @@
     return null;
   })());
   const trazeniProfil = $derived(parsajProfilIzQuery($page.url.searchParams.get('profil')));
-  const nazivProfila = $derived(NAZIVI_PROFILA_BOTA[trazeniProfil]);
 
   let poruka = $state<string | null>(null);
   let pokretanjeUTijeku = $state(false);
@@ -81,7 +79,11 @@
   <title>Zagrijavanje | Kaladont</title>
 </svelte:head>
 
-<main class="zagrijavanje" data-testid="zagrijavanje-pending">
+<main
+  class="zagrijavanje"
+  data-testid="zagrijavanje-pending"
+  aria-busy={pokretanjeUTijeku && !poruka}
+>
   {#if poruka}
     <h1>Zagrijavanje</h1>
     <p role="alert" data-testid="zagrijavanje-greska">{poruka}</p>
@@ -89,13 +91,6 @@
       <button type="button" class="primarni-gumb" onclick={zapocni}>Pokušaj ponovno</button>
       <a href="/" class="sporedni-gumb">Povratak na odabir igre</a>
     </div>
-  {:else}
-    <p class="pending-tekst" aria-live="polite">
-      Pripremamo trening · {nazivProfila}…
-    </p>
-    {#if pokretanjeUTijeku}
-      <a href="/" class="sporedni-gumb">Odustani</a>
-    {/if}
   {/if}
 </main>
 
@@ -107,20 +102,12 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-height: 48px;
   }
   h1 {
     margin: 0;
     font-size: var(--naslov-3);
     color: var(--boja-tekst-osnovni);
-  }
-  .pending-tekst {
-    margin: 0;
-    min-height: 48px;
-    display: flex;
-    align-items: center;
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-baza);
-    font-weight: 700;
   }
   .akcije {
     display: flex;

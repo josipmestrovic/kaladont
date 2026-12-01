@@ -505,10 +505,6 @@
       <p class="banner-info" role="status" data-testid="izazov-level-obavijest">{levelObavijest}</p>
     {/if}
 
-    {#if startUTijeku}
-      <p class="ucitavanje" role="status" data-testid="izazov-pokretanje">Pokretanje izazova…</p>
-    {/if}
-
     {#each karticePoFormatu as sekcija (sekcija.format)}
       <section
         class="format-sekcija"
@@ -534,13 +530,11 @@
               class:zakljucan={kartica.status === 'zakljucan'}
               class:zavrsen={kartica.status === 'zavrsen'}
               class:dostupan={kartica.status === 'dostupan'}
-              class:ceka={startUTijeku}
               role="button"
-              tabindex={startUTijeku ? -1 : 0}
+              tabindex="0"
               data-testid={`izazov-kartica-${kartica.id}`}
               data-status={kartica.status}
               aria-label={`Izazov ${kartica.redoslijedUFormatu}, ${statusAria(kartica.status)}`}
-              aria-disabled={startUTijeku}
               onclick={() => klikNaKarticu(kartica)}
               onkeydown={(e) => tipkaNaKartici(e, kartica)}
             >
@@ -828,10 +822,6 @@
   .kartica:focus-visible:not(:disabled) {
     border-color: var(--boja-isticanje-tekst);
     outline: none;
-  }
-
-  .kartica.ceka {
-    cursor: wait;
   }
 
   .kartica.zakljucan {

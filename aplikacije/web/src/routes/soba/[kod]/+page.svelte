@@ -32,6 +32,8 @@
   let obavijest = $state<string | null>(null);
   let kopirano = $state(false);
   let jeUPartiji = $state(false);
+  /** Interni lock nakon Započni — bez novog UI teksta do goto. */
+  let pokretanjeUTijeku = $state(false);
 
   const jeVlasnik = $derived(
     Boolean(stanjeSobe && stanjeSobe.vlasnikId === stanjeSobe.mojIgracId)
@@ -45,6 +47,7 @@
 
   function idiNaStol(partijaId: string, deadlineIso?: string) {
     if (!partijaId) return;
+    pokretanjeUTijeku = true;
     jeUPartiji = true;
     // Trajna soba ostaje u historyju — legitimni povratak u lobby (#208).
     idiNaPartiju(partijaId, {
@@ -66,6 +69,10 @@
       // nakon neuspjelog starta — emitirajStanje inače pregazi poruku.
       if (novoStanje.status === 'u_tijeku' || !bioUTijeku) {
         obavijest = null;
+      }
+      // Neuspješan start: lobby opet u čekanju — dopusti ponovni Započni.
+      if (novoStanje.status === 'cekanje' && bioUTijeku && !jeUPartiji) {
+        pokretanjeUTijeku = false;
       }
     };
 
@@ -96,6 +103,7 @@
       // bi preko „početna” zatvorio sobu za sve.
       if (stanjeSobe) {
         obavijest = p.poruka;
+        if (!jeUPartiji) pokretanjeUTijeku = false;
         return;
       }
       greska = p.poruka;
@@ -160,7 +168,8 @@
   }
 
   function pokreniIgru() {
-    if (!jeVlasnik) return;
+    if (!jeVlasnik || pokretanjeUTijeku || !mozePokrenuti) return;
+    pokretanjeUTijeku = true;
     const socket = dohvatiSocket();
     socket.emit('soba:pokreni');
   }

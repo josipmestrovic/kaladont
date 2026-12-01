@@ -45,46 +45,50 @@ async function oslobodiOdgodeniGoto(page: Page) {
   });
 }
 
-test('Trening: pending na /trening bez punog /zagrijavanje; odgođeni goto drži pending', async ({
-  page,
-}) => {
+test('Trening: setup ostaje do goto; bez pending teksta/Odustani', async ({ page }) => {
   const setup = await otvoriZagrijavanjeKorak1(page);
   await postaviOdgodeniGoto(page);
 
   await setup.getByTestId('trening-zapocni').click();
-  await expect(page.getByTestId('trening-pending')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('trening-odustani')).toBeVisible();
+  // Isti vizualni setup dok traje interni pending — bez flash međustanja.
+  await expect(page.getByTestId('trening-zapocni')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('trening-pending')).toHaveCount(0);
+  await expect(page.getByTestId('trening-odustani')).toHaveCount(0);
+  await expect(page.getByText(/Pripremamo trening/)).toHaveCount(0);
   await expect(page).toHaveURL(/\/trening$/);
   await expect(page).not.toHaveURL(/\/zagrijavanje/);
-  await expect(page.getByTestId('trening-zapocni')).toHaveCount(0);
 
   await oslobodiOdgodeniGoto(page);
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
   await expect(page.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
 });
 
-test('Legacy /zagrijavanje: kompaktan pending, bez punog međuekrana savjeta', async ({ page }) => {
+test('Legacy /zagrijavanje: tihi pending, bez međuekrana savjeta', async ({ page }) => {
   await page.goto('/zagrijavanje?pravila=klasicni&botovi=1&profil=iskusni');
   await expect(page.getByTestId('zagrijavanje-pending')).toBeVisible();
+  await expect(page.getByText(/Pripremamo trening/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Odustani' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Korisne informacije' })).toHaveCount(0);
   await expect(page.getByText(/Ovo je trening\. XP/)).toHaveCount(0);
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
 });
 
-test('Izazovi: pending kartice + odgođeni goto drži pokretanje', async ({ page }) => {
+test('Izazovi: kartice ostaju; bez Pokretanje bannera; odgođeni goto', async ({ page }) => {
   await page.goto('/izazovi');
   await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible({ timeout: 15_000 });
   await postaviOdgodeniGoto(page);
 
   await page.getByTestId('izazov-kartica-IZ-L1-DV-01').click();
-  await expect(page.getByTestId('izazov-pokretanje')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('izazov-pokretanje')).toHaveCount(0);
+  await expect(page.getByText(/Pokretanje izazova/)).toHaveCount(0);
+  await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible();
   await expect(page).toHaveURL(/\/izazovi/);
 
   await oslobodiOdgodeniGoto(page);
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
 });
 
-test('Brza igra: 3s countdown pa Ulazak u igru; odgođeni goto drži prijelaz', async ({ page }) => {
+test('Brza igra: 3s countdown zamrznut do goto; bez Ulazak u igru', async ({ page }) => {
   const mod = 'tri_igraca' as const;
   await page.goto('/red?mod=tri_igraca&pravila=klasicni');
   await expect(page.locator('.mjesta li.moje-sjedalo')).toHaveCount(1);
@@ -135,10 +139,15 @@ test('Brza igra: 3s countdown pa Ulazak u igru; odgođeni goto drži prijelaz', 
     ]);
   }, mod);
 
-  const naslov = page.getByRole('heading', { name: /Igra kreće za \d/ });
+  const naslov = page.getByTestId('red-odbrojavanje');
   await expect(naslov).toHaveText(/Igra kreće za 3/, { timeout: 2_000 });
-  await expect(page.getByTestId('red-prijelaz-partija')).toBeVisible({ timeout: 6_000 });
+  await expect(naslov).toHaveText(/Igra kreće za 1/, { timeout: 5_000 });
+  // Nakon isteka: zamrznuti countdown, ne Ulazak / Čekamo / Odustani.
+  await expect(page.getByTestId('red-prijelaz-partija')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /Ulazak u igru/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /Čekamo još/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Odustani' })).toHaveCount(0);
+  await expect(naslov).toBeVisible();
 
   await oslobodiOdgodeniGoto(page);
   await expect(page).toHaveURL(/\/partija\/test-prijelaz-red-odgoda$/, { timeout: 10_000 });
@@ -161,11 +170,12 @@ test('Privatna soba: host i gost vide stabilni pocetno-odbrojavanje shell', asyn
     await expect(gost.getByText(/Prijavljeni igrači \(2 \/ 8\)/)).toBeVisible();
 
     await vlasnik.getByRole('button', { name: 'Započni igru' }).click();
+    // Lobby ostaje bez Ulazak međustanja do goto.
+    await expect(vlasnik.getByRole('heading', { name: /Ulazak u igru/ })).toHaveCount(0);
 
     await expect(vlasnik).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
     await expect(gost).toHaveURL(vlasnik.url(), { timeout: 20_000 });
 
-    // Shell Client Ready — bez širenja na gameplay protokol u ovom testu.
     await expect(vlasnik.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
     await expect(gost.getByTestId('pocetno-odbrojavanje')).toBeVisible({ timeout: 15_000 });
   } finally {
