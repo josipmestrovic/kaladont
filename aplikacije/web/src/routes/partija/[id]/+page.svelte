@@ -2211,11 +2211,17 @@
   });
 
   $effect(() => {
-    // Countdown: zaključani rok / zavrsniPrijelaz; kraj smije ući u effect (inject / kasni
-    // settlement) ali ne restarta rok — odaberiDeadline preferira zaključani.
+    // Countdown iz zavrsniPrijelaz / zaključani rok. Kraj:
+    // - reactive samo kad countdown još nije zaključan (E2E inject / sam kraj);
+    // - inače untrack — interval već polla otkrijRezultate; reactive kraj bi
+    //   cancel+rebuild sidra/3-2-1 i hitchao audio.
     const prijelaz = stanje.zavrsniPrijelaz;
     const zakljucani = stanje.zakljucaniPrikazRezultataOdIso;
-    const krajPartijaId = stanje.kraj?.partijaId ?? null;
+    const countdownZakljucan = Boolean(prijelaz || zakljucani);
+    const krajZaUlaz = countdownZakljucan
+      ? untrack(() => stanje.kraj)
+      : stanje.kraj;
+    const krajPartijaId = krajZaUlaz?.partijaId ?? null;
     const partijaIdZaRez = prijelaz?.partijaId ?? krajPartijaId ?? null;
     if (!partijaIdZaRez && !zakljucani) return;
     const aktivnaPartijaId = partijaIdZaRez ?? stanje.partijaId;
@@ -2244,7 +2250,8 @@
     const serverskiDeadlineIso = odaberiDeadlineRezultata({
       zakljucaniDeadlineIso: zakljucani,
       prikazRezultataOdIso: prijelaz?.prikazRezultataOdIso ?? null,
-      resultsVisibleAtIso: stanje.kraj?.prikazRezultataOdIso ?? null,
+      // Krajov rok samo kao fallback ulaza; ne subscribe na kraj tijekom zaključanog countdowna.
+      resultsVisibleAtIso: untrack(() => stanje.kraj?.prikazRezultataOdIso ?? null),
     });
     const maxSekRezultata = Math.max(1, Math.ceil(odgodaRezultataMs / 1000));
 
