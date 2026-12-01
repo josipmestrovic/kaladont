@@ -33,6 +33,7 @@
   import { inicijalizirajFontPostavku } from '$lib/postavke-fonta.js';
   import { inicijalizirajTemu } from '$lib/postavke-teme.js';
   import { inicijalizirajDijagnostikuOdbrojavanja } from '$lib/dijagnostika-odbrojavanja.js';
+  import { inicijalizirajDijagnostikuMobilnogFokusa } from '$lib/dijagnostika-mobilni-fokus.js';
   import {
     animiranaPozadinaUkljucena,
     inicijalizirajAnimacijuPozadine,
@@ -239,6 +240,7 @@
     inicijalizirajGlas();
     inicijalizirajAudio();
     inicijalizirajDijagnostikuOdbrojavanja({ okruzenje: data.okruzenje });
+    inicijalizirajDijagnostikuMobilnogFokusa({ okruzenje: data.okruzenje });
 
     let zaustaviEvidenciju = () => {};
     let zaustaviObavijesti = () => {};
