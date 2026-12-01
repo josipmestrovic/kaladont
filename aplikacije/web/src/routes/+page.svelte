@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { BROJ_AKTIVNIH_IZAZOVA } from 'zajednicko';
@@ -7,6 +7,7 @@
   import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
+  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
   import {
     defaultOpisIzazova,
     type PrikazIzazovaKartice,
@@ -154,6 +155,65 @@
   }
 
   let igrajQueryPotrosen = false;
+  let profilRedEl: HTMLDivElement | undefined = $state();
+  let glavnaNavEl: HTMLElement | undefined = $state();
+  let sporedniRedEl: HTMLDivElement | undefined = $state();
+  let brzePostavkeEl: HTMLDivElement | undefined = $state();
+  let ocistiUlaze: Array<() => void> = [];
+  let ulazPotrosen = false;
+
+  function ocistiSveUlaze() {
+    for (const ocisti of ocistiUlaze) ocisti();
+    ocistiUlaze = [];
+  }
+
+  async function pokreniUlazNaslovnice() {
+    if (ulazPotrosen) return;
+    ulazPotrosen = true;
+    await tick();
+    ocistiSveUlaze();
+
+    if (profilRedEl) {
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(profilRedEl, {
+          klasa: 'animacija-fade',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+
+    const kartice = glavnaNavEl?.querySelectorAll<HTMLElement>(':scope > .navigacijska-stavka');
+    kartice?.forEach((kartica, indeks) => {
+      kartica.style.setProperty('--anim-indeks', String(indeks));
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(kartica, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    });
+
+    if (sporedniRedEl) {
+      sporedniRedEl.style.setProperty('--anim-indeks', '4');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(sporedniRedEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+
+    if (brzePostavkeEl && window.matchMedia('(min-width: 700px)').matches) {
+      brzePostavkeEl.style.setProperty('--anim-indeks', '4');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(brzePostavkeEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+  }
+
   function pokreniIgrajQueryAkoTreba() {
     if (igrajQueryPotrosen) return;
     if ($page.url.pathname !== '/') return;
@@ -168,8 +228,14 @@
     if (from && from.url.pathname !== '/') {
       void osvjeziNaslovnicu({ forsaj: true });
     }
+    // Hard load / SSR hydrate: bez ulaza. Client-nav remount: jedan fade.
+    if (from) void pokreniUlazNaslovnice();
     // ?igraj=1 i nakon klijentske navigacije na naslovnicu.
     pokreniIgrajQueryAkoTreba();
+  });
+
+  onDestroy(() => {
+    ocistiSveUlaze();
   });
 
   onMount(() => {
@@ -213,10 +279,10 @@
 <main class="landing">
   <section class="izbornik" aria-labelledby="naslov-kaladont">
     <div class="navigacijski-blok">
-      <div class="profil-red">
+      <div class="profil-red" bind:this={profilRedEl}>
         <NaslovnicaNapredak />
       </div>
-      <nav class="glavna-navigacija" aria-label="Glavna navigacija">
+      <nav class="glavna-navigacija" aria-label="Glavna navigacija" bind:this={glavnaNavEl}>
         <button
           type="button"
           class="navigacijska-stavka primarna"
@@ -359,11 +425,11 @@
         </a>
       </nav>
 
-      <div class="sporedni-red">
+      <div class="sporedni-red" bind:this={sporedniRedEl}>
         <nav class="sporedna-navigacija" aria-label="Napredak i pomoć">
           <a
             href="/misije"
-            class="sporedni-precac"
+            class="sporedni-precac animacija-pritisak"
             data-testid="naslovnica-misije"
             aria-label={`Misije, ${misijeAria}`}
             onclick={() =>
@@ -389,7 +455,7 @@
           </a>
           <a
             href="/profil#rijeci"
-            class="sporedni-precac"
+            class="sporedni-precac animacija-pritisak"
             data-testid="naslovnica-kolekcija"
             aria-label={kolekcijaAria}
             onclick={() =>
@@ -412,7 +478,7 @@
           </a>
           <a
             href="/profil#dostignuca"
-            class="sporedni-precac"
+            class="sporedni-precac animacija-pritisak"
             data-testid="naslovnica-dostignuca"
             aria-label={`Dostignuća, ${dostignucaAria}`}
             title={dostignucaTooltip}
@@ -437,7 +503,7 @@
         </nav>
       </div>
 
-      <div class="brze-postavke-blok">
+      <div class="brze-postavke-blok" bind:this={brzePostavkeEl}>
         <BrzePostavke />
       </div>
     </div>
@@ -583,7 +649,10 @@
     font: inherit;
     text-decoration: none;
     cursor: pointer;
-    transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    transition:
+      transform var(--anim-trajanje-slide) ease,
+      border-color var(--anim-trajanje-slide) ease,
+      box-shadow var(--anim-trajanje-slide) ease;
   }
 
   .stavka-sadrzaj {
@@ -737,7 +806,7 @@
     font-weight: 500;
     line-height: 1;
     pointer-events: none;
-    transition: transform 180ms ease;
+    transition: transform var(--anim-trajanje-slide) ease;
   }
 
   .navigacijska-stavka.primarna {
@@ -815,13 +884,17 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .navigacijska-stavka:hover {
+    /* Lift/strelica samo uz UI motion; boja/obrub ostaju. */
+    :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover {
       transform: translateY(-2px);
+    }
+
+    .navigacijska-stavka:hover {
       border-color: color-mix(in srgb, var(--boja-mint) 55%, var(--boja-plocica-obrub));
       box-shadow: var(--sjena-stavke-hover);
     }
 
-    .navigacijska-stavka:hover .strelica {
+    :global(html:not([data-animacije-sucelja='iskljucene'])) .navigacijska-stavka:hover .strelica {
       transform: translateX(3px);
     }
 
@@ -892,7 +965,10 @@
     line-height: 1.25;
     text-align: center;
     text-decoration: none;
-    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+    transition:
+      background-color var(--anim-trajanje-slide) ease,
+      border-color var(--anim-trajanje-slide) ease,
+      color var(--anim-trajanje-slide) ease;
   }
 
   :global(html[data-tema='svijetla']) .sporedni-precac {
@@ -1387,9 +1463,20 @@
       transition: none;
     }
 
+    .navigacijska-stavka:hover,
     .navigacijska-stavka:hover .strelica {
       transform: none;
     }
+  }
+
+  :global(html[data-animacije-sucelja='iskljucene']) .navigacijska-stavka {
+    transition:
+      border-color var(--anim-trajanje-slide) ease,
+      box-shadow var(--anim-trajanje-slide) ease;
+  }
+
+  :global(html[data-animacije-sucelja='iskljucene']) .strelica {
+    transition: none;
   }
 
   :global(html[data-tema='svijetla']) .landing {

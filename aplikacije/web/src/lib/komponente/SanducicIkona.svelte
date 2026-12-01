@@ -17,7 +17,7 @@
 
 <a
   href="/obavijesti"
-  class="sanducic-ikona animacija-pritisak"
+  class="sanducic-ikona animacija-pritisak animacija-pritisak--unutarnji"
   aria-label={aria}
   style={`--sanducic-velicina: ${velicina}px`}
 >

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import type {
     AgregatLevelaIzazovaDto,
@@ -20,6 +20,7 @@
     NAZIVI_LEVELA_IZAZOVA,
     PRAG_DUGE_RIJECI_IZAZOVA,
   } from 'zajednicko';
+  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
@@ -91,6 +92,14 @@
   let zakljucanPopup = $state<string | null>(null);
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
+  let naslovEl: HTMLElement | undefined = $state();
+  let metaEl: HTMLElement | undefined = $state();
+  let levelTaboviEl: HTMLElement | undefined = $state();
+  let katalogSadrzajEl: HTMLElement | undefined = $state();
+  let zakljucanDijalogEl: HTMLElement | undefined = $state();
+  let ocistiUlaze: Array<() => void> = [];
+  let naslovUlazPotrosen = false;
+  let katalogUlazPotrosen = false;
 
   const aktivni = $derived(odgovor?.napredak.aktivniPokusaj ?? null);
   const omogucen = $derived(odgovor?.omogucen === true);
@@ -121,12 +130,92 @@
     });
   })());
 
+  function ocistiSveUlaze() {
+    for (const ocisti of ocistiUlaze) ocisti();
+    ocistiUlaze = [];
+  }
+
+  async function pokreniUlazNaslova() {
+    if (naslovUlazPotrosen || !naslovEl) return;
+    naslovUlazPotrosen = true;
+    await tick();
+    if (!naslovEl) return;
+    ocistiUlaze.push(
+      pokreniJednokratniUlaz(naslovEl, {
+        klasa: 'animacija-ulaz',
+        imeAnimacije: 'animacija-ulaz-kf',
+      }),
+    );
+  }
+
+  async function pokreniUlazKataloga() {
+    await tick();
+    if (metaEl) {
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(metaEl, {
+          klasa: 'animacija-fade',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+    if (levelTaboviEl) {
+      levelTaboviEl.style.setProperty('--anim-indeks', '1');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(levelTaboviEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+    const kartice = katalogSadrzajEl?.querySelectorAll<HTMLElement>('.kartica');
+    kartice?.forEach((kartica, indeks) => {
+      if (indeks >= 5) return;
+      kartica.style.setProperty('--anim-indeks', String(indeks));
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(kartica, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    });
+  }
+
+  async function pokreniUlazLevelSadrzaja() {
+    await tick();
+    if (!katalogSadrzajEl) return;
+    ocistiUlaze.push(
+      pokreniJednokratniUlaz(katalogSadrzajEl, {
+        klasa: 'animacija-fade',
+        imeAnimacije: 'animacija-fade-kf',
+      }),
+    );
+  }
+
+  async function pokreniUlazZakljucanog() {
+    await tick();
+    if (!zakljucanDijalogEl) return;
+    ocistiUlaze.push(
+      pokreniJednokratniUlaz(zakljucanDijalogEl, {
+        klasa: 'animacija-slide',
+        imeAnimacije: 'animacija-slide-kf',
+      }),
+    );
+  }
+
   async function ucitaj() {
     ucitava = true;
     greska = null;
     try {
       odgovor = await dohvatiKatalogIzazova();
       primijeniLevelIzUrl(odgovor.napredak.leveli);
+      if (!katalogUlazPotrosen) {
+        katalogUlazPotrosen = true;
+        const autoStart = $page.url.searchParams.get('zapocni');
+        const imaResume = Boolean(odgovor.napredak.aktivniPokusaj?.partijaId);
+        if (!autoStart && !imaResume) {
+          void pokreniUlazKataloga();
+        }
+      }
     } catch (e) {
       greska =
         e instanceof ApiGreska
@@ -176,9 +265,11 @@
   function odaberiLevel(level: LevelIzazova) {
     if (!odgovor) return;
     if (!levelJeOtkljucan(level, odgovor.napredak.leveli)) return;
+    const promijenjen = odabraniLevel !== level;
     odabraniLevel = level;
     levelObavijest = null;
     sinkronizirajUrl(level, false);
+    if (promijenjen) void pokreniUlazLevelSadrzaja();
   }
 
   function statusAria(status: StavkaKatalogaIzazovaDto['status']): string {
@@ -229,6 +320,7 @@
     if (startUTijeku) return;
     if (kartica.status === 'zakljucan') {
       zakljucanPopup = tekstRazlogaZakljucavanja(kartica.razlogZakljucavanja);
+      void pokreniUlazZakljucanog();
       return;
     }
     zapocni(kartica.id);
@@ -317,6 +409,11 @@
     idiNaPartijuIzazova(aktivni.partijaId, 'izazov_nastavi');
   }
 
+  afterNavigate(({ from, to }) => {
+    if (!from || !to || to.url.pathname !== '/izazovi') return;
+    void pokreniUlazNaslova();
+  });
+
   onMount(() => {
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
@@ -388,6 +485,7 @@
   });
 
   onDestroy(() => {
+    ocistiSveUlaze();
     if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
     timeoutPotvrde = null;
     if (pollTimer) clearInterval(pollTimer);
@@ -406,7 +504,7 @@
 </svelte:head>
 
 <main class="izazovi-stranica">
-  <header class="naslov">
+  <header class="naslov" bind:this={naslovEl}>
     <h1 class="page-title">Izazovi</h1>
     <p class="podnaslov">Pobijedi izazove i otključaj nove razine. Pobjeda protiv botova donosi XP (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota), neovisno o posebnom uvjetu.</p>
   </header>
@@ -424,9 +522,9 @@
         {#if aktivni.status === 'rezerviran'}(priprema…){:else}(u tijeku){/if}
       </p>
       {#if aktivni.partijaId}
-        <button type="button" class="primarni-gumb" onclick={nastaviAktivni}>Nastavi</button>
+        <button type="button" class="primarni-gumb animacija-pritisak" onclick={nastaviAktivni}>Nastavi</button>
       {:else}
-        <button type="button" class="sporedni-gumb" onclick={() => ucitaj()}>Osvježi</button>
+        <button type="button" class="sporedni-gumb animacija-pritisak" onclick={() => ucitaj()}>Osvježi</button>
       {/if}
     </div>
   {/if}
@@ -450,11 +548,12 @@
         aria-modal="true"
         aria-labelledby="izazov-zakljucan-naslov"
         tabindex="-1"
+        bind:this={zakljucanDijalogEl}
         onclick={(e) => e.stopPropagation()}
       >
         <h2 id="izazov-zakljucan-naslov">Zaključano</h2>
         <p>{zakljucanPopup}</p>
-        <button type="button" class="primarni-gumb" onclick={zatvoriZakljucanPopup}>U redu</button>
+        <button type="button" class="primarni-gumb animacija-pritisak" onclick={zatvoriZakljucanPopup}>U redu</button>
       </div>
     </div>
   {/if}
@@ -463,9 +562,9 @@
     <p class="ucitavanje" role="status">Učitavanje izazova…</p>
   {:else if greska && !odgovor}
     <p class="greska" role="alert">{greska}</p>
-    <button type="button" class="primarni-gumb" onclick={() => ucitaj()}>Pokušaj ponovno</button>
+    <button type="button" class="primarni-gumb animacija-pritisak" onclick={() => ucitaj()}>Pokušaj ponovno</button>
   {:else if odgovor}
-    <section class="meta-blok" aria-label="Napredak izazova" data-testid="izazov-meta">
+    <section class="meta-blok" aria-label="Napredak izazova" data-testid="izazov-meta" bind:this={metaEl}>
       <div class="meta-napredak">
         <p class="meta-napredak-naslov">Napredak</p>
         <p class="meta-napredak-broj" data-testid="izazov-ukupni-napredak">
@@ -484,12 +583,13 @@
       </div>
     </section>
 
-    <nav class="pogled-tabovi" aria-label="Leveli izazova" data-testid="izazov-level-tabovi">
+    <nav class="pogled-tabovi" aria-label="Leveli izazova" data-testid="izazov-level-tabovi" bind:this={levelTaboviEl}>
       {#each leveli as L (L.level)}
         <button
           type="button"
           class:aktivan={L.level === odabraniLevel}
           class:zakljucan={L.status === 'zakljucan'}
+          class:animacija-pritisak={L.status !== 'zakljucan'}
           data-testid={`izazov-level-${L.level}`}
           aria-pressed={L.level === odabraniLevel}
           disabled={L.status === 'zakljucan'}
@@ -505,6 +605,7 @@
       <p class="banner-info" role="status" data-testid="izazov-level-obavijest">{levelObavijest}</p>
     {/if}
 
+    <div class="katalog-sadrzaj" bind:this={katalogSadrzajEl}>
     {#each karticePoFormatu as sekcija (sekcija.format)}
       <section
         class="format-sekcija"
@@ -580,9 +681,10 @@
         </div>
       </section>
     {/each}
+    </div>
   {/if}
 
-  <p class="povratak"><a href="/">← Povratak na naslovnu</a></p>
+  <p class="povratak"><a href="/" class="animacija-pritisak">← Povratak na naslovnu</a></p>
 </main>
 
 <style>
@@ -635,7 +737,17 @@
     border-radius: inherit;
     background: var(--boja-zuta-krema);
     min-width: 0;
-    transition: width 0.25s ease;
+    transition: width var(--anim-trajanje-standard) ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .meta-traka-ispuna {
+      transition: none;
+    }
+  }
+
+  :global(html[data-animacije-sucelja='iskljucene']) .meta-traka-ispuna {
+    transition: none;
   }
 
   .banner-info,

@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { dohvatiSocket } from '$lib/socket.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
+  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
+  import { obradiClanDiff } from '$lib/animacije/lobby-clan-diff.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import { ZADANI_PRAVILNIK, type PocetakPartije, type StanjePrivatneSobe, type VrstaRijeci } from 'zajednicko';
@@ -39,6 +41,14 @@
   let greskaPrijelaza = $state<string | null>(null);
   /** Izađi u tijeku — ne briši recovery lock dok goto ne uspije. */
   let izlazakUTijeku = $state(false);
+  let zaglavljeEl: HTMLElement | undefined = $state();
+  let clanoviSekcijaEl: HTMLElement | undefined = $state();
+  let pravilaSekcijaEl: HTMLElement | undefined = $state();
+  let clanoviListaEl: HTMLElement | undefined = $state();
+  let ocistiUlaze: Array<() => void> = [];
+  let lobbyUlazPotrosen = false;
+  /** Vizualni baseline članova — odvojen od stanjeSobe. */
+  let clanBaseline: Set<string> | null = null;
 
   const jeVlasnik = $derived(
     Boolean(stanjeSobe && stanjeSobe.vlasnikId === stanjeSobe.mojIgracId)
@@ -50,8 +60,70 @@
     Boolean(stanjeSobe && stanjeSobe.clanovi.length >= 2 && !imaOdspojenogClana)
   );
 
+  function ocistiSveUlaze() {
+    for (const ocisti of ocistiUlaze) ocisti();
+    ocistiUlaze = [];
+  }
+
+  function resetirajVizualniLobby() {
+    clanBaseline = null;
+    lobbyUlazPotrosen = false;
+    ocistiSveUlaze();
+  }
+
+  async function pokreniUlazLobbyja() {
+    if (lobbyUlazPotrosen) return;
+    lobbyUlazPotrosen = true;
+    await tick();
+    if (zaglavljeEl) {
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(zaglavljeEl, {
+          klasa: 'animacija-fade',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+    if (clanoviSekcijaEl) {
+      clanoviSekcijaEl.style.setProperty('--anim-indeks', '1');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(clanoviSekcijaEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+    if (pravilaSekcijaEl) {
+      pravilaSekcijaEl.style.setProperty('--anim-indeks', '2');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(pravilaSekcijaEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+  }
+
+  async function animirajNoveClanove(noviIds: string[]) {
+    if (noviIds.length === 0) return;
+    await tick();
+    const limit = Math.min(noviIds.length, 4);
+    for (let i = 0; i < limit; i += 1) {
+      const id = noviIds[i]!;
+      const el = clanoviListaEl?.querySelector<HTMLElement>(`[data-igrac-id="${CSS.escape(id)}"]`);
+      if (!el) continue;
+      el.style.setProperty('--anim-indeks', String(i));
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(el, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+  }
+
   function idiNaStol(partijaId: string, deadlineIso?: string) {
     if (!partijaId) return;
+    ocistiSveUlaze();
     pokretanjeUTijeku = true;
     jeUPartiji = true;
     dodijeljenaPartijaId = partijaId;
@@ -97,6 +169,7 @@
 
     const naStanjeSobe = (novoStanje: StanjePrivatneSobe) => {
       const bioUTijeku = stanjeSobe?.status === 'u_tijeku';
+      const bioBezStanja = stanjeSobe === null;
       stanjeSobe = novoStanje;
       greska = null;
       // Soft grešku (npr. UPIS_PARTIJE_NEUSPJEO) ne briši kad se lobby vraća u čekanje
@@ -124,6 +197,22 @@
         dodijeljenaPartijaId = null;
         greskaPrijelaza = null;
         izlazakUTijeku = false;
+        // Novi ciklus čekanja nakon partije — nova baseline bez join animacije svih.
+        clanBaseline = null;
+        lobbyUlazPotrosen = false;
+      }
+
+      if (novoStanje.status === 'cekanje') {
+        const diff = obradiClanDiff(
+          clanBaseline,
+          novoStanje.clanovi.map((clan) => clan.igracId),
+        );
+        clanBaseline = diff.baseline;
+        if (diff.jePrviSnapshot || bioBezStanja) {
+          void pokreniUlazLobbyja();
+        } else if (diff.noviIds.length > 0) {
+          void animirajNoveClanove(diff.noviIds);
+        }
       }
     };
 
@@ -140,6 +229,7 @@
         p.kod === 'SOBA_U_TIJEKU'
       ) {
         stanjeSobe = null;
+        resetirajVizualniLobby();
         obavijest = null;
         greska = p.poruka;
         return;
@@ -168,11 +258,13 @@
     const naVlasnikNapustio = () => {
       greska = 'Vlasnik je napustio sobu. Soba je zatvorena.';
       stanjeSobe = null;
+      resetirajVizualniLobby();
     };
 
     const naIzbacen = () => {
       greska = 'Vlasnik te je izbacio iz sobe.';
       stanjeSobe = null;
+      resetirajVizualniLobby();
     };
 
     const udjiUSobu = () => {
@@ -200,6 +292,7 @@
   });
 
   onDestroy(() => {
+    ocistiSveUlaze();
     // Leave samo na unmount kad ne idemo u partiju (Izađi / obični izlaz / recovery).
     // Mid-goto drži jeUPartiji pa ne emitira; uspješan idiNaPartiju također.
     if (!jeUPartiji) {
@@ -245,24 +338,28 @@
       <a href="/" class="spremnik-link">Vrati se na početnu</a>
     </div>
   {:else if stanjeSobe}
-    <header class="zaglavlje-cekaonice">
+    <header class="zaglavlje-cekaonice" bind:this={zaglavljeEl}>
       <div>
         <span class="oznaka-koda">Kod sobe: <strong>{kodSobe}</strong></span>
         <h1 class="page-title">Privatna čekaonica</h1>
       </div>
 
-      <button type="button" class="kopiraj-gumb" onclick={kopirajLink}>
+      <button type="button" class="kopiraj-gumb animacija-pritisak" onclick={kopirajLink}>
         {kopirano ? '✓ Link je kopiran!' : '🔗 Kopiraj link za poziv'}
       </button>
     </header>
 
     <div class="mrezica-cekaonice">
-      <section class="kartica clanovi-sekcija">
+      <section class="kartica clanovi-sekcija" bind:this={clanoviSekcijaEl}>
         <h2>Prijavljeni igrači ({stanjeSobe.clanovi.length} / 8)</h2>
 
-        <div class="clanovi-lista">
+        <div class="clanovi-lista" bind:this={clanoviListaEl}>
           {#each stanjeSobe.clanovi as clan (clan.igracId)}
-            <div class="clan-redak" class:clan-odspojen={clan.privremenoOdspojen}>
+            <div
+              class="clan-redak"
+              class:clan-odspojen={clan.privremenoOdspojen}
+              data-igrac-id={clan.igracId}
+            >
               <Avatar avatarId={clan.avatarId} avatarConfig={clan.avatarConfig} avatarSlikaHash={clan.avatarSlikaHash} rang={clan.rang} gost={clan.jeGost} velicina={48} />
               <div class="clan-info">
                 <span class="clan-ime">{clan.nadimak}</span>
@@ -282,7 +379,7 @@
                 {#if jeVlasnik && !clan.jeVlasnik && stanjeSobe.status === 'cekanje'}
                   <button
                     type="button"
-                    class="izbaci-gumb"
+                    class="izbaci-gumb animacija-pritisak"
                     onclick={() => izbaciClana(clan.igracId)}
                   >
                     Izbaci
@@ -301,7 +398,7 @@
             <div class="akcije-prijelaza">
               <button
                 type="button"
-                class="glavni-gumb"
+                class="glavni-gumb animacija-pritisak"
                 data-testid="soba-nastavi-partiju"
                 disabled={izlazakUTijeku}
                 onclick={nastaviDodijeljenuPartiju}
@@ -310,7 +407,7 @@
               </button>
               <button
                 type="button"
-                class="sporedni-gumb"
+                class="sporedni-gumb animacija-pritisak"
                 data-testid="soba-izadji-prijelaz"
                 disabled={izlazakUTijeku}
                 onclick={izadjiIzLobbyja}
@@ -325,7 +422,7 @@
             {#if jeVlasnik}
               <button
                 type="button"
-                class="glavni-gumb"
+                class="glavni-gumb animacija-pritisak"
                 disabled={!mozePokrenuti || pokretanjeUTijeku}
                 onclick={pokreniIgru}
               >
@@ -342,7 +439,7 @@
         </div>
       </section>
 
-      <section class="kartica pravila-sekcija">
+      <section class="kartica pravila-sekcija" bind:this={pravilaSekcijaEl}>
           <h2>🏆 Ljestvica sobe</h2>
           <table class="ljestvica-tablica tablica-mobilni-retci">
             <thead>

@@ -17,4 +17,45 @@ describe('animacija-pritisak CSS ugovor', () => {
     expect(css).not.toMatch(/transform:\s*none\s*!important/);
     expect(css).not.toMatch(/opacity:\s*1\s*!important/);
   });
+
+  it('gasi transition na press kontrolama pri motion-off i reduced motion', () => {
+    expect(css).toMatch(
+      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-pritisak[\s\S]*?transition:\s*none/,
+    );
+    expect(css).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.animacija-pritisak[\s\S]*?transition:\s*none/,
+    );
+  });
+
+  it('podržava unutarnji press sloj bez scalea na hitboxu', () => {
+    expect(css).toMatch(/\.animacija-pritisak--unutarnji/);
+    expect(css).toMatch(
+      /\.animacija-pritisak:not\(\.animacija-pritisak--unutarnji\):not\(:disabled\)/,
+    );
+  });
+});
+
+describe('animacija-fade CSS ugovor', () => {
+  it('definira opacity-only fade i fade-stagger s capom', () => {
+    expect(css).toMatch(/@keyframes animacija-fade-kf/);
+    expect(css).toMatch(/\.animacija-fade\s*\{/);
+    expect(css).toMatch(/\.animacija-fade-stagger\s*\{/);
+    expect(css).toMatch(/animation-delay:\s*min\(/);
+    expect(css).toMatch(/var\(--anim-stagger-max\)/);
+  });
+
+  it('fade keyframes nemaju transform', () => {
+    const fadeBlok = css.match(/@keyframes animacija-fade-kf\s*\{[\s\S]*?\n\}/);
+    expect(fadeBlok?.[0]).toBeTruthy();
+    expect(fadeBlok?.[0]).not.toMatch(/transform/);
+  });
+
+  it('uključuje fade u kill switch', () => {
+    expect(css).toMatch(
+      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-fade/,
+    );
+    expect(css).toMatch(
+      /html\[data-animacije-sucelja='iskljucene'\]\s*\.animacija-fade-stagger/,
+    );
+  });
 });

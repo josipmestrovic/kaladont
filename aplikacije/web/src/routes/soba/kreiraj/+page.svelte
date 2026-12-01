@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import {
     Check,
@@ -15,6 +15,7 @@
     REDOSLIJED_PRAVILNIKA,
     TEKSTOVI_PRAVILNIKA,
   } from '$lib/igraj-rute.js';
+  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
   import {
     SVE_VRSTE_RIJECI,
     jePoznatiPravilnik,
@@ -61,6 +62,13 @@
   let timeoutOdgovora: ReturnType<typeof setTimeout> | null = null;
   /** Lokalna zaštita od ponovljenog `soba:stvorena` za istu potvrdu. */
   let umamiKreiranaKod: string | null = null;
+  let uvodEl: HTMLElement | undefined = $state();
+  let pravilaEl: HTMLElement | undefined = $state();
+  let postavkeEl: HTMLElement | undefined = $state();
+  let vrsteEl: HTMLElement | undefined = $state();
+  let sazetakEl: HTMLElement | undefined = $state();
+  let ocistiUlaze: Array<() => void> = [];
+  let ulazPotrosen = false;
 
   function ocistiTimeoutOdgovora() {
     if (timeoutOdgovora) {
@@ -106,6 +114,54 @@
     odabraneVrste = novi;
   }
 
+  function ocistiSveUlaze() {
+    for (const ocisti of ocistiUlaze) ocisti();
+    ocistiUlaze = [];
+  }
+
+  async function pokreniUlazKreiraj() {
+    if (ulazPotrosen) return;
+    ulazPotrosen = true;
+    await tick();
+    ocistiSveUlaze();
+
+    const blokovi: Array<{ el: HTMLElement | undefined; indeks: number }> = [
+      { el: uvodEl, indeks: 0 },
+      { el: pravilaEl, indeks: 1 },
+      { el: postavkeEl, indeks: 2 },
+      { el: vrsteEl, indeks: 3 },
+    ];
+
+    // Na uskom ekranu niže grupe ostaju statične.
+    const sirokEkran = window.matchMedia('(min-width: 700px)').matches;
+    if (sirokEkran) blokovi.push({ el: sazetakEl, indeks: 4 });
+
+    for (const { el, indeks } of blokovi) {
+      if (!el) continue;
+      if (indeks === 0) {
+        ocistiUlaze.push(
+          pokreniJednokratniUlaz(el, {
+            klasa: 'animacija-fade',
+            imeAnimacije: 'animacija-fade-kf',
+          }),
+        );
+        continue;
+      }
+      el.style.setProperty('--anim-indeks', String(indeks));
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(el, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+  }
+
+  afterNavigate(({ from, to }) => {
+    if (!from || !to || to.url.pathname !== '/soba/kreiraj') return;
+    void pokreniUlazKreiraj();
+  });
+
   onMount(() => {
     const socket = dohvatiSocket();
 
@@ -139,6 +195,7 @@
   });
 
   onDestroy(() => {
+    ocistiSveUlaze();
     ocistiTimeoutOdgovora();
   });
 
@@ -173,7 +230,7 @@
 </svelte:head>
 
 <main class="kreiraj-sobu">
-  <header class="uvod">
+  <header class="uvod" bind:this={uvodEl}>
     <h1 class="page-title">Nova privatna soba</h1>
     <p class="podnaslov">
       Odaberi pravila i pozovi do 8 igrača. Poveznicu za pozivanje dobit ćeš nakon stvaranja sobe.
@@ -181,7 +238,7 @@
   </header>
 
   <form onsubmit={stvoriSobu}>
-    <section class="grupa" aria-labelledby="naslov-pravila">
+    <section class="grupa" aria-labelledby="naslov-pravila" bind:this={pravilaEl}>
       <div class="grupa-glava">
         <span class="grupa-ikona" aria-hidden="true">
           <Crown size={22} strokeWidth={2.2} />
@@ -193,7 +250,7 @@
         {#each REDOSLIJED_PRAVILNIKA as p (p)}
           <button
             type="button"
-            class="odabir-gumb"
+            class="odabir-gumb animacija-pritisak"
             class:odabran={pravilnik === p}
             role="radio"
             aria-checked={pravilnik === p}
@@ -212,7 +269,7 @@
       </div>
     </section>
 
-    <section class="grupa" aria-labelledby="naslov-postavke">
+    <section class="grupa" aria-labelledby="naslov-postavke" bind:this={postavkeEl}>
       <div class="grupa-glava">
         <span class="grupa-ikona" aria-hidden="true">
           <Timer size={22} strokeWidth={2.2} />
@@ -247,7 +304,7 @@
           {#each OPCIJE_TAJMERA as opcija (opcija.sek)}
             <button
               type="button"
-              class="odabir-gumb"
+              class="odabir-gumb animacija-pritisak"
               class:odabran={trajanjePotezaSek === opcija.sek}
               role="radio"
               aria-checked={trajanjePotezaSek === opcija.sek}
@@ -263,7 +320,7 @@
       </div>
     </section>
 
-    <section class="grupa" aria-labelledby="naslov-vrste">
+    <section class="grupa" aria-labelledby="naslov-vrste" bind:this={vrsteEl}>
       <div class="grupa-glava">
         <span class="grupa-ikona grupa-ikona--slova" aria-hidden="true">
           <span>A</span><span>B</span>
@@ -274,7 +331,7 @@
       <div class="opcije-gumbi opcije-gumbi--brze" role="group" aria-label="Brzi odabir vrsta">
         <button
           type="button"
-          class="odabir-gumb"
+          class="odabir-gumb animacija-pritisak"
           class:odabran={sveVrsteOdabrane}
           aria-pressed={sveVrsteOdabrane}
           onclick={ukljuciSve}
@@ -286,7 +343,7 @@
         </button>
         <button
           type="button"
-          class="odabir-gumb"
+          class="odabir-gumb animacija-pritisak"
           class:odabran={samoImenice}
           aria-pressed={samoImenice}
           onclick={iskljuciSve}
@@ -335,7 +392,7 @@
       </p>
     </section>
 
-    <section class="grupa sazetak" aria-labelledby="naslov-sazetak">
+    <section class="grupa sazetak" aria-labelledby="naslov-sazetak" bind:this={sazetakEl}>
       <div class="grupa-glava">
         <span class="grupa-ikona" aria-hidden="true">
           <ClipboardList size={22} strokeWidth={2.2} />
@@ -366,7 +423,7 @@
         <p role="alert" class="greska">{poruka}</p>
       {/if}
 
-      <button type="submit" class="glavni-gumb" disabled={slanjeUTijeku} aria-busy={slanjeUTijeku}>
+      <button type="submit" class="glavni-gumb animacija-pritisak" disabled={slanjeUTijeku} aria-busy={slanjeUTijeku}>
         {#if !slanjeUTijeku}
           <Play size={18} strokeWidth={2.6} aria-hidden="true" />
         {/if}
@@ -578,7 +635,7 @@
     padding: 3px;
     border-radius: var(--radijus-kontrola);
     background: var(--boja-obrub-jaci);
-    transition: background-color 160ms ease;
+    transition: background-color var(--anim-trajanje-slide) ease;
   }
 
   .prekidac span {
@@ -586,7 +643,7 @@
     height: 22px;
     border-radius: 50%;
     background: white;
-    transition: transform 160ms ease;
+    transition: transform var(--anim-trajanje-slide) ease;
   }
 
   .prekidac-omot input:checked + .prekidac {
@@ -794,5 +851,10 @@
     .prekidac span {
       transition: none;
     }
+  }
+
+  :global(html[data-animacije-sucelja='iskljucene']) .prekidac,
+  :global(html[data-animacije-sucelja='iskljucene']) .prekidac span {
+    transition: none;
   }
 </style>

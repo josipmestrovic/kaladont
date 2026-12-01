@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { Check, Cpu, Play, Users } from 'lucide-svelte';
   import {
     NAZIVI_PROFILA_BOTA,
@@ -8,6 +9,7 @@
     type ProfilBotaIzazova,
   } from 'zajednicko';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
+  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
   import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
@@ -27,6 +29,12 @@
   let brojBotova = $state<1 | 2 | 3>(OPCIJE_BOTOVA[0]!.broj);
   let pokretanjeUTijeku = $state(false);
   let poruka = $state<string | null>(null);
+  let uvodEl: HTMLElement | undefined = $state();
+  let tezinaEl: HTMLElement | undefined = $state();
+  let botoviEl: HTMLElement | undefined = $state();
+  let akcijeEl: HTMLElement | undefined = $state();
+  let ocistiUlaze: Array<() => void> = [];
+  let ulazPotrosen = false;
 
   const kontroler = stvoriPokretanjeTreninga({
     dohvatiSocket: () => dohvatiSocket() as unknown as TreningSocket,
@@ -64,6 +72,59 @@
     brojBotova = broj;
   }
 
+  function ocistiSveUlaze() {
+    for (const ocisti of ocistiUlaze) ocisti();
+    ocistiUlaze = [];
+  }
+
+  async function pokreniUlazTreninga() {
+    if (ulazPotrosen || pokretanjeUTijeku) return;
+    ulazPotrosen = true;
+    await tick();
+    ocistiSveUlaze();
+
+    if (uvodEl) {
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(uvodEl, {
+          klasa: 'animacija-ulaz',
+          imeAnimacije: 'animacija-ulaz-kf',
+        }),
+      );
+    }
+    if (tezinaEl) {
+      tezinaEl.style.setProperty('--anim-indeks', '1');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(tezinaEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+    if (botoviEl) {
+      botoviEl.style.setProperty('--anim-indeks', '2');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(botoviEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+    if (akcijeEl) {
+      akcijeEl.style.setProperty('--anim-indeks', '3');
+      ocistiUlaze.push(
+        pokreniJednokratniUlaz(akcijeEl, {
+          klasa: 'animacija-fade-stagger',
+          imeAnimacije: 'animacija-fade-kf',
+        }),
+      );
+    }
+  }
+
+  afterNavigate(({ from, to }) => {
+    if (!from || !to || to.url.pathname !== '/trening') return;
+    void pokreniUlazTreninga();
+  });
+
   onMount(() => {
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
@@ -72,6 +133,7 @@
   });
 
   onDestroy(() => {
+    ocistiSveUlaze();
     // Uspješan prijelaz: ne otkazuj gotovo/u_tijeku goto istog pokušaja.
     kontroler.odustani({ otkaziNavigaciju: !kontroler.jePrijelazPokrenut() });
   });
@@ -82,13 +144,13 @@
 </svelte:head>
 
 <main class="trening-setup" data-testid="trening-setup">
-  <header class="uvod">
+  <header class="uvod" bind:this={uvodEl}>
     <h1 class="page-title">Trening</h1>
     <p class="podnaslov">Odaberi težinu i broj botova. Pobjeda donosi XP: Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 (1/2/3 bota).</p>
   </header>
 
   <div class="postavke" aria-busy={pokretanjeUTijeku}>
-    <section class="grupa" aria-labelledby="naslov-tezina">
+    <section class="grupa" aria-labelledby="naslov-tezina" bind:this={tezinaEl}>
       <div class="grupa-glava">
         <span class="grupa-ikona" aria-hidden="true">
           <Cpu size={22} strokeWidth={2.2} />
@@ -100,7 +162,7 @@
         {#each PROFILI_BOTA_IZAZOVA as p (p)}
           <button
             type="button"
-            class="odabir-gumb"
+            class="odabir-gumb animacija-pritisak"
             class:odabran={profil === p}
             role="radio"
             aria-checked={profil === p}
@@ -115,7 +177,7 @@
       </div>
     </section>
 
-    <section class="grupa" aria-labelledby="naslov-botovi">
+    <section class="grupa" aria-labelledby="naslov-botovi" bind:this={botoviEl}>
       <div class="grupa-glava">
         <span class="grupa-ikona" aria-hidden="true">
           <Users size={22} strokeWidth={2.2} />
@@ -127,7 +189,7 @@
         {#each OPCIJE_BOTOVA as opcija (opcija.broj)}
           <button
             type="button"
-            class="odabir-gumb"
+            class="odabir-gumb animacija-pritisak"
             class:odabran={brojBotova === opcija.broj}
             role="radio"
             aria-checked={brojBotova === opcija.broj}
@@ -142,17 +204,17 @@
       </div>
     </section>
 
-    <section class="akcije">
+    <section class="akcije" bind:this={akcijeEl}>
       <button
         type="button"
-        class="glavni-gumb"
+        class="glavni-gumb animacija-pritisak"
         data-testid="trening-zapocni"
         onclick={zapocni}
       >
         <Play size={18} strokeWidth={2.6} aria-hidden="true" />
         Pokreni trening
       </button>
-      <a class="sporedni-gumb" href="/">Povratak</a>
+      <a class="sporedni-gumb animacija-pritisak" href="/">Povratak</a>
     </section>
 
     {#if poruka}

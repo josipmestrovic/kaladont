@@ -1,6 +1,6 @@
 # Animacije sučelja
 
-Temeljni motion sustav Kaladonta (C02 / #217). Dekorativne animacije su eksplicitni opt-in; gameplay, navigacija i učitavanje podataka nikad ne ovise o njima.
+Temeljni motion sustav Kaladonta (C02–C04 / #217). Dekorativne animacije su eksplicitni opt-in; gameplay, navigacija i učitavanje podataka nikad ne ovise o njima.
 
 ## Korisničke postavke
 
@@ -55,90 +55,61 @@ Isti tokeni na desktopu i mobitelu. Ne duplicirati trajanja u komponentama.
 |---|---|
 | `.animacija-ulaz` | Jednokratni fade-up (opacity ~0.85→1, translateY 8px→0, 200ms) |
 | `.animacija-stagger` | Isti ulaz + odgoda preko `--anim-indeks` (korak 40ms, max 160ms) |
+| `.animacija-fade` | Opacity-only ulaz (0.85→1, bez transforma) — kad hover/press/tooltip/radio već koriste transform |
+| `.animacija-fade-stagger` | Opacity-only + stagger cap |
 | `.animacija-pop` | Nagrade / zvjezdice (scale 0.96 → 1.035 → 1, 300ms) |
-| `.animacija-pritisak` | Feedback na `:active` (scale 0.97); transition `opacity` (150ms) + `transform` (100ms) da ne pregazi globalni hover |
+| `.animacija-pritisak` | Feedback na `:active` (scale 0.97); transition `opacity` (150ms) + `transform` (100ms) |
+| `.animacija-pritisak--unutarnji` | Scale na child (`.header-ikona` / `.header-avatar` / `.ikona`); hitbox ostaje stabilan |
 | `.animacija-slide` | Pomoćni paneli (180ms); npr. profilni izbornik |
+
+**Fade-up vs fade:** fade-up za statične uvodne blokove bez transform konflikta; fade kad element ima hover lift, press scale, radio geometriju ili tooltip pretka.
 
 Press klasu stavljati samo na `a`/`button` koji već imaju globalni opacity hover. Ne nametati opacity transition drugim elementima.
 
-Primjer:
+## One-shot helper
 
-```html
-<article class="animacija-ulaz">…</article>
-<li class="animacija-stagger" style="--anim-indeks: 2">…</li>
-<button type="button" class="animacija-pritisak">…</button>
-```
+`aplikacije/web/src/lib/animacije/jednokratni-ulaz.ts` → `pokreniJednokratniUlaz(el, { klasa, imeAnimacije })`.
 
-## One-shot ugovor
+- Gate na `animacijeSuceljaDopustene`; skip = potrošeno.
+- Cleanup: `animationend` / `animationcancel` (target + animationName), permission→false, eksplicitni cancel/unmount.
+- Dječji animation event ne završava roditelja.
+- Nema globalnog registra ni upravljanja vidljivošću/navigacijom.
 
-Ulazne klase (`.animacija-ulaz`, `.animacija-stagger`, `.animacija-pop`, `.animacija-slide`) su **privremeni** opt-in, ne trajni markeri. Nema globalnog lifecycle enginea — potrošač osigurava one-shot.
-
-### Obavezni cleanup
-
-Skini klasu (ili označi „potrošeno”) u svim ovim slučajevima:
-
-| Događaj | Ponašanje |
-|---|---|
-| `animationend` | Klasa se skida; animacija je potrošena. |
-| `animationcancel` | Klasa se skida; animacija je potrošena (npr. kill switch usred izvođenja). |
-| Isključivanje animacija tijekom izvođenja | CSS gasi `animation`; potrošač i dalje skida klasu / bilježi potrošeno. |
-| Mount dok su animacije isključene | Ne dodavaj ulaznu klasu **ili** odmah označi potrošeno bez pokretanja. Jednokratna prilika je potrošena. |
-| Promjena `prefers-reduced-motion` usred animacije | Isto kao cancel: skini klasu, potrošeno. |
-| Ponovno uključivanje animacija | Ne replayaj stare elemente. Samo **novi** opt-in nakon uključivanja smije animirati. |
-
-Jednokratna animacija smatra se **potrošenom i ako je preskočena** zbog korisničke ili OS postavke. Ne čuvaj „na čekanju” klasu da bi se kasnije sama pokrenula.
-
-Preporučeni obrazac:
-
-```ts
-function pokreniUlaz(el: HTMLElement) {
-  if (!get(animacijeSuceljaDopustene)) {
-    // Preskočeno = potrošeno; nema odgode za kasniji replay.
-    return;
-  }
-  const zavrsi = () => {
-    el.classList.remove('animacija-ulaz');
-    el.removeEventListener('animationend', zavrsi);
-    el.removeEventListener('animationcancel', zavrsi);
-  };
-  el.addEventListener('animationend', zavrsi);
-  el.addEventListener('animationcancel', zavrsi);
-  el.classList.add('animacija-ulaz');
-}
-```
+Klase se **ne** stavljaju u statični SSR markup. Hard load SSR sadržaja ne animira; client-nav i prvi asinkroni sadržaj smiju jednom.
 
 ## Reduced motion i gašenje
 
-Dvije neovisne zaštite gase samo naše motion efekte (ne `* { animation: none }`):
-
-1. `html[data-animacije-sucelja='iskljucene']` → `animation: none` na ulaznim klasama; press se ne primjenjuje
+1. `html[data-animacije-sucelja='iskljucene']` → `animation: none` na ulaznim klasama; `.animacija-pritisak { transition: none }` (bez globalnog gašenja svih gumba)
 2. `@media (prefers-reduced-motion: reduce)` → isto
 
-Kill switch **ne** forsira `transform: none` ni `opacity: 1`. Elementi zadržavaju vlastiti transform i opacity.
-
-Press se aktivira samo uz `prefers-reduced-motion: no-preference` i bez atributa isključenih animacija; transition je na baznom selektoru radi glatkog povratka.
-
-CSS zaštita radi i prije hidratacije (pre-paint u `app.html`).
+Kill switch **ne** forsira `transform: none` ni `opacity: 1`.
 
 ## C03 — migrirane zajedničke komponente
 
 | Migrirano | Napomena |
 |---|---|
-| PrekidacPostavke / PrekidacTeme / KontrolePristupacnosti | Dekorativni transition 180ms (`--anim-trajanje-slide`); checked `translateX` ostaje funkcionalan |
+| PrekidacPostavke / PrekidacTeme / KontrolePristupacnosti | Dekorativni transition 180ms; checked `translateX` ostaje |
 | Podizbornik, ProfileTabs | Press na tab gumbe |
-| Header akcije, profil-gumb, SanducicIkona | Press |
-| Profilni izbornik | One-shot `.animacija-slide` pri otvaranju; zatvaranje trenutno |
+| Header / Sanducic | Press na unutarnji vizualni sloj (`--unutarnji`) |
+| Profilni izbornik | Helper + generation token; `afterNavigate` zatvara |
 | KarticaMisije `.gumb-akcija` | Press samo na zamjenu |
+
+## C04 — rute odabira igre
+
+| Ruta | Ulaz | Napomena |
+|---|---|---|
+| `/` | Client-nav: profil + fade-stagger kartica + sporedni | Bez press na nav kartice (hover lift); Brza igra odmah |
+| `/trening` | Client-nav: uvod + grupe opacity | `kontroler.zapocni` netaknut |
+| `/soba/kreiraj` | Client-nav: grupe; switch 180ms + motion gate | Sažetak bez animacije brojki |
+| `/izazovi` | Prvi katalog; level change fade; popup slide | Opacity-only kartice; max 5 stagger |
+| `/soba/[kod]` | Prvi snapshot shell; join via `igracId` diff | Leave/recovery netaknuti |
 
 | Namjerno preskočeno | Razlog |
 |---|---|
-| DostignuceKartica | Informativna; ulaz u C05 |
-| AudioKontrola | Slider/mute; bez pressa |
-| ModalIgraj | Legacy, 0 importa |
-| Naslovnica navigacijske kartice | C04 |
-| Gameplay kontrole | Stabilnost #215 |
-
-Prekidači: `html[data-animacije-sucelja='iskljucene']` i reduced motion gase samo transition; ručica i dalje skače u checked položaj.
+| Press scale na `.navigacijska-stavka` | Konflikt s hover `translateY` |
+| Transform ulaz na karticama izazova | PojamPomoc / stacking |
+| `/zagrijavanje`, `/red`, `/partija/*` | Gameplay / C06 |
+| Scroll reveal / IntersectionObserver | Izvan opsega |
 
 ## Zabrane
 

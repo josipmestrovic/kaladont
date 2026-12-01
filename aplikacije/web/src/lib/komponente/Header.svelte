@@ -1,10 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { get } from 'svelte/store';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
-  import { animacijeSuceljaDopustene } from '$lib/postavke-animacije.js';
   import { odlukaAplikacijskogPovratka } from '$lib/politika-povratka.js';
   import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
   import { prijediNaGostujucuSesiju } from '$lib/identitet.js';
@@ -20,6 +18,7 @@
     invalidirajNaslovnicaSazetak,
     osigurajNaslovnicaSazetak,
   } from '$lib/stanje-naslovnica.svelte.js';
+  import { pokreniJednokratniUlaz } from '$lib/animacije/jednokratni-ulaz.js';
   import Avatar from './Avatar.svelte';
   import SanducicIkona from './SanducicIkona.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -32,7 +31,9 @@
   let otvorenIzbornik = $state(false);
   let omotIzbornika: HTMLDivElement | undefined = $state();
   let panelIzbornika: HTMLDivElement | undefined = $state();
-  let ocistiSlusateljeUlaza: (() => void) | undefined;
+  let ocistiUlazIzbornika: (() => void) | undefined;
+  /** Sprječava stale tick nakon brzog open/close/open. */
+  let izbornikCiklus = 0;
   const jeNaslovna = $derived($page.url.pathname === '/');
   const prikaziPovratakNaPocetnu = $derived(!jeNaslovna && prethodnaPutanja !== '/');
   const profil = $derived(stanjeProfila.profil);
@@ -56,34 +57,10 @@
     window.history.forward();
   }
 
-  function ocistiUlazIzbornika() {
-    ocistiSlusateljeUlaza?.();
-    ocistiSlusateljeUlaza = undefined;
-    panelIzbornika?.classList.remove(KLASA_ULAZA_IZBORNIKA);
-  }
-
-  function pokreniUlazIzbornika(panel: HTMLDivElement) {
-    ocistiUlazIzbornika();
-    // Preskočeno zbog postavke/OS = potrošeno; nema odgode za kasniji replay.
-    if (!get(animacijeSuceljaDopustene)) return;
-
-    const zavrsi = (dogadaj: AnimationEvent) => {
-      if (dogadaj.target !== panel) return;
-      if (dogadaj.animationName && dogadaj.animationName !== IME_ANIMACIJE_IZBORNIKA) return;
-      ocistiUlazIzbornika();
-    };
-
-    panel.addEventListener('animationend', zavrsi);
-    panel.addEventListener('animationcancel', zavrsi);
-    ocistiSlusateljeUlaza = () => {
-      panel.removeEventListener('animationend', zavrsi);
-      panel.removeEventListener('animationcancel', zavrsi);
-    };
-    panel.classList.add(KLASA_ULAZA_IZBORNIKA);
-  }
-
   function zatvoriIzbornik() {
-    ocistiUlazIzbornika();
+    izbornikCiklus += 1;
+    ocistiUlazIzbornika?.();
+    ocistiUlazIzbornika = undefined;
     otvorenIzbornik = false;
   }
 
@@ -94,18 +71,16 @@
       zatvoriIzbornik();
       return;
     }
+    const ciklus = ++izbornikCiklus;
     otvorenIzbornik = true;
     await tick();
-    if (otvorenIzbornik && panelIzbornika) pokreniUlazIzbornika(panelIzbornika);
-  }
-
-  // Motion-off usred otvorenog panela: skini ulaznu klasu (bez zatvaranja).
-  $effect(() => {
-    if (!otvorenIzbornik) return;
-    return animacijeSuceljaDopustene.subscribe((dopustene) => {
-      if (!dopustene) ocistiUlazIzbornika();
+    if (ciklus !== izbornikCiklus || !otvorenIzbornik || !panelIzbornika) return;
+    ocistiUlazIzbornika?.();
+    ocistiUlazIzbornika = pokreniJednokratniUlaz(panelIzbornika, {
+      klasa: KLASA_ULAZA_IZBORNIKA,
+      imeAnimacije: IME_ANIMACIJE_IZBORNIKA,
     });
-  });
+  }
 
   // Samo stvarna navigacija zatvara meni — ne $effect na $page (re-run gasi otvaranje).
   afterNavigate(() => {
@@ -176,16 +151,16 @@
       </h1>
     {:else}
       <div class="lijeve-akcije">
-        <button type="button" class="header-akcija animacija-pritisak" aria-label="Nazad" onclick={vratiSe}>
+        <button type="button" class="header-akcija animacija-pritisak animacija-pritisak--unutarnji" aria-label="Nazad" onclick={vratiSe}>
           <img class="header-ikona" src="/ikone/03-nazad.webp" alt="" aria-hidden="true" />
         </button>
         {#if prikaziPovratakNaPocetnu}
-          <a href="/" class="header-akcija animacija-pritisak" aria-label="Početna">
+          <a href="/" class="header-akcija animacija-pritisak animacija-pritisak--unutarnji" aria-label="Početna">
             <img class="header-ikona" src="/ikone/04-naslovna.webp" alt="" aria-hidden="true" />
           </a>
         {/if}
         {#if mozeNaprijed}
-          <button type="button" class="header-akcija animacija-pritisak" aria-label="Naprijed" onclick={idiNaprijed}>
+          <button type="button" class="header-akcija animacija-pritisak animacija-pritisak--unutarnji" aria-label="Naprijed" onclick={idiNaprijed}>
             <img class="header-ikona" src="/ikone/05-naprijed.webp" alt="" aria-hidden="true" />
           </button>
         {/if}
@@ -198,7 +173,7 @@
           <div class="profil-omot" bind:this={omotIzbornika}>
             <button
               type="button"
-              class="profil-gumb animacija-pritisak"
+              class="profil-gumb animacija-pritisak animacija-pritisak--unutarnji"
               aria-label={jeNaslovna ? `Izbornik profila: ${profil.nadimak}` : 'Izbornik profila'}
               aria-haspopup="menu"
               aria-expanded={otvorenIzbornik}

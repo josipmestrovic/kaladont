@@ -1,5 +1,5 @@
 /*
- * Temeljni motion sustav (C02 / #217).
+ * Temeljni motion sustav (C02–C04 / #217).
  * Klase su eksplicitni opt-in. Ulazne klase su one-shot (vidi docs).
  * Ne koristiti backwards/both fill — sadržaj ostaje vidljiv tijekom odgode.
  * Kill switch gase samo animation / naš press transform — ne forsira
@@ -28,6 +28,15 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes animacija-fade-kf {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -67,6 +76,19 @@
   );
 }
 
+.animacija-fade {
+  animation: animacija-fade-kf var(--anim-trajanje-standard) var(--anim-ease-ulaz) 1;
+}
+
+.animacija-fade-stagger {
+  --anim-indeks: 0;
+  animation: animacija-fade-kf var(--anim-trajanje-standard) var(--anim-ease-ulaz) 1;
+  animation-delay: min(
+    calc(max(var(--anim-indeks), 0) * var(--anim-stagger-korak)),
+    var(--anim-stagger-max)
+  );
+}
+
 .animacija-pop {
   animation: animacija-pop-kf var(--anim-trajanje-pop) var(--anim-ease-standard) 1;
 }
@@ -78,6 +100,8 @@
 /*
  * Press: eksplicitni propertyji da ne pregaze globalni opacity hover (app.css).
  * Transition na baznom selektoru radi glatkog povratka nakon :active.
+ * --unutarnji: scale na postojećem childu (.header-ikona / .header-avatar / .ikona),
+ * hitbox 44×44 ostaje stabilan.
  */
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-animacije-sucelja='iskljucene'])
@@ -88,14 +112,45 @@
   }
 
   html:not([data-animacije-sucelja='iskljucene'])
-    .animacija-pritisak:not(:disabled):not([aria-disabled='true']):active {
+    .animacija-pritisak:not(.animacija-pritisak--unutarnji):not(:disabled):not(
+      [aria-disabled='true']
+    ):active {
     transform: scale(var(--anim-skala-pritisak));
+  }
+
+  html:not([data-animacije-sucelja='iskljucene'])
+    .animacija-pritisak--unutarnji:not(:disabled):not([aria-disabled='true'])
+    :is(.header-ikona, .header-avatar, .ikona) {
+    transition: transform var(--anim-trajanje-brzo) var(--anim-ease-standard);
+  }
+
+  html:not([data-animacije-sucelja='iskljucene'])
+    .animacija-pritisak--unutarnji:not(:disabled):not([aria-disabled='true']):active
+    :is(.header-ikona, .header-avatar, .ikona) {
+    transform: scale(var(--anim-skala-pritisak));
+  }
+}
+
+/* Motion-off / reduced: bez opacity i transform transitiona na migriranim kontrolama. */
+html[data-animacije-sucelja='iskljucene'] .animacija-pritisak,
+html[data-animacije-sucelja='iskljucene']
+  .animacija-pritisak--unutarnji
+  :is(.header-ikona, .header-avatar, .ikona) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animacija-pritisak,
+  .animacija-pritisak--unutarnji :is(.header-ikona, .header-avatar, .ikona) {
+    transition: none;
   }
 }
 
 /* Gasi samo naše keyframe animacije; ne dira izvorni transform/opacity. */
 html[data-animacije-sucelja='iskljucene'] .animacija-ulaz,
 html[data-animacije-sucelja='iskljucene'] .animacija-stagger,
+html[data-animacije-sucelja='iskljucene'] .animacija-fade,
+html[data-animacije-sucelja='iskljucene'] .animacija-fade-stagger,
 html[data-animacije-sucelja='iskljucene'] .animacija-pop,
 html[data-animacije-sucelja='iskljucene'] .animacija-slide {
   animation: none !important;
@@ -104,6 +159,8 @@ html[data-animacije-sucelja='iskljucene'] .animacija-slide {
 @media (prefers-reduced-motion: reduce) {
   .animacija-ulaz,
   .animacija-stagger,
+  .animacija-fade,
+  .animacija-fade-stagger,
   .animacija-pop,
   .animacija-slide {
     animation: none !important;
