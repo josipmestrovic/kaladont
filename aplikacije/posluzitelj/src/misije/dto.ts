@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { MisijaDto, StanjeMisijaDto, VrstaMisije } from 'zajednicko';
-import { ZONA_LJESTVICA } from 'zajednicko';
+import { ZONA_LJESTVICA, osvjeziOpisMisije } from 'zajednicko';
 import {
   ciklusiTjednihMisija,
   dodjeleMisija,
@@ -30,7 +30,7 @@ function mapirajMisiju(
     verzijaDefinicije: red.verzijaDefinicije,
     status,
     naziv: snapshot.naziv,
-    opis: snapshot.opis,
+    opis: osvjeziOpisMisije(snapshot.opis),
     metrika: snapshot.metrika as MisijaDto['metrika'],
     kontekst: snapshot.kontekst,
     mod: snapshot.mod,

@@ -91,6 +91,13 @@
   li span { color: var(--boja-tekst-sekundarni); font-size: var(--tekst-mali); }
   li strong { font-variant-numeric: tabular-nums; }
 
+  @media (min-width: 1000px) {
+    ul {
+      column-gap: var(--razmak-24);
+      row-gap: 0;
+    }
+  }
+
   @media (max-width: 999px) {
     ul { grid-template-columns: 1fr; }
   }

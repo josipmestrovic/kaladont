@@ -8,6 +8,7 @@ import {
   type PromjenaMisije,
   type UkupnoIskustvoIshoda,
   izracunajRazinuDostignuca,
+  osvjeziOpisMisije,
   stanjeIskustva,
 } from 'zajednicko';
 import { priznajDovrsenuMisiju, priznajTjedniPaketAkoKompletan } from '../dostignuca/dodjela.js';
@@ -180,7 +181,7 @@ export async function obracunajMisijeZaIgraca(
       predlozakId: dodjela.predlozakId,
       vrsta: dodjela.vrsta,
       naziv: snapshot.naziv,
-      opis: snapshot.opis,
+      opis: osvjeziOpisMisije(snapshot.opis),
       opisNapretka: opisNapretka(snapshot.naziv, prijeNapretka, rezultat.noviNapredak, dodjela.cilj),
       prije: prijeNapretka,
       poslije: rezultat.noviNapredak,

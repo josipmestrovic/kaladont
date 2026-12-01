@@ -7,6 +7,7 @@ import {
   definicijeMisijaPoVrsti,
   jePristupacnaTjedna,
   jeTopDvaCetverobojMisija,
+  osvjeziOpisMisije,
 } from '../src/misije.js';
 
 describe('katalog misija', () => {
@@ -69,5 +70,34 @@ describe('katalog misija', () => {
     expect(definicijaMisije('D12')?.podciljevi).toHaveLength(2);
     expect(definicijaMisije('W20')?.podciljevi).toHaveLength(2);
     expect(definicijaMisije('W20')?.cilj).toBe(10);
+  });
+
+  it('uklanja „tier” iz korisničkih opisa D06/D17/W05', () => {
+    expect(definicijaMisije('D06')?.opis).toBe('Odigraj 1 rijetku riječ.');
+    expect(definicijaMisije('D17')?.opis).toBe(
+      'Odigraj 1 riječ koja je istodobno duga (≥10 slova) i rijetka.',
+    );
+    expect(definicijaMisije('W05')?.opis).toBe('Odigraj 10 rijetkih riječi.');
+  });
+});
+
+describe('osvjeziOpisMisije', () => {
+  it('remapira točne stare snapshot opise s „tier”', () => {
+    expect(osvjeziOpisMisije('Odigraj 1 riječ bilo kojeg postojećeg tiera rijetkosti.')).toBe(
+      'Odigraj 1 rijetku riječ.',
+    );
+    expect(
+      osvjeziOpisMisije(
+        'Odigraj 1 riječ koja je istodobno duga (≥10 slova) i rijetka (bilo koji tier).',
+      ),
+    ).toBe('Odigraj 1 riječ koja je istodobno duga (≥10 slova) i rijetka.');
+    expect(osvjeziOpisMisije('Odigraj 10 rijetkih riječi, bilo kojeg postojećeg tiera.')).toBe(
+      'Odigraj 10 rijetkih riječi.',
+    );
+  });
+
+  it('ne dira nove opise i nepovezane stringove', () => {
+    expect(osvjeziOpisMisije('Odigraj 1 rijetku riječ.')).toBe('Odigraj 1 rijetku riječ.');
+    expect(osvjeziOpisMisije('Odigraj 3 brze igre.')).toBe('Odigraj 3 brze igre.');
   });
 });

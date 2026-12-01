@@ -304,6 +304,14 @@
   }
 
   @media (min-width: 1000px) {
+    .header--naslovnica .header-sadrzaj {
+      padding-inline: 0;
+    }
+
+    .header--naslovnica .logo-naslovnica {
+      align-items: baseline;
+    }
+
     .logo-naslovnica {
       font-size: 60px;
       max-width: min(100%, calc(100vw - 160px));
