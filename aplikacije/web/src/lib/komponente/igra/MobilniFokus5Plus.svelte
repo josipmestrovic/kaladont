@@ -5,6 +5,7 @@
    */
   import { onDestroy } from 'svelte';
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
+  import { jeValjaniIstekIsoZaMobilniPrikaz } from '$lib/timer-poteza.js';
 
   let {
     hostEl = null,
@@ -54,7 +55,9 @@
   });
 
   const pokaziTimer = $derived(
-    timerUključen && Boolean(istekPotezaIso) && trajanjePotezaSek > 0,
+    timerUključen &&
+      jeValjaniIstekIsoZaMobilniPrikaz(istekPotezaIso) &&
+      trajanjePotezaSek > 0,
   );
 </script>
 

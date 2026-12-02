@@ -156,6 +156,7 @@
     trebaFokusPrikaz,
     ucitajMobilniFokus5Plus,
   } from '$lib/komponente/igra/mobilni-fokus5plus.js';
+  import { jeValjaniIstekIsoZaMobilniPrikaz } from '$lib/timer-poteza.js';
   import {
     azurirajZakljucaniBrojSjedala,
     mozePoslatiRijec,
@@ -1383,10 +1384,12 @@
   );
   const fokus5PlusTimerUključen = $derived(
     Boolean(
-      stanje.istekPotezaIso &&
+      jeValjaniIstekIsoZaMobilniPrikaz(stanje.istekPotezaIso) &&
         stanje.trajanjePotezaSek &&
         stanje.trajanjePotezaSek > 0 &&
-        !gameplayZavrsen,
+        !gameplayZavrsen &&
+        !stanje.ponistenaPoruka &&
+        !jeEliminiran,
     ),
   );
   const fazaAktivnogPrikazaMobilni = $derived(
@@ -2028,6 +2031,14 @@
   $effect(() => {
     if (!MobilniFokus5PlusKomponenta || !koristiFokus5PlusPath) {
       if (untrack(() => fokusPrikazAktivan)) fokusPrikazAktivan = false;
+      return;
+    }
+    // Eliminacija / završetak / poništenje → odmah normalni 5+ stol (bez čekanja VV).
+    if (jeEliminiran || gameplayZavrsen || stanje.ponistenaPoruka) {
+      if (untrack(() => fokusPrikazAktivan)) {
+        fokusPrikazAktivan = false;
+        mobilniGameplayHost?.classList.remove('mg-fokus5plus');
+      }
       return;
     }
     const usable = zadnjaMobilniViewportSnimka?.usableHeight;
@@ -3490,6 +3501,14 @@
   });
 
   onDestroy(() => {
+    // C06: invalidiraj lazy import gen — zakašnjeli resolve ne smije dirati stari kontekst.
+    fokus5PlusImportGen += 1;
+    fokus5PlusUcitavanjeUTijeku = false;
+    MobilniFokus5PlusKomponenta = null;
+    fokus5PlusUcitavanjePad = false;
+    fokusPrikazAktivan = false;
+    fokus5PlusPartijaId = null;
+    mobilniGameplayHost?.classList.remove('mg-fokus5plus');
     if (odbijanjeGumbaTimeout) clearTimeout(odbijanjeGumbaTimeout);
     sakrijMobilnuGresku();
     ocistiCekajuciRequestSync();
@@ -5686,10 +5705,7 @@
       min-height: 2.75rem;
       max-height: 2.75rem;
     }
-    /* C06: fokus 5+ — sakrij stol, zadrži unos; bez globalnog scroll locka. */
-    .mobilni-gameplay-host--aktivan.mg-fokus5plus {
-      overflow: hidden;
-    }
+    /* C06: fokus 5+ — sakrij stol, zadrži unos; host zadržava postojeći overflow-y. */
     .mobilni-gameplay-host--aktivan.mg-fokus5plus .igraci-red {
       display: none;
     }

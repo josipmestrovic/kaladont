@@ -45,9 +45,10 @@ async function injektiraj5Plus(
     naPotezuId?: string | 'ja' | 'bot';
     trajanjePotezaSek?: number;
     istekPotezaIso?: string;
-    eliminirajIndeks?: number | null;
+    eliminirajIndeksi?: number[];
     zadnjaRijec?: string;
     zadnjaRijecIgracId?: string | 'ja' | 'zadnji' | null;
+    ponistenaPoruka?: string | null;
   } = {},
 ) {
   await stranica.evaluate(async (cfg) => {
@@ -72,17 +73,15 @@ async function injektiraj5Plus(
       if (t === 'zadnji') return sjedala[broj - 1]!.igracId;
       return t;
     };
-    const eliminacije =
-      cfg.eliminirajIndeks != null && sjedala[cfg.eliminirajIndeks]
-        ? [
-            {
-              igracId: sjedala[cfg.eliminirajIndeks]!.igracId,
-              razlog: 'ne_znam',
-              bodZa: null,
-              partijaZavrsava: false,
-            },
-          ]
-        : [];
+    const indeksi = cfg.eliminirajIndeksi ?? [];
+    const eliminacije = indeksi
+      .filter((i) => sjedala[i])
+      .map((i) => ({
+        igracId: sjedala[i]!.igracId,
+        razlog: 'ne_znam',
+        bodZa: null,
+        partijaZavrsava: false,
+      }));
     dohvatiSocket().emitEvent([
       'partija:stanje',
       {
@@ -108,6 +107,7 @@ async function injektiraj5Plus(
             ? ''
             : new Date(Date.now() + 25_000).toISOString()),
         eliminacije,
+        ponistenaPoruka: cfg.ponistenaPoruka ?? null,
         statusSpremanja: 'nije_zavrsena',
         verzijaStanja: (stanje.verzijaStanja ?? 0) + 1,
       },
@@ -119,7 +119,7 @@ async function injektiraj5Plus(
  * C06: lazy fokus za privatne 5+.
  * Sintetički VV ≠ dokaz stvarne tipkovnice.
  */
-test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, bubblei', async ({
+test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', async ({
   browser,
 }) => {
   test.setTimeout(150_000);
@@ -150,6 +150,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, bubblei', async
 
     const mobilniUnos = stranica.getByTestId('mobilni-unos');
     const unos = mobilniUnos.getByRole('textbox');
+    const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji' });
     await expect(unos).toBeVisible();
     await unos.evaluate((el) => {
       (el as HTMLInputElement).dataset.c06ref = 'isti';
@@ -170,19 +171,27 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, bubblei', async
     );
     await expect(unos).toHaveAttribute('data-c06ref', 'isti');
     await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
-    // Timer XOR: Crta u fokusu, bez Prstena
     await expect(stranica.getByTestId('mobilni-fokus5plus').locator('.timer-crta')).toHaveCount(
       1,
     );
     await expect(stranica.locator('.timer-prsten')).toHaveCount(0);
     await expect(stranica.getByText('TVOJ RED')).toBeVisible();
-    // Bez prisilnog refokusa tipkovnice pri aktivaciji
-    const focusNakonAktivacije = await unos.evaluate(
-      (el) => document.activeElement === el,
-    );
-    // Ne tvrdimo da mora biti fokusiran; tvrdimo da nije novi čvor.
-    void focusNakonAktivacije;
     await expect(unos).toHaveAttribute('data-c06ref', 'isti');
+
+    // Mala visina: input, riječ i Enter ostaju dostupni (host smije scrollati)
+    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
+    await expect(unos).toBeVisible();
+    await expect(posalji).toBeVisible();
+    await unos.fill('ab');
+    await expect(unos).toHaveValue('ab');
+    await expect(posalji).toBeEnabled();
+    const hostOverflow = await stranica.evaluate(() => {
+      const el = document.querySelector(
+        '.mobilni-gameplay-host--aktivan.mg-fokus5plus',
+      ) as HTMLElement | null;
+      return el ? getComputedStyle(el).overflowY : null;
+    });
+    expect(hostOverflow).not.toBe('hidden');
 
     // Untimed u fokusu — bez timer instance
     await injektiraj5Plus(stranica, {
@@ -205,9 +214,9 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, bubblei', async
     await expect(stranica.getByTestId('mobilni-fokus5plus').locator('.timer-crta')).toHaveCount(
       1,
     );
-    await expect(mobilniUnos.getByRole('button', { name: 'Pošalji' })).toBeDisabled();
+    await expect(posalji).toBeDisabled();
 
-    // Izlaz iz fokusa (usable ≥ 520) — bez ponovnog programskog focus()
+    // Izlaz iz fokusa (usable ≥ 520) — isti DOM input; ne očekujemo auto-blur
     await postaviVv(stranica, 640);
     await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
     await expect(stranica.locator('.mobilni-gameplay-host--aktivan')).not.toHaveClass(
@@ -217,20 +226,84 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, bubblei', async
     await expect(stranica.locator('.timer-prsten')).toHaveCount(1);
     await expect(stranica.locator('.timer-crta')).toHaveCount(0);
     await expect(unos).toHaveAttribute('data-c06ref', 'isti');
-    await expect(unos).not.toBeFocused();
 
-    // 5→3 eliminacije: zaključani 5+ layout (bez MobilniStol)
+    // 5→3: pet sjedala ostaje, dva eliminirana
     await injektiraj5Plus(stranica, {
-      broj: 3,
-      eliminirajIndeks: 2,
+      broj: 5,
+      eliminirajIndeksi: [3, 4],
       naPotezuId: 'ja',
       trajanjePotezaSek: 30,
     });
     await expect(stranica.getByTestId('mobilni-stol')).toHaveCount(0);
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(3);
+    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
+    await expect(stranica.locator('.igraci-red > li.eliminiran')).toHaveCount(2);
     await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
 
-    // Prihvaćena riječ — bez mobilnih bubbleova
+    // Ponovno fokus, zatim lokalna eliminacija → fokus se gasi odmah
+    await postaviVv(stranica, 320);
+    await expect(stranica.getByTestId('mobilni-fokus5plus')).toBeVisible();
+    await injektiraj5Plus(stranica, {
+      broj: 5,
+      eliminirajIndeksi: [0, 4],
+      naPotezuId: 'bot',
+      trajanjePotezaSek: 30,
+    });
+    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
+    await expect(stranica.locator('.mobilni-gameplay-host--aktivan')).not.toHaveClass(
+      /mg-fokus5plus/,
+    );
+    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
+    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(0);
+
+    // Vrati aktivnog igrača, fokus, zatim terminal / završni sažetak
+    await injektiraj5Plus(stranica, {
+      broj: 5,
+      naPotezuId: 'ja',
+      trajanjePotezaSek: 30,
+    });
+    await postaviVv(stranica, 320);
+    await expect(stranica.getByTestId('mobilni-fokus5plus')).toBeVisible();
+    await stranica.evaluate(async () => {
+      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
+      const stanje = dohvatiStanjeIgre();
+      const lokalniId = stanje.mojIgracId;
+      stanje.partijaZavrsava = true;
+      stanje.kraj = {
+        partijaId: stanje.partijaId,
+        prikazRezultataOdIso: new Date(Date.now() + 60_000).toISOString(),
+        plasmani: stanje.sjedala.map(
+          (sjedalo: { igracId: string; nadimak: string }, indeks: number) => ({
+            igracId: sjedalo.igracId,
+            nadimak: sjedalo.nadimak,
+            plasman: sjedalo.igracId === lokalniId ? 1 : indeks + 2,
+            bodovi: sjedalo.igracId === lokalniId ? 3 : 0,
+            eliminacije: 0,
+          }),
+        ),
+        mojNoviProsjek: 1,
+        mojRang: null,
+        mojaOcjenaIgre: null,
+        bonusOcjenaIgre: 0,
+        novaDostignuca: [],
+        pohvale: [],
+        mojNiz: null,
+        mojaForma: null,
+        mojDnk: null,
+      };
+    });
+    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
+    await expect(stranica.getByTestId('zavrsni-sazetak')).toBeVisible();
+    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
+
+    // Očisti kraj pa prihvaćena riječ — bez mobilnih bubbleova
+    await stranica.evaluate(async () => {
+      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
+      const stanje = dohvatiStanjeIgre();
+      stanje.kraj = null;
+      stanje.partijaZavrsava = false;
+      stanje.zavrsniPrijelaz = null;
+      stanje.statusSpremanja = 'nije_zavrsena';
+    });
     await injektiraj5Plus(stranica, {
       broj: 5,
       zadnjaRijec: 'kaladont',
@@ -249,7 +322,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, bubblei', async
     await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
     await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
 
-    // Desktop regresija: bubble path očuvan (nema mobilnog unosa)
+    // Desktop regresija: bubble path očuvan
     await stranica.setViewportSize({ width: 1280, height: 800 });
     await stranica.reload();
     await cekajIstuPartiju(igraci);
@@ -278,7 +351,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, bubblei', async
   }
 });
 
-test('C06: pad importa — igriv fallback bez dupliciranog unosa', async ({ browser }) => {
+test('C06: pad importa — igriv fallback uz vlastiti potez', async ({ browser }) => {
   test.setTimeout(90_000);
   const igraci = await dodajIgrace(browser, 5);
   const stranica = igraci[0]!.stranica;
@@ -303,19 +376,22 @@ test('C06: pad importa — igriv fallback bez dupliciranog unosa', async ({ brow
     });
 
     await pokreniPrivatnuPartiju(igraci, 'klasicni');
+    await injektiraj5Plus(stranica, { naPotezuId: 'ja', trajanjePotezaSek: 0, istekPotezaIso: '' });
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
     await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
     await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
 
     await postaviVv(stranica, 300);
-    // Pad lazy modula → nema fokusa, stol+input igrivi
     await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
     await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
     const unos = stranica.getByTestId('mobilni-unos').getByRole('textbox');
+    const posalji = stranica.getByTestId('mobilni-unos').getByRole('button', { name: 'Pošalji' });
     await expect(unos).toBeVisible();
+    await expect(unos).toBeEnabled();
     await unos.fill('test');
     await expect(unos).toHaveValue('test');
+    await expect(posalji).toBeEnabled();
   } finally {
     await zatvoriIgrace(igraci);
   }
