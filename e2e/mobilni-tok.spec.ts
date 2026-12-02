@@ -486,8 +486,10 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     });
     expect(pokusajiIskoristene).toBe(0);
 
+    // C05: izmjena inputa skida sticky, popup ostaje do isteka / nove greške.
     await unos.fill('xy');
-    await expect(greska).toHaveCount(0);
+    await expect(greska).toBeVisible();
+    await expect(greska).toContainText('Riječ je već bila.');
     await expect(posalji).toBeEnabled();
 
     // RIJEC_ISKORISTENA (povezani oblik): slot prikazuje oblik (kao desktop poruka).
@@ -506,7 +508,8 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
 
     await unos.fill('an');
-    await expect(greska).toHaveCount(0);
+    await expect(greska).toBeVisible();
+    await expect(greska).toContainText('dobar');
     await expect(posalji).toBeEnabled();
     // Izmjena odbijenog unosa: fokus ostaje.
     await expect(unos).toBeFocused();
@@ -562,14 +565,19 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     });
     expect(unutarViewporta).toBe(true);
 
-    // Nova greška zamjenjuje staru i resetira 4s; duplikat ACK ne resetira.
+    // Nova greška: prvi ACK → čekaj DOM expiry → duplikat ACK ne smije resetirati.
     await unos.fill('aaa');
-    const expiresPrva = await stranica.evaluate(async () => {
+    await stranica.evaluate(async () => {
       const putanja = '/src/lib/socket.ts';
       const { dohvatiSocket } = await import(putanja);
       const socket = dohvatiSocket();
       const izvorno = socket.emit;
-      let expires = 0;
+      const w = window as unknown as {
+        __kaladontDupAck?: (e: Error | null, p?: unknown) => void;
+        __kaladontDupPotvrda?: unknown;
+      };
+      w.__kaladontDupAck = undefined;
+      w.__kaladontDupPotvrda = undefined;
       socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
         if (dogadaj === 'potez:rijec') {
           const tijelo = argumenti[0] as {
@@ -587,9 +595,9 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
               kod: 'RIJEC_NE_POSTOJI',
               poruka: 'daaaa ne postoji',
             };
-            (ack as (e: Error | null, p?: unknown) => void)(null, potvrda);
-            // Duplikat istog ACK-a odmah nakon — ne smije resetirati trajanje.
-            (ack as (e: Error | null, p?: unknown) => void)(null, potvrda);
+            w.__kaladontDupAck = ack as (e: Error | null, p?: unknown) => void;
+            w.__kaladontDupPotvrda = potvrda;
+            w.__kaladontDupAck(null, potvrda);
           }
           return socket;
         }
@@ -597,15 +605,19 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       };
       (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
       socket.emit = izvorno;
-      const el = document.querySelector('[data-testid="mobilna-greska-poteza"]');
-      expires = Number(el?.getAttribute('data-expires-at') ?? 0);
-      return expires;
     });
     await expect(greska).toContainText('Riječ ne postoji.');
+    await expect(greska).toHaveAttribute('data-expires-at', /[1-9]/);
+    const expiresPrva = Number(await greska.getAttribute('data-expires-at'));
     expect(expiresPrva).toBeGreaterThan(0);
-    const expiresNakonDuplikata = Number(
-      await greska.getAttribute('data-expires-at'),
-    );
+    await stranica.evaluate(() => {
+      const w = window as unknown as {
+        __kaladontDupAck?: (e: Error | null, p?: unknown) => void;
+        __kaladontDupPotvrda?: unknown;
+      };
+      w.__kaladontDupAck?.(null, w.__kaladontDupPotvrda);
+    });
+    const expiresNakonDuplikata = Number(await greska.getAttribute('data-expires-at'));
     expect(expiresNakonDuplikata).toBe(expiresPrva);
 
     // Promjena inputa ne uklanja popup prije isteka.
@@ -717,49 +729,66 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
       el.dispatchEvent(new InputEvent('input', { bubbles: true }));
     });
     await expect(unos).toHaveValue('ab');
-    const emitPut = await stranica.evaluate(async () => {
-      const putanja = '/src/lib/socket.ts';
-      const { dohvatiSocket } = await import(putanja);
-      const socket = dohvatiSocket();
-      let broj = 0;
-      const izvorno = socket.emit;
-      const stub = (dogadaj: string, ...argumenti: unknown[]) => {
-        if (dogadaj === 'potez:rijec') {
-          broj += 1;
-          const tijelo = argumenti[0] as {
-            partijaId: string;
-            requestId: string;
-            turnToken: string;
-          };
-          const ack = argumenti[argumenti.length - 1];
-          if (typeof ack === 'function') {
-            (ack as (e: Error | null, p?: unknown) => void)(null, {
-              partijaId: tijelo.partijaId,
-              requestId: tijelo.requestId,
-              turnToken: tijelo.turnToken,
-              ishod: 'odbijen',
-              kod: 'PREKRATKA_RIJEC',
-              poruka: 'Premalo slova.',
-            });
+    // C05/C04: fizički Enter i zasebni klik Pošalji — oba moraju emitirati dok je gumb omogućen.
+    const stubEmit = async () => {
+      await stranica.evaluate(async () => {
+        const putanja = '/src/lib/socket.ts';
+        const { dohvatiSocket } = await import(putanja);
+        const socket = dohvatiSocket();
+        const w = window as unknown as { __kaladontEmitBroj?: number; __kaladontEmitIzvorno?: typeof socket.emit };
+        w.__kaladontEmitBroj = 0;
+        w.__kaladontEmitIzvorno = socket.emit;
+        socket.emit = ((dogadaj: string, ...argumenti: unknown[]) => {
+          if (dogadaj === 'potez:rijec') {
+            w.__kaladontEmitBroj = (w.__kaladontEmitBroj ?? 0) + 1;
+            const tijelo = argumenti[0] as {
+              partijaId: string;
+              requestId: string;
+              turnToken: string;
+            };
+            const ack = argumenti[argumenti.length - 1];
+            if (typeof ack === 'function') {
+              (ack as (e: Error | null, p?: unknown) => void)(null, {
+                partijaId: tijelo.partijaId,
+                requestId: tijelo.requestId,
+                turnToken: tijelo.turnToken,
+                ishod: 'odbijen',
+                kod: 'PREKRATKA_RIJEC',
+                poruka: 'Premalo slova.',
+              });
+            }
+            return socket;
           }
-          return socket;
-        }
-        return izvorno.call(socket, dogadaj, ...argumenti);
-      };
-      socket.emit = stub;
-      (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
-      const nakonEnter = broj;
-      (
-        document.querySelector('.posalji-gumb') as HTMLButtonElement
-      ).click();
-      const nakonGumb = broj;
-      socket.emit = izvorno;
-      return { nakonEnter, nakonGumb, vrijednost: (document.querySelector('.zona-poteza input') as HTMLInputElement).value };
-    });
-    expect(emitPut.nakonEnter).toBe(1);
-    // Sticky/disabled nakon Enter odbijanja — gumb možda ne šalje; vrijednost očuvana.
-    expect(emitPut.vrijednost).toBe('ab');
+          return w.__kaladontEmitIzvorno!.call(socket, dogadaj, ...argumenti);
+        }) as typeof socket.emit;
+      });
+    };
+    const brojEmita = async () =>
+      stranica.evaluate(() => (window as unknown as { __kaladontEmitBroj?: number }).__kaladontEmitBroj ?? 0);
+    const makniStub = async () => {
+      await stranica.evaluate(async () => {
+        const putanja = '/src/lib/socket.ts';
+        const { dohvatiSocket } = await import(putanja);
+        const w = window as unknown as { __kaladontEmitIzvorno?: typeof dohvatiSocket extends () => infer S ? S['emit'] : never };
+        const socket = dohvatiSocket();
+        if (w.__kaladontEmitIzvorno) socket.emit = w.__kaladontEmitIzvorno as typeof socket.emit;
+      });
+    };
+
+    await stubEmit();
+    await unos.press('Enter');
+    expect(await brojEmita()).toBe(1);
+    await makniStub();
     await expect(unos).toHaveValue('ab');
+
+    await unos.fill('xy');
+    await expect(posalji).toBeEnabled();
+    await stubEmit();
+    await posalji.click();
+    expect(await brojEmita()).toBe(1);
+    await makniStub();
+    await expect(unos).toHaveValue('xy');
+    await unos.fill('ab');
 
     await unos.fill('vbj');
     await stranica.evaluate(async () => {

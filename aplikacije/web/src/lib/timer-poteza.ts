@@ -8,6 +8,14 @@ export function normalizirajIstekPotezaIso(vrijednost: string | null | undefined
   return vrijednost;
 }
 
+/** Valjan ISO rok za mobilni timer-prikaz (trim + Date.parse). Ne mijenja normalizirajIstekPotezaIso. */
+export function jeValjaniIstekIsoZaMobilniPrikaz(iso: string | null | undefined): boolean {
+  if (iso == null) return false;
+  const trimano = iso.trim();
+  if (trimano === '') return false;
+  return Number.isFinite(Date.parse(trimano));
+}
+
 export function timerAktivanIzSnimke(ulaz: {
   timerAktivan?: boolean;
   istekPotezaIso: string | null | undefined;

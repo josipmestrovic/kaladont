@@ -3,6 +3,7 @@
    * SVG prsten koji se prazni prema serverovom roku.
    * Zajedničko sidro + živi RTT pomak (#177).
    * Nula na UI ≠ eliminacija.
+   * varijanta mobilni-prekrov: veći broj, prekrivajući prsten za kompaktni stol (C05).
    */
   import { pustiAudio } from '$lib/audio-manager.js';
   import {
@@ -21,6 +22,8 @@
     partijaId?: string;
     turnToken?: string | null;
     promijeniNemirAvatara?: (nemiran: boolean) => void;
+    /** standard = desktop; mobilni-prekrov = kompaktni prekrivajući prsten. */
+    varijanta?: 'standard' | 'mobilni-prekrov';
   }
 
   const {
@@ -31,6 +34,7 @@
     partijaId = '',
     turnToken = null,
     promijeniNemirAvatara = () => undefined,
+    varijanta = 'standard',
   }: Props = $props();
   const POLUMJER = 46;
   const OPSEG = 2 * Math.PI * POLUMJER;
@@ -72,21 +76,29 @@
   });
 
   $effect(() => {
-    if (!pulsira || !partijaId || !turnToken) return;
-    const tokenPriOkidanju = turnToken;
-    const partijaPriOkidanju = partijaId;
-    if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
-      pustiAudio('pred-istek-vremena', {
-        partijaId: partijaPriOkidanju,
-        stale: () => turnToken === tokenPriOkidanju && partijaId === partijaPriOkidanju && pulsira,
-      });
+    let ziv = true;
+    if (pulsira && partijaId && turnToken) {
+      const tokenPriOkidanju = turnToken;
+      const partijaPriOkidanju = partijaId;
+      if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
+        pustiAudio('pred-istek-vremena', {
+          partijaId: partijaPriOkidanju,
+          stale: () =>
+            ziv && turnToken === tokenPriOkidanju && partijaId === partijaPriOkidanju && pulsira,
+        });
+      }
     }
+    return () => {
+      ziv = false;
+    };
   });
 </script>
 
 <svg
-  class="timer-prsten ulazni-puls"
-  class:pulsira
+  class={[
+    'timer-prsten ulazni-puls',
+    { pulsira, 'mobilni-prekrov': varijanta === 'mobilni-prekrov' },
+  ]}
   viewBox="0 0 100 100"
   width={velicina}
   height={velicina}
@@ -106,7 +118,11 @@
     stroke-dashoffset={OPSEG * (1 - preostaliUdio)}
     transform="rotate(-90 50 50)"
   />
-  <circle class="timer-broj-podloga" cx="50" cy="50" r="17" />
+  {#if varijanta === 'mobilni-prekrov'}
+    <circle class="timer-prekrov-ispuna" cx="50" cy="50" r="40" />
+  {:else}
+    <circle class="timer-broj-podloga" cx="50" cy="50" r="17" />
+  {/if}
   <text class="timer-broj" x="50" y="50" text-anchor="middle" dominant-baseline="central">
     {preostaleSekunde}
   </text>
@@ -123,8 +139,14 @@
     will-change: transform, opacity;
   }
 
-  .timer-prsten circle:last-child {
+  /* Desktop standard: zadrži postojeći (broken) selektor — bez promjene ponašanja. */
+  .timer-prsten:not(.mobilni-prekrov) circle:last-child {
     transition: stroke-dashoffset 0.2s linear;
+  }
+
+  /* Mobilni prekrov: dashoffset na stvarnom napretku. */
+  .timer-prsten.mobilni-prekrov .timer-napredak {
+    transition: stroke-dashoffset 0.2s linear, stroke 180ms ease;
   }
 
   .timer-staza {
@@ -154,6 +176,23 @@
     font-weight: 700;
   }
 
+  .timer-prekrov-ispuna {
+    fill: color-mix(in srgb, var(--boja-mint) 82%, #0f2e28);
+  }
+
+  .timer-prsten.mobilni-prekrov .timer-broj {
+    fill: var(--boja-krem, #f5f0e6);
+    font-size: 30px;
+  }
+
+  .timer-prsten.mobilni-prekrov .timer-staza {
+    stroke-width: 7;
+  }
+
+  .timer-prsten.mobilni-prekrov .timer-napredak {
+    stroke-width: 7;
+  }
+
   .timer-prsten.pulsira .timer-napredak,
   :global(html[data-tema='svijetla']) .timer-prsten.pulsira .timer-napredak {
     stroke: var(--boja-crvena);
@@ -161,6 +200,10 @@
 
   .timer-prsten.pulsira .timer-broj-podloga {
     fill: var(--boja-crvena);
+  }
+
+  .timer-prsten.mobilni-prekrov.pulsira .timer-prekrov-ispuna {
+    fill: color-mix(in srgb, var(--boja-crvena) 78%, #3a1010);
   }
 
   .timer-prsten.pulsira {
@@ -190,6 +233,11 @@
     .timer-prsten.ulazni-puls,
     .timer-prsten.ulazni-puls.pulsira {
       animation: none;
+    }
+
+    .timer-prsten:not(.mobilni-prekrov) circle:last-child,
+    .timer-prsten.mobilni-prekrov .timer-napredak {
+      transition: none;
     }
   }
 </style>

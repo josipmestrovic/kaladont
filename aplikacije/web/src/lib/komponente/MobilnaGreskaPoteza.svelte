@@ -49,16 +49,12 @@
     box-sizing: border-box;
     width: 100%;
     max-width: 100%;
-    max-height: 4.75rem;
     pointer-events: none;
     padding: 6px 12px 5px;
     border-radius: 8px;
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     border: 1px solid var(--boja-rub);
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   .mobilna-greska-poteza__tekst {

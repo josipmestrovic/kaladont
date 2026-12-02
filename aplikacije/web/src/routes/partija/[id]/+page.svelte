@@ -29,6 +29,7 @@
   import Avatar from '$lib/komponente/Avatar.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
+  import MobilniStol from '$lib/komponente/MobilniStol.svelte';
   import NapredakCiljevaIzazova from '$lib/komponente/NapredakCiljevaIzazova.svelte';
   import TreningMeta from '$lib/komponente/TreningMeta.svelte';
   import PocetnoOdbrojavanje from '$lib/komponente/PocetnoOdbrojavanje.svelte';
@@ -1356,7 +1357,28 @@
       pocetniBrojSjedala: zakljucaniBrojSjedala?.broj ?? null,
     }),
   );
-  void mobilniLayout;
+  /** C05: kompaktni stol dok je layout zaključan — bez flipa na legacy pri privremeno praznom redu. */
+  const koristiKompaktniMobilniStol = $derived(
+    potvrdenMobilni === true &&
+      mobilniLayout === 'kompaktni' &&
+      zakljucaniBrojSjedala !== null &&
+      zakljucaniBrojSjedala.broj >= 2 &&
+      zakljucaniBrojSjedala.broj <= 4,
+  );
+  const fazaAktivnogPrikazaMobilni = $derived(
+    !jePocetniPrijelaz &&
+      !stanje.sustavBiraRijec &&
+      !gameplayZavrsen &&
+      !stanje.ponistenaPoruka,
+  );
+  const eliminiraniIdsMobilni = $derived(
+    new Set(stanje.eliminacije.map((e) => e.igracId)),
+  );
+  const bubbleMobilni = $derived.by(() => {
+    if (!prikazanaRijec?.rijec) return null;
+    if (prikazanaRijec.vrsta === 'sustav_rijec' || !prikazanaRijec.igracId) return null;
+    return { igracId: prikazanaRijec.igracId, rijec: prikazanaRijec.rijec };
+  });
 
   const mobilniKontekstPoteza = $derived({
     rutaPartijaId: partijaId,
@@ -3955,7 +3977,34 @@
       {@render karticaTrazenaSlova()}
     </div>
   {/if}
-  {#if prikazanaSjedala.length > 0}
+  {#if koristiKompaktniMobilniStol}
+  <MobilniStol
+    sjedala={prikazanaSjedala}
+    brojStupaca={zakljucaniBrojSjedala?.broj ?? 4}
+    mojIgracId={stanje.mojIgracId}
+    aktivniIgracId={stanje.naPotezuId}
+    fazaAktivnogPrikaza={fazaAktivnogPrikazaMobilni}
+    eliminiranIds={eliminiraniIdsMobilni}
+    bubble={bubbleMobilni}
+    prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
+    trazenaSlova={stanje.trazenaSlova}
+    timerKontekst={{
+      istekIso: stanje.istekPotezaIso,
+      serverVrijemeIso: stanje.serverVrijemeIso,
+      trajanjeSek: stanje.trajanjePotezaSek,
+      partijaId: stanje.partijaId ?? '',
+      turnToken: stanje.turnToken,
+    }}
+    {izbornikPrijaveIgracaId}
+    prijavljeniIgraci={prijavljeniIgraci}
+    prijavaUTijeku={prijavaIgracaUTijeku}
+    onOtvoriPrijavu={(igracId, event) => otvoriIzbornikPrijaveIgraca(igracId, event)}
+    onPrijavi={(igracId) => void prijaviIgraca(igracId)}
+    {slikaSjedala}
+    {promijeniNemirAvatara}
+    {jeTrening}
+  />
+  {:else if prikazanaSjedala.length > 0}
   <ul
     class="igraci-red"
     class:dvoboj={prikazanaSjedala.length === 2}
@@ -4246,10 +4295,12 @@
       {/if}
 
       {#if !gameplayZavrsen && potvrdenMobilni && !jeEliminiran}
-        <!-- TODO(C05): privremeni kontekst riječi — zamijeniti kompaktnim stolom. -->
-        <div class="mobilni-kontekst-rijec" data-testid="mobilni-kontekst-rijec">
-          {@render karticaTrazenaSlovaDesktop()}
-        </div>
+        {#if !koristiKompaktniMobilniStol}
+          <!-- Privremeni kontekst riječi za fokus5plus do C06. -->
+          <div class="mobilni-kontekst-rijec" data-testid="mobilni-kontekst-rijec">
+            {@render karticaTrazenaSlovaDesktop()}
+          </div>
+        {/if}
         <div class="mobilni-unos-host" data-testid="mobilni-unos">
           <MobilniUnos
             bind:inputEl={unosInput}
@@ -5527,11 +5578,9 @@
       width: 100%;
       max-width: 100%;
       min-height: 2.75rem;
-      max-height: 5.25rem;
       padding: max(4px, env(safe-area-inset-top, 0px)) 10px 2px;
       pointer-events: none;
       z-index: 5;
-      overflow: hidden;
     }
     .mobilna-greska-slot--prazan {
       /* Ista min-visina kao kratka greška — pojava/nestanak ne pomiču input. */
