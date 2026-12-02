@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dopuniCelijeSjedala,
   izvediUloguSjedala,
   jeValjaniIstekIsoZaMobilniPrikaz,
   trebaSiromiBubbleRed,
@@ -38,6 +39,23 @@ describe('trebaSiromiBubbleRed', () => {
     expect(trebaSiromiBubbleRed({ brojSjedala: 4, duljinaRijeci: 7 })).toBe(false);
     expect(trebaSiromiBubbleRed({ brojSjedala: 4, duljinaRijeci: 8 })).toBe(true);
     expect(trebaSiromiBubbleRed({ brojSjedala: 5, duljinaRijeci: 8 })).toBe(true);
+  });
+});
+
+describe('dopuniCelijeSjedala', () => {
+  it('ne pomiče postojeće id-eve — null samo na kraju', () => {
+    expect(dopuniCelijeSjedala(['a', 'b'], 4)).toEqual(['a', 'b', null, null]);
+    expect(dopuniCelijeSjedala(['a', 'b', 'c', 'd'], 4)).toEqual(['a', 'b', 'c', 'd']);
+    // Rupa u sredini se ne „krpa” — to bi pomaknulo pozicije; roster mora ostati potpun.
+    expect(dopuniCelijeSjedala(['a', 'c'], 3)).toEqual(['a', 'c', null]);
+  });
+
+  it('potpuni roster s eliminiranim u sredini zadržava indekse (null se ne ubacuje)', () => {
+    // Ugovor C05: autoritativni stanje.sjedala tijekom partije ostaje potpun;
+    // eliminacija je zaseban skup id-eva, ne brisanje iz niza sjedala.
+    const potpun = ['ja', 'bot', 'protivnik'];
+    expect(dopuniCelijeSjedala(potpun, 3)).toEqual(potpun);
+    expect(izvediUloguSjedala({ eliminiran: true, aktivan: false })).toBe('eliminiran');
   });
 });
 

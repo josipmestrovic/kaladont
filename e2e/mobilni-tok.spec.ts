@@ -182,9 +182,14 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await expect(unos).toHaveAttribute('data-provjera', 'isti-input');
       await expect(posalji).toBeDisabled();
 
-      // #222: kontekst riječi je stol-trazena (ne legacy rijec-oblak u overlayu).
-      // TODO(C05): zamijeniti kompaktnim stolom — zadržana funkcionalna pokrivenost konteksta.
-      const kontekst = stranica.getByTestId('mobilni-kontekst-rijec');
+      // C05: javni red zaključava 3 → kompaktni stol. Sintetička duljina sjedala ne mijenja zaključani broj
+      // (5+ layout = e2e/mobilni-stol-c05.spec.ts privatna soba).
+      const stol = stranica.getByTestId('mobilni-stol');
+      await expect(stol).toBeVisible();
+      await expect(stol).toHaveAttribute('data-stupci', '3');
+      await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(3);
+      await expect(stranica.getByTestId('mobilni-kontekst-rijec')).toHaveCount(0);
+      const kontekst = stranica.getByTestId('mobilna-trenutna-rijec');
       await expect(kontekst).toContainText('prepoznavanje');
       await stranica.evaluate(async () => {
         const putanja = '/src/lib/stanje-igre.svelte.ts';
@@ -192,7 +197,6 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         dohvatiStanjeIgre().zadnjaRijec = 'mir';
       });
       await expect(kontekst).toContainText('mir');
-      // Do 22 slova: bez horizontalnog overflowa. Dulje riječi — C05 layout / čitljivost.
       const dugaRijec = 'č'.repeat(22);
       await stranica.evaluate(async (rijec) => {
         const putanja = '/src/lib/stanje-igre.svelte.ts';
@@ -200,7 +204,6 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         dohvatiStanjeIgre().zadnjaRijec = rijec;
       }, dugaRijec);
       await expect(kontekst).toContainText(dugaRijec);
-      // Kontekst ne smije horizontalno preliti viewport (C05 će zamijeniti layout).
       expect(
         await kontekst.evaluate(
           (el) => el.scrollWidth <= el.clientWidth + 2 && el.getBoundingClientRect().right <= window.innerWidth + 1,
@@ -1296,15 +1299,16 @@ test('mobilni scroll partije ne drži avatare sticky preko zone igre', async ({
     const igracNaPotezu = await cekajIgracaNaPotezu(igraci);
     const stranica = igracNaPotezu.stranica;
     const zona = stranica.locator('.bijela-zona-igre');
-    const igraciRed = stranica.locator('.igraci-red');
+    const stol = stranica.getByTestId('mobilni-stol');
     await expect(zona).toBeVisible();
-    await expect(igraciRed).toBeVisible();
+    await expect(stol).toBeVisible();
+    await expect(stol).toHaveAttribute('data-stupci', '2');
 
     await zona.scrollIntoViewIfNeeded();
     await stranica.evaluate(() => window.scrollBy(0, 120));
 
     const rezultat = await stranica.evaluate(() => {
-      const red = document.querySelector('.igraci-red');
+      const red = document.querySelector('[data-testid="mobilni-stol"]');
       const zonaIgre = document.querySelector('.bijela-zona-igre');
       if (!red || !zonaIgre) return { sticky: true, preklapanje: true, horizontalno: true };
       const stil = getComputedStyle(red);
@@ -1382,8 +1386,10 @@ test('mobilni Troboj: lobby → stol bez refresha (isti partijaId, 3 sjedala)', 
     const partijaId = await pokreniPrivatnuPartiju(igraci, 'dokazi_nastavak');
     for (const { stranica } of igraci) {
       await expect(stranica).toHaveURL(new RegExp(`/partija/${partijaId}$`));
-      await expect(stranica.locator('.igraci-red > li')).toHaveCount(3);
-      await expect(stranica.locator('.igraci-red.troboj')).toHaveCount(1);
+      await expect(stranica.getByTestId('mobilni-stol')).toBeVisible();
+      await expect(stranica.getByTestId('mobilni-stol')).toHaveAttribute('data-stupci', '3');
+      await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(3);
+      await expect(stranica.locator('.igraci-red')).toHaveCount(0);
     }
     const naPotezu = await cekajIgracaNaPotezu(igraci);
     const unos = naPotezu.stranica.getByRole('textbox', { name: /Dovrši riječ na|Dokaži nastavak/ });
@@ -1440,7 +1446,8 @@ test('mobilni Troboj: propušteni partija:pocetak oporavlja stol bez reload()', 
     await expect(mobilni.stranica).toHaveURL(new RegExp(`/partija/${partijaId}$`), {
       timeout: 30_000,
     });
-    await expect(mobilni.stranica.locator('.igraci-red > li')).toHaveCount(3, { timeout: 20_000 });
+    await expect(mobilni.stranica.getByTestId('mobilni-stol')).toBeVisible({ timeout: 20_000 });
+    await expect(mobilni.stranica.getByTestId('mobilno-sjedalo')).toHaveCount(3);
     await expect(mobilni.stranica.getByTestId('mobilni-unos')).toBeVisible({ timeout: 20_000 });
   } finally {
     await zatvoriIgrace(igraci);

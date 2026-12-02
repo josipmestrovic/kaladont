@@ -3985,6 +3985,11 @@
     aktivniIgracId={stanje.naPotezuId}
     fazaAktivnogPrikaza={fazaAktivnogPrikazaMobilni}
     eliminiranIds={eliminiraniIdsMobilni}
+    pobjednikId={
+      stanje.kraj !== null && !(jeTrening && jeEliminiran)
+        ? (pobjednikPartije()?.igracId ?? null)
+        : null
+    }
     bubble={bubbleMobilni}
     prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
     trazenaSlova={stanje.trazenaSlova}

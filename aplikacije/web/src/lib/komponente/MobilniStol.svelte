@@ -6,6 +6,7 @@
   import MobilnaTrenutnaRijec from '$lib/komponente/MobilnaTrenutnaRijec.svelte';
   import MobilnoSjedalo from '$lib/komponente/MobilnoSjedalo.svelte';
   import {
+    dopuniCelijeSjedala,
     duljinaGrafema,
     izvediUloguSjedala,
     type MobilnoSjedaloPodaci,
@@ -40,6 +41,7 @@
     slikaSjedala: (igracId: string, nadimak: string, jeBot: boolean) => string | null;
     promijeniNemirAvatara?: (n: boolean) => void;
     jeTrening: boolean;
+    pobjednikId?: string | null;
   }
 
   const {
@@ -61,6 +63,7 @@
     slikaSjedala,
     promijeniNemirAvatara,
     jeTrening,
+    pobjednikId = null,
   }: Props = $props();
 
   const stupci = $derived(Math.min(4, Math.max(2, Math.floor(brojStupaca))) as 2 | 3 | 4);
@@ -85,22 +88,19 @@
     return imaId(eliminiranIds, igracId);
   }
 
-  const celije = $derived.by(() => {
-    const baza = sjedala.slice(0, stupci);
-    while (baza.length < stupci) baza.push(null);
-    return baza;
-  });
+  const celije = $derived(dopuniCelijeSjedala(sjedala, stupci));
 
   const bubbleIndeks = $derived(
     bubble ? celije.findIndex((s) => s?.igracId === bubble.igracId) : -1,
   );
 
   const siromiBubble = $derived(
-    Boolean(bubble?.rijec) &&
-      trebaSiromiBubbleRed({
-        brojSjedala: stupci,
-        duljinaRijeci: duljinaGrafema(bubble!.rijec),
-      }),
+    bubble?.rijec
+      ? trebaSiromiBubbleRed({
+          brojSjedala: stupci,
+          duljinaRijeci: duljinaGrafema(bubble.rijec),
+        })
+      : false,
   );
 
   type CelijaMeta = {
@@ -108,7 +108,7 @@
     uloga: UlogaSjedala;
     indeks: number;
     statusTekst: string | null;
-    statusVrsta: 'na-redu' | 'ispao' | null;
+    statusVrsta: 'na-redu' | 'ispao' | 'pobjednik' | null;
     mozePrijaviti: boolean;
     prijavaOtvorena: boolean;
     prijavaDisabled: boolean;
@@ -156,10 +156,13 @@
       });
 
       let statusTekst: string | null = null;
-      let statusVrsta: 'na-redu' | 'ispao' | null = null;
+      let statusVrsta: 'na-redu' | 'ispao' | 'pobjednik' | null = null;
       if (eliminiran) {
         statusTekst = 'Ispao';
         statusVrsta = 'ispao';
+      } else if (pobjednikId && sjedalo.igracId === pobjednikId) {
+        statusTekst = 'Pobjednik';
+        statusVrsta = 'pobjednik';
       } else if (fazaAktivnogPrikaza && aktivan) {
         statusTekst = 'Na redu';
         statusVrsta = 'na-redu';
@@ -243,6 +246,22 @@
         data-autor-id={bubble.igracId}
       >
         <span class="mobilni-stol__bubble-tekst">{bubble.rijec}</span>
+        <div
+          class="mobilni-stol__mreza mobilni-stol__mreza--bubble-pokazivac"
+          style:grid-template-columns="repeat({stupci}, minmax(0, 1fr))"
+          aria-hidden="true"
+        >
+          {#each metaCelija as celija (celija.sjedalo?.igracId ?? `prazno-${celija.indeks}`)}
+            <div class="mobilni-stol__bubble-pokazivac-celija" data-indeks={celija.indeks}>
+              {#if bubbleIndeks === celija.indeks}
+                <span
+                  class="mobilni-stol__bubble-pokazivac"
+                  data-testid="mobilni-stol-bubble-pokazivac"
+                ></span>
+              {/if}
+            </div>
+          {/each}
+        </div>
       </div>
       <div
         class="mobilni-stol__mreza mobilni-stol__mreza--status"
@@ -306,6 +325,8 @@
         mozePrijaviti={celija.mozePrijaviti}
         prijavaDisabled={celija.prijavaDisabled}
         prijavaLabela={celija.prijavaLabela}
+        rubLijevo={celija.indeks === 0}
+        rubDesno={celija.indeks === stupci - 1}
         onOtvoriPrijavu={(event) => {
           if (celija.sjedalo) onOtvoriPrijavu(celija.sjedalo.igracId, event);
         }}
@@ -330,6 +351,9 @@
     max-width: 100%;
     min-width: 0;
     --ms-font-nadimak: 18px;
+    --ms-linija-bubble: calc(var(--ms-font-bubble, 20px) * 1.2 + 4px);
+    --ms-linija-status: calc(var(--ms-font-status, 18px) * 1.2);
+    --ms-pojas-min: calc(var(--ms-linija-bubble) + var(--ms-linija-status) + 2px);
   }
 
   .mobilni-stol__pojas {
@@ -348,10 +372,35 @@
 
   .mobilni-stol__siromi-bubble {
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     width: 100%;
     min-width: 0;
-    padding: 2px 6px;
+    padding: 2px 6px 0;
     text-align: center;
+  }
+
+  .mobilni-stol__mreza--bubble-pokazivac {
+    gap: var(--ms-gap, 6px);
+    margin-top: 0;
+    width: 100%;
+  }
+
+  .mobilni-stol__bubble-pokazivac-celija {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 6px;
+  }
+
+  .mobilni-stol__bubble-pokazivac {
+    display: block;
+    width: 0;
+    height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 6px solid #1a1815;
   }
 
   .mobilni-stol__pojas-celija,
@@ -362,8 +411,15 @@
     justify-content: flex-end;
     gap: 2px;
     min-width: 0;
-    min-height: 1.25em;
     text-align: center;
+  }
+
+  .mobilni-stol__pojas-celija {
+    min-height: var(--ms-pojas-min);
+  }
+
+  .mobilni-stol__status-celija {
+    min-height: var(--ms-linija-status);
   }
 
   .mobilni-stol__bubble-tekst {

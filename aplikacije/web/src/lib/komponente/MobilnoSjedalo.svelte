@@ -29,6 +29,8 @@
     onOtvoriPrijavu?: (e: MouseEvent) => void;
     onPrijavi?: () => void;
     promijeniNemirAvatara?: (n: boolean) => void;
+    rubLijevo?: boolean;
+    rubDesno?: boolean;
   }
 
   const {
@@ -46,6 +48,8 @@
     onOtvoriPrijavu,
     onPrijavi,
     promijeniNemirAvatara,
+    rubLijevo = false,
+    rubDesno = false,
   }: Props = $props();
 
   const puniNadimak = $derived(
@@ -158,7 +162,14 @@
       {@render sadrzajSjedala()}
     </button>
     {#if prijavaOtvorena}
-      <div class="izbornik-prijave-igraca" role="menu" aria-label="Prijava igrača">
+      <div
+        class={[
+          'izbornik-prijave-igraca',
+          { 'rub-lijevo': rubLijevo, 'rub-desno': rubDesno },
+        ]}
+        role="menu"
+        aria-label="Prijava igrača"
+      >
         <button type="button" role="menuitem" disabled={prijavaDisabled} onclick={klikPrijavi}>
           {prijavaLabela}
         </button>
@@ -282,12 +293,27 @@
     left: 50%;
     z-index: 20;
     transform: translateX(-50%);
-    min-width: 11rem;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(11rem, calc(100vw - 16px));
+    min-width: min(11rem, 100%);
     padding: 4px;
     border: 1px solid var(--boja-obrub-jaci);
     border-radius: var(--radijus-kontrola);
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
+  }
+
+  .izbornik-prijave-igraca.rub-lijevo {
+    left: 0;
+    right: auto;
+    transform: none;
+  }
+
+  .izbornik-prijave-igraca.rub-desno {
+    left: auto;
+    right: 0;
+    transform: none;
   }
 
   .izbornik-prijave-igraca button {

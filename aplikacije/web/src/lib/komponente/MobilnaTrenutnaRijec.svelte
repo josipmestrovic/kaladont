@@ -39,12 +39,13 @@
 <div class="mobilna-trenutna-rijec" data-testid="mobilna-trenutna-rijec" aria-live="polite">
   {#if dijelovi.tijelo !== null}
     <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined}>
-      <span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span
-          class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span
-        >{/if}
+      <span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>
+      {#if dijelovi.zavrsetak}
+        <span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>
+      {/if}
     </p>
   {/if}
-  {#if dijelovi.nastavak}
+  {#if dijelovi.nastavak && !dijelovi.zavrsetak}
     <p class="mobilna-trenutna-rijec__uputa">
       <span class="mobilna-trenutna-rijec__uputa-tekst">Nastavi na</span>
       <strong class="mobilna-trenutna-rijec__slova">{dijelovi.nastavak.toUpperCase()}</strong>

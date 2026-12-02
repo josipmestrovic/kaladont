@@ -43,6 +43,21 @@ export function trebaSiromiBubbleRed(ulaz: {
   return ulaz.duljinaRijeci >= prag;
 }
 
+/**
+ * Celije za grid: postojeći roster + null samo na kraju.
+ * Autoritativni `sjedala` tijekom partije ostaje potpun (eliminirani se ne brišu);
+ * zato se ne popunjavaju „rupe” u sredini — to bi pomaknulo preostale igrače.
+ */
+export function dopuniCelijeSjedala<T>(
+  sjedala: readonly T[],
+  brojStupaca: number,
+): Array<T | null> {
+  const n = Math.max(0, Math.floor(brojStupaca));
+  const baza: Array<T | null> = sjedala.slice(0, n);
+  while (baza.length < n) baza.push(null);
+  return baza;
+}
+
 /** Uloga jednog sjedala za mobilni prikaz (timer / bot / statički / ispao / prazno). */
 export function izvediUloguSjedala(ulaz: {
   eliminiran?: boolean;
