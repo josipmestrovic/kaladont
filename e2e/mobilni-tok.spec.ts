@@ -218,7 +218,9 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await expect(unos).toHaveAttribute('data-stabilnost', 'ok');
       expect(await stranica.evaluate(() => history.length)).toBe(historyPrijeBlur);
 
-      await unos.fill('ŠAČĆŽĐ');
+      // Drugi nastavak — ista sticky-odbijena riječ (čašačćžđ) i dalje blokira Pošalji.
+      await unos.fill('ok');
+      await expect(posalji).toBeEnabled();
       const poslano = await stranica.evaluate(async () => {
         const putanja = '/src/lib/socket.ts';
         const { dohvatiSocket } = await import(putanja);
@@ -233,7 +235,7 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         socket.emit = izvorno;
         return potez;
       });
-      expect(poslano).toMatchObject({ rijec: 'čašačćžđ' });
+      expect(poslano).toMatchObject({ rijec: 'čaok' });
     } finally {
       await zatvoriIgrace(igraci);
     }
