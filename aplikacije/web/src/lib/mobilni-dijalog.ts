@@ -1,6 +1,9 @@
 /**
  * Pristupačni mobilni dijalog (#222 KT1): fokus trap, Escape, VV pozicija.
  * Ne koristi pratiMobilniUnos / zakljucajPozadinu.
+ *
+ * `aktivan === true` (samo potvrđen mobilni): početni fokus na „Ne”, Tab trap.
+ * Desktop (`aktivan` false): bez autofokusa / Tab trapa; Escape i dalje zatvara.
  */
 
 import type { MobilniViewportSnimka } from './mobilni-viewport.js';
@@ -26,31 +29,42 @@ export function primijeniDijalogViewport(
   overlay.style.width = `${snimka.width}px`;
 }
 
+/** Sigurni početni fokus: „Ne” (sporedni), inače sam dijalog — nikad „Da”. */
+export function odaberiSigurniFokusDijaloga(dijalog: ParentNode): Element | null {
+  return dijalog.querySelector('.sporedni-dijalog-gumb');
+}
+
 /**
- * Svelte action: fokus na dijalog, Tab trap, Escape → onEscape.
+ * Svelte action: Escape → onEscape; na mobilnom i fokus na „Ne” + Tab trap.
  * Ne vraća fokus na input pri destroy (C03 politika).
  */
 export function mobilniDijalogTrap(
   dijalog: HTMLElement,
-  opcije: { onEscape: () => void },
-): { destroy: () => void; update: (o: { onEscape: () => void }) => void } {
+  opcije: { onEscape: () => void; aktivan?: boolean },
+): {
+  destroy: () => void;
+  update: (o: { onEscape: () => void; aktivan?: boolean }) => void;
+} {
   let onEscape = opcije.onEscape;
-  const prethodni = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+  /** Izričito true — desktop ne smije dobiti autofokus/Tab trap. */
+  let aktivan = opcije.aktivan === true;
+  let unisten = false;
 
-  const fokusirajPrvi = () => {
-    const kandidati = dijalog.querySelectorAll<HTMLElement>(FOKUSABILNO);
-    const prvi = kandidati[0] ?? dijalog;
-    prvi.focus({ preventScroll: true });
+  const fokusirajSigurno = () => {
+    if (unisten || !aktivan || !dijalog.isConnected) return;
+    const sigurni = odaberiSigurniFokusDijaloga(dijalog) as HTMLElement | null;
+    (sigurni ?? dijalog).focus({ preventScroll: true });
   };
 
-  const naKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onEscape();
-      return;
-    }
-    if (event.key !== 'Tab') return;
+  const naEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    onEscape();
+  };
+
+  const naTabTrap = (event: KeyboardEvent) => {
+    if (!aktivan || event.key !== 'Tab') return;
     const kandidati = [...dijalog.querySelectorAll<HTMLElement>(FOKUSABILNO)].filter(
       (el) => !el.hasAttribute('disabled') && el.offsetParent !== null,
     );
@@ -61,29 +75,35 @@ export function mobilniDijalogTrap(
     }
     const prvi = kandidati[0]!;
     const zadnji = kandidati[kandidati.length - 1]!;
-    const aktivni = document.activeElement as HTMLElement | null;
+    const aktivniEl = document.activeElement as HTMLElement | null;
     if (event.shiftKey) {
-      if (aktivni === prvi || !dijalog.contains(aktivni)) {
+      if (aktivniEl === prvi || !dijalog.contains(aktivniEl)) {
         event.preventDefault();
         zadnji.focus({ preventScroll: true });
       }
-    } else if (aktivni === zadnji) {
+    } else if (aktivniEl === zadnji) {
       event.preventDefault();
       prvi.focus({ preventScroll: true });
     }
   };
 
-  dijalog.addEventListener('keydown', naKeyDown);
-  queueMicrotask(fokusirajPrvi);
+  // Escape uvijek (desktop + mobilni) dok je dijalog montiran.
+  window.addEventListener('keydown', naEscape, true);
+  dijalog.addEventListener('keydown', naTabTrap);
+  queueMicrotask(fokusirajSigurno);
 
   return {
     update(o) {
       onEscape = o.onEscape;
+      const bio = aktivan;
+      aktivan = o.aktivan === true;
+      if (aktivan && !bio) queueMicrotask(fokusirajSigurno);
     },
     destroy() {
-      dijalog.removeEventListener('keydown', naKeyDown);
+      unisten = true;
+      window.removeEventListener('keydown', naEscape, true);
+      dijalog.removeEventListener('keydown', naTabTrap);
       // Namjerno ne vraćamo fokus na prethodni input (ne forsiraj tipkovnicu).
-      void prethodni;
     },
   };
 }

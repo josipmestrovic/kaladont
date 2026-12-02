@@ -6,7 +6,7 @@
     jeImePotvrdaEnter,
     jeLegitimniTipkovnickiZnak,
     odlukaBeforeInputNakonOdbaceneIme,
-    odlukaInputZaImeEnterZastavicu,
+    odlukaKeydownZaImeSubmitZastavice,
     odlukaKeyupZaImeEnter,
     odlukaPouzdanogGestaZaImeReset,
     odlukaSlanjaNakonIme,
@@ -30,6 +30,7 @@
     mozePredati,
     slanjeUTijeku,
     ariaInvalid,
+    ariaDescribedBy,
     partijaId,
     turnToken,
     onNastavak,
@@ -47,6 +48,7 @@
     mozePredati: boolean;
     slanjeUTijeku: boolean;
     ariaInvalid: boolean;
+    ariaDescribedBy?: string | undefined;
     partijaId: string | null;
     turnToken: string | null;
     onNastavak: (v: string) => void;
@@ -135,10 +137,7 @@
     const odluka = odlukaBeforeInputNakonOdbaceneIme({
       mozeUrediti,
       cancelable: event.cancelable,
-      zadnjiEnterBioImePotvrda,
-      isComposing: event.isComposing,
     });
-    if (odluka.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
     if (odluka.preventDefault) event.preventDefault();
   }
 
@@ -157,6 +156,15 @@
       zadnjiEnterBioImePotvrda = true;
       return;
     }
+    const submitZastavice = odlukaKeydownZaImeSubmitZastavice({
+      key: event.key,
+      isComposing: event.isComposing,
+      repeat: event.repeat,
+      blokirajSljedeciSubmit,
+      zadnjiEnterBioImePotvrda,
+    });
+    if (submitZastavice.skiniBlokaduSubmit) blokirajSljedeciSubmit = false;
+    if (submitZastavice.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
     if (
       jeLegitimniTipkovnickiZnak({
         key: event.key,
@@ -183,11 +191,6 @@
     if (!(el instanceof HTMLInputElement)) return;
     const isComposing = event instanceof InputEvent ? event.isComposing : false;
     if (isComposing) return;
-    const skiniEnter = odlukaInputZaImeEnterZastavicu({
-      zadnjiEnterBioImePotvrda,
-      isComposing: false,
-    });
-    if (skiniEnter.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
     const inputType = event instanceof InputEvent ? event.inputType : null;
     const odluka = odlukaUlazaNakonImeSesije({
       imeUTijeku: Boolean(imeKontekst),
@@ -199,11 +202,7 @@
       isComposing: false,
     });
     odbaciRep = odluka.zadrziOdbacivanje;
-    if (odluka.ocistiResidual) {
-      residual = null;
-      // Prihvaćeni unos nakon residuala ne smije ostaviti zastarjelu submit blokadu.
-      blokirajSljedeciSubmit = false;
-    }
+    if (odluka.ocistiResidual) residual = null;
     if (!odluka.primijeni) {
       if (el.value !== nastavak) el.value = nastavak;
       return;
@@ -222,7 +221,7 @@
   function naCompositionStart() {
     const sesija = smijeZapocetiIme({ mozeUrediti, partijaId, turnToken });
     imeKontekst = sesija;
-    // Nova valjana sesija skida residual zaštitu stare (drugi id).
+    // Nova valjana sesija skida residual zaštitu stare kompozicije.
     if (sesija) {
       odbaciRep = false;
       residual = null;
@@ -236,9 +235,7 @@
     const kontekst = imeKontekst;
     imeKontekst = null;
     if (!imeKontekstVrijedi(kontekst, partijaId, turnToken)) {
-      residual = kontekst
-        ? { sesijaId: kontekst.id, vrijednost: el.value }
-        : { sesijaId: -1, vrijednost: el.value };
+      residual = { vrijednost: el.value };
       if (el.value !== nastavak) el.value = nastavak;
       odbaciRep = true;
       blokirajSljedeciSubmit = true;
@@ -279,6 +276,7 @@
       enterkeyhint="send"
       maxlength={maxlength}
       aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
       aria-invalid={ariaInvalid}
       aria-busy={slanjeUTijeku}
       onbeforeinput={naBeforeInput}

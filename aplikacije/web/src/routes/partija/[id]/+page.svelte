@@ -397,6 +397,7 @@
   function posaljiPotez() {
     const rijec = normalizirajRijecPoteza(unosNastavkaRijeci);
     // #222 C02 FIX: mobilni guard na razini naredbe (ne samo gumb).
+    if (potvrdenMobilni && mobilniDijalogOtvoren) return;
     if (potvrdenMobilni) {
       if (
         !mozePoslatiRijec({
@@ -503,6 +504,7 @@
 
   function posaljiNeZnam() {
     // #222 C02 FIX: X — guard na razini naredbe prije dijaloga.
+    if (potvrdenMobilni && mobilniDijalogOtvoren) return;
     if (potvrdenMobilni) {
       if (
         !mozePredatiX({
@@ -1240,7 +1242,11 @@
   const greskaRijecIskoristena = $derived(
     iskoristenaRijec !== null && trenutnaNormaliziranaRijec === iskoristenaRijec,
   );
-  /** Na mobilnom fokusu greška ide na gumb; na desktopu ostaje klasična poruka iznad unosa. */
+  /**
+   * Na mobilnom fokusu greška ide na gumb; na desktopu ostaje klasična poruka iznad unosa.
+   * Privremeno: mobilni slot greške ispod unosa oslanja se na uMobilnomFokusu === false
+   * da greska*KaoPoruka ostane true (C04 zamjenjuje dedicated popup-om).
+   */
   const greskaNePostojiNaGumbu = $derived(greskaRijecNePostoji && uMobilnomFokusu);
   const greskaNePostojiKaoPoruka = $derived(greskaRijecNePostoji && !uMobilnomFokusu);
   const greskaIskoristenaNaGumbu = $derived(greskaRijecIskoristena && uMobilnomFokusu);
@@ -1474,6 +1480,7 @@
   let ocekivaniAutofokusTurnToken: string | null = null;
 
   function pokusajAutofokusSada(razlog: string) {
+    if (potvrdenMobilni) return;
     if (!trebaAutofokusPoteza()) return;
     if (!autofokusPoteza.trebaPokusaj()) return;
     const uvjeti = {
@@ -1677,6 +1684,12 @@
     if (!id || id !== partijaId) return;
     if (jeEliminiran || gameplayZavrsen || jePocetniPrijelaz) return;
     if (mobilniDijalogOtvoren) return;
+    if (
+      !stanje.mojIgracId ||
+      !stanje.sjedala.some((s) => s.igracId === stanje.mojIgracId)
+    ) {
+      return;
+    }
     if (pocetniFokusPartijaId === id) return;
     const input = unosInput;
     if (!input || input.disabled) return;
@@ -1693,6 +1706,12 @@
         if (partijaId !== id || stanje.partijaId !== id) return;
         if (jeEliminiran || gameplayZavrsen || jePocetniPrijelaz) return;
         if (neZnamDijalog || napustiDijalog) return;
+        if (
+          !stanje.mojIgracId ||
+          !stanje.sjedala.some((s) => s.igracId === stanje.mojIgracId)
+        ) {
+          return;
+        }
         if (!unosInput || unosInput !== inputRef || unosInput.disabled) return;
         if (
           typeof unosInput.getClientRects === 'function' &&
@@ -4059,9 +4078,11 @@
         </div>
         <div class="mobilni-unos-host" data-testid="mobilni-unos">
           <!-- Rezervirani slot: sprječava skakanje unosa kad se pojavi greška (#191 / KT1). -->
-          <div class="mobilni-unos-greska" data-testid="mobilni-unos-greska" aria-live="polite">
+          <div class="mobilni-unos-greska" data-testid="mobilni-unos-greska">
             {#if imaPorukuPoteza}
-              {@render porukaOdbijenogPoteza()}
+              <div id="mobilni-unos-greska-tekst">
+                {@render porukaOdbijenogPoteza()}
+              </div>
             {/if}
           </div>
           <MobilniUnos
@@ -4076,6 +4097,7 @@
             mozePredati={mobilniMozePredati}
             {slanjeUTijeku}
             ariaInvalid={unosImaGresku}
+            ariaDescribedBy={imaPorukuPoteza ? 'mobilni-unos-greska-tekst' : undefined}
             partijaId={stanje.partijaId}
             turnToken={stanje.turnToken}
             onNastavak={(v) => {
@@ -4319,6 +4341,9 @@
     class="dijalog-overlay"
     role="presentation"
     bind:this={dijalogOverlayEl}
+    onkeydown={(e) => {
+      if (e.key === 'Escape') neZnamDijalog = false;
+    }}
     onclick={() => (neZnamDijalog = false)}
   >
     <div
@@ -4327,7 +4352,10 @@
       aria-modal="true"
       aria-labelledby="potvrda-ne-znam-naslov"
       tabindex="-1"
-      use:mobilniDijalogTrap={{ onEscape: () => (neZnamDijalog = false) }}
+      use:mobilniDijalogTrap={{
+        onEscape: () => (neZnamDijalog = false),
+        aktivan: potvrdenMobilni === true,
+      }}
       onclick={(e) => e.stopPropagation()}
     >
       <h3 id="potvrda-ne-znam-naslov">Predati potez?</h3>
@@ -4344,6 +4372,9 @@
     class="dijalog-overlay"
     role="presentation"
     bind:this={dijalogOverlayEl}
+    onkeydown={(e) => {
+      if (e.key === 'Escape') odustaniOdNapustanja();
+    }}
     onclick={odustaniOdNapustanja}
   >
     <div
@@ -4352,7 +4383,10 @@
       aria-modal="true"
       aria-labelledby="potvrda-napusti-naslov"
       tabindex="-1"
-      use:mobilniDijalogTrap={{ onEscape: odustaniOdNapustanja }}
+      use:mobilniDijalogTrap={{
+        onEscape: odustaniOdNapustanja,
+        aktivan: potvrdenMobilni === true,
+      }}
       onclick={(e) => e.stopPropagation()}
     >
       <h3 id="potvrda-napusti-naslov">Želiš li napustiti?</h3>
@@ -4389,7 +4423,6 @@
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     text-align: center;
-    pointer-events: none;
     animation: ulaz-toasta-nagrade 320ms cubic-bezier(.2, .8, .2, 1);
   }
   .toast-nagrade-poteza p {

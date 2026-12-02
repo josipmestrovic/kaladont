@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   imeKontekstVrijedi,
   izracunajRestoreSelekciju,
@@ -6,19 +6,14 @@ import {
   jeLegitimniTipkovnickiZnak,
   normalizirajNastavak,
   odlukaBeforeInputNakonOdbaceneIme,
-  odlukaInputZaImeEnterZastavicu,
+  odlukaKeydownZaImeSubmitZastavice,
   odlukaKeyupZaImeEnter,
   odlukaPouzdanogGestaZaImeReset,
   odlukaSlanjaNakonIme,
   odlukaUlazaNakonImeSesije,
   prihvatiIzmjenuNastavka,
-  resetirajImeSesijaIdZaTest,
   smijeZapocetiIme,
 } from './mobilni-unos-vrijednost.js';
-
-beforeEach(() => {
-  resetirajImeSesijaIdZaTest(1);
-});
 
 describe('normalizirajNastavak / selekcija', () => {
   it('C02: NFC + hr lowercase i kombinirani znakovi', () => {
@@ -56,16 +51,14 @@ describe('prihvatiIzmjenuNastavka', () => {
 });
 
 describe('IME sesija A→B residual', () => {
-  it('C03: kompozicija na A, zakašnjeli kraj na B — kontekst ne vrijedi; id veže residual', () => {
+  it('C03: kompozicija na A, zakašnjeli kraj na B — kontekst ne vrijedi', () => {
     const sesija = smijeZapocetiIme({
       mozeUrediti: true,
       partijaId: 'p1',
       turnToken: 'tok-a',
     });
-    expect(sesija).toEqual({ id: 1, partijaId: 'p1', turnToken: 'tok-a' });
+    expect(sesija).toEqual({ partijaId: 'p1', turnToken: 'tok-a' });
     expect(imeKontekstVrijedi(sesija, 'p1', 'tok-b')).toBe(false);
-    const residual = { sesijaId: sesija!.id, vrijednost: 'stara' };
-    expect(residual.sesijaId).toBe(1);
   });
 
   it('C03: zakašnjeli input s istom residual vrijednošću ostaje odbijen', () => {
@@ -75,7 +68,7 @@ describe('IME sesija A→B residual', () => {
         odbaciRep: true,
         mozeUrediti: true,
         kandidat: 'stara',
-        residual: { sesijaId: 1, vrijednost: 'stara' },
+        residual: { vrijednost: 'stara' },
         inputType: 'insertText',
       }),
     ).toEqual({ primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false });
@@ -88,7 +81,7 @@ describe('IME sesija A→B residual', () => {
         odbaciRep: true,
         mozeUrediti: true,
         kandidat: 'nova',
-        residual: { sesijaId: 1, vrijednost: 'stara' },
+        residual: { vrijednost: 'stara' },
         inputType: 'insertText',
       }),
     ).toEqual({ primijeni: true, zadrziOdbacivanje: false, ocistiResidual: true });
@@ -101,25 +94,10 @@ describe('IME sesija A→B residual', () => {
         odbaciRep: true,
         mozeUrediti: true,
         kandidat: 'stara',
-        residual: { sesijaId: 1, vrijednost: 'stara' },
+        residual: { vrijednost: 'stara' },
         inputType: 'insertCompositionText',
       }),
     ).toEqual({ primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false });
-  });
-
-  it('C03: nova valjana compositionstart sesija ima novi id', () => {
-    const a = smijeZapocetiIme({
-      mozeUrediti: true,
-      partijaId: 'p1',
-      turnToken: 't',
-    });
-    const b = smijeZapocetiIme({
-      mozeUrediti: true,
-      partijaId: 'p1',
-      turnToken: 't',
-    });
-    expect(a!.id).toBe(1);
-    expect(b!.id).toBe(2);
   });
 
   it('C03 FIX: prazan/nepoznat inputType ne skida residual zaštitu', () => {
@@ -129,7 +107,7 @@ describe('IME sesija A→B residual', () => {
         odbaciRep: true,
         mozeUrediti: true,
         kandidat: 'drugo',
-        residual: { sesijaId: 1, vrijednost: 'stara' },
+        residual: { vrijednost: 'stara' },
         inputType: '',
       }),
     ).toEqual({ primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false });
@@ -139,34 +117,32 @@ describe('IME sesija A→B residual', () => {
         odbaciRep: true,
         mozeUrediti: true,
         kandidat: 'drugo',
-        residual: { sesijaId: 1, vrijednost: 'stara' },
+        residual: { vrijednost: 'stara' },
         inputType: null,
       }),
     ).toEqual({ primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false });
   });
 
-  it('C03 FIX: Samsung/Gboard autospace insertText (kandidat ≠ residual) skida zaštitu', () => {
+  it('C03 FIX: Samsung/Gboard autospace insertText (kandidat ≠ residual) skida residual uređivanja', () => {
     expect(
       odlukaUlazaNakonImeSesije({
         imeUTijeku: false,
         odbaciRep: true,
         mozeUrediti: true,
         kandidat: 'stara ',
-        residual: { sesijaId: 1, vrijednost: 'stara' },
+        residual: { vrijednost: 'stara' },
         inputType: 'insertText',
       }),
     ).toEqual({ primijeni: true, zadrziOdbacivanje: false, ocistiResidual: true });
   });
 
-  it('KT1: beforeinput ne skida IME-Enter (commit sekvenca)', () => {
+  it('KT1: beforeinput ne skida IME-Enter (samo preventDefault)', () => {
     expect(
       odlukaBeforeInputNakonOdbaceneIme({
         mozeUrediti: false,
         cancelable: true,
-        zadnjiEnterBioImePotvrda: true,
-        isComposing: false,
       }),
-    ).toEqual({ preventDefault: true, skiniImeEnter: false });
+    ).toEqual({ preventDefault: true });
   });
 });
 
@@ -240,27 +216,18 @@ describe('IME Enter / gumb', () => {
 });
 
 describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
-  it('KT1: IME Enter → compositionend → non-compose input → implicitni submit blokiran', () => {
+  it('KT1: IME Enter → compositionend → non-compose input → implicitni submit ne šalje', () => {
     let zadnjiEnterBioImePotvrda = false;
-    let blokirajSljedeciSubmit = false;
+    const blokirajSljedeciSubmit = false;
     expect(jeImePotvrdaEnter({ isComposing: true, key: 'Enter' })).toBe(true);
     zadnjiEnterBioImePotvrda = true;
-    // compositionend (valjana) — flag ostaje
-    expect(
-      odlukaInputZaImeEnterZastavicu({
-        zadnjiEnterBioImePotvrda: true,
-        isComposing: false,
-      }),
-    ).toEqual({ skiniImeEnter: false });
+    // beforeinput / input commit ne skidaju zastavicu
     expect(
       odlukaBeforeInputNakonOdbaceneIme({
         mozeUrediti: true,
         cancelable: true,
-        zadnjiEnterBioImePotvrda: true,
-        isComposing: false,
-      }).skiniImeEnter,
+      }).preventDefault,
     ).toBe(false);
-    // implicitni form submit u istom pritisku
     const submit = odlukaSlanjaNakonIme({
       mozePoslati: true,
       imeUTijeku: false,
@@ -273,20 +240,109 @@ describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
       potrosiBlokadu: false,
       potrosiImeEnter: true,
     });
-    zadnjiEnterBioImePotvrda = false;
   });
 
-  it('KT1: IME Enter bez submita → keyup → legitimni Enter šalje', () => {
-    let zadnjiEnterBioImePotvrda = true;
-    expect(
-      odlukaKeyupZaImeEnter({ key: 'Enter', zadnjiEnterBioImePotvrda }),
-    ).toEqual({ skiniImeEnter: true });
-    zadnjiEnterBioImePotvrda = false;
+  it('KT1: zastarjeli compositionend → Gboard autospace → implicitni submit ne šalje', () => {
+    const blokirajSljedeciSubmit = true;
+    const ulaz = odlukaUlazaNakonImeSesije({
+      imeUTijeku: false,
+      odbaciRep: true,
+      mozeUrediti: true,
+      kandidat: 'stara ',
+      residual: { vrijednost: 'stara' },
+      inputType: 'insertText',
+    });
+    expect(ulaz.primijeni).toBe(true);
+    expect(ulaz.ocistiResidual).toBe(true);
+    // MobilniUnos: ocistiResidual ≠ skidanje submit blokade
     expect(
       odlukaSlanjaNakonIme({
         mozePoslati: true,
         imeUTijeku: false,
-        blokirajSljedeciSubmit: false,
+        blokirajSljedeciSubmit,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: false,
+      }).posalji,
+    ).toBe(false);
+    // potrošena blokada ostaje true dok je ne skine Enter/gest
+    expect(blokirajSljedeciSubmit).toBe(true);
+  });
+
+  it('KT1: IME Enter bez submita → novi legitimni Enter šalje', () => {
+    let zadnjiEnterBioImePotvrda = true;
+    const blokirajSljedeciSubmit = false;
+    expect(
+      odlukaKeyupZaImeEnter({ key: 'Enter', zadnjiEnterBioImePotvrda }),
+    ).toEqual({ skiniImeEnter: true });
+    zadnjiEnterBioImePotvrda = false;
+    const razrijesi = odlukaKeydownZaImeSubmitZastavice({
+      key: 'Enter',
+      isComposing: false,
+      repeat: false,
+      blokirajSljedeciSubmit,
+      zadnjiEnterBioImePotvrda,
+    });
+    expect(razrijesi).toEqual({ skiniBlokaduSubmit: false, skiniImeEnter: false });
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit,
+        zadnjiEnterBioImePotvrda,
+        izricitaAktivacijaGumba: false,
+      }).posalji,
+    ).toBe(true);
+  });
+
+  it('KT1: Repeat Enter ne zaobilazi zaštitu', () => {
+    expect(
+      odlukaKeydownZaImeSubmitZastavice({
+        key: 'Enter',
+        isComposing: false,
+        repeat: true,
+        blokirajSljedeciSubmit: true,
+        zadnjiEnterBioImePotvrda: true,
+      }),
+    ).toEqual({ skiniBlokaduSubmit: false, skiniImeEnter: false });
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: true,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: false,
+      }).posalji,
+    ).toBe(false);
+  });
+
+  it('KT1: novi legitimni unos bez ponovnog dodirivanja inputa — Enter keydown skida blokadu', () => {
+    let blokirajSljedeciSubmit = true;
+    const zadnjiEnterBioImePotvrda = false;
+    // insertText prihvaća draft, ali ne skida submit
+    const ulaz = odlukaUlazaNakonImeSesije({
+      imeUTijeku: false,
+      odbaciRep: true,
+      mozeUrediti: true,
+      kandidat: 'nova',
+      residual: { vrijednost: 'stara' },
+      inputType: 'insertText',
+    });
+    expect(ulaz.ocistiResidual).toBe(true);
+    expect(blokirajSljedeciSubmit).toBe(true);
+    const razrijesi = odlukaKeydownZaImeSubmitZastavice({
+      key: 'Enter',
+      isComposing: false,
+      repeat: false,
+      blokirajSljedeciSubmit,
+      zadnjiEnterBioImePotvrda,
+    });
+    expect(razrijesi.skiniBlokaduSubmit).toBe(true);
+    blokirajSljedeciSubmit = false;
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit,
         zadnjiEnterBioImePotvrda,
         izricitaAktivacijaGumba: false,
       }).posalji,
@@ -295,14 +351,6 @@ describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
 
   it('KT1: IME Enter bez keyupa → pouzdani gest skida → Enter šalje', () => {
     let zadnjiEnterBioImePotvrda = true;
-    // input commit ne skida
-    expect(
-      odlukaInputZaImeEnterZastavicu({
-        zadnjiEnterBioImePotvrda: true,
-        isComposing: false,
-      }).skiniImeEnter,
-    ).toBe(false);
-    // pointerdown / tipka
     const gest = odlukaPouzdanogGestaZaImeReset({
       odbaciRep: false,
       blokirajSljedeciSubmit: false,
@@ -321,32 +369,7 @@ describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
     ).toBe(true);
   });
 
-  it('KT1: zastarjela kompozicija A→B → legitimni insertText → prvi submit šalje', () => {
-    let blokirajSljedeciSubmit = true;
-    const ulaz = odlukaUlazaNakonImeSesije({
-      imeUTijeku: false,
-      odbaciRep: true,
-      mozeUrediti: true,
-      kandidat: 'nova',
-      residual: { sesijaId: 1, vrijednost: 'stara' },
-      inputType: 'insertText',
-    });
-    expect(ulaz.primijeni).toBe(true);
-    expect(ulaz.ocistiResidual).toBe(true);
-    // MobilniUnos skida blokadu uz ocistiResidual
-    if (ulaz.ocistiResidual) blokirajSljedeciSubmit = false;
-    expect(
-      odlukaSlanjaNakonIme({
-        mozePoslati: true,
-        imeUTijeku: false,
-        blokirajSljedeciSubmit,
-        zadnjiEnterBioImePotvrda: false,
-        izricitaAktivacijaGumba: false,
-      }).posalji,
-    ).toBe(true);
-  });
-
-  it('KT1: izričiti klik Enter gumba šalje i čisti IME flagove', () => {
+  it('KT1: izričita aktivacija vizualnog Entera šalje i čisti IME flagove', () => {
     expect(
       odlukaSlanjaNakonIme({
         mozePoslati: true,
@@ -396,7 +419,7 @@ describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
 });
 
 describe('sekvenca: promjena poteza tijekom kompozicije', () => {
-  it('C03: start A → token B → end → residual input → novi insertText', () => {
+  it('C03: start A → token B → end → residual input → novi insertText (draft OK, submit i dalje blokiran)', () => {
     const sesija = smijeZapocetiIme({
       mozeUrediti: true,
       partijaId: 'p1',
@@ -409,7 +432,7 @@ describe('sekvenca: promjena poteza tijekom kompozicije', () => {
       odbaciRep: true,
       mozeUrediti: true,
       kandidat: 'kompozicija',
-      residual: { sesijaId: sesija!.id, vrijednost: 'kompozicija' },
+      residual: { vrijednost: 'kompozicija' },
       inputType: 'insertCompositionText',
     });
     expect(residual.primijeni).toBe(false);
@@ -419,7 +442,7 @@ describe('sekvenca: promjena poteza tijekom kompozicije', () => {
       odbaciRep: true,
       mozeUrediti: true,
       kandidat: 'k',
-      residual: { sesijaId: sesija!.id, vrijednost: 'kompozicija' },
+      residual: { vrijednost: 'kompozicija' },
       inputType: 'insertText',
     });
     expect(novi).toEqual({
@@ -427,5 +450,15 @@ describe('sekvenca: promjena poteza tijekom kompozicije', () => {
       zadrziOdbacivanje: false,
       ocistiResidual: true,
     });
+    // Submit i dalje blokiran dok ga ne skine Enter/gest
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: true,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: false,
+      }).posalji,
+    ).toBe(false);
   });
 });

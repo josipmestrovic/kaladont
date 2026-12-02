@@ -1032,12 +1032,12 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
     });
     expect(prolazno.naPotezuId).toBeNull();
     expect(prolazno.zadnjaRijec).toBe('kaladont');
-    // #222: na mobitelu nema .zona-poteza; legacy mobilni-potez overlay ne smije biti aktivan.
-    await expect(stranica.locator('.mobilni-potez')).toHaveCount(0);
-    const unos = stranica.getByRole('textbox', { name: /Dovrši riječ|Pričekaj svoj red|Ispao si/ });
-    if (await unos.count()) {
-      await expect(unos.first()).not.toBeFocused();
-    }
+    // #222: čekanje reda — MobilniUnos ostaje (C03 jedan početni fokus po partiji je OK),
+    // ali Pošalji je onemogućen i labela je „Pričekaj”.
+    const mobilni = stranica.getByTestId('mobilni-unos');
+    await expect(mobilni).toBeVisible();
+    await expect(mobilni.getByRole('textbox', { name: 'Pričekaj svoj red' })).toBeVisible();
+    await expect(mobilni.getByRole('button', { name: 'Pošalji' })).toBeDisabled();
 
     await stranica.evaluate(async (zrtvaId) => {
       const putanja = '/src/lib/socket.ts';
