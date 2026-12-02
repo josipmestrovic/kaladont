@@ -478,8 +478,8 @@ test('C05: privatna 5+ — legacy red, bez MobilniStol i bez bubblea', async ({ 
     await pokreniPrivatnuPartiju(igraci, 'klasicni');
     await expect(stranica.getByTestId('mobilni-stol')).toHaveCount(0);
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.getByTestId('mobilni-kontekst-rijec')).toBeVisible();
-    // Fokus5plus: nema rijec-oblak iznad avatara (riječ ostaje u kontekstu iznad unosa).
+    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
+    // Fokus5plus: nema rijec-oblak iznad avatara (riječ ostaje iznad unosa).
     await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
   } finally {
     await zatvoriIgrace(igraci);
