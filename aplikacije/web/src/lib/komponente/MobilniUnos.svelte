@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { CornerDownLeft, X } from 'lucide-svelte';
   import {
     imeKontekstVrijedi,
     izracunajRestoreSelekciju,
@@ -298,7 +297,14 @@
         onpointerdown={zadrziFokus}
         onclick={naPredaj}
       >
-        <X size={22} strokeWidth={2.4} aria-hidden="true" />
+        <img
+          class="mobilni-unos-ikona"
+          src="/ikone/predaja-x.webp"
+          alt=""
+          width="44"
+          height="44"
+          draggable="false"
+        />
       </button>
     {/if}
     <button
@@ -309,7 +315,14 @@
       onpointerdown={zadrziFokus}
       onclick={naKlikEnter}
     >
-      <CornerDownLeft size={22} strokeWidth={2.4} aria-hidden="true" />
+      <img
+        class="mobilni-unos-ikona"
+        src="/ikone/enter-mobile.webp"
+        alt=""
+        width="44"
+        height="44"
+        draggable="false"
+      />
     </button>
   </div>
 </form>
@@ -358,11 +371,20 @@
     height: 2.75rem;
     margin: 0;
     padding: 0;
-    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    border: 0;
     border-radius: 0.55rem;
-    background: color-mix(in srgb, Canvas 88%, transparent);
+    background: transparent;
     color: inherit;
     cursor: pointer;
+  }
+
+  .mobilni-unos-ikona {
+    display: block;
+    width: 2.75rem;
+    height: 2.75rem;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
   }
 
   .mobilni-unos-x:disabled,

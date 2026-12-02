@@ -20,6 +20,9 @@ Ilustracije nemaju natpise, imena igrača ili broj plasmana. Sve dinamičke info
 | `58-promatranje-igre.png` | Promatranje igre |
 | `59-postolje-2-igraca.png` | Postolje za 2 igrača |
 | `60-postolje-4-igraca.png` | Postolje za 4 igrača |
+| `predaja-x.webp` | Predaja poteza (X) — desktop i mobilni |
+| `enter-desktop.webp` | Pošalji (Enter) — desktop |
+| `enter-mobile.webp` | Pošalji (Enter) — mobilni |
 
 `asset-map.json` povezuje semantičke ID-eve i datoteke. `postolja.json` sadrži položaje i veličine avatara na postoljima. `UGRADNJA.md` opisuje konkretna stanja i komponente u pregledanom repozitoriju.
 

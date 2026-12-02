@@ -4724,11 +4724,27 @@
             </div>
             <div class="potez-gumbi">
               {#if jaDokazujem || (!stanje.jePrivatna || stanje.trajanjePotezaSek === 0 || !stanje.istekPotezaIso || stanje.istekPotezaIso === '')}
-                <button type="button" class="ne-znam-gumb" disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen} onclick={posaljiNeZnam}>Ne znam</button>
+                <button
+                  type="button"
+                  class="ne-znam-gumb ne-znam-gumb--ikona"
+                  disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen}
+                  onclick={posaljiNeZnam}
+                  aria-label="Ne znam"
+                >
+                  <img
+                    class="potez-gumb-ikona"
+                    src="/ikone/predaja-x.webp"
+                    alt=""
+                    width="48"
+                    height="48"
+                    draggable="false"
+                  />
+                </button>
               {/if}
               <button
                 type="submit"
                 class="posalji-gumb"
+                class:posalji-gumb--ikona={!(posaljiOdbijen && jeNaPotezu) && !(greskaNePostojiNaGumbu && jeNaPotezu) && !(greskaIskoristenaNaGumbu && jeNaPotezu) && !(slanjeUTijeku && jeNaPotezu)}
                 class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
                 class:posalji-rijec-ne-postoji={greskaRijeciNaGumbu && jeNaPotezu && !posaljiOdbijen}
                 disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena}
@@ -4753,7 +4769,14 @@
                   {porukaCekanjaPotvrde ? 'Provjera…' : 'Šaljemo…'}
                 {:else}
                   <span class="posalji-sadrzaj">
-                    <span class="posalji-labela">Pošalji</span>
+                    <img
+                      class="potez-gumb-ikona potez-gumb-ikona--enter"
+                      src="/ikone/enter-desktop.webp"
+                      alt=""
+                      width="72"
+                      height="48"
+                      draggable="false"
+                    />
                     {#if stanje.trenutniStreak > 0}
                       <span class="posalji-streak" aria-hidden="true">
                         <span class="posalji-vatre">
@@ -6386,6 +6409,16 @@
     font-size: var(--tekst-sitni);
     font-weight: 600;
   }
+  .potez-gumbi button.ne-znam-gumb--ikona {
+    flex: 0 0 auto;
+    width: 48px;
+    min-width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    letter-spacing: 0;
+  }
   .potez-gumbi button.posalji-gumb {
     display: inline-flex;
     align-items: center;
@@ -6394,6 +6427,24 @@
     min-width: 0;
     padding: 0 1.15em;
     transition: background-color 180ms ease, color 180ms ease;
+  }
+  .potez-gumbi button.posalji-gumb--ikona {
+    background: transparent;
+    padding: 0 0.35em;
+    letter-spacing: 0;
+  }
+  .potez-gumb-ikona {
+    display: block;
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+  }
+  .potez-gumb-ikona--enter {
+    width: auto;
+    max-width: 7.5rem;
+    height: 48px;
   }
   .posalji-sadrzaj {
     display: inline-flex;
