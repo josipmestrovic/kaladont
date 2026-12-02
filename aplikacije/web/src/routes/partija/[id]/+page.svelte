@@ -2119,12 +2119,24 @@
     Boolean(partijaId && stanje.partijaId && stanje.partijaId !== partijaId && !stanje.kraj),
   );
 
+  /**
+   * Store već kaže da su rezultati otkriveni za ovu rutu.
+   * Lokalni `prikaziRezultate` može zaostati ako je countdown zaključan (untrack).
+   */
+  const rezultatiVecOtkriveni = $derived(
+    Boolean(
+      partijaId
+      && stanje.kraj?.partijaId === partijaId
+      && stanje.rezultatiPrikazaniPartijaId === partijaId,
+    ),
+  );
+
   const prikazRutePartije = $derived(
     odlukaPrikazaRutePartije({
       rutaPartijaId: partijaId,
       stanjePartijaId: stanje.partijaId,
       krajPartijaId: stanje.kraj?.partijaId ?? stanje.zavrsniPrijelaz?.partijaId,
-      prikaziRezultate,
+      prikaziRezultate: prikaziRezultate || rezultatiVecOtkriveni,
       poznatoZavrsena: jePartijaPoznatoZavrsena(partijaId),
       partijaNedostupna: stanjeVeze.partijaNedostupna || storeDrugaZivaPartija,
     }),

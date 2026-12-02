@@ -54,8 +54,10 @@ async function injektiraj5Plus(
   await stranica.evaluate(async (cfg) => {
     const prozor = window as Window & {
       __KALADONT_E2E_STANJE__?: {
+        partijaId: string | null;
         sjedala: Array<{ igracId: string }>;
         mojIgracId: string | null;
+        turnToken: string | null;
         verzijaStanja?: number;
       };
       __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
@@ -90,8 +92,15 @@ async function injektiraj5Plus(
         bodZa: null,
         partijaZavrsava: false,
       }));
+    const trajanje = cfg.trajanjePotezaSek ?? 30;
+    const istek =
+      cfg.istekPotezaIso ??
+      (trajanje === 0 ? '' : new Date(Date.now() + 25_000).toISOString());
     emitiraj('partija:stanje', {
         ...JSON.parse(JSON.stringify(stanje)),
+        partijaId: stanje.partijaId,
+        mojIgracId: stanje.mojIgracId,
+        turnToken: stanje.turnToken ?? 'e2e-sinteticki-potez',
         sjedala,
         naPotezuId: idZa(cfg.naPotezuId ?? 'ja'),
         jePrivatna: true,
@@ -106,12 +115,9 @@ async function injektiraj5Plus(
             : idZa(cfg.zadnjaRijecIgracId ?? 'zadnji'),
         zadnjaRijecVrsta: 'rijec',
         trazenaSlova: 'an',
-        trajanjePotezaSek: cfg.trajanjePotezaSek ?? 30,
-        istekPotezaIso:
-          cfg.istekPotezaIso ??
-          (cfg.trajanjePotezaSek === 0
-            ? ''
-            : new Date(Date.now() + 25_000).toISOString()),
+        trajanjePotezaSek: trajanje,
+        istekPotezaIso: istek,
+        timerAktivan: trajanje > 0 && istek !== '',
         eliminacije,
         ponistenaPoruka: cfg.ponistenaPoruka ?? null,
         statusSpremanja: 'nije_zavrsena',

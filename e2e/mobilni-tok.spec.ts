@@ -28,8 +28,10 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await stranica.evaluate(async (broj) => {
         const prozor = window as Window & {
           __KALADONT_E2E_STANJE__?: {
+            partijaId: string | null;
             sjedala: Array<{ igracId: string }>;
             mojIgracId: string | null;
+            turnToken: string | null;
             verzijaStanja?: number;
           };
           __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
@@ -42,8 +44,12 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         const lokalna = stanje.verzijaStanja ?? 0;
         prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
           ...JSON.parse(JSON.stringify(stanje)),
+          partijaId: stanje.partijaId,
+          mojIgracId: stanje.mojIgracId,
+          turnToken: stanje.turnToken ?? 'e2e-sinteticki-potez',
           sjedala: Array.from({ length: broj }, (_, indeks) => ({ ...sjedalo, igracId: indeks === 0 ? stanje.mojIgracId : `protivnik-${indeks}`, nadimak: `Igrac${indeks}` })),
           naPotezuId: stanje.mojIgracId, jePrivatna: broj === 8, sustavBiraRijec: false,
+          timerAktivan: false,
           zadnjaRijec: 'prepoznavanje', zadnjaRijecIgracId: 'protivnik-1', zadnjaRijecVrsta: 'rijec',
           trazenaSlova: 'ča',
           // Bez tajmera → X predaje vidljiv na MobilniUnosu.
@@ -291,7 +297,12 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
 
     await stranica.evaluate(async () => {
       const prozor = window as Window & {
-        __KALADONT_E2E_STANJE__?: any;
+        __KALADONT_E2E_STANJE__?: {
+          sjedala: Array<{ igracId: string }>;
+          mojIgracId: string | null;
+          partijaId: string | null;
+          verzijaStanja?: number;
+        };
         __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
       };
       const stanje = prozor.__KALADONT_E2E_STANJE__;
@@ -925,7 +936,12 @@ test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser
     await cekajIstuPartiju(igraci);
     await stranica.evaluate(async () => {
       const prozor = window as Window & {
-        __KALADONT_E2E_STANJE__?: any;
+        __KALADONT_E2E_STANJE__?: {
+          sjedala: Array<{ igracId: string }>;
+          mojIgracId: string | null;
+          partijaId: string | null;
+          verzijaStanja?: number;
+        };
         __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
       };
       const stanje = prozor.__KALADONT_E2E_STANJE__;

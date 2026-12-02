@@ -49,7 +49,18 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
       if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
@@ -175,7 +186,18 @@ test('PR02-13: minimalni završni DTO skriva opcionalne blokove; akcije i prijav
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
       if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
@@ -224,7 +246,18 @@ test('P01-15/16: pohvale igre vidljive na završnom ekranu; prijave ostaju na dn
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
       if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
@@ -282,7 +315,18 @@ test('P01-regresija: kasni kraj s obje pohvale otvara Završni poredak', async (
 
     // Kasni partija:kraj: rok je već istekao (kao nakon sporog upisa s pohvalama).
     await stranica.evaluate(async (id) => {
-      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
       if (!stanje) throw new Error('Nema E2E stanja');
       const mojId = stanje.mojIgracId ?? stanje.sjedala[0]?.igracId;
       stanje.kraj = {
@@ -1259,7 +1303,18 @@ test('Spremanje rezultata samo kao recovery bez kraja', async ({ browser }) => {
 
     await stranica.evaluate(async () => {
       const { dohvatiSocket } = await import('/src/lib/socket.ts');
-      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
       if (!stanje) throw new Error('Nema E2E stanja');
       const partijaId = stanje.partijaId;
       if (!partijaId) return;

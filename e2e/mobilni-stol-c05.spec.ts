@@ -29,6 +29,7 @@ async function injektirajKompaktniStol(
   await stranica.evaluate(async (cfg) => {
     const prozor = window as Window & {
       __KALADONT_E2E_STANJE__?: {
+        partijaId: string | null;
         sjedala: Array<{ igracId: string }>;
         mojIgracId: string | null;
         verzijaStanja?: number;
@@ -71,8 +72,14 @@ async function injektirajKompaktniStol(
           ]
         : [];
 
+    const trajanje = cfg.trajanjePotezaSek ?? 30;
+    const istek =
+      cfg.istekPotezaIso ??
+      (trajanje === 0 ? '' : new Date(Date.now() + 25_000).toISOString());
     emitiraj('partija:stanje', {
         ...JSON.parse(JSON.stringify(stanje)),
+        partijaId: stanje.partijaId,
+        mojIgracId: stanje.mojIgracId,
         sjedala,
         naPotezuId: idZa(cfg.naPotezuId),
         jePrivatna: cfg.jePrivatna ?? cfg.broj >= 5,
@@ -87,12 +94,9 @@ async function injektirajKompaktniStol(
             : idZa(cfg.zadnjaRijecIgracId ?? 'zadnji'),
         zadnjaRijecVrsta: cfg.zadnjaRijecVrsta ?? 'rijec',
         trazenaSlova: cfg.trazenaSlova ?? 'an',
-        trajanjePotezaSek: cfg.trajanjePotezaSek ?? 30,
-        istekPotezaIso:
-          cfg.istekPotezaIso ??
-          (cfg.trajanjePotezaSek === 0
-            ? ''
-            : new Date(Date.now() + 25_000).toISOString()),
+        trajanjePotezaSek: trajanje,
+        istekPotezaIso: istek,
+        timerAktivan: trajanje > 0 && istek !== '',
         eliminacije,
         statusSpremanja: 'nije_zavrsena',
         verzijaStanja: Math.max(lokalna + 1, 90_000),
