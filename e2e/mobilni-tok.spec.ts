@@ -829,7 +829,7 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     await expect(stranica.locator('.poruka-poteza')).toContainText('davbj');
     await expect(stranica.locator('.poruka-poteza')).toContainText('ne postoji');
     await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
-    await expect(posalji).toContainText('Pošalji');
+    await expect(posalji).toHaveAttribute('aria-label', /Pošalji/);
     await expect(posalji).toBeDisabled();
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
     await expect(stranica.locator('.unos-rijeci')).toHaveClass(/unos-ima-gresku/);
@@ -881,7 +881,7 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     await expect(stranica.locator('.poruka-poteza')).toContainText('daxyz');
     await expect(stranica.locator('.poruka-poteza')).toContainText('je već bila');
     await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
-    await expect(posalji).toContainText('Pošalji');
+    await expect(posalji).toHaveAttribute('aria-label', /Pošalji/);
     await expect(posalji).toBeDisabled();
 
     await unos.fill('xy');

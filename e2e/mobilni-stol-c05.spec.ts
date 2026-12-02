@@ -34,6 +34,7 @@ async function injektirajKompaktniStol(
       (s: { igracId: string }) => s.igracId === stanje.mojIgracId,
     );
     if (!baza) throw new Error('Nema baznog sjedala');
+    // Visoka verzija: živi server eventi ne smiju pregaziti sintetičku snimku.
     const lokalna = stanje.verzijaStanja ?? 0;
     const sjedala = Array.from({ length: cfg.broj }, (_, i) => ({
       ...baza,
@@ -88,7 +89,7 @@ async function injektirajKompaktniStol(
             : new Date(Date.now() + 25_000).toISOString()),
         eliminacije,
         statusSpremanja: 'nije_zavrsena',
-        verzijaStanja: lokalna + 1,
+        verzijaStanja: Math.max(lokalna + 1, 90_000),
       },
     ]);
   }, ulaz);

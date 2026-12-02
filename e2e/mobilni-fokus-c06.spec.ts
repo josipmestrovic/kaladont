@@ -109,7 +109,8 @@ async function injektiraj5Plus(
         eliminacije,
         ponistenaPoruka: cfg.ponistenaPoruka ?? null,
         statusSpremanja: 'nije_zavrsena',
-        verzijaStanja: (stanje.verzijaStanja ?? 0) + 1,
+        // Visoka verzija: živi server eventi ne smiju pregaziti sintetičku snimku.
+        verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
       },
     ]);
   }, ulaz);
@@ -341,7 +342,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
           zadnjaRijecIgracId: stanje.mojIgracId,
           zadnjaRijecVrsta: 'rijec',
           trazenaSlova: 'eč',
-          verzijaStanja: (stanje.verzijaStanja ?? 0) + 1,
+          verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
         },
       ]);
     });

@@ -973,6 +973,8 @@
 
   function zatvoriIzbornikKlikomIzvan(event: MouseEvent) {
     const cilj = event.target;
+    // Klik na gumb koji otvara izbornik ne smije odmah zatvoriti (isti click bubble / window).
+    if (cilj instanceof Element && cilj.closest('[aria-haspopup="menu"]')) return;
     if (cilj instanceof Node && izbornikPrijaveIgracaId) {
       const sjedalo = document.querySelector(`[data-igrac-id="${izbornikPrijaveIgracaId}"]`);
       if (!sjedalo?.contains(cilj)) izbornikPrijaveIgracaId = null;
@@ -3431,7 +3433,7 @@
       reakcije = [...reakcije, { id, igracId, poruka }];
       odskociAvatara = { ...odskociAvatara, [igracId]: (odskociAvatara[igracId] ?? 0) + 1 };
       if (saZvukom) pustiAudio('chat-poruka');
-      const timeoutId = window.setTimeout(() => {
+      const timeoutId = setTimeout(() => {
         reakcijeBubbleTimeoutIds.delete(timeoutId);
         reakcije = reakcije.filter((reakcija) => reakcija.id !== id);
       }, 3500);
@@ -3471,7 +3473,7 @@
       const id = sljedeciIdReakcije++;
       reakcije = [...reakcije, { id, igracId: eliminacija.igracId, poruka: 'tuzan' }];
       odskociAvatara = { ...odskociAvatara, [eliminacija.igracId]: (odskociAvatara[eliminacija.igracId] ?? 0) + 1 };
-      const timeoutId = window.setTimeout(() => {
+      const timeoutId = setTimeout(() => {
         reakcijeBubbleTimeoutIds.delete(timeoutId);
         reakcije = reakcije.filter((reakcija) => reakcija.id !== id);
       }, 3500);

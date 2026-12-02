@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { RazlogEliminacije, StanjePartije } from 'zajednicko';
 import {
   cekajIstuPartiju,
+  lokatorSjedalaPrikaza,
   stvoriIgrace,
   udjiUJavniRed,
   zatvoriIgrace,
@@ -115,6 +116,9 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
           bonusOcjenaIgre: 0,
         },
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
 
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
@@ -191,6 +195,9 @@ test('PR02-13: minimalni završni DTO skriva opcionalne blokove; akcije i prijav
         kontekst: 'javna',
         mojeIskustvo: null,
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
 
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
@@ -242,6 +249,9 @@ test('P01-15/16: pohvale igre vidljive na završnom ekranu; prijave ostaju na dn
         kontekst: 'javna',
         mojeIskustvo: null,
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
     const pohvale = stranica.getByRole('region', { name: 'Pohvale ove igre' });
@@ -310,6 +320,9 @@ test('P01-regresija: kasni kraj s obje pohvale otvara Završni poredak', async (
           bonusOcjenaIgre: 20,
         },
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
 
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
@@ -332,7 +345,7 @@ for (const svijetla of [false, true]) {
       await udjiUJavniRed(igraci);
       const partijaId = await cekajIstuPartiju(igraci);
       const stranica = igraci[0]!.stranica;
-      await expect(stranica.locator('.igraci-red > li')).toHaveCount(3);
+      await expect.poll(async () => lokatorSjedalaPrikaza(stranica).broj()).toBe(3);
       await expect.poll(() => stranica.evaluate(async () => {
         const putanja = '/src/lib/stanje-igre.svelte.ts';
         const { dohvatiStanjeIgre } = await import(putanja);
@@ -351,6 +364,9 @@ for (const svijetla of [false, true]) {
           mojeIskustvo: { prije: { razina: 1, ukupno: 90, uRazini: 90, doIduce: 100 }, poslije: { razina: 2, ukupno: 150, uRazini: 50, doIduce: 150 }, stavke: [{ vrsta: 'potezi', naziv: 'Prihvaćene riječi', kolicina: 12, poStavci: 5, iskustvo: 60 }], osvojenoIskustvo: 60, brutoIskustvo: 60, najboljiStreak: 12, mnoziteljStreaka: 1, bonusOcjenaIgre: 0 },
           mojDnk: { odigrano: 11, otkljucan: true, upravoOtkljucan: false, preostaloDoOtkljucavanja: 0, prije: osi.map((os) => ({ ...os, vrijednost: 70 })), poslije: osi },
         };
+        stanje.statusSpremanja = 'rezultati_spremljeni';
+        stanje.rezultatiPrikazaniPartijaId = id;
+        stanje.partijaZavrsava = true;
       }, { id: partijaId, tema: svijetla ? 'svijetla' : 'tamna' });
       await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible();
       const provjeriKontrast = async () => {
@@ -536,7 +552,12 @@ test('odbrojavanje zadržava lobby red i ne prikazuje shuffle u Brzoj igri', asy
 });
 
 async function polozajiAvatara(stranica: Page) {
-  return stranica.locator('.igraci-red .avatar-omot').evaluateAll((avatari) => avatari.map((avatar) => {
+  // C05: kompaktni stol koristi .mobilno-sjedalo__avatar-omot; desktop/5+ .igraci-red .avatar-omot.
+  const selektor =
+    (await stranica.getByTestId('mobilni-stol').count()) > 0
+      ? '.mobilno-sjedalo__avatar-omot'
+      : '.igraci-red .avatar-omot';
+  return stranica.locator(selektor).evaluateAll((avatari) => avatari.map((avatar) => {
     const { x, y, width, height } = avatar.getBoundingClientRect();
     return { x, y, width, height };
   }));
@@ -553,7 +574,8 @@ async function emitiranjeStanja(stranica: Page, stanje: StanjePartije) {
     const snimka = poruka.verzijaStanja ?? 0;
     dohvatiSocket().emitEvent(['partija:stanje', {
       ...poruka,
-      verzijaStanja: Math.max(lokalna, snimka) + 1,
+      // Visoka verzija sprječava da živi server pregazi E2E snimku.
+      verzijaStanja: Math.max(lokalna, snimka, 90_000) + 1,
     }]);
   }, stanje);
 }
@@ -571,7 +593,7 @@ for (const zaslon of [
         const partijaId = await cekajIstuPartiju(igraci);
         const stanja: StanjePartije[] = [];
         for (const { stranica } of igraci) {
-          await expect(stranica.locator('.igraci-red > li')).toHaveCount(igraci.length);
+          await expect.poll(async () => lokatorSjedalaPrikaza(stranica).broj()).toBe(igraci.length);
           await stranica.evaluate(() => document.fonts.ready);
           stanja.push(await stranica.evaluate(async () => {
             const putanja = '/src/lib/stanje-igre.svelte.ts';
@@ -616,7 +638,9 @@ for (const zaslon of [
               }
             }
             // Uski Troboj (320px): labeli smiju prelijevati; granice avatara + scrollWidth i dalje vrijede.
-            if (zaslon.width >= 380) {
+            // C05 kompaktni stol: status je .mobilni-stol__status (ne .red-label).
+            const imaKompaktni = (await stranica.getByTestId('mobilni-stol').count()) > 0;
+            if (zaslon.width >= 380 && !imaKompaktni) {
               const statusi = await stranica.locator('.red-label').evaluateAll((elementi) => elementi.map((element) => ({
                 prelijeva: element.scrollWidth > element.clientWidth,
                 visina: element.getBoundingClientRect().height,
@@ -626,10 +650,13 @@ for (const zaslon of [
             }
             // Na niskom landscapeu fiksni mobilni unos / obavijesti smiju prekriti avatare.
             if (zaslon.height > 500) {
-              expect(await stranica.locator('.avatar-omot').evaluateAll((avatari) => avatari.every((avatar) => {
+              const omotSelektor = imaKompaktni
+                ? '.mobilno-sjedalo__avatar-omot'
+                : '.igraci-red .avatar-omot';
+              expect(await stranica.locator(omotSelektor).evaluateAll((avatari) => avatari.every((avatar) => {
                 const pravokutnik = avatar.getBoundingClientRect();
                 const element = document.elementFromPoint(pravokutnik.x + pravokutnik.width / 2, pravokutnik.y + pravokutnik.height / 2);
-                const sjedalo = avatar.closest('li');
+                const sjedalo = avatar.closest('li, [data-testid="mobilno-sjedalo"]');
                 return element !== null && (
                   avatar.contains(element)
                   || Boolean(sjedalo?.contains(element))
@@ -663,11 +690,18 @@ for (const zaslon of [
           await expect(igraci[0]!.stranica.getByText(/Nova runda za:/)).toBeVisible();
           await provjeri();
           for (const { stranica } of igraci) {
-            await expect(stranica.locator('.rijec-oblak')).toHaveText(rijec);
-            const oblak = await stranica.locator('.rijec-oblak').boundingBox();
-            expect(oblak!.y).toBeGreaterThanOrEqual(0);
-            expect(oblak!.x).toBeGreaterThanOrEqual(0);
-            expect(oblak!.x + oblak!.width).toBeLessThanOrEqual(zaslon.width);
+            // C05: mobilni kompaktni stol — riječ u MobilnaTrenutnaRijec; desktop zadržava .rijec-oblak.
+            const imaKompaktni = (await stranica.getByTestId('mobilni-stol').count()) > 0;
+            if (imaKompaktni) {
+              await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText(rijec);
+              await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
+            } else {
+              await expect(stranica.locator('.rijec-oblak')).toHaveText(rijec);
+              const oblak = await stranica.locator('.rijec-oblak').boundingBox();
+              expect(oblak!.y).toBeGreaterThanOrEqual(0);
+              expect(oblak!.x).toBeGreaterThanOrEqual(0);
+              expect(oblak!.x + oblak!.width).toBeLessThanOrEqual(zaslon.width);
+            }
           }
         }
         for (let indeks = 0; indeks < igraci.length; indeks += 1) {
@@ -758,9 +792,13 @@ test('svaki igrač vidi sebe prvog, a sjedala se ne mijenjaju nakon eliminacije'
     await cekajIstuPartiju(igraci);
 
     for (const { stranica } of igraci) {
-      const sjedala = stranica.locator('.igraci-red > li');
-      await expect(sjedala).toHaveCount(3);
-      const mojRed = stranica.locator('.igraci-red > li:has(.oznaka-ti)');
+      const prikaz = lokatorSjedalaPrikaza(stranica);
+      await expect.poll(async () => prikaz.broj()).toBe(3);
+      const kompaktni = (await prikaz.stol.count()) > 0;
+      const sjedala = kompaktni ? prikaz.kompaktna : prikaz.legacy;
+      const mojRed = kompaktni
+        ? stranica.locator('[data-testid="mobilno-sjedalo"]:has(.mobilno-sjedalo__ti)')
+        : stranica.locator('.igraci-red > li:has(.oznaka-ti)');
       await expect(mojRed).toHaveAttribute(
         'data-igrac-id',
         (await sjedala.first().getAttribute('data-igrac-id')) ?? '',
@@ -768,20 +806,23 @@ test('svaki igrač vidi sebe prvog, a sjedala se ne mijenjaju nakon eliminacije'
     }
 
     const redoslijediPrije = await Promise.all(
-      igraci.map(({ stranica }) =>
-        stranica
-          .locator('.igraci-red > li')
-          .evaluateAll((sjedala) =>
-            sjedala.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
-          ),
-      ),
+      igraci.map(async ({ stranica }) => {
+        const prikaz = lokatorSjedalaPrikaza(stranica);
+        const kompaktni = (await prikaz.stol.count()) > 0;
+        const sjedala = kompaktni ? prikaz.kompaktna : prikaz.legacy;
+        return sjedala.evaluateAll((el) =>
+          el.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
+        );
+      }),
     );
 
     let indeksNaPotezu = -1;
     await expect
       .poll(async () => {
         const aktivniGumbi = await Promise.all(
-          igraci.map(({ stranica }) => stranica.locator('.ne-znam-gumb').isEnabled()),
+          igraci.map(({ stranica }) =>
+            stranica.getByRole('button', { name: 'Ne znam' }).isEnabled(),
+          ),
         );
         indeksNaPotezu = aktivniGumbi.findIndex(Boolean);
         return indeksNaPotezu;
@@ -789,20 +830,27 @@ test('svaki igrač vidi sebe prvog, a sjedala se ne mijenjaju nakon eliminacije'
       .toBeGreaterThanOrEqual(0);
 
     const stranicaNaPotezu = igraci[indeksNaPotezu]!.stranica;
-    await stranicaNaPotezu.locator('.ne-znam-gumb').click();
+    await stranicaNaPotezu.getByRole('button', { name: 'Ne znam' }).click();
     await stranicaNaPotezu.getByRole('dialog').getByRole('button', { name: 'Da' }).click();
 
     for (const { stranica } of igraci) {
-      await expect(stranica.locator('.igraci-red li.eliminiran')).toHaveCount(1);
+      const prikaz = lokatorSjedalaPrikaza(stranica);
+      const kompaktni = (await prikaz.stol.count()) > 0;
+      if (kompaktni) {
+        await expect(stranica.locator('.mobilno-sjedalo__avatar-omot.eliminiran')).toHaveCount(1);
+      } else {
+        await expect(stranica.locator('.igraci-red li.eliminiran')).toHaveCount(1);
+      }
     }
     const redoslijediPoslije = await Promise.all(
-      igraci.map(({ stranica }) =>
-        stranica
-          .locator('.igraci-red > li')
-          .evaluateAll((sjedala) =>
-            sjedala.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
-          ),
-      ),
+      igraci.map(async ({ stranica }) => {
+        const prikaz = lokatorSjedalaPrikaza(stranica);
+        const kompaktni = (await prikaz.stol.count()) > 0;
+        const sjedala = kompaktni ? prikaz.kompaktna : prikaz.legacy;
+        return sjedala.evaluateAll((el) =>
+          el.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
+        );
+      }),
     );
 
     expect(redoslijediPoslije).toEqual(redoslijediPrije);
