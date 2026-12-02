@@ -1,5 +1,5 @@
 /**
- * Čiste odluke mobilnog gameplaya (#222 C01).
+ * Čiste odluke mobilnog gameplaya (#222 C01/C02).
  * Ne posjeduje store, kontroler ni socket — prima izvedene činjenice.
  */
 
@@ -10,13 +10,19 @@ export interface ZakljucaniBrojSjedala {
   broj: number;
 }
 
+export interface MobilniSendStamp {
+  requestId: string;
+  rijec: string;
+  partijaId: string;
+}
+
 /** Potpun početni broj sjedala (uključujući kasnije ispale); inače null. */
 export function normalizirajPocetniBrojSjedala(
   brojSjedala: number | null | undefined,
 ): number | null {
   if (brojSjedala == null) return null;
-  if (!Number.isFinite(brojSjedala) || brojSjedala <= 0) return null;
-  return Math.trunc(brojSjedala);
+  if (!Number.isInteger(brojSjedala) || brojSjedala < 2) return null;
+  return brojSjedala;
 }
 
 /**
@@ -58,15 +64,54 @@ export function odaberiMobilniGameplayLayout(ulaz: {
   return 'kompaktni';
 }
 
-export function mozeUreditiUnos(ulaz: {
-  jeNaPotezu: boolean;
+/** Zajednički kontekst vlastitog dozvoljenog poteza (bez null===null). */
+export function jeVlastitiDopusteniPotez(ulaz: {
+  rutaPartijaId: string | null | undefined;
+  storePartijaId: string | null | undefined;
+  mojIgracId: string | null | undefined;
+  naPotezuId: string | null | undefined;
+  turnToken: string | null | undefined;
+  eliminiran: boolean;
+  sustavBiraRijec: boolean;
+  terminal: boolean;
   vezaSpremna: boolean;
 }): boolean {
-  return ulaz.jeNaPotezu && ulaz.vezaSpremna;
+  const ruta = ulaz.rutaPartijaId?.trim() || null;
+  const store = ulaz.storePartijaId?.trim() || null;
+  const moj = ulaz.mojIgracId?.trim() || null;
+  const naRedu = ulaz.naPotezuId?.trim() || null;
+  const token = ulaz.turnToken?.trim() || null;
+  if (!ruta || !store || ruta !== store) return false;
+  if (!moj || !naRedu || moj !== naRedu) return false;
+  if (!token) return false;
+  if (ulaz.eliminiran || ulaz.sustavBiraRijec || ulaz.terminal) return false;
+  if (!ulaz.vezaSpremna) return false;
+  return true;
+}
+
+export function mozeUreditiUnos(ulaz: {
+  rutaPartijaId: string | null | undefined;
+  storePartijaId: string | null | undefined;
+  mojIgracId: string | null | undefined;
+  naPotezuId: string | null | undefined;
+  turnToken: string | null | undefined;
+  eliminiran: boolean;
+  sustavBiraRijec: boolean;
+  terminal: boolean;
+  vezaSpremna: boolean;
+}): boolean {
+  return jeVlastitiDopusteniPotez(ulaz);
 }
 
 export function mozePoslatiRijec(ulaz: {
-  jeNaPotezu: boolean;
+  rutaPartijaId: string | null | undefined;
+  storePartijaId: string | null | undefined;
+  mojIgracId: string | null | undefined;
+  naPotezuId: string | null | undefined;
+  turnToken: string | null | undefined;
+  eliminiran: boolean;
+  sustavBiraRijec: boolean;
+  terminal: boolean;
   vezaSpremna: boolean;
   slanjeUTijeku: boolean;
   mozePokrenuti: boolean;
@@ -76,7 +121,7 @@ export function mozePoslatiRijec(ulaz: {
   stickyOdbijenaRijec?: string | null;
   imeUTijeku?: boolean;
 }): boolean {
-  if (!ulaz.jeNaPotezu || !ulaz.vezaSpremna) return false;
+  if (!jeVlastitiDopusteniPotez(ulaz)) return false;
   if (ulaz.slanjeUTijeku || !ulaz.mozePokrenuti) return false;
   if (ulaz.imeUTijeku) return false;
 
@@ -100,14 +145,67 @@ export function xPredajaVidljiv(ulaz: {
 }
 
 export function mozePredatiX(ulaz: {
-  jeNaPotezu: boolean;
+  rutaPartijaId: string | null | undefined;
+  storePartijaId: string | null | undefined;
+  mojIgracId: string | null | undefined;
+  naPotezuId: string | null | undefined;
+  turnToken: string | null | undefined;
+  eliminiran: boolean;
+  sustavBiraRijec: boolean;
+  terminal: boolean;
   vezaSpremna: boolean;
   slanjeUTijeku: boolean;
   trajanjePotezaSek: number | null | undefined;
   mozePokrenuti: boolean;
 }): boolean {
   if (!xPredajaVidljiv(ulaz)) return false;
-  if (!ulaz.jeNaPotezu || !ulaz.vezaSpremna) return false;
+  if (!jeVlastitiDopusteniPotez(ulaz)) return false;
   if (ulaz.slanjeUTijeku || !ulaz.mozePokrenuti) return false;
   return true;
+}
+
+/** ACK-first clear: korelirani requestId. */
+export function smijeOcistitiMobilniDraftPoAck(ulaz: {
+  ishod: 'prihvacen' | 'odbijen' | 'ignoriran';
+  potvrdaRequestId: string;
+  stamp: MobilniSendStamp | null | undefined;
+  draftOciscenZaRequestId: string | null | undefined;
+}): boolean {
+  if (ulaz.ishod !== 'prihvacen') return false;
+  if (!ulaz.stamp) return false;
+  if (ulaz.stamp.requestId !== ulaz.potvrdaRequestId) return false;
+  if (ulaz.draftOciscenZaRequestId === ulaz.potvrdaRequestId) return false;
+  return true;
+}
+
+/**
+ * Event clear samo kad stamp još vrijedi i nije već očišćen.
+ * Ne koristi PrihvacenPotez.turnToken (to je token sljedećeg reda).
+ */
+export function smijeOcistitiMobilniDraftPoEventu(ulaz: {
+  jeVlastiti: boolean;
+  prihvacenaRijec: string;
+  stamp: MobilniSendStamp | null | undefined;
+  draftOciscenZaRequestId: string | null | undefined;
+}): boolean {
+  if (!ulaz.jeVlastiti || !ulaz.stamp) return false;
+  if (ulaz.draftOciscenZaRequestId === ulaz.stamp.requestId) return false;
+  const rijec = ulaz.prihvacenaRijec.normalize('NFC').trim();
+  if (!rijec || rijec !== ulaz.stamp.rijec) return false;
+  return true;
+}
+
+/** Potvrda predaje: stamp mora odgovarati aktualnoj partiji i tokenu. */
+export function smijePotvrditiPredaju(ulaz: {
+  stampPartijaId: string | null | undefined;
+  stampTurnToken: string | null | undefined;
+  aktualnaPartijaId: string | null | undefined;
+  aktualniTurnToken: string | null | undefined;
+}): boolean {
+  const stampP = ulaz.stampPartijaId?.trim() || null;
+  const stampT = ulaz.stampTurnToken?.trim() || null;
+  const aktP = ulaz.aktualnaPartijaId?.trim() || null;
+  const aktT = ulaz.aktualniTurnToken?.trim() || null;
+  if (!stampP || !stampT || !aktP || !aktT) return false;
+  return stampP === aktP && stampT === aktT;
 }

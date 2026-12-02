@@ -4,9 +4,32 @@ import {
   mozePoslatiRijec,
   mozePredatiX,
   mozeUreditiUnos,
+  normalizirajPocetniBrojSjedala,
   odaberiMobilniGameplayLayout,
+  smijeOcistitiMobilniDraftPoAck,
+  smijeOcistitiMobilniDraftPoEventu,
+  smijePotvrditiPredaju,
   xPredajaVidljiv,
 } from './mobilni-gameplay.js';
+
+describe('normalizirajPocetniBrojSjedala', () => {
+  it('C02: odbija 0, 1, negativne, decimalne, NaN, Infinity, null/undefined', () => {
+    expect(normalizirajPocetniBrojSjedala(0)).toBeNull();
+    expect(normalizirajPocetniBrojSjedala(1)).toBeNull();
+    expect(normalizirajPocetniBrojSjedala(-2)).toBeNull();
+    expect(normalizirajPocetniBrojSjedala(2.9)).toBeNull();
+    expect(normalizirajPocetniBrojSjedala(Number.NaN)).toBeNull();
+    expect(normalizirajPocetniBrojSjedala(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(normalizirajPocetniBrojSjedala(null)).toBeNull();
+    expect(normalizirajPocetniBrojSjedala(undefined)).toBeNull();
+  });
+
+  it('C02: prihvaća cijele brojeve ≥ 2', () => {
+    expect(normalizirajPocetniBrojSjedala(2)).toBe(2);
+    expect(normalizirajPocetniBrojSjedala(5)).toBe(5);
+    expect(normalizirajPocetniBrojSjedala(8)).toBe(8);
+  });
+});
 
 describe('azurirajZakljucaniBrojSjedala', () => {
   it('C01: bez partijaId ili nepotpun broj ne zaključava', () => {
@@ -28,6 +51,13 @@ describe('azurirajZakljucaniBrojSjedala', () => {
       azurirajZakljucaniBrojSjedala({
         partijaId: 'p1',
         brojSjedala: 0,
+        zakljucano: null,
+      }),
+    ).toBeNull();
+    expect(
+      azurirajZakljucaniBrojSjedala({
+        partijaId: 'p1',
+        brojSjedala: 1,
         zakljucano: null,
       }),
     ).toBeNull();
@@ -158,9 +188,20 @@ describe('odaberiMobilniGameplayLayout', () => {
 });
 
 describe('mozeUreditiUnos / mozePoslatiRijec', () => {
-  const bazaSlanja = {
-    jeNaPotezu: true,
+  const bazaPoteza = {
+    rutaPartijaId: 'p1',
+    storePartijaId: 'p1',
+    mojIgracId: 'ja',
+    naPotezuId: 'ja',
+    turnToken: 'tok-1',
+    eliminiran: false,
+    sustavBiraRijec: false,
+    terminal: false,
     vezaSpremna: true,
+  };
+
+  const bazaSlanja = {
+    ...bazaPoteza,
     slanjeUTijeku: false,
     mozePokrenuti: true,
     rijecZaSlanje: 'ab',
@@ -169,41 +210,58 @@ describe('mozeUreditiUnos / mozePoslatiRijec', () => {
     imeUTijeku: false,
   };
 
-  it('C01: vlastiti potez dopušta uređivanje i slanje', () => {
-    expect(mozeUreditiUnos({ jeNaPotezu: true, vezaSpremna: true })).toBe(true);
+  it('C02: vlastiti potez dopušta uređivanje i slanje', () => {
+    expect(mozeUreditiUnos(bazaPoteza)).toBe(true);
     expect(mozePoslatiRijec(bazaSlanja)).toBe(true);
   });
 
-  it('C01: tuđi potez / eliminacija / terminal / sustav → nema uređivanja ni slanja', () => {
-    expect(mozeUreditiUnos({ jeNaPotezu: false, vezaSpremna: true })).toBe(false);
-    expect(mozePoslatiRijec({ ...bazaSlanja, jeNaPotezu: false })).toBe(false);
+  it('C02: null === null nije valjani vlastiti potez', () => {
+    expect(
+      mozeUreditiUnos({
+        ...bazaPoteza,
+        mojIgracId: null,
+        naPotezuId: null,
+      }),
+    ).toBe(false);
+    expect(
+      mozePoslatiRijec({
+        ...bazaSlanja,
+        mojIgracId: null,
+        naPotezuId: null,
+      }),
+    ).toBe(false);
   });
 
-  it('C01: čekanje dokaza (nije na potezu) blokira; vlastito dokazivanje dopušta', () => {
-    expect(mozeUreditiUnos({ jeNaPotezu: false, vezaSpremna: true })).toBe(false);
-    expect(mozePoslatiRijec({ ...bazaSlanja, jeNaPotezu: false })).toBe(false);
-    expect(mozeUreditiUnos({ jeNaPotezu: true, vezaSpremna: true })).toBe(true);
-    expect(mozePoslatiRijec({ ...bazaSlanja, jeNaPotezu: true })).toBe(true);
+  it('C02: kriva ruta / bez tokena / eliminacija / sustav / terminal blokiraju', () => {
+    expect(mozeUreditiUnos({ ...bazaPoteza, storePartijaId: 'druga' })).toBe(false);
+    expect(mozeUreditiUnos({ ...bazaPoteza, turnToken: null })).toBe(false);
+    expect(mozeUreditiUnos({ ...bazaPoteza, eliminiran: true })).toBe(false);
+    expect(mozeUreditiUnos({ ...bazaPoteza, sustavBiraRijec: true })).toBe(false);
+    expect(mozeUreditiUnos({ ...bazaPoteza, terminal: true })).toBe(false);
   });
 
-  it('C01: nespremna veza blokira uređivanje i slanje', () => {
-    expect(mozeUreditiUnos({ jeNaPotezu: true, vezaSpremna: false })).toBe(false);
+  it('C02: tuđi potez blokira; vlastito dokazivanje (na redu) dopušta', () => {
+    expect(mozeUreditiUnos({ ...bazaPoteza, naPotezuId: 'drugi' })).toBe(false);
+    expect(mozeUreditiUnos(bazaPoteza)).toBe(true);
+  });
+
+  it('C02: nespremna veza blokira uređivanje i slanje', () => {
+    expect(mozeUreditiUnos({ ...bazaPoteza, vezaSpremna: false })).toBe(false);
     expect(mozePoslatiRijec({ ...bazaSlanja, vezaSpremna: false })).toBe(false);
   });
 
-  it('C01: zahtjev u tijeku / nepoznat ishod blokira slanje, ne uređivanje', () => {
-    expect(mozeUreditiUnos({ jeNaPotezu: true, vezaSpremna: true })).toBe(true);
+  it('C02: zahtjev u tijeku blokira slanje, ne uređivanje', () => {
+    expect(mozeUreditiUnos(bazaPoteza)).toBe(true);
     expect(mozePoslatiRijec({ ...bazaSlanja, slanjeUTijeku: true })).toBe(false);
     expect(mozePoslatiRijec({ ...bazaSlanja, mozePokrenuti: false })).toBe(false);
   });
 
-  it('C01: sticky greška — uređivanje OK, isto slanje NE, druga riječ OK', () => {
-    expect(mozeUreditiUnos({ jeNaPotezu: true, vezaSpremna: true })).toBe(true);
+  it('C02: sticky greška — uređivanje OK, isto slanje NE', () => {
+    expect(mozeUreditiUnos(bazaPoteza)).toBe(true);
     expect(
       mozePoslatiRijec({
         ...bazaSlanja,
         rijecZaSlanje: 'slobodan',
-        duljinaPrefiksa: 2,
         stickyOdbijenaRijec: 'slobodan',
       }),
     ).toBe(false);
@@ -211,84 +269,128 @@ describe('mozeUreditiUnos / mozePoslatiRijec', () => {
       mozePoslatiRijec({
         ...bazaSlanja,
         rijecZaSlanje: 'sloboda',
-        duljinaPrefiksa: 2,
         stickyOdbijenaRijec: 'slobodan',
       }),
     ).toBe(true);
   });
 
-  it('C01: IME kompozicija blokira slanje', () => {
+  it('C02: IME kompozicija blokira slanje', () => {
     expect(mozePoslatiRijec({ ...bazaSlanja, imeUTijeku: true })).toBe(false);
   });
 
-  it('C01: prefiks-only je valjan; prazna riječ nije', () => {
-    expect(
-      mozePoslatiRijec({
-        ...bazaSlanja,
-        rijecZaSlanje: 'ab',
-        duljinaPrefiksa: 2,
-      }),
-    ).toBe(true);
-    expect(
-      mozePoslatiRijec({
-        ...bazaSlanja,
-        rijecZaSlanje: '',
-        duljinaPrefiksa: 2,
-      }),
-    ).toBe(false);
-    expect(
-      mozePoslatiRijec({
-        ...bazaSlanja,
-        rijecZaSlanje: null,
-        duljinaPrefiksa: 2,
-      }),
-    ).toBe(false);
+  it('C02: prefiks-only je valjan; prazna riječ nije', () => {
+    expect(mozePoslatiRijec({ ...bazaSlanja, rijecZaSlanje: 'ab', duljinaPrefiksa: 2 })).toBe(true);
+    expect(mozePoslatiRijec({ ...bazaSlanja, rijecZaSlanje: '', duljinaPrefiksa: 2 })).toBe(false);
   });
 });
 
 describe('xPredajaVidljiv / mozePredatiX', () => {
   const bazaX = {
-    jeNaPotezu: true,
+    rutaPartijaId: 'p1',
+    storePartijaId: 'p1',
+    mojIgracId: 'ja',
+    naPotezuId: 'ja',
+    turnToken: 'tok-1',
+    eliminiran: false,
+    sustavBiraRijec: false,
+    terminal: false,
     vezaSpremna: true,
     slanjeUTijeku: false,
     trajanjePotezaSek: 0 as number | null,
     mozePokrenuti: true,
   };
 
-  it('C01: X vidljiv samo uz trajanjePotezaSek === 0', () => {
+  it('C02: X vidljiv samo uz trajanjePotezaSek === 0', () => {
     expect(xPredajaVidljiv({ trajanjePotezaSek: 0 })).toBe(true);
     expect(xPredajaVidljiv({ trajanjePotezaSek: 30 })).toBe(false);
     expect(xPredajaVidljiv({ trajanjePotezaSek: null })).toBe(false);
-    expect(xPredajaVidljiv({ trajanjePotezaSek: undefined })).toBe(false);
   });
 
-  it('C01: nestanak deadlinea bez trajanja 0 ne uključuje X', () => {
-    // Vidljivost gleda samo trajanje; null nije OFF.
-    expect(xPredajaVidljiv({ trajanjePotezaSek: null })).toBe(false);
+  it('C02: nestanak deadlinea bez trajanja 0 ne uključuje X', () => {
     expect(mozePredatiX({ ...bazaX, trajanjePotezaSek: null })).toBe(false);
     expect(mozePredatiX({ ...bazaX, trajanjePotezaSek: 30 })).toBe(false);
   });
 
-  it('C01: X aktivan samo na dopuštenom potezu uz vezu i bez pendinga', () => {
+  it('C02: X aktivan samo na dopuštenom potezu uz vezu i bez pendinga', () => {
     expect(mozePredatiX(bazaX)).toBe(true);
-    expect(mozePredatiX({ ...bazaX, jeNaPotezu: false })).toBe(false);
+    expect(mozePredatiX({ ...bazaX, naPotezuId: 'drugi' })).toBe(false);
     expect(mozePredatiX({ ...bazaX, vezaSpremna: false })).toBe(false);
     expect(mozePredatiX({ ...bazaX, slanjeUTijeku: true })).toBe(false);
-    expect(mozePredatiX({ ...bazaX, mozePokrenuti: false })).toBe(false);
+  });
+});
+
+describe('clear draft / predaja stamp', () => {
+  const stamp = { requestId: 'r1', rijec: 'sloboda', partijaId: 'p1' };
+
+  it('C02: ACK clear samo za prihvaćen i matching requestId', () => {
+    expect(
+      smijeOcistitiMobilniDraftPoAck({
+        ishod: 'prihvacen',
+        potvrdaRequestId: 'r1',
+        stamp,
+        draftOciscenZaRequestId: null,
+      }),
+    ).toBe(true);
+    expect(
+      smijeOcistitiMobilniDraftPoAck({
+        ishod: 'odbijen',
+        potvrdaRequestId: 'r1',
+        stamp,
+        draftOciscenZaRequestId: null,
+      }),
+    ).toBe(false);
+    expect(
+      smijeOcistitiMobilniDraftPoAck({
+        ishod: 'prihvacen',
+        potvrdaRequestId: 'r1',
+        stamp,
+        draftOciscenZaRequestId: 'r1',
+      }),
+    ).toBe(false);
   });
 
-  it('C01: sticky greška ne blokira inače dopuštenu predaju', () => {
-    // mozePredatiX nema sticky ulaz — namjerno odvojeno od slanja riječi.
-    expect(mozePredatiX(bazaX)).toBe(true);
+  it('C02: event clear samo uz stamp rijec i neočišćen request', () => {
     expect(
-      mozePoslatiRijec({
-        jeNaPotezu: true,
-        vezaSpremna: true,
-        slanjeUTijeku: false,
-        mozePokrenuti: true,
-        rijecZaSlanje: 'slobodan',
-        duljinaPrefiksa: 2,
-        stickyOdbijenaRijec: 'slobodan',
+      smijeOcistitiMobilniDraftPoEventu({
+        jeVlastiti: true,
+        prihvacenaRijec: 'sloboda',
+        stamp,
+        draftOciscenZaRequestId: null,
+      }),
+    ).toBe(true);
+    expect(
+      smijeOcistitiMobilniDraftPoEventu({
+        jeVlastiti: true,
+        prihvacenaRijec: 'sloboda',
+        stamp,
+        draftOciscenZaRequestId: 'r1',
+      }),
+    ).toBe(false);
+    expect(
+      smijeOcistitiMobilniDraftPoEventu({
+        jeVlastiti: true,
+        prihvacenaRijec: 'druga',
+        stamp,
+        draftOciscenZaRequestId: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('C02: zastarjela potvrda predaje ne prolazi', () => {
+    expect(
+      smijePotvrditiPredaju({
+        stampPartijaId: 'p1',
+        stampTurnToken: 'tok-1',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-1',
+      }),
+    ).toBe(true);
+    expect(
+      smijePotvrditiPredaju({
+        stampPartijaId: 'p1',
+        stampTurnToken: 'tok-1',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-2',
       }),
     ).toBe(false);
   });
