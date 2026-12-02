@@ -3442,10 +3442,8 @@
       __KALADONT_E2E_STANJE__?: typeof stanje;
       __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
     };
-    e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
-    e2eProzor.__KALADONT_E2E_EMIT__ = (event, data) => {
-      primijeniE2EDogadaj(event, data);
-      if (event !== 'partija:stanje' || !data || typeof data !== 'object') return;
+    const sinhronizirajPrikazanuRijec = (data: unknown) => {
+      if (!data || typeof data !== 'object') return;
       const snimka = data as {
         partijaId?: string;
         zadnjaRijec?: string | null;
@@ -3464,6 +3462,16 @@
         vrijeme: new Date().toISOString(),
       };
     };
+    const naE2EDogadaj = (ev: Event) => {
+      const detalj = (ev as CustomEvent<{ event?: string; data?: unknown }>).detail;
+      if (detalj?.event === 'partija:stanje') sinhronizirajPrikazanuRijec(detalj.data);
+    };
+    const emitirajE2E = (event: string, data: unknown) => {
+      primijeniE2EDogadaj(event, data);
+    };
+    e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
+    e2eProzor.__KALADONT_E2E_EMIT__ = emitirajE2E;
+    window.addEventListener('kaladont:e2e-dogadaj', naE2EDogadaj);
     ucitajOdbijeneIzSpremnika(partijaId);
     ucitajPrihvaceneZaPrijavuIzSpremnika(partijaId);
     void ucitajPoteze(false);
@@ -3634,6 +3642,10 @@
     }
 
     return () => {
+      window.removeEventListener('kaladont:e2e-dogadaj', naE2EDogadaj);
+      if (e2eProzor.__KALADONT_E2E_EMIT__ === emitirajE2E) {
+        e2eProzor.__KALADONT_E2E_EMIT__ = primijeniE2EDogadaj;
+      }
       postaviStolReakcijeAktivne(false);
       sakrijMobilnuGresku();
       ocistiCekajuciRequestSync(partijaId ? { partijaId } : undefined);

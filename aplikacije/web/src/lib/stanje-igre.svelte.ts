@@ -622,6 +622,9 @@ export function primijeniE2EDogadaj(event: string, data: unknown): void {
     stanje.rezultatiPrikazaniPartijaId = p.partijaId;
     oznaciPartijuZavrsenom(p.partijaId);
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('kaladont:e2e-dogadaj', { detail: { event, data } }));
+  }
 }
 
 export function pokreniSlusateljeIgre(): void {
@@ -776,8 +779,13 @@ export function pokreniSlusateljeIgre(): void {
       __KALADONT_E2E_EMIT__?: typeof primijeniE2EDogadaj;
       __KALADONT_E2E_STANJE__?: typeof stanje;
     };
-    e2eProzor.__KALADONT_E2E_EMIT__ = primijeniE2EDogadaj;
-    e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
+    // Ne prepisuj kuku koju je stranica već vezala na svoj proxy.
+    if (e2eProzor.__KALADONT_E2E_EMIT__ == null) {
+      e2eProzor.__KALADONT_E2E_EMIT__ = primijeniE2EDogadaj;
+    }
+    if (e2eProzor.__KALADONT_E2E_STANJE__ == null) {
+      e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
+    }
     window.addEventListener('kaladont:dokaz-zatrazen', ((ev: CustomEvent<DokazZatrazen>) => {
       primijeniDokazZatrazen(ev.detail);
     }) as EventListener);
