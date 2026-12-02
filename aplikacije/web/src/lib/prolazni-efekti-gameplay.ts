@@ -24,8 +24,14 @@ export type PromjenaPotiskivanjaProlaznihEfekata = {
   bioAktivan: boolean;
   /** Prva potvrda konteksta u ovom lifecycleu (hold → prikaz ili potiskivanje). */
   prvaPotvrda: boolean;
-  /** Stvarno napuštanje konteksta (unmount) — smije odbaciti hold. */
+  /** Stvarno napuštanje konteksta (unmount). */
   napustanje: boolean;
+  /**
+   * Je li kontekst bio potvrđen prije napuštanja.
+   * false = cold-open hold → odbaci bez ACK-a;
+   * true + !bioAktivan = desktop → flush prikazom.
+   */
+  bioPotvrdjen: boolean;
 };
 
 type SlušateljPromjene = (ulaz: PromjenaPotiskivanjaProlaznihEfekata) => void;
@@ -97,6 +103,7 @@ export function postaviPotiskivanjeProlaznihEfekata(ulaz: {
         bioAktivan,
         prvaPotvrda,
         napustanje: false,
+        bioPotvrdjen: true,
       });
     }
   }
@@ -122,13 +129,14 @@ export function invalidirajPotiskivanjeProlaznihEfekata(ulaz: {
       bioAktivan: true,
       prvaPotvrda: false,
       napustanje: false,
+      bioPotvrdjen: kontekstPotvrdjenSPagea,
     });
   }
 }
 
 /**
  * Stvarno napuštanje konteksta (unmount pagea).
- * Samo vlasnik smije resetirati potvrdu; hold se odbacuje bez ACK-a.
+ * Samo vlasnik smije resetirati potvrdu.
  */
 export function napustiKontekstProlaznihEfekata(ulaz: {
   gen: number;
@@ -137,6 +145,7 @@ export function napustiKontekstProlaznihEfekata(ulaz: {
   if (token.gen !== ulaz.gen) return;
   if (token.partijaId !== ulaz.partijaId) return;
   const bioAktivan = token.aktivan;
+  const bioPotvrdjen = kontekstPotvrdjenSPagea;
   token = { ...token, aktivan: false };
   kontekstPotvrdjenSPagea = false;
   for (const slušatelj of slušatelji) {
@@ -145,6 +154,7 @@ export function napustiKontekstProlaznihEfekata(ulaz: {
       bioAktivan,
       prvaPotvrda: false,
       napustanje: true,
+      bioPotvrdjen,
     });
   }
 }
@@ -160,6 +170,7 @@ export function napustiNepotvrdjeniKontekstProlaznihEfekata(): void {
       bioAktivan: false,
       prvaPotvrda: false,
       napustanje: true,
+      bioPotvrdjen: false,
     });
   }
 }

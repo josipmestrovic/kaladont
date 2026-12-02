@@ -224,7 +224,29 @@ describe('napustiNepotvrdjeniKontekst', () => {
     pretplatiPromjenuPotiskivanjaProlaznihEfekata(fn);
     napustiNepotvrdjeniKontekstProlaznihEfekata();
     expect(fn).toHaveBeenCalledWith(
-      expect.objectContaining({ napustanje: true, prvaPotvrda: false }),
+      expect.objectContaining({
+        napustanje: true,
+        prvaPotvrda: false,
+        bioPotvrdjen: false,
+      }),
+    );
+  });
+
+  it('desktop napuštanje šalje bioPotvrdjen true bez potiskivanja', () => {
+    const fn = vi.fn();
+    pretplatiPromjenuPotiskivanjaProlaznihEfekata(fn);
+    const { gen } = postaviPotiskivanjeProlaznihEfekata({
+      aktivan: false,
+      partijaId: 'p1',
+    });
+    fn.mockClear();
+    napustiKontekstProlaznihEfekata({ gen, partijaId: 'p1' });
+    expect(fn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        napustanje: true,
+        bioAktivan: false,
+        bioPotvrdjen: true,
+      }),
     );
   });
 });

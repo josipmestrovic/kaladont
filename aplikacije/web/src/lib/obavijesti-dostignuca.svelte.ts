@@ -182,8 +182,13 @@ function naPromjenuPotiskivanja(ulaz: PromjenaPotiskivanjaProlaznihEfekata): voi
     return;
   }
   if (ulaz.napustanje) {
-    // Unmount / napuštanje: hold → poznati bez ACK-a; ne diraj potvrdeni.
-    odbaciNeprikazanoBezAck({ ukloniVidljive: false });
+    if (ulaz.bioAktivan || !ulaz.bioPotvrdjen) {
+      // Mobilni gameplay ili cold-open hold → poznati bez ACK-a.
+      odbaciNeprikazanoBezAck({ ukloniVidljive: false });
+      return;
+    }
+    // Potvrđeni desktop: flush reda u prikaz (+ ACK), ne gubi sesiju u poznati.
+    nastaviPrikazDostignucaNakonPotvrde();
     return;
   }
   if (ulaz.bioAktivan) {
