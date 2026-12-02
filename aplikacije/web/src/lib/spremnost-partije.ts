@@ -27,8 +27,9 @@ export function sljedecaSpremnostPartije(ulaz: {
 /**
  * D01–D03: što napraviti s nerazriješenom naredbom nakon snimke.
  * - isti red + ishod iz cachea → primijeni potvrdu
- * - isti red, nema ishoda → ostavi nepoznat / čekaj
- * - drugi red → prihvati snimku (očisti naredbu)
+ * - isti red, nema ishoda → ostavi nepoznat / čekaj (uspješan sync ≠ razrješenje naredbe)
+ * - nedostaje snimka.turnToken → nije dokaz novog poteza; zadrži nepoznat
+ * - drugi poznati red → prihvati snimku (oslobodi blokadu; kontekst za ACK ostaje u kontroleru)
  */
 export function odlukaNakonSyncSnimke(ulaz: {
   aktivniRequestId: string | null;
@@ -37,10 +38,10 @@ export function odlukaNakonSyncSnimke(ulaz: {
   potvrdaZaRequestId: boolean;
 }): 'primijeni_potvrdu' | 'zadrzi_nepoznat' | 'prihvati_snimku' {
   if (!ulaz.aktivniRequestId) return 'prihvati_snimku';
-  const istiRed =
-    !!ulaz.aktivniTurnToken &&
-    !!ulaz.snimkaTurnToken &&
-    ulaz.aktivniTurnToken === ulaz.snimkaTurnToken;
+  const snimkaToken = ulaz.snimkaTurnToken?.trim() || null;
+  if (!snimkaToken) return 'zadrzi_nepoznat';
+  const aktivniToken = ulaz.aktivniTurnToken?.trim() || null;
+  const istiRed = Boolean(aktivniToken && aktivniToken === snimkaToken);
   if (istiRed && ulaz.potvrdaZaRequestId) return 'primijeni_potvrdu';
   if (istiRed) return 'zadrzi_nepoznat';
   return 'prihvati_snimku';

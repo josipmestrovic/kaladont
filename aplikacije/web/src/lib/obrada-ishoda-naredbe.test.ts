@@ -21,6 +21,16 @@ function zahtjev(p: Partial<AktivniZahtjevPoteza> = {}): AktivniZahtjevPoteza {
   };
 }
 
+const baza = {
+  aktualnaPartijaId: 'p1',
+  aktualniTurnToken: 'tok-1',
+  aktualniDraftRev: 3,
+  trenutnaNormaliziranaRijec: 'sloboda',
+  potvrdenMobilni: true,
+  lokalniNaPotezu: true,
+  terminalnoStanje: false,
+};
+
 describe('odlukaObradePotvrdeNaredbe', () => {
   it('C04: odbija pogrešan partijaId / turnToken uz isti requestId', () => {
     const z = zahtjev();
@@ -35,10 +45,7 @@ describe('odlukaObradePotvrdeNaredbe', () => {
           poruka: 'x',
         },
         zahtjev: z,
-        aktualnaPartijaId: 'p1',
-        aktualniDraftRev: 3,
-        trenutnaNormaliziranaRijec: 'sloboda',
-        potvrdenMobilni: true,
+        ...baza,
       }).prihvati,
     ).toBe(false);
     expect(
@@ -52,15 +59,12 @@ describe('odlukaObradePotvrdeNaredbe', () => {
           poruka: 'x',
         },
         zahtjev: z,
-        aktualnaPartijaId: 'p1',
-        aktualniDraftRev: 3,
-        trenutnaNormaliziranaRijec: 'sloboda',
-        potvrdenMobilni: true,
+        ...baza,
       }).prihvati,
     ).toBe(false);
   });
 
-  it('C04: odbijanje A dok je draft B — evidencija da, popup/sticky ne', () => {
+  it('C04 FIX: uređivanje B tijekom pendinga — sticky A da, popup ne', () => {
     const odluka = odlukaObradePotvrdeNaredbe({
       potvrda: {
         partijaId: 'p1',
@@ -71,16 +75,58 @@ describe('odlukaObradePotvrdeNaredbe', () => {
         poruka: 'sloboda ne postoji',
       },
       zahtjev: zahtjev({ draftRev: 3, rijec: 'sloboda' }),
-      aktualnaPartijaId: 'p1',
+      ...baza,
       aktualniDraftRev: 4,
       trenutnaNormaliziranaRijec: 'brod',
-      potvrdenMobilni: true,
     });
     expect(odluka.prihvati).toBe(true);
     expect(odluka.evidentirajOdbijenu).toBe(true);
     expect(odluka.rijecZaEvidenciju).toBe('sloboda');
     expect(odluka.prikaziMobilniPopup).toBe(false);
+    expect(odluka.stickyKod).toBe('ne_postoji');
+    expect(odluka.stickyRijec).toBe('sloboda');
+    expect(odluka.stickyAktivanZaTrenutniUnos).toBe(false);
+  });
+
+  it('C04 FIX: zakašnjeli ACK starog poteza ne sticky/popup novog', () => {
+    const odluka = odlukaObradePotvrdeNaredbe({
+      potvrda: {
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-stari',
+        ishod: 'odbijen',
+        kod: 'RIJEC_NE_POSTOJI',
+        poruka: 'x',
+      },
+      zahtjev: zahtjev({ turnToken: 'tok-stari' }),
+      ...baza,
+      aktualniTurnToken: 'tok-novi',
+    });
+    // ACK pripada zahtjevu (isti stari token), ali aktualni potez je novi.
+    expect(odluka.prihvati).toBe(true);
     expect(odluka.stickyKod).toBeNull();
+    expect(odluka.prikaziMobilniPopup).toBe(false);
+  });
+
+  it('C04 FIX: arhivirani ishod — evidencija da, bez popup/sticky/draft', () => {
+    const odluka = odlukaObradePotvrdeNaredbe({
+      potvrda: {
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-1',
+        ishod: 'odbijen',
+        kod: 'RIJEC_NE_POSTOJI',
+        poruka: 'x',
+      },
+      zahtjev: zahtjev(),
+      ...baza,
+      arhiviraniIshod: true,
+    });
+    expect(odluka.prihvati).toBe(true);
+    expect(odluka.evidentirajOdbijenu).toBe(true);
+    expect(odluka.stickyKod).toBeNull();
+    expect(odluka.prikaziMobilniPopup).toBe(false);
+    expect(odluka.ocistiDraft).toBe(false);
   });
 
   it('C04: mobilni jezični popup za pripadajući draft', () => {
@@ -94,14 +140,59 @@ describe('odlukaObradePotvrdeNaredbe', () => {
         poruka: 'x',
       },
       zahtjev: zahtjev(),
-      aktualnaPartijaId: 'p1',
-      aktualniDraftRev: 3,
-      trenutnaNormaliziranaRijec: 'sloboda',
-      potvrdenMobilni: true,
+      ...baza,
     });
     expect(odluka.prikaziMobilniPopup).toBe(true);
     expect(odluka.popupTekst).toBe('Riječ ne postoji.');
     expect(odluka.stickyKod).toBe('ne_postoji');
+  });
+
+  it('C04 FIX: desktop tehnička greška preko ACK-a', () => {
+    const odluka = odlukaObradePotvrdeNaredbe({
+      potvrda: {
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-1',
+        ishod: 'odbijen',
+        kod: 'NIJE_TVOJ_POTEZ',
+        poruka: 'Nisi na potezu.',
+      },
+      zahtjev: zahtjev({ putanja: 'desktop' }),
+      ...baza,
+      potvrdenMobilni: false,
+    });
+    expect(odluka.prihvati).toBe(true);
+    expect(odluka.desktopTehnickaPoruka).toBe('Nisi na potezu.');
+    expect(odluka.desktopJezičnaObrada).toBe(false);
+    expect(odluka.prikaziMobilniPopup).toBe(false);
+  });
+
+  it('C04 FIX: desktop jezične poruke ostaju preko ACK-a', () => {
+    for (const [kod, poruka] of [
+      ['RIJEC_NE_POSTOJI', 'ne postoji'],
+      ['RIJEC_ISKORISTENA', 'već bila'],
+      ['VLASTITO_IME', 'vlastito'],
+      ['KRIVA_SLOVA', 'kriva'],
+      ['NEDOPUSTENA_VRSTA', 'vrsta'],
+      ['NIJE_OSNOVNI_OBLIK', 'oblik'],
+      ['PREKRATKA_RIJEC', 'kratka'],
+    ] as const) {
+      const odluka = odlukaObradePotvrdeNaredbe({
+        potvrda: {
+          partijaId: 'p1',
+          requestId: 'r1',
+          turnToken: 'tok-1',
+          ishod: 'odbijen',
+          kod,
+          poruka,
+        },
+        zahtjev: zahtjev({ putanja: 'desktop' }),
+        ...baza,
+        potvrdenMobilni: false,
+      });
+      expect(odluka.desktopJezičnaObrada, kod).toBe(true);
+      expect(odluka.desktopTehnickaPoruka, kod).toBeNull();
+    }
   });
 
   it('C04: tehnički kod nije jezični popup', () => {
@@ -115,24 +206,44 @@ describe('odlukaObradePotvrdeNaredbe', () => {
         poruka: 'Nisi na potezu.',
       },
       zahtjev: zahtjev(),
-      aktualnaPartijaId: 'p1',
-      aktualniDraftRev: 3,
-      trenutnaNormaliziranaRijec: 'sloboda',
-      potvrdenMobilni: true,
+      ...baza,
     });
     expect(odluka.prikaziMobilniPopup).toBe(false);
     expect(odluka.evidentirajOdbijenu).toBe(false);
   });
+
+  it('C04 FIX: terminalni zahtjev — idempotentno bez duplikata', () => {
+    expect(
+      odlukaObradePotvrdeNaredbe({
+        potvrda: {
+          partijaId: 'p1',
+          requestId: 'r1',
+          turnToken: 'tok-1',
+          ishod: 'odbijen',
+          kod: 'RIJEC_NE_POSTOJI',
+          poruka: 'x',
+        },
+        zahtjev: zahtjev({ status: 'odbijen' }),
+        ...baza,
+      }).prihvati,
+    ).toBe(false);
+  });
 });
 
 describe('legacySmijeObradjivatiZahtjev', () => {
-  it('C04: mobilni in-flight se preskače', () => {
-    expect(legacySmijeObradjivatiZahtjev({ zahtjev: zahtjev() })).toBe('preskoci_mobilni');
+  it('C04 FIX: bilo koji moderni zahtjev se preskače (i desktop)', () => {
+    expect(legacySmijeObradjivatiZahtjev({ zahtjev: zahtjev() })).toBe('preskoci_naredbu');
     expect(
       legacySmijeObradjivatiZahtjev({
-        zahtjev: zahtjev({ putanja: 'desktop' }),
+        zahtjev: zahtjev({ putanja: 'desktop', status: 'slanje' }),
       }),
-    ).toBe('desktop');
+    ).toBe('preskoci_naredbu');
+    expect(
+      legacySmijeObradjivatiZahtjev({
+        zahtjev: zahtjev({ putanja: 'desktop', status: 'odbijen' }),
+      }),
+    ).toBe('preskoci_naredbu');
+    expect(legacySmijeObradjivatiZahtjev({ zahtjev: null })).toBe('nema_zahtjeva');
   });
 });
 
@@ -144,5 +255,11 @@ describe('mobilniTekstJezičneGreske', () => {
     expect(
       mobilniTekstJezičneGreske({ kod: 'KRIVA_SLOVA', poruka: 'x', prefiks: 'ab' }),
     ).toBe('Riječ mora početi na ab.');
+    expect(
+      mobilniTekstJezičneGreske({
+        kod: 'RIJEC_ISKORISTENA',
+        poruka: "Već je iskorišten oblik te riječi: 'dobar'.",
+      }),
+    ).toBe('Oblik te riječi već iskorišten: dobar.');
   });
 });

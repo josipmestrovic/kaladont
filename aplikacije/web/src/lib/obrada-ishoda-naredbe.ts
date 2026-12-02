@@ -1,6 +1,9 @@
 /**
- * Jedinstvena odluka obrade PotvrdaNaredbePoteza (#222 C04).
+ * Jedinstvena odluka obrade PotvrdaNaredbePoteza (#222 C04 FIX).
  * Čista logika — bez storea / socket listenera.
+ *
+ * Legacy `potez:odbijen` / `greska` nemaju requestId — ne smiju završavati,
+ * stickyati ni evidencirati moderne naredbe (protokolarni limiter; bez server izmjene).
  */
 import type { PotvrdaNaredbePoteza } from 'zajednicko';
 import { izvuciIskoristeniOblikIzPoruke } from './iskoristena-rijec-poruka.js';
@@ -59,12 +62,22 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
   potvrda: PotvrdaNaredbePoteza;
   zahtjev: AktivniZahtjevPoteza | null;
   aktualnaPartijaId: string | null | undefined;
+  /** Aktualni turnToken partije — sticky/popup samo unutar istog poteza. */
+  aktualniTurnToken: string | null | undefined;
   aktualniDraftRev: number;
   trenutnaNormaliziranaRijec: string;
   /** Trenutačni mobilni prikaz (samo za vizualni popup). */
   potvrdenMobilni: boolean;
   /** Prefiks za KRIVA_SLOVA mobilni tekst. */
   prefiksRijeci?: string | null;
+  /** Lokalni sudionik na redu (vizualni popup). */
+  lokalniNaPotezu?: boolean;
+  /** Terminal / početni prijelaz — bez vizualnog popupa. */
+  terminalnoStanje?: boolean;
+  /**
+   * ACK arhiviranog zahtjeva: evidencija OK, bez draft clear / popup / sticky novog poteza.
+   */
+  arhiviraniIshod?: boolean;
 }): {
   prihvati: boolean;
   razrijesiTransport: boolean;
@@ -73,13 +86,15 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
   stickyKod: StickyKod;
   stickyRijec: string | null;
   iskoristeniOblik: string | null;
-  /** Sticky smije biti aktivan samo dok draft još pripada toj naredbi / isti potez. */
+  /** Sticky smije biti aktivan samo dok unos još odgovara odbijenoj riječi. */
   stickyAktivanZaTrenutniUnos: boolean;
   prikaziMobilniPopup: boolean;
   popupTekst: string | null;
   popupKod: string | null;
   ocistiDraft: boolean;
   desktopJezičnaObrada: boolean;
+  /** Tehnička odbijanja na desktopu — zadrži postojeće poruke preko ACK-a. */
+  desktopTehnickaPoruka: string | null;
 } {
   const negativan = {
     prihvati: false,
@@ -95,13 +110,14 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
     popupKod: null as string | null,
     ocistiDraft: false,
     desktopJezičnaObrada: false,
+    desktopTehnickaPoruka: null as string | null,
   };
 
   const z = ulaz.zahtjev;
   if (!z) return negativan;
   if (!ackPripadaZahtjevu(ulaz.potvrda, z)) return negativan;
 
-  // Idempotencija: već terminalan isti request — ne radi ništa.
+  // Idempotencija: već terminalan isti request — ne radi ništa (ni dupla evidencija).
   if (z.status === 'prihvacen' || z.status === 'odbijen') {
     return { ...negativan, prihvati: false };
   }
@@ -110,10 +126,18 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
   const istaPartija =
     (ulaz.aktualnaPartijaId?.trim() || null) === z.partijaId;
 
+  const istiPotez =
+    istaPartija &&
+    (ulaz.aktualniTurnToken?.trim() || null) === z.turnToken &&
+    z.vrsta === 'rijec';
+
   const draftPripadaNaredbi =
     istaPartija && ulaz.aktualniDraftRev === z.draftRev && z.vrsta === 'rijec';
 
+  const arhivirani = ulaz.arhiviraniIshod === true;
+
   const ocistiDraft =
+    !arhivirani &&
     potvrda.ishod === 'prihvacen' &&
     draftPripadaNaredbi &&
     z.vrsta === 'rijec';
@@ -143,15 +167,16 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
   const evidentiraj =
     jezična && Boolean(rijec) && istaPartija && z.vrsta === 'rijec';
 
+  // Sticky vezan uz potez (turnToken), ne uz draftRev — uređivanje B tijekom pendinga
+  // ne gubi zaštitu A; zakašnjeli ACK starog poteza ne sticky-a novi potez.
   let stickyKod: StickyKod = null;
   let stickyRijec: string | null = null;
   let iskoristeniOblik: string | null = null;
-  if (jezična && rijec && istaPartija && z.vrsta === 'rijec') {
-    // Sticky samo za postojeća dva koda; i samo u kontekstu istog poteza (draftRev).
-    if (kod === 'RIJEC_NE_POSTOJI' && draftPripadaNaredbi) {
+  if (!arhivirani && jezična && rijec && istiPotez) {
+    if (kod === 'RIJEC_NE_POSTOJI') {
       stickyKod = 'ne_postoji';
       stickyRijec = rijec;
-    } else if (kod === 'RIJEC_ISKORISTENA' && draftPripadaNaredbi) {
+    } else if (kod === 'RIJEC_ISKORISTENA') {
       stickyKod = 'iskoristena';
       stickyRijec = rijec;
       iskoristeniOblik = izvuciIskoristeniOblikIzPoruke(poruka);
@@ -162,20 +187,35 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
     stickyRijec !== null &&
     ulaz.trenutnaNormaliziranaRijec.normalize('NFC').trim() === stickyRijec;
 
-  const mobilniPopup =
+  const smijeVizualniPopup =
+    !arhivirani &&
     z.putanja === 'mobilni' &&
     ulaz.potvrdenMobilni &&
     jezična &&
     draftPripadaNaredbi &&
-    istaPartija;
+    istiPotez &&
+    ulaz.lokalniNaPotezu !== false &&
+    ulaz.terminalnoStanje !== true;
 
-  const popupTekst = mobilniPopup
+  const popupTekst = smijeVizualniPopup
     ? mobilniTekstJezičneGreske({
         kod,
         poruka,
         prefiks: ulaz.prefiksRijeci,
       })
     : null;
+
+  const desktopJezična =
+    !arhivirani && z.putanja === 'desktop' && jezična && istaPartija;
+
+  const desktopTehnicka =
+    !arhivirani &&
+    z.putanja === 'desktop' &&
+    !jezična &&
+    istaPartija &&
+    Boolean(poruka)
+      ? poruka
+      : null;
 
   return {
     prihvati: true,
@@ -190,28 +230,20 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
     popupTekst,
     popupKod: popupTekst ? kod : null,
     ocistiDraft: false,
-    desktopJezičnaObrada: z.putanja === 'desktop' && jezična && istaPartija,
+    desktopJezičnaObrada: desktopJezična,
+    desktopTehnickaPoruka: desktopTehnicka,
   };
 }
 
 /**
- * Legacy `potez:odbijen` / `greska` ne smiju potvrđivati mobilni in-flight request.
- * Desktop putanja zadržava postojeći route UX.
+ * Legacy `potez:odbijen` / `greska` ne smiju potvrđivati, stickyati ni evidencirati
+ * moderne naredbe — eventi nemaju requestId (protokolarni limiter).
+ * Globalni domenski listener (zvuk/streak) ostaje izvan ovog helpera.
  */
 export function legacySmijeObradjivatiZahtjev(ulaz: {
   zahtjev: AktivniZahtjevPoteza | null;
-}): 'desktop' | 'preskoci_mobilni' | 'nema_zahtjeva' {
-  const z = ulaz.zahtjev;
-  if (!z) return 'nema_zahtjeva';
-  const inFlight =
-    z.status === 'slanje' ||
-    z.status === 'nepoznat_ishod' ||
-    z.status === 'sinkronizacija';
-  if (!inFlight) {
-    // Tek završen mobilni ACK — legacy ne smije duplo evidencirati.
-    if (z.putanja === 'mobilni') return 'preskoci_mobilni';
-    return 'desktop';
-  }
-  if (z.putanja === 'mobilni') return 'preskoci_mobilni';
-  return 'desktop';
+}): 'preskoci_naredbu' | 'nema_zahtjeva' {
+  if (!ulaz.zahtjev) return 'nema_zahtjeva';
+  // Bilo koji moderni zahtjev (in-flight ili tek razriješen) — ACK je autoritet.
+  return 'preskoci_naredbu';
 }

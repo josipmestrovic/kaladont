@@ -323,7 +323,8 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     // TODO(C04): mobilni header/timer vizualne tvrdnje — čeka C04/C05 layout.
     await expect(stranica.locator('.mobilni-zaglavlje')).toHaveCount(0);
     await expect(posalji).toBeEnabled();
-    // C04: popup nije u DOM-u dok nema greške (bez rezerviranog slota iznad inputa).
+    // C04 FIX: rezervirani slot postoji; sama greška nije u DOM-u dok nema odbijanja.
+    await expect(stranica.getByTestId('mobilna-greska-slot')).toBeVisible();
     await expect(greska).toHaveCount(0);
 
     const yUnosaPrije = (await unos.boundingBox())!.y;
@@ -510,18 +511,19 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     // Izmjena odbijenog unosa: fokus ostaje.
     await expect(unos).toBeFocused();
 
-    // VLASTITO_IME i dalje ide u greska slot iznad unosa.
+    // VLASTITO_IME — dogovoreni kratki tekst; bez sticky / bez riječi u popupu.
     await unos.fill('zagreb');
     await injektirajOdbijanje({
       kod: 'VLASTITO_IME',
       poruka: 'Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.',
     });
     await expect(greska).toBeVisible();
-    await expect(greska).toContainText('dazagreb');
-    await expect(greska).toContainText('Osobna imena');
+    await expect(greska).toContainText('Nema osobnih imena.');
+    await expect(greska).not.toContainText('dazagreb');
     await expect(unos).toBeFocused();
+    await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
     await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
-    await expect(posalji).not.toHaveText(/Riječ već bila|Riječ ne postoji/);
+    await expect(posalji).toBeEnabled();
     expect(await greska.boundingBox()).toBeTruthy();
     expect((await greska.boundingBox())!.height).toBeGreaterThan(8);
   } finally {
@@ -587,15 +589,29 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
       const socket = dohvatiSocket();
       const izvorno = socket.emit;
       socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
-        if (dogadaj === 'potez:rijec') return socket;
+        if (dogadaj === 'potez:rijec') {
+          const tijelo = argumenti[0] as {
+            partijaId: string;
+            requestId: string;
+            turnToken: string;
+          };
+          const ack = argumenti[argumenti.length - 1];
+          if (typeof ack === 'function') {
+            (ack as (e: Error | null, p?: unknown) => void)(null, {
+              partijaId: tijelo.partijaId,
+              requestId: tijelo.requestId,
+              turnToken: tijelo.turnToken,
+              ishod: 'odbijen',
+              kod: 'RIJEC_NE_POSTOJI',
+              poruka: 'Ta riječ ne postoji u rječniku.',
+            });
+          }
+          return socket;
+        }
         return izvorno.call(socket, dogadaj, ...argumenti);
       };
       (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
       socket.emit = izvorno;
-      dohvatiSocket().emitEvent([
-        'potez:odbijen',
-        { kod: 'RIJEC_NE_POSTOJI', poruka: 'Ta riječ ne postoji u rječniku.' },
-      ]);
     });
 
     await expect(stranica.locator('.poruka-poteza')).toBeVisible();
@@ -618,12 +634,29 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
         const socket = dohvatiSocket();
         const izvorno = socket.emit;
         socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
-          if (dogadaj === 'potez:rijec') return socket;
+          if (dogadaj === 'potez:rijec') {
+            const tijelo = argumenti[0] as {
+              partijaId: string;
+              requestId: string;
+              turnToken: string;
+            };
+            const ack = argumenti[argumenti.length - 1];
+            if (typeof ack === 'function') {
+              (ack as (e: Error | null, p?: unknown) => void)(null, {
+                partijaId: tijelo.partijaId,
+                requestId: tijelo.requestId,
+                turnToken: tijelo.turnToken,
+                ishod: 'odbijen',
+                kod: payload.kod,
+                poruka: payload.poruka,
+              });
+            }
+            return socket;
+          }
           return izvorno.call(socket, dogadaj, ...argumenti);
         };
         (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
         socket.emit = izvorno;
-        dohvatiSocket().emitEvent(['potez:odbijen', payload]);
       }, odbijen);
     };
 

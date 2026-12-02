@@ -1,5 +1,5 @@
 /**
- * Korelirana sinkronizacija partije (#142 D / #222 C04).
+ * Korelirana sinkronizacija partije (#142 D / #222 C04 FIX).
  * Jedan postupak po partiji; ne ubija zdravu Socket.IO vezu.
  * Pomak sata živi u klijentski-sat (#177).
  */
@@ -41,11 +41,19 @@ export type OdgovorPartijaStanje = {
 export type { AktivniSync };
 export { syncAckJosVrijedi, syncVecUTijekuZa, odlukaPrimjeneSyncAck };
 
+/** Zašto čekamo request-specific sync. */
+export type RazlogCekajucegRequestSynca =
+  /** Drugi sync još traje — finally smije jednom pokrenuti follow-up. */
+  | 'cekaj_zavrsi_sync'
+  /** Neuspjeh / isti red bez ACK-a — čeka vanjski recovery (reconnect/visibility/ordinary). */
+  | 'cekaj_recovery';
+
 export type CekajuciRequestSync = {
   partijaId: string;
   requestId: string;
   aktivniTurnToken: string;
   generacijaSata: number;
+  razlog: RazlogCekajucegRequestSynca;
   naSnimku?: (snimka: StanjePartije) => void;
   naPotvrdu?: (potvrda: PotvrdaNaredbePoteza) => void;
   naOcistiNaredbu?: () => void;
@@ -109,6 +117,7 @@ function prijaviCekajuci(ulaz: {
   requestId: string;
   aktivniTurnToken: string;
   generacijaSata: number;
+  razlog: RazlogCekajucegRequestSynca;
   naSnimku?: (snimka: StanjePartije) => void;
   naPotvrdu?: (potvrda: PotvrdaNaredbePoteza) => void;
   naOcistiNaredbu?: () => void;
@@ -132,11 +141,27 @@ function prijaviCekajuci(ulaz: {
     requestId: ulaz.requestId,
     aktivniTurnToken: ulaz.aktivniTurnToken,
     generacijaSata: ulaz.generacijaSata,
+    razlog: ulaz.razlog,
     naSnimku: ulaz.naSnimku,
     naPotvrdu: ulaz.naPotvrdu,
     naOcistiNaredbu: ulaz.naOcistiNaredbu,
     josTreba: ulaz.josTreba,
   };
+}
+
+/** Valjana potvrda: requestId + partijaId + originalni turnToken naredbe. */
+export function jeValjanaPotvrdaZaRequest(ulaz: {
+  requestId: string | null | undefined;
+  partijaId: string;
+  aktivniTurnToken: string | null | undefined;
+  potvrda: PotvrdaNaredbePoteza | null | undefined;
+}): boolean {
+  if (!ulaz.requestId || !ulaz.potvrda || !ulaz.aktivniTurnToken) return false;
+  return (
+    ulaz.potvrda.requestId === ulaz.requestId &&
+    ulaz.potvrda.partijaId === ulaz.partijaId &&
+    ulaz.potvrda.turnToken === ulaz.aktivniTurnToken
+  );
 }
 
 export async function sinkronizirajPartiju(ulaz: {
@@ -164,6 +189,7 @@ export async function sinkronizirajPartiju(ulaz: {
   let naSnimku = ulaz.naSnimku;
   let naPotvrdu = ulaz.naPotvrdu;
   let naOcistiNaredbu = ulaz.naOcistiNaredbu;
+  let josTrebaRequest = ulaz.josTrebaRequest;
 
   if (
     !requestId &&
@@ -178,6 +204,7 @@ export async function sinkronizirajPartiju(ulaz: {
     naSnimku = naSnimku ?? c.naSnimku;
     naPotvrdu = naPotvrdu ?? c.naPotvrdu;
     naOcistiNaredbu = naOcistiNaredbu ?? c.naOcistiNaredbu;
+    josTrebaRequest = josTrebaRequest ?? c.josTreba;
   }
 
   // Dedupe samo unutar iste generacije — nakon leave/reset isti ID smije syncati opet.
@@ -195,10 +222,11 @@ export async function sinkronizirajPartiju(ulaz: {
         requestId,
         aktivniTurnToken,
         generacijaSata: generacijaSynca,
+        razlog: 'cekaj_zavrsi_sync',
         naSnimku,
         naPotvrdu,
         naOcistiNaredbu,
-        josTreba: ulaz.josTrebaRequest,
+        josTreba: josTrebaRequest,
       });
     }
     return { ok: false, odluka: null, odgovor: null };
@@ -268,17 +296,18 @@ export async function sinkronizirajPartiju(ulaz: {
           dogadaj: 'sync_fail',
         }));
       }
-      // Neuspjeh request-specific — zadrži pending za reconnect recovery.
+      // Neuspjeh request-specific — recovery slot, bez auto-retryja u finally.
       if (requestId && aktivniTurnToken) {
         prijaviCekajuci({
           partijaId: ulaz.partijaId,
           requestId,
           aktivniTurnToken,
           generacijaSata: generacijaSynca,
+          razlog: 'cekaj_recovery',
           naSnimku,
           naPotvrdu,
           naOcistiNaredbu,
-          josTreba: ulaz.josTrebaRequest,
+          josTreba: josTrebaRequest,
         });
       }
       return { ok: false, odluka: null, odgovor };
@@ -323,12 +352,12 @@ export async function sinkronizirajPartiju(ulaz: {
 
     naSnimku?.(snimka);
 
-    const potvrdaZaRequestId = Boolean(
-      requestId &&
-        odgovor.potvrdaNaredbe &&
-        odgovor.potvrdaNaredbe.requestId === requestId &&
-        odgovor.potvrdaNaredbe.partijaId === ulaz.partijaId,
-    );
+    const potvrdaZaRequestId = jeValjanaPotvrdaZaRequest({
+      requestId,
+      partijaId: ulaz.partijaId,
+      aktivniTurnToken,
+      potvrda: odgovor.potvrdaNaredbe,
+    });
 
     const odluka = odlukaNakonSyncSnimke({
       aktivniRequestId: requestId ?? null,
@@ -341,17 +370,40 @@ export async function sinkronizirajPartiju(ulaz: {
     if (potvrdaZaRequestId && odgovor.potvrdaNaredbe) {
       naPotvrdu?.(odgovor.potvrdaNaredbe);
     }
-    if (odluka === 'prihvati_snimku') {
-      // Request-scoped ocisti na ruti; no-op ako je ACK već završio isti request.
-      naOcistiNaredbu?.();
-    }
 
-    if (
-      cekajuciRequestSync &&
-      requestId &&
-      cekajuciRequestSync.requestId === requestId
-    ) {
-      cekajuciRequestSync = null;
+    if (odluka === 'prihvati_snimku') {
+      // Oslobodi pending blokadu (kontroler arhivira kontekst za zakašnjeli ACK).
+      naOcistiNaredbu?.();
+      if (
+        cekajuciRequestSync &&
+        requestId &&
+        cekajuciRequestSync.requestId === requestId
+      ) {
+        cekajuciRequestSync = null;
+      }
+    } else if (odluka === 'zadrzi_nepoznat') {
+      // Uspješan transport snimke ≠ razrješenje naredbe — sačuvaj recovery bez auto-retryja.
+      if (requestId && aktivniTurnToken) {
+        prijaviCekajuci({
+          partijaId: ulaz.partijaId,
+          requestId,
+          aktivniTurnToken,
+          generacijaSata: generacijaSynca,
+          razlog: 'cekaj_recovery',
+          naSnimku,
+          naPotvrdu,
+          naOcistiNaredbu,
+          josTreba: josTrebaRequest,
+        });
+      }
+    } else if (odluka === 'primijeni_potvrdu') {
+      if (
+        cekajuciRequestSync &&
+        requestId &&
+        cekajuciRequestSync.requestId === requestId
+      ) {
+        cekajuciRequestSync = null;
+      }
     }
 
     postaviSpremnostPartije('spremna');
@@ -369,17 +421,18 @@ export async function sinkronizirajPartiju(ulaz: {
       trenutna: stanjeVeze.spremnostPartije,
       dogadaj: 'sync_fail',
     }));
-    // Transport fail — zadrži pending za reconnect.
+    // Transport fail — recovery slot, bez auto-retryja.
     if (requestId && aktivniTurnToken) {
       prijaviCekajuci({
         partijaId: ulaz.partijaId,
         requestId,
         aktivniTurnToken,
         generacijaSata: generacijaSynca,
+        razlog: 'cekaj_recovery',
         naSnimku,
         naPotvrdu,
         naOcistiNaredbu,
-        josTreba: ulaz.josTrebaRequest,
+        josTreba: josTrebaRequest,
       });
     }
     return { ok: false, odluka: null, odgovor: null };
@@ -387,10 +440,11 @@ export async function sinkronizirajPartiju(ulaz: {
     if (aktivniSync?.partijaId === ulaz.partijaId && aktivniSync.generacijaSata === generacijaSynca) {
       aktivniSync = null;
     }
-    // Jedan follow-up request-specific nakon završetka tekućeg synca.
+    // Follow-up SAMO za čekanje završetka prethodnog synca — ne za recovery.
     const pending = cekajuciRequestSync;
     if (
       pending &&
+      pending.razlog === 'cekaj_zavrsi_sync' &&
       pending.partijaId === ulaz.partijaId &&
       pending.generacijaSata === dohvatiGeneracijuSata() &&
       pending.josTreba?.() !== false &&

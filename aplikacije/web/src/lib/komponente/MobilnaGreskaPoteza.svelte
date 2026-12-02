@@ -48,8 +48,8 @@
     width: 100%;
     max-width: 100%;
     pointer-events: none;
-    padding: 10px 14px 8px;
-    border-radius: 10px;
+    padding: 6px 12px 5px;
+    border-radius: 8px;
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     border: 1px solid var(--boja-rub);
@@ -57,16 +57,16 @@
 
   .mobilna-greska-poteza__tekst {
     margin: 0;
-    font-size: 18px;
-    line-height: 1.35;
+    font-size: 16px;
+    line-height: 1.3;
     font-weight: 600;
     color: var(--boja-tekst-naslov);
     overflow-wrap: anywhere;
   }
 
   .mobilna-greska-poteza__traka {
-    margin-top: 8px;
-    height: 3px;
+    margin-top: 5px;
+    height: 2px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--boja-rub) 70%, transparent);
     overflow: hidden;

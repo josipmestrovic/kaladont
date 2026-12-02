@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   odlukaNakonPovratkaAplikacije,
   odlukaPrikazaMobilneGreske,
+  preostaloMs,
   smijeUklonitiTimeoutom,
   TRAJANJE_MOBILNE_GRESKE_MS,
 } from './mobilna-greska-poteza.js';
@@ -83,5 +84,26 @@ describe('mobilna-greska-poteza', () => {
         sadaMs: 2000,
       }),
     ).toBeNull();
+  });
+
+  it('C04 FIX: povratak zadržava preostalo vrijeme (ne restart 4s)', () => {
+    const startedAt = 1000;
+    const expiresAt = startedAt + TRAJANJE_MOBILNE_GRESKE_MS;
+    const sada = 2500;
+    const stanje = odlukaNakonPovratkaAplikacije({
+      trenutna: {
+        requestId: 'r1',
+        partijaId: 'p1',
+        turnToken: 't1',
+        kod: 'x',
+        tekst: 'y',
+        startedAt,
+        expiresAt,
+      },
+      sadaMs: sada,
+    });
+    expect(stanje?.expiresAt).toBe(expiresAt);
+    expect(stanje?.startedAt).toBe(startedAt);
+    expect(preostaloMs({ expiresAt, sadaMs: sada })).toBe(expiresAt - sada);
   });
 });

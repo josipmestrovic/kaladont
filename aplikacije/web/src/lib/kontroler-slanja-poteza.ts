@@ -1,6 +1,12 @@
 /**
- * Jedan životni ciklus slanja poteza (#142 A / #222 C04).
+ * Jedan životni ciklus slanja poteza (#142 A / #222 C04 FIX).
  * Timeout je rok komunikacije, ne dokaz da potez nije obrađen.
+ *
+ * Jednoslotna arhiva `kontekstZaIshod`: kad snimka pokaže drugi red, pending
+ * blokada se oslobađa, a minimalni kontekst ostaje za korelirani ACK.
+ * Politika zamjene: novi nerazriješeni zahtjev koji ulazi u arhivu zamjenjuje
+ * prethodni arhivirani — zakašnjeli ACK starog arhiviranog više nema kontekst
+ * (jednoslot ≠ neograničeni backlog).
  */
 
 export type StatusSlanja =
@@ -83,6 +89,8 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
   const naPromjenu = opcije?.naPromjenu;
 
   let aktivni: AktivniZahtjevPoteza | null = null;
+  /** Jednoslotna arhiva za zakašnjeli korelirani ACK nakon oslobađanja blokade. */
+  let kontekstZaIshod: AktivniZahtjevPoteza | null = null;
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
 
   function objavi() {
@@ -117,25 +125,74 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     return true;
   }
 
+  function arhivirajAktivniZaIshod(): void {
+    if (!aktivni) return;
+    // Zamjena: prethodni arhivirani gubi kontekst (jedan slot).
+    kontekstZaIshod = { ...aktivni };
+    ponistiTimeout();
+    aktivni = null;
+    objavi();
+  }
+
   function primijeniPotvrdu(potvrda: {
     partijaId: string;
     requestId: string;
     turnToken: string;
     ishod: 'prihvacen' | 'odbijen' | 'ignoriran';
   }): boolean {
-    if (!aktivni) return false;
-    if (!ackPripadaZahtjevu(potvrda, aktivni)) return false;
-    if (potvrda.ishod === 'prihvacen') {
-      return zavrsiZahtjev('prihvacen', {
+    if (aktivni && ackPripadaZahtjevu(potvrda, aktivni)) {
+      if (potvrda.ishod === 'prihvacen') {
+        return zavrsiZahtjev('prihvacen', {
+          requestId: potvrda.requestId,
+          partijaId: potvrda.partijaId,
+        });
+      }
+      return zavrsiZahtjev('odbijen', {
         requestId: potvrda.requestId,
         partijaId: potvrda.partijaId,
       });
     }
-    // odbijen i ignoriran: transportno kao odbijen (bez lažne jezične greške za ignoriran)
-    return zavrsiZahtjev('odbijen', {
-      requestId: potvrda.requestId,
-      partijaId: potvrda.partijaId,
-    });
+
+    // Arhivirani A — ne dira aktivni B.
+    if (kontekstZaIshod && ackPripadaZahtjevu(potvrda, kontekstZaIshod)) {
+      if (
+        kontekstZaIshod.status === 'prihvacen' ||
+        kontekstZaIshod.status === 'odbijen'
+      ) {
+        return false; // dvostruki ACK — bez duplikata
+      }
+      const ishod =
+        potvrda.ishod === 'prihvacen' ? 'prihvacen' : 'odbijen';
+      kontekstZaIshod = { ...kontekstZaIshod, status: ishod };
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Traži kontekst za obradu ACK-a: aktivni pa arhiva.
+   * Ne mijenja stanje.
+   */
+  function dohvatiZahtjevZaPotvrdu(potvrda: {
+    partijaId: string;
+    requestId: string;
+    turnToken: string;
+  }): AktivniZahtjevPoteza | null {
+    if (aktivni && ackPripadaZahtjevu(potvrda, aktivni)) return aktivni;
+    if (kontekstZaIshod && ackPripadaZahtjevu(potvrda, kontekstZaIshod)) {
+      return kontekstZaIshod;
+    }
+    return null;
+  }
+
+  /** True ako je potvrda za arhivu (ne aktivni). */
+  function potvrdaJeZaArhivu(potvrda: {
+    partijaId: string;
+    requestId: string;
+    turnToken: string;
+  }): boolean {
+    if (aktivni && ackPripadaZahtjevu(potvrda, aktivni)) return false;
+    return Boolean(kontekstZaIshod && ackPripadaZahtjevu(potvrda, kontekstZaIshod));
   }
 
   function mozePokrenuti(): boolean {
@@ -193,8 +250,8 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
   }
 
   /**
-   * Kad je ishod nepoznat i snimka pokazuje drugi red, prihvati kanonsko stanje
-   * bez lažnog prihvaćanja/odbijanja.
+   * Kad je ishod nepoznat i snimka pokazuje drugi poznati red, oslobodi blokadu
+   * i arhiviraj kontekst za korelirani ACK (ne briši identitet).
    */
   function razrijesiNepoznatPremaSnimci(
     partijaId: string,
@@ -202,8 +259,25 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
   ): void {
     if (!aktivni || aktivni.partijaId !== partijaId) return;
     if (aktivni.status !== 'nepoznat_ishod' && aktivni.status !== 'sinkronizacija') return;
-    if (!turnToken || turnToken === aktivni.turnToken) return;
-    ocisti({ partijaId, requestId: aktivni.requestId });
+    const token = turnToken?.trim() || null;
+    // Nedostajući token nije dokaz novog poteza.
+    if (!token || token === aktivni.turnToken) return;
+    arhivirajAktivniZaIshod();
+  }
+
+  /**
+   * Request-scoped oslobađanje blokade (sync prihvati_snimku).
+   * Zakašnjeli cleanup A ne smije dirati B ni tuđi arhivirani kontekst.
+   */
+  function oslobodiBlokaduZadrziKontekst(filter?: {
+    partijaId?: string;
+    requestId?: string;
+  }): void {
+    if (!aktivni) return;
+    if (filter?.partijaId && aktivni.partijaId !== filter.partijaId) return;
+    if (filter?.requestId && aktivni.requestId !== filter.requestId) return;
+    if (aktivni.status === 'prihvacen' || aktivni.status === 'odbijen') return;
+    arhivirajAktivniZaIshod();
   }
 
   /** Promjena reda/tokena onemogućuje stari unos; ishod i dalje čeka ACK/sync. */
@@ -228,6 +302,18 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
   }
 
   function ocisti(razlog?: { partijaId?: string; requestId?: string }): void {
+    if (kontekstZaIshod) {
+      const arhivaPogodak =
+        (!razlog?.partijaId || kontekstZaIshod.partijaId === razlog.partijaId) &&
+        (!razlog?.requestId || kontekstZaIshod.requestId === razlog.requestId);
+      // Zakašnjeli cleanup A: briši samo A iz arhive, ne B.
+      if (arhivaPogodak && razlog?.requestId) {
+        kontekstZaIshod = null;
+      } else if (!razlog?.requestId && arhivaPogodak) {
+        kontekstZaIshod = null;
+      }
+    }
+
     if (!aktivni) {
       ponistiTimeout();
       return;
@@ -239,8 +325,18 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     objavi();
   }
 
+  /** Nakon obrade ACK-a arhive — očisti slot (idempotentno po requestId). */
+  function ocistiArhiviraniKontekst(requestId: string): void {
+    if (!kontekstZaIshod || kontekstZaIshod.requestId !== requestId) return;
+    kontekstZaIshod = null;
+  }
+
   function dohvatiAktivni(): AktivniZahtjevPoteza | null {
     return aktivni;
+  }
+
+  function dohvatiKontekstZaIshodZaTestove(): AktivniZahtjevPoteza | null {
+    return kontekstZaIshod;
   }
 
   function slanjeUTijeku(): boolean {
@@ -270,12 +366,17 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     zavrsiZahtjev,
     naTransportniTimeout,
     primijeniPotvrdu,
+    dohvatiZahtjevZaPotvrdu,
+    potvrdaJeZaArhivu,
     snimkaIstogReda,
     razrijesiNepoznatPremaSnimci,
+    oslobodiBlokaduZadrziKontekst,
     obavijestiPromjenuReda,
     oznaciSinkronizaciju,
     ocisti,
+    ocistiArhiviraniKontekst,
     dohvatiAktivni,
+    dohvatiKontekstZaIshodZaTestove,
     slanjeUTijeku,
     trebaRequestSync,
     porukaStatusa,
