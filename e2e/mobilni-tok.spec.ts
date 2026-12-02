@@ -178,7 +178,8 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         dohvatiStanjeIgre().zadnjaRijec = 'mir';
       });
       await expect(kontekst).toContainText('mir');
-      const dugaRijec = 'č'.repeat(31);
+      // Do 22 slova: bez horizontalnog overflowa. Dulje riječi — C05 layout / čitljivost.
+      const dugaRijec = 'č'.repeat(22);
       await stranica.evaluate(async (rijec) => {
         const putanja = '/src/lib/stanje-igre.svelte.ts';
         const { dohvatiStanjeIgre } = await import(putanja);

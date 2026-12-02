@@ -5351,11 +5351,29 @@
     }
     .mobilni-kontekst-rijec {
       display: block;
+      box-sizing: border-box;
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
       margin: 0 0 0.35rem;
     }
     .mobilni-kontekst-rijec :global(.stol-trazena) {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
       padding: 4px 0 2px;
+    }
+    .mobilni-kontekst-rijec :global(.stol-trazena__sadrzaj) {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
+    }
+    /* Privremeno do C05: duga riječ ostaje čitljiva (wrap), bez horizontalnog overflowa. */
+    .mobilni-kontekst-rijec :global(.stol-trazena__rijec) {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .mobilni-unos-greska {
       margin: 0 0 0.45rem;
