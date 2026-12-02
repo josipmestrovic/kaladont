@@ -49,8 +49,8 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
         prikazRezultataOdIso: new Date(Date.now() - 1_000).toISOString(),
@@ -175,8 +175,8 @@ test('PR02-13: minimalni završni DTO skriva opcionalne blokove; akcije i prijav
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
         prikazRezultataOdIso: new Date(Date.now() - 1_000).toISOString(),
@@ -224,8 +224,8 @@ test('P01-15/16: pohvale igre vidljive na završnom ekranu; prijave ostaju na dn
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
         prikazRezultataOdIso: new Date(Date.now() - 1_000).toISOString(),
@@ -282,8 +282,8 @@ test('P01-regresija: kasni kraj s obje pohvale otvara Završni poredak', async (
 
     // Kasni partija:kraj: rok je već istekao (kao nakon sporog upisa s pohvalama).
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       const mojId = stanje.mojIgracId ?? stanje.sjedala[0]?.igracId;
       stanje.kraj = {
         partijaId: id,
@@ -565,18 +565,19 @@ async function polozajiAvatara(stranica: Page) {
 
 async function emitiranjeStanja(stranica: Page, stanje: StanjePartije) {
   await stranica.evaluate(async (poruka) => {
-    const putanjaSocketa = '/src/lib/socket.ts';
-    const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
-    const { dohvatiSocket } = await import(putanjaSocketa);
-    const { dohvatiStanjeIgre } = await import(putanjaStanja);
-    // #142: ista verzija snimke ne primjenjuje turn/unos — bump iznad lokalne.
-    const lokalna = dohvatiStanjeIgre().verzijaStanja ?? 0;
+    const prozor = window as Window & {
+      __KALADONT_E2E_STANJE__?: { verzijaStanja?: number };
+      __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+    };
+    const lokalna = prozor.__KALADONT_E2E_STANJE__?.verzijaStanja ?? 0;
     const snimka = poruka.verzijaStanja ?? 0;
-    dohvatiSocket().emitEvent(['partija:stanje', {
+    const emitiraj = prozor.__KALADONT_E2E_EMIT__;
+    if (typeof emitiraj !== 'function') throw new Error('Nema E2E kuke stanja');
+    emitiraj('partija:stanje', {
       ...poruka,
       // Visoka verzija sprječava da živi server pregazi E2E snimku.
       verzijaStanja: Math.max(lokalna, snimka, 90_000) + 1,
-    }]);
+    });
   }, stanje);
 }
 
@@ -1258,8 +1259,8 @@ test('Spremanje rezultata samo kao recovery bez kraja', async ({ browser }) => {
 
     await stranica.evaluate(async () => {
       const { dohvatiSocket } = await import('/src/lib/socket.ts');
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & { __KALADONT_E2E_STANJE__?: any }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       const partijaId = stanje.partijaId;
       if (!partijaId) return;
       // Recovery UI samo bez terminalnog sažetka — očisti rani prijelaz ako je race već stigao.

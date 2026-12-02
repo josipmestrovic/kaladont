@@ -52,9 +52,17 @@ async function injektiraj5Plus(
   } = {},
 ) {
   await stranica.evaluate(async (cfg) => {
-    const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-    const { dohvatiSocket } = await import('/src/lib/socket.ts');
-    const stanje = dohvatiStanjeIgre();
+    const prozor = window as Window & {
+      __KALADONT_E2E_STANJE__?: {
+        sjedala: Array<{ igracId: string }>;
+        mojIgracId: string | null;
+        verzijaStanja?: number;
+      };
+      __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+    };
+    const stanje = prozor.__KALADONT_E2E_STANJE__;
+    const emitiraj = prozor.__KALADONT_E2E_EMIT__;
+    if (!stanje || typeof emitiraj !== 'function') throw new Error('Nema E2E kuke stanja');
     const baza = stanje.sjedala.find(
       (s: { igracId: string }) => s.igracId === stanje.mojIgracId,
     );
@@ -82,15 +90,13 @@ async function injektiraj5Plus(
         bodZa: null,
         partijaZavrsava: false,
       }));
-    dohvatiSocket().emitEvent([
-      'partija:stanje',
-      {
+    emitiraj('partija:stanje', {
         ...JSON.parse(JSON.stringify(stanje)),
         sjedala,
         naPotezuId: idZa(cfg.naPotezuId ?? 'ja'),
         jePrivatna: true,
         sustavBiraRijec: false,
-        faza: 'potez',
+        faza: 'obican_potez',
         fazaPocetka: null,
         runda: 1,
         zadnjaRijec: cfg.zadnjaRijec ?? 'slobodan',
@@ -111,8 +117,7 @@ async function injektiraj5Plus(
         statusSpremanja: 'nije_zavrsena',
         // Visoka verzija: živi server eventi ne smiju pregaziti sintetičku snimku.
         verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
-      },
-    ]);
+    });
   }, ulaz);
 }
 
@@ -331,20 +336,25 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
     await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
     await stranica.evaluate(async () => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const { dohvatiSocket } = await import('/src/lib/socket.ts');
-      const stanje = dohvatiStanjeIgre();
-      dohvatiSocket().emitEvent([
-        'partija:stanje',
-        {
-          ...JSON.parse(JSON.stringify(stanje)),
-          zadnjaRijec: 'desktopriječ',
-          zadnjaRijecIgracId: stanje.mojIgracId,
-          zadnjaRijecVrsta: 'rijec',
-          trazenaSlova: 'eč',
-          verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
-        },
-      ]);
+      const prozor = window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          mojIgracId: string | null;
+          verzijaStanja?: number;
+        };
+        __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+      };
+      const stanje = prozor.__KALADONT_E2E_STANJE__;
+      if (!stanje || typeof prozor.__KALADONT_E2E_EMIT__ !== 'function') {
+        throw new Error('Nema E2E kuke stanja');
+      }
+      prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
+        ...JSON.parse(JSON.stringify(stanje)),
+        zadnjaRijec: 'desktopriječ',
+        zadnjaRijecIgracId: stanje.mojIgracId,
+        zadnjaRijecVrsta: 'rijec',
+        trazenaSlova: 'eč',
+        verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
+      });
     });
     await expect(stranica.locator('.rijec-oblak')).toHaveCount(1);
   } finally {

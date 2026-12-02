@@ -26,14 +26,21 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await udjiUJavniRed(igraci);
       await cekajIstuPartiju(igraci);
       await stranica.evaluate(async (broj) => {
-        const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
-        const putanjaSocketa = '/src/lib/socket.ts';
-        const { dohvatiStanjeIgre } = await import(putanjaStanja);
-        const { dohvatiSocket } = await import(putanjaSocketa);
-        const stanje = dohvatiStanjeIgre();
+        const prozor = window as Window & {
+          __KALADONT_E2E_STANJE__?: {
+            sjedala: Array<{ igracId: string }>;
+            mojIgracId: string | null;
+            verzijaStanja?: number;
+          };
+          __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+        };
+        const stanje = prozor.__KALADONT_E2E_STANJE__;
+        if (!stanje || typeof prozor.__KALADONT_E2E_EMIT__ !== 'function') {
+          throw new Error('Nema E2E kuke stanja');
+        }
         const sjedalo = stanje.sjedala.find((igrac: { igracId: string }) => igrac.igracId === stanje.mojIgracId);
         const lokalna = stanje.verzijaStanja ?? 0;
-        dohvatiSocket().emitEvent(['partija:stanje', {
+        prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
           ...JSON.parse(JSON.stringify(stanje)),
           sjedala: Array.from({ length: broj }, (_, indeks) => ({ ...sjedalo, igracId: indeks === 0 ? stanje.mojIgracId : `protivnik-${indeks}`, nadimak: `Igrac${indeks}` })),
           naPotezuId: stanje.mojIgracId, jePrivatna: broj === 8, sustavBiraRijec: false,
@@ -44,10 +51,12 @@ for (const brojSjedala of [2, 3, 4, 8]) {
           istekPotezaIso: '',
           eliminacije: [],
           statusSpremanja: 'nije_zavrsena',
+          faza: 'obican_potez',
           fazaPocetka: null,
-          // #142: ista verzija snimke ne primjenjuje naPotezu/unos.
-          verzijaStanja: lokalna + 1,
-        }]);
+          runda: 1,
+          // #142: visoka verzija da živi server ne pregazi sintetički red.
+          verzijaStanja: Math.max(lokalna + 1, 90_000),
+        });
       }, brojSjedala);
 
       const host = stranica.locator('.mobilni-gameplay-host--aktivan');
@@ -281,19 +290,20 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await cekajIstuPartiju(igraci);
 
     await stranica.evaluate(async () => {
-      const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
-      const putanjaSocketa = '/src/lib/socket.ts';
-      const { dohvatiStanjeIgre } = await import(putanjaStanja);
-      const { dohvatiSocket } = await import(putanjaSocketa);
-      const stanje = dohvatiStanjeIgre();
+      const prozor = window as Window & {
+        __KALADONT_E2E_STANJE__?: any;
+        __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+      };
+      const stanje = prozor.__KALADONT_E2E_STANJE__;
+      if (!stanje || typeof prozor.__KALADONT_E2E_EMIT__ !== 'function') {
+        throw new Error('Nema E2E kuke stanja');
+      }
       const sjedalo = stanje.sjedala.find(
         (igrac: { igracId: string }) => igrac.igracId === stanje.mojIgracId,
       );
       const lokalna = stanje.verzijaStanja ?? 0;
       const sada = new Date().toISOString();
-      dohvatiSocket().emitEvent([
-        'partija:stanje',
-        {
+      prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
           ...JSON.parse(JSON.stringify(stanje)),
           sjedala: [
             { ...sjedalo, igracId: stanje.mojIgracId, nadimak: 'Igrac0' },
@@ -301,6 +311,9 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
           ],
           naPotezuId: stanje.mojIgracId,
           sustavBiraRijec: false,
+          faza: 'obican_potez',
+          fazaPocetka: null,
+          runda: 1,
           zadnjaRijec: 'arkada',
           zadnjaRijecIgracId: 'protivnik-1',
           zadnjaRijecVrsta: 'rijec',
@@ -310,9 +323,8 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
           trajanjePotezaSek: 0,
           eliminacije: [],
           statusSpremanja: 'nije_zavrsena',
-          verzijaStanja: lokalna + 1,
-        },
-      ]);
+          verzijaStanja: Math.max(lokalna + 1, 90_000),
+      });
     });
 
     const mobilniUnos = stranica.getByTestId('mobilni-unos');
@@ -912,14 +924,17 @@ test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser
     await udjiUJavniRed(igraci);
     await cekajIstuPartiju(igraci);
     await stranica.evaluate(async () => {
-      const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
-      const putanjaSocketa = '/src/lib/socket.ts';
-      const { dohvatiStanjeIgre } = await import(putanjaStanja);
-      const { dohvatiSocket } = await import(putanjaSocketa);
-      const stanje = dohvatiStanjeIgre();
+      const prozor = window as Window & {
+        __KALADONT_E2E_STANJE__?: any;
+        __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+      };
+      const stanje = prozor.__KALADONT_E2E_STANJE__;
+      if (!stanje || typeof prozor.__KALADONT_E2E_EMIT__ !== 'function') {
+        throw new Error('Nema E2E kuke stanja');
+      }
       const sjedalo = stanje.sjedala.find((igrac: { igracId: string }) => igrac.igracId === stanje.mojIgracId);
       const lokalna = stanje.verzijaStanja ?? 0;
-      dohvatiSocket().emitEvent(['partija:stanje', {
+      prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
         ...JSON.parse(JSON.stringify(stanje)),
         sjedala: [
           { ...sjedalo, igracId: stanje.mojIgracId, nadimak: 'Igrac0' },
@@ -927,6 +942,9 @@ test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser
         ],
         naPotezuId: stanje.mojIgracId,
         sustavBiraRijec: false,
+        faza: 'obican_potez',
+        fazaPocetka: null,
+        runda: 1,
         zadnjaRijec: 'kuća',
         zadnjaRijecIgracId: 'protivnik-1',
         zadnjaRijecVrsta: 'rijec',
@@ -934,9 +952,8 @@ test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser
         istekPotezaIso: '',
         eliminacije: [],
         statusSpremanja: 'nije_zavrsena',
-        // #142: ista verzija snimke ne primjenjuje naPotezu/unos.
-        verzijaStanja: lokalna + 1,
-      }]);
+        verzijaStanja: Math.max(lokalna + 1, 90_000),
+      });
     });
     const unos = stranica.getByRole('textbox', { name: 'Dovrši riječ na ČA' });
     await expect(unos).toBeVisible();

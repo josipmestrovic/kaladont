@@ -210,14 +210,32 @@ test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browse
 
     // Forsiraj lokalni potez — jeNaPotezu gleda naPotezuId (ne sljedeciNaPotezuId).
     await stranica.evaluate(async () => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
-      if (!stanje.mojIgracId) return;
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          mojIgracId: string | null;
+          naPotezuId: string | null;
+          sljedeciNaPotezuId: string | null;
+          sustavBiraRijec: boolean;
+          kraj: unknown;
+          statusSpremanja: string;
+          runda: number;
+          pocetakPartijeIso: string | null;
+          verzijaStanja: number;
+          partijaZavrsava: boolean;
+          zavrsniPrijelaz: unknown;
+        };
+      }).__KALADONT_E2E_STANJE__;
+      if (!stanje?.mojIgracId) throw new Error('Nema E2E stanja ili lokalnog igrača');
       stanje.naPotezuId = stanje.mojIgracId;
       stanje.sljedeciNaPotezuId = stanje.mojIgracId;
       stanje.sustavBiraRijec = false;
       stanje.kraj = null;
+      stanje.partijaZavrsava = false;
+      stanje.zavrsniPrijelaz = null;
       stanje.statusSpremanja = 'nije_zavrsena';
+      stanje.runda = Math.max(1, stanje.runda);
+      stanje.pocetakPartijeIso = null;
+      stanje.verzijaStanja = Math.max(stanje.verzijaStanja ?? 0, 90_000) + 1;
     });
 
     // #222: MobilniUnos — blur ne radi history.back(); zaštita je zaseban pushState.

@@ -773,7 +773,13 @@ export function pokreniSlusateljeIgre(): void {
         }
       }
     };
-    (window as unknown as { __KALADONT_E2E_EMIT__?: typeof e2eEmit }).__KALADONT_E2E_EMIT__ = e2eEmit;
+    const e2eProzor = window as unknown as {
+      __KALADONT_E2E_EMIT__?: typeof e2eEmit;
+      __KALADONT_E2E_STANJE__?: typeof stanje;
+    };
+    // Isti modul koji sluša socket — dinamički import u Playwrightu zna biti druga instanca.
+    e2eProzor.__KALADONT_E2E_EMIT__ = e2eEmit;
+    e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
     window.addEventListener('kaladont:dokaz-zatrazen', ((ev: CustomEvent<DokazZatrazen>) => {
       primijeniDokazZatrazen(ev.detail);
     }) as EventListener);
@@ -904,6 +910,10 @@ export function pokreniSlusateljeIgre(): void {
   socket.on('partija:eliminacija', (p) => {
     if (napustioPartiju) return;
     if (!dogadajPripadaAktivnojPartiji(stanje.partijaId, p.partijaId)) return;
+    // Ista pravila kao potez:prihvacen: starija verzija ne smije vratiti riječ ni timer.
+    if (p.verzijaStanja != null && p.verzijaStanja > 0 && p.verzijaStanja < stanje.verzijaStanja) {
+      return;
+    }
     if (p.verzijaStanja != null && p.verzijaStanja > stanje.verzijaStanja) {
       stanje.verzijaStanja = p.verzijaStanja;
     }

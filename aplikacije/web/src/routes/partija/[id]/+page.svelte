@@ -971,19 +971,23 @@
     napustiNakonZavrsetkaNaPutanju('/', event);
   }
 
+  function klikJeUnutar(cilj: EventTarget | null, cvor: Element | null | undefined): boolean {
+    return Boolean(cvor && cilj instanceof Node && cvor.contains(cilj));
+  }
+
   function zatvoriIzbornikKlikomIzvan(event: MouseEvent) {
     const cilj = event.target;
-    // Klik na gumb koji otvara izbornik ne smije odmah zatvoriti (isti click bubble / window).
-    if (cilj instanceof Element && cilj.closest('[aria-haspopup="menu"]')) return;
-    if (cilj instanceof Node && izbornikPrijaveIgracaId) {
-      const sjedalo = document.querySelector(`[data-igrac-id="${izbornikPrijaveIgracaId}"]`);
-      if (!sjedalo?.contains(cilj)) izbornikPrijaveIgracaId = null;
+    // Zatvori samo izbornik čiji otvarač/sadržaj nije meta klika.
+    // Profil u zaglavlju (također aria-haspopup=menu) mora zatvoriti oba.
+    if (izbornikPrijaveIgracaId) {
+      const sjedalo = document.querySelector(`[data-igrac-id="${CSS.escape(izbornikPrijaveIgracaId)}"]`);
+      const otvaracPrijave = sjedalo?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+      if (!klikJeUnutar(cilj, sjedalo) && !klikJeUnutar(cilj, otvaracPrijave)) {
+        izbornikPrijaveIgracaId = null;
+      }
     }
-    if (!(cilj instanceof Node) || !jeOtvorenIzbornikReakcija) return;
-    if (
-      izbornikReakcija?.contains(cilj) ||
-      vlastitoSjedaloGumb?.contains(cilj)
-    ) return;
+    if (!jeOtvorenIzbornikReakcija) return;
+    if (klikJeUnutar(cilj, izbornikReakcija) || klikJeUnutar(cilj, vlastitoSjedaloGumb)) return;
     zatvoriIzbornikReakcija();
   }
 
@@ -3445,8 +3449,13 @@
       prikaziReakciju(igracId, poruka);
     };
 
+    /** Usuglašeno sa stanje-igre: starija verzija ne smije dirati prikazanu riječ. */
+    const dogadajJeZastario = (verzija?: number) =>
+      verzija != null && verzija > 0 && verzija < stanje.verzijaStanja;
+
     const naEliminaciju = (eliminacija: Eliminacija) => {
       if (!jeAktualnaPartija()) return;
+      if (dogadajJeZastario(eliminacija.verzijaStanja)) return;
       neZnamDijalog = false;
       // #222 C04: eliminacija ne potvrđuje konkretni request — samo domena + token sync.
       if (partijaId) kontrolerSlanja.obavijestiPromjenuReda(partijaId, stanje.turnToken);
@@ -3479,10 +3488,6 @@
       }, 3500);
       reakcijeBubbleTimeoutIds.add(timeoutId);
     };
-
-    /** Usuglašeno sa stanje-igre: starija verzija ne smije dirati prikazanu riječ. */
-    const dogadajJeZastario = (verzija?: number) =>
-      verzija != null && verzija > 0 && verzija < stanje.verzijaStanja;
 
     // Jedini izvor istine za trenutnu riječ su socket događaji - REST lista služi samo za povijest
     // (fire-and-forget upis u bazu znači da refetch odmah nakon eventa može vratiti stariju listu).

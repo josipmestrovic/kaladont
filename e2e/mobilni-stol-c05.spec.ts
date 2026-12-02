@@ -27,9 +27,17 @@ async function injektirajKompaktniStol(
   },
 ) {
   await stranica.evaluate(async (cfg) => {
-    const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-    const { dohvatiSocket } = await import('/src/lib/socket.ts');
-    const stanje = dohvatiStanjeIgre();
+    const prozor = window as Window & {
+      __KALADONT_E2E_STANJE__?: {
+        sjedala: Array<{ igracId: string }>;
+        mojIgracId: string | null;
+        verzijaStanja?: number;
+      };
+      __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+    };
+    const stanje = prozor.__KALADONT_E2E_STANJE__;
+    const emitiraj = prozor.__KALADONT_E2E_EMIT__;
+    if (!stanje || typeof emitiraj !== 'function') throw new Error('Nema E2E kuke stanja');
     const baza = stanje.sjedala.find(
       (s: { igracId: string }) => s.igracId === stanje.mojIgracId,
     );
@@ -63,15 +71,13 @@ async function injektirajKompaktniStol(
           ]
         : [];
 
-    dohvatiSocket().emitEvent([
-      'partija:stanje',
-      {
+    emitiraj('partija:stanje', {
         ...JSON.parse(JSON.stringify(stanje)),
         sjedala,
         naPotezuId: idZa(cfg.naPotezuId),
         jePrivatna: cfg.jePrivatna ?? cfg.broj >= 5,
         sustavBiraRijec: cfg.sustavBiraRijec ?? false,
-        faza: cfg.faza ?? 'potez',
+        faza: cfg.faza ?? 'obican_potez',
         fazaPocetka: cfg.fazaPocetka ?? null,
         runda: cfg.runda ?? 1,
         zadnjaRijec: cfg.zadnjaRijec ?? 'slobodan',
@@ -90,8 +96,7 @@ async function injektirajKompaktniStol(
         eliminacije,
         statusSpremanja: 'nije_zavrsena',
         verzijaStanja: Math.max(lokalna + 1, 90_000),
-      },
-    ]);
+    });
   }, ulaz);
 }
 
