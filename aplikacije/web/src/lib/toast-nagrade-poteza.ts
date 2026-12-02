@@ -41,6 +41,18 @@ export function toastNagradeJeVidljiv(stanje: StanjeKontroleraToastaNagrade): bo
 }
 
 /**
+ * C07: tijekom potiskivanja samo zabilježi dogadajId (dedup), bez sadržaja/timera.
+ * Vraća postojeće stanje nepromijenjeno (pozivatelj ne enqueuea toast).
+ */
+export function zabiljeziDogadajToastaBezPrikaza(
+  feedback: FeedbackPrihvacenogPoteza | null,
+  vidjeniDogadaji: Set<string>,
+): boolean {
+  if (!feedback) return false;
+  return trebamJednokratniEfekt(vidjeniDogadaji, feedback.dogadajId);
+}
+
+/**
  * Prijavi feedback iz jednog autoritativnog poteza.
  * Isti dogadajId u istoj partiji (vidjeni set) ne prikazuje se ponovno niti produljuje trajanje.
  */

@@ -1,11 +1,21 @@
 /**
  * Red osobnih obavijesti o otključanim dostignućima.
  * Vuče nepročitane na ulazu, reconnectu i povratku na karticu, te sluša socket.
+ * C07: tijekom mobilnog gameplaya potisni prolazni prikaz bez lažnog ACK-a.
  */
 import type { NovostiDostignuca, ObavijestOtkljucanogDostignuca } from 'zajednicko';
 import { api } from './api.js';
 import { pustiAudio } from './audio-manager.js';
 import { jeRegistriranKorisnik } from './identitet.js';
+import {
+  odbaciRedDostignucaBezAck,
+  odlukaUbacajaDostignuca,
+} from './obavijesti-dostignuca-c07.js';
+import {
+  jeKontekstProlaznihEfekataPotvrdjen,
+  jePotiskivanjeProlaznihEfekata,
+  pretplatiPromjenuPotiskivanjaProlaznihEfekata,
+} from './prolazni-efekti-gameplay.js';
 import { dohvatiSocket } from './socket.js';
 
 const MAKSIMALNO_VIDLJIVIH = 3;
@@ -17,6 +27,7 @@ const potvrdeni = new Set<string>();
 let red: ObavijestOtkljucanogDostignuca[] = [];
 let pokrenuto = false;
 let ucitavanje: Promise<void> | null = null;
+let odjavaPotiskivanja: (() => void) | null = null;
 
 export function dohvatiRedDostignuca() {
   return {
@@ -24,6 +35,32 @@ export function dohvatiRedDostignuca() {
       return stavke;
     },
   };
+}
+
+/** Test-only uvid u internu (poznati / red / potvrdeni). */
+export function dohvatiStanjeDostignucaZaTest() {
+  return {
+    stavke: [...stavke],
+    red: [...red],
+    poznati: new Set(poznati),
+    potvrdeni: new Set(potvrdeni),
+  };
+}
+
+function jePutanjaPartije(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.startsWith('/partija/');
+}
+
+/**
+ * Cold-open race: GET/socket mogu stići prije page flaga.
+ * Hold u redu bez prikaza dok page ne potvrdi kontekst
+ * (ili dok viewport ostaje mobilni prije flaga).
+ */
+function cekamoPotvrduMobilnogKontekstaNaPartiji(): boolean {
+  if (!jePutanjaPartije()) return false;
+  if (!jeKontekstProlaznihEfekataPotvrdjen()) return true;
+  return false;
 }
 
 function prikaziJos(): boolean {
@@ -38,17 +75,49 @@ function prikaziJos(): boolean {
   return stavke.length > prije;
 }
 
+/**
+ * Ulazak u potiskivanje: isprazni red bez ACK-a (ID ostaje u poznati).
+ * Već prikazane stavke ostaju — njihovi timeouti/ACK su legitimni.
+ */
+export function odbaciNeprikazanoBezAck(): void {
+  const iduci = odbaciRedDostignucaBezAck({ poznati, red, stavke });
+  poznati.clear();
+  for (const id of iduci.poznati) poznati.add(id);
+  red = iduci.red;
+}
+
+/** Desktop potvrda / izlazak iz holda — nastavi normalni prikaz. */
+export function nastaviPrikazDostignucaNakonPotvrde(): void {
+  if (jePotiskivanjeProlaznihEfekata()) return;
+  if (prikaziJos()) pustiAudio('dostignuce-otkljucano');
+}
+
+export function primijeniPotiskivanjeDostignuca(): void {
+  odbaciNeprikazanoBezAck();
+}
+
 export function ubaciObavijestiDostignuca(nove: readonly ObavijestOtkljucanogDostignuca[]): void {
-  const svjeze = nove.filter((obavijest) => obavijest.id && !poznati.has(obavijest.id));
-  if (svjeze.length === 0) return;
-  for (const obavijest of svjeze) poznati.add(obavijest.id);
-  red.push(...svjeze);
+  const odluka = odlukaUbacajaDostignuca({
+    nove,
+    poznati,
+    potiskivanje: jePotiskivanjeProlaznihEfekata(),
+    cekamoPotvrduNaPartiji: cekamoPotvrduMobilnogKontekstaNaPartiji(),
+  });
+  if (odluka.vrsta === 'preskoci') return;
+  if (odluka.vrsta === 'potisni') {
+    for (const id of odluka.poznatiIds) poznati.add(id);
+    return;
+  }
+  for (const obavijest of odluka.svjeze) poznati.add(obavijest.id);
+  red.push(...odluka.svjeze);
+  if (odluka.vrsta === 'hold') return;
   if (prikaziJos()) pustiAudio('dostignuce-otkljucano');
 }
 
 export function zatvoriDostignuce(id: string): void {
   if (!stavke.some((stavka) => stavka.id === id)) return;
   stavke = stavke.filter((stavka) => stavka.id !== id);
+  if (jePotiskivanjeProlaznihEfekata()) return;
   prikaziJos();
 }
 
@@ -91,6 +160,28 @@ async function ucitajNepotvrdene(): Promise<void> {
   return ucitavanje;
 }
 
+function naPromjenuPotiskivanja(ulaz: {
+  aktivan: boolean;
+  bioAktivan: boolean;
+  prvaPotvrda: boolean;
+}): void {
+  if (ulaz.aktivan) {
+    primijeniPotiskivanjeDostignuca();
+    return;
+  }
+  if (ulaz.bioAktivan) {
+    // Izlazak iz potiskivanja: ne briši poznati; red je već prazan.
+    return;
+  }
+  if (ulaz.prvaPotvrda) {
+    // Page potvrdio desktop (hold → prikaz).
+    nastaviPrikazDostignucaNakonPotvrde();
+    return;
+  }
+  // invalidiraj bez aktivnog potiskivanja: očisti hold bez ACK-a.
+  odbaciNeprikazanoBezAck();
+}
+
 export function pokreniObavijestiDostignuca(): () => void {
   if (typeof window === 'undefined' || pokrenuto) return () => {};
   pokrenuto = true;
@@ -110,6 +201,7 @@ export function pokreniObavijestiDostignuca(): () => void {
   socket.on('connect', naSpoj);
   document.addEventListener('visibilitychange', naVidljivost);
   window.addEventListener('kaladont:identitet-promijenjen', naIdentitet);
+  odjavaPotiskivanja = pretplatiPromjenuPotiskivanjaProlaznihEfekata(naPromjenuPotiskivanja);
   void ucitajNepotvrdene();
 
   return () => {
@@ -117,6 +209,8 @@ export function pokreniObavijestiDostignuca(): () => void {
     socket.off('connect', naSpoj);
     document.removeEventListener('visibilitychange', naVidljivost);
     window.removeEventListener('kaladont:identitet-promijenjen', naIdentitet);
+    odjavaPotiskivanja?.();
+    odjavaPotiskivanja = null;
     ocistiObavijestiDostignuca();
     pokrenuto = false;
   };

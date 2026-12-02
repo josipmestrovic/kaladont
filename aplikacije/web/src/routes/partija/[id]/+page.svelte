@@ -144,8 +144,16 @@
     praznoStanjeToastaNagrade,
     prijaviFeedbackToastaNagrade,
     toastNagradeJeVidljiv,
+    zabiljeziDogadajToastaBezPrikaza,
     type StanjeKontroleraToastaNagrade,
   } from '$lib/toast-nagrade-poteza.js';
+  import {
+    invalidirajPotiskivanjeProlaznihEfekata,
+    jePotiskivanjeProlaznihEfekata,
+    postaviPotiskivanjeProlaznihEfekata,
+    trebaPotiskivanjeProlaznihEfekata,
+    trebaPrikazatiPendingReakcije,
+  } from '$lib/prolazni-efekti-gameplay.js';
   import { ArrowUp, CircleAlert } from 'lucide-svelte';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
@@ -838,6 +846,7 @@
   }
 
   async function otvoriIzbornikReakcija(_event: MouseEvent) {
+    if (jePotiskivanjeProlaznihEfekata()) return;
     if (jeTrening || reakcijeOnemogucene) return;
     jeOtvorenIzbornikReakcija = !jeOtvorenIzbornikReakcija;
     if (jeOtvorenIzbornikReakcija) {
@@ -852,6 +861,7 @@
   }
 
   function posaljiReakciju(poruka: BrzaPoruka) {
+    if (jePotiskivanjeProlaznihEfekata()) return;
     if (jeTrening || reakcijeOnemogucene) return;
     dohvatiSocket().emit('reakcija:posalji', { poruka });
     zatvoriIzbornikReakcija(true);
@@ -1002,6 +1012,11 @@
       otkljucavanje: potez.otkljucavanje,
     });
     if (!feedback) return;
+    // C07: mobilni gameplay — dedup ID bez enqueuea / sadržaja / timera.
+    if (jePotiskivanjeProlaznihEfekata()) {
+      zabiljeziDogadajToastaBezPrikaza(feedback, vidjeniDogadajiToastaNagrade);
+      return;
+    }
     primijeniToastNagrade(
       prijaviFeedbackToastaNagrade(
         toastNagrade,
@@ -1023,6 +1038,8 @@
   });
 
   $effect(() => {
+    // Legacy pauza toasta pri mobilnom fokusu — bezopasna na desktopu (C07 ne koristi za enqueue).
+    if (jePotiskivanjeProlaznihEfekata()) return;
     const fokus = uMobilnomFokusu;
     if (fokus === prethodniMobilniFokusZaToast) return;
     prethodniMobilniFokusZaToast = fokus;
@@ -2092,6 +2109,37 @@
       partijaNedostupna: stanjeVeze.partijaNedostupna || storeDrugaZivaPartija,
     }),
   );
+
+  /** C07: sync flaga potiskivanja; cleanup ne gasi novu partiju (token gen). */
+  let prethodnoPotiskivanjeProlaznih = false;
+  $effect(() => {
+    const id = partijaId ?? null;
+    const aktivan = trebaPotiskivanjeProlaznihEfekata({
+      potvrdenMobilni,
+      prikazRutePartije,
+    });
+    const { gen } = postaviPotiskivanjeProlaznihEfekata({ aktivan, partijaId: id });
+    const bioAktivan = prethodnoPotiskivanjeProlaznih;
+    prethodnoPotiskivanjeProlaznih = aktivan;
+    if (aktivan && !bioAktivan) {
+      untrack(() => {
+        if (toastNagrade.sadrzaj) {
+          primijeniToastNagrade(praznoStanjeToastaNagrade());
+        }
+        zatvoriIzbornikReakcija();
+        reakcije = [];
+        if (reakcijeCooldownTimeoutId !== null) {
+          clearTimeout(reakcijeCooldownTimeoutId);
+          reakcijeCooldownTimeoutId = null;
+        }
+        reakcijeOnemogucene = false;
+        if (id) preuzmiPendingReakcije(id);
+      });
+    }
+    return () => {
+      invalidirajPotiskivanjeProlaznihEfekata({ gen, partijaId: id });
+    };
+  });
 
   /**
    * Cold-open uz prazan store ili završeni ostatak; živa druga partija ide u izlazni UI.
@@ -3339,6 +3387,8 @@
     const socket = dohvatiSocket();
 
     const prikaziReakciju = (igracId: string, poruka: VrstaReakcije, saZvukom = true) => {
+      // C07: mobilni gameplay — bez oblaka / chat SFX (live listener ostaje aktivan).
+      if (jePotiskivanjeProlaznihEfekata()) return;
       const id = sljedeciIdReakcije++;
       reakcije = [...reakcije, { id, igracId, poruka }];
       odskociAvatara = { ...odskociAvatara, [igracId]: (odskociAvatara[igracId] ?? 0) + 1 };
@@ -3376,6 +3426,8 @@
         sakrijMobilnuGresku();
       }
       if (eliminacija.razlog !== 'ne_znam') return;
+      // C07: tuzan oblak potisnut tijekom mobilnog gameplaya.
+      if (jePotiskivanjeProlaznihEfekata()) return;
       const id = sljedeciIdReakcije++;
       reakcije = [...reakcije, { id, igracId: eliminacija.igracId, poruka: 'tuzan' }];
       odskociAvatara = { ...odskociAvatara, [eliminacija.igracId]: (odskociAvatara[eliminacija.igracId] ?? 0) + 1 };
@@ -3477,8 +3529,19 @@
     socket.on('greska', naGresku);
     postaviStolReakcijeAktivne(true);
     if (partijaId) {
-      for (const pending of preuzmiPendingReakcije(partijaId)) {
-        prikaziReakciju(pending.igracId, pending.poruka);
+      const pending = preuzmiPendingReakcije(partijaId);
+      // C07: na mobilnom viewportu / potiskivanju — discard (ne prikaz); desktop drain.
+      const mobilniViewport =
+        typeof window !== 'undefined' && window.matchMedia('(max-width: 999px)').matches;
+      if (
+        trebaPrikazatiPendingReakcije({
+          mobilniViewport,
+          potiskivanje: jePotiskivanjeProlaznihEfekata(),
+        })
+      ) {
+        for (const stavka of pending) {
+          prikaziReakciju(stavka.igracId, stavka.poruka);
+        }
       }
     }
 
@@ -3501,6 +3564,8 @@
   });
 
   onDestroy(() => {
+    // C07: ugasi potiskivanje za ovu partiju (token; ne dira tuđu novu partiju).
+    postaviPotiskivanjeProlaznihEfekata({ aktivan: false, partijaId: partijaId ?? null });
     // C06: invalidiraj lazy import gen — zakašnjeli resolve ne smije dirati stari kontekst.
     fokus5PlusImportGen += 1;
     fokus5PlusUcitavanjeUTijeku = false;
@@ -4209,15 +4274,17 @@
                 {/if}
               </span>
             </button>
-            <div class="reakcije-overlay" aria-live="polite">
-              {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
-                <span class="reakcija-oblak" role="status">
-                  <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
-                  {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
-                </span>
-              {/each}
-            </div>
-            {#if jeOtvorenIzbornikReakcija}
+            {#if !jePotiskivanjeProlaznihEfekata()}
+              <div class="reakcije-overlay" aria-live="polite">
+                {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
+                  <span class="reakcija-oblak" role="status">
+                    <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
+                    {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
+                  </span>
+                {/each}
+              </div>
+            {/if}
+            {#if jeOtvorenIzbornikReakcija && !jePotiskivanjeProlaznihEfekata()}
               <div
                 bind:this={izbornikReakcija}
                 id="izbornik-brzih-poruka"
@@ -4267,14 +4334,16 @@
                 {/if}
             </span>
           </div>
-          <div class="reakcije-overlay" aria-live="polite">
-            {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
-              <span class="reakcija-oblak" role="status">
-                <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
-                {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
-              </span>
-            {/each}
-          </div>
+          {#if !jePotiskivanjeProlaznihEfekata()}
+            <div class="reakcije-overlay" aria-live="polite">
+              {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
+                <span class="reakcija-oblak" role="status">
+                  <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
+                  {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
+                </span>
+              {/each}
+            </div>
+          {/if}
         {:else}
           <button
             type="button"
@@ -4319,14 +4388,16 @@
               </button>
             </div>
           {/if}
-          <div class="reakcije-overlay" aria-live="polite">
-            {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
-              <span class="reakcija-oblak" role="status">
-                <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
-                {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
-              </span>
-            {/each}
-          </div>
+          {#if !jePotiskivanjeProlaznihEfekata()}
+            <div class="reakcije-overlay" aria-live="polite">
+              {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
+                <span class="reakcija-oblak" role="status">
+                  <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
+                  {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
+                </span>
+              {/each}
+            </div>
+          {/if}
         {/if}
       </li>
     {/each}
