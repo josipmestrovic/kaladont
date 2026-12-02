@@ -196,8 +196,8 @@
   let pendingOdrediste = $state<PendingOdrediste | null>(null);
   /** Jednokratni bypass after confirm — ne otvaraj dijalog ponovo. */
   let potvrdenaNavigacijaUTijeku = $state(false);
-  /** Jedan početni programski fokus po partijaId (#222 C03). */
-  let pocetniFokusPartijaId = $state<string | null>(null);
+  /** Jedan početni programski fokus po partijaId (#222 C03) — nije UI stanje. */
+  let pocetniFokusPartijaId: string | null = null;
   let mobilniGameplayHost = $state<HTMLElement | null>(null);
   let slanjeUTijeku = $state(false);
   let porukaCekanjaPotvrde = $state<string | null>(null);
@@ -701,6 +701,7 @@
     try {
       dohvatiSocket().emit('partija:izadji');
     } catch {
+      // Socket može biti već zatvoren pri brzom odlasku — lokalno čišćenje je autoritet.
       /* ignore */
     }
   }
@@ -2200,7 +2201,8 @@
     opcije?: { sviZasloni?: boolean },
   ) {
     if (typeof history === 'undefined') return;
-    if (!opcije?.sviZasloni && !mobilniZaslon()) return;
+    // 'igra' entry samo uz zaključani mobilni path — ne trenutni breakpoint.
+    if (!opcije?.sviZasloni && potvrdenMobilni !== true) return;
     if (zastitaPovijesti === razina) return;
     // SvelteKit pushState — ne dirati history.pushState (kvari router state).
     pushState('', { [KLJUC_ZASTITE]: razina });
@@ -2228,7 +2230,8 @@
       napustiNakonZavrsetkaNaNaslovnu();
       return;
     }
-    if (!mobilniZaslon()) return;
+    // Leave dijalog samo na zaključanom mobilnom pathu (ne matchMedia resize).
+    if (potvrdenMobilni !== true) return;
     // Re-arm jednog 'igra' entryja — bez gomilanja i bez auto-Da.
     pushState('', { [KLJUC_ZASTITE]: 'igra' });
     zastitaPovijesti = 'igra';
@@ -2265,7 +2268,7 @@
       !stanje.kraj &&
       stanje.statusSpremanja === 'nije_zavrsena' &&
       !jeEliminiran;
-    if (!aktivnaIgra || !mobilniZaslon()) {
+    if (!aktivnaIgra || potvrdenMobilni !== true) {
       if (zastitaPovijesti !== 'rezultati') zastitaPovijesti = 'nema';
       return;
     }
@@ -2275,7 +2278,7 @@
   // Linkovi s rezultata ove rute: zapamti kraj; očisti store samo ako je to ista partija.
   // #200: /obavijesti privremeno zadrži kraj u storeu (prikaz sandučića).
   // #208: Back s Obavijesti na završenu partiju hvata layout politika → naslovnica.
-  // C03: in-app napuštanje aktivne partije → dijalog + pending odredište.
+  // C03: in-app napuštanje AKTIVNE partije samo na potvrđenom mobilnom pathu.
   beforeNavigate(({ type, to, cancel }) => {
     if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku || potvrdenaNavigacijaUTijeku) {
       return;
@@ -2284,6 +2287,7 @@
     if (!rutaId) return;
 
     if (
+      potvrdenMobilni === true &&
       to &&
       trebaPotvrduNapustanjaNavigacije({
         aktivnoSudjelovanje: aktivnoSudjelovanjeZaNapustanje,
@@ -2305,7 +2309,8 @@
     if (stanje.kraj?.partijaId === rutaId) {
       oznaciPartijuZavrsenom(rutaId);
     }
-    if (!to) return;
+    // Kao na 6e64050: druga /partija/* (Igraj ponovo, izazov…) ne prolazi kroz cleanup storea ovdje.
+    if (!to || to.url.pathname.startsWith('/partija/')) return;
     if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
     const akcija = akcijaNakonPregledaZavrsenePartije({
       zavrsenaPartijaId: rutaId,
@@ -2325,19 +2330,24 @@
   // Globalni game-state listener je izvor istine i nakon reconnecta. Ako aktivni
   // ekran propusti jedan Socket.IO event, promjena reda ipak mora otključati
   // ili zaključati unos bez čekanja na refresh.
-  // C03: predaja (X) se gasi na starom tokenu; leave dijalog ostaje kroz tuđi red.
+  // C03: mobilni X — stamp; desktop „Ne znam” — legacy zaključavanje; leave ostaje kroz tuđi red.
   $effect(() => {
     if (stanje.partijaId !== partijaId) return;
     kontrolerSlanja.obavijestiPromjenuReda(stanje.partijaId, stanje.turnToken);
+    const terminal = gameplayZavrsen || Boolean(stanje.ponistenaPoruka);
+    const mobilniXStamp = potvrdenMobilni === true && predajaStamp != null;
     if (
       trebaZatvoritiDijalogPredaje({
         dijalogOtvoren: neZnamDijalog,
+        nacin: mobilniXStamp ? 'mobilni_stamp' : 'desktop',
         stampPartijaId: predajaStamp?.partijaId,
         stampTurnToken: predajaStamp?.turnToken,
         aktualnaPartijaId: stanje.partijaId,
         aktualniTurnToken: stanje.turnToken,
         eliminiran: jeEliminiran,
-        terminal: gameplayZavrsen || Boolean(stanje.ponistenaPoruka),
+        terminal,
+        sustavBiraRijec: stanje.sustavBiraRijec,
+        jeNaPotezu,
       })
     ) {
       neZnamDijalog = false;
@@ -2347,7 +2357,7 @@
       trebaZatvoritiDijalogNapustanja({
         dijalogOtvoren: napustiDijalog,
         eliminiran: jeEliminiran,
-        terminal: gameplayZavrsen || Boolean(stanje.ponistenaPoruka),
+        terminal,
       })
     ) {
       napustiDijalog = false;
@@ -3960,6 +3970,7 @@
       {/if}
 
       {#if !gameplayZavrsen && potvrdenMobilni && !jeEliminiran}
+        <!-- TODO(C05): privremeni kontekst riječi — zamijeniti kompaktnim stolom. -->
         <div class="mobilni-kontekst-rijec" data-testid="mobilni-kontekst-rijec">
           {@render karticaTrazenaSlovaDesktop()}
         </div>
@@ -4757,7 +4768,11 @@
     display: flex;
     flex-direction: column;
   }
-  /* Desktop: contents — ne lomi direct-child / order selektore. */
+  /*
+   * Desktop: contents čuva flex/order raspored roditelja.
+   * Napomena: CSS `>` selektori i dalje vide ovaj DOM čvor — trenutno nema
+   * `.aktivna-partija-sadrzaj > …` pravila koja bi se polomila.
+   */
   .mobilni-gameplay-host {
     display: contents;
   }

@@ -66,18 +66,29 @@ export function odlukaPopstateIgre(ulaz: {
   return 'otvori_napusti_dijalog';
 }
 
-/** Treba li zatvoriti dijalog predaje (X) zbog promjene reda/tokena? */
+/**
+ * Treba li zatvoriti dijalog predaje (X / „Ne znam”)?
+ * - `mobilni_stamp`: zatvori na mismatch/null stamp ili elim/terminal.
+ * - `desktop`: kao prije C03 — elim / terminal / sustav bira / !jeNaPotezu.
+ *   Stamp se na desktopu ne postavlja; null stamp NIKAD sam ne zatvara dijalog.
+ */
 export function trebaZatvoritiDijalogPredaje(ulaz: {
   dijalogOtvoren: boolean;
-  stampPartijaId: string | null | undefined;
-  stampTurnToken: string | null | undefined;
-  aktualnaPartijaId: string | null | undefined;
-  aktualniTurnToken: string | null | undefined;
+  nacin: 'mobilni_stamp' | 'desktop';
+  stampPartijaId?: string | null | undefined;
+  stampTurnToken?: string | null | undefined;
+  aktualnaPartijaId?: string | null | undefined;
+  aktualniTurnToken?: string | null | undefined;
   eliminiran: boolean;
   terminal: boolean;
+  sustavBiraRijec?: boolean;
+  jeNaPotezu?: boolean;
 }): boolean {
   if (!ulaz.dijalogOtvoren) return false;
   if (ulaz.eliminiran || ulaz.terminal) return true;
+  if (ulaz.nacin === 'desktop') {
+    return Boolean(ulaz.sustavBiraRijec) || ulaz.jeNaPotezu === false;
+  }
   const sp = ulaz.stampPartijaId?.trim() || null;
   const st = ulaz.stampTurnToken?.trim() || null;
   const ap = ulaz.aktualnaPartijaId?.trim() || null;

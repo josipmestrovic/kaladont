@@ -31,6 +31,16 @@ describe('trebaPotvrduNapustanjaNavigacije', () => {
       }),
     ).toBe(true);
   });
+
+  it('C03 FIX: bez aktivnog sudjelovanja nema potvrde (desktop / promatrač)', () => {
+    expect(
+      trebaPotvrduNapustanjaNavigacije({
+        aktivnoSudjelovanje: false,
+        aktualnaPartijaId: 'p1',
+        odredistePathname: '/profil',
+      }),
+    ).toBe(false);
+  });
 });
 
 describe('odlukaPopstateIgre', () => {
@@ -60,10 +70,11 @@ describe('odlukaPopstateIgre', () => {
 });
 
 describe('dijalozi predaje / napuštanja', () => {
-  it('C03: predaja se gasi na starom tokenu; leave ostaje kroz promjenu poteza', () => {
+  it('C03: mobilni stamp — predaja se gasi na starom tokenu; leave ostaje kroz promjenu poteza', () => {
     expect(
       trebaZatvoritiDijalogPredaje({
         dijalogOtvoren: true,
+        nacin: 'mobilni_stamp',
         stampPartijaId: 'p1',
         stampTurnToken: 't1',
         aktualnaPartijaId: 'p1',
@@ -88,6 +99,81 @@ describe('dijalozi predaje / napuštanja', () => {
         terminal: false,
       }),
     ).toBe(true);
+  });
+
+  it('C03 FIX: desktop dijalog otvoren uz stamp null ostaje otvoren na vlastitom potezu', () => {
+    expect(
+      trebaZatvoritiDijalogPredaje({
+        dijalogOtvoren: true,
+        nacin: 'desktop',
+        stampPartijaId: null,
+        stampTurnToken: null,
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 't1',
+        eliminiran: false,
+        terminal: false,
+        sustavBiraRijec: false,
+        jeNaPotezu: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('C03 FIX: desktop dijalog se zatvara na !jeNaPotezu / sustav / elim (legacy)', () => {
+    expect(
+      trebaZatvoritiDijalogPredaje({
+        dijalogOtvoren: true,
+        nacin: 'desktop',
+        eliminiran: false,
+        terminal: false,
+        sustavBiraRijec: false,
+        jeNaPotezu: false,
+      }),
+    ).toBe(true);
+    expect(
+      trebaZatvoritiDijalogPredaje({
+        dijalogOtvoren: true,
+        nacin: 'desktop',
+        eliminiran: false,
+        terminal: false,
+        sustavBiraRijec: true,
+        jeNaPotezu: true,
+      }),
+    ).toBe(true);
+    expect(
+      trebaZatvoritiDijalogPredaje({
+        dijalogOtvoren: true,
+        nacin: 'desktop',
+        eliminiran: true,
+        terminal: false,
+        jeNaPotezu: true,
+      }),
+    ).toBe(true);
+  });
+
+  it('C03: sekvenca desktop Ne znam — otvori (stamp null) → effect ne gasi dok jeNaPotezu', () => {
+    // Simulacija posaljiNeZnam desktop grane + effect.
+    let neZnamDijalog = false;
+    let predajaStamp: { partijaId: string; turnToken: string } | null = null;
+    // open
+    predajaStamp = null;
+    neZnamDijalog = true;
+    const potvrdenMobilni = false;
+    const mobilniXStamp = potvrdenMobilni === true && predajaStamp != null;
+    expect(
+      trebaZatvoritiDijalogPredaje({
+        dijalogOtvoren: neZnamDijalog,
+        nacin: mobilniXStamp ? 'mobilni_stamp' : 'desktop',
+        stampPartijaId: predajaStamp?.partijaId,
+        stampTurnToken: predajaStamp?.turnToken,
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 't1',
+        eliminiran: false,
+        terminal: false,
+        sustavBiraRijec: false,
+        jeNaPotezu: true,
+      }),
+    ).toBe(false);
+    expect(neZnamDijalog).toBe(true);
   });
 
   it('C03: pending odredište čuva query i hash', () => {

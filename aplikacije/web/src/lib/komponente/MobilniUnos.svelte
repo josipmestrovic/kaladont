@@ -6,12 +6,15 @@
     jeImePotvrdaEnter,
     jeLegitimniTipkovnickiZnak,
     odlukaBeforeInputNakonOdbaceneIme,
+    odlukaInputZaImeEnterZastavicu,
+    odlukaKeyupZaImeEnter,
     odlukaPouzdanogGestaZaImeReset,
     odlukaSlanjaNakonIme,
     odlukaUlazaNakonImeSesije,
     prihvatiIzmjenuNastavka,
     smijeZapocetiIme,
     type ImeKontekst,
+    type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
 
   /** Stalni mobilni unos riječi (#222 C02/C03). */
@@ -53,8 +56,9 @@
 
   let imeKontekst = $state<ImeKontekst | null>(null);
   let odbaciRep = $state(false);
-  let residualVrijednost = $state<string | null>(null);
+  let residual = $state<ImeResidual | null>(null);
   let blokirajSljedeciSubmit = $state(false);
+  /** Živi samo dok traje isti fizički Enter pritisak (keydown → keyup / non-compose input). */
   let zadnjiEnterBioImePotvrda = $state(false);
 
   function zadrziFokus(event: PointerEvent) {
@@ -69,7 +73,7 @@
     });
     if (odluka.skiniOdbacivanje) {
       odbaciRep = false;
-      residualVrijednost = null;
+      residual = null;
     }
     if (odluka.skiniBlokaduSubmit) blokirajSljedeciSubmit = false;
     if (odluka.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
@@ -131,7 +135,10 @@
     const odluka = odlukaBeforeInputNakonOdbaceneIme({
       mozeUrediti,
       cancelable: event.cancelable,
+      zadnjiEnterBioImePotvrda,
+      isComposing: event.isComposing,
     });
+    if (odluka.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
     if (odluka.preventDefault) event.preventDefault();
   }
 
@@ -140,11 +147,13 @@
   }
 
   function naKeyDown(event: KeyboardEvent) {
-    if (jeImePotvrdaEnter({
-      isComposing: event.isComposing,
-      key: event.key,
-      keyCode: event.keyCode,
-    })) {
+    if (
+      jeImePotvrdaEnter({
+        isComposing: event.isComposing,
+        key: event.key,
+        keyCode: event.keyCode,
+      })
+    ) {
       zadnjiEnterBioImePotvrda = true;
       return;
     }
@@ -161,22 +170,36 @@
     }
   }
 
+  function naKeyUp(event: KeyboardEvent) {
+    const odluka = odlukaKeyupZaImeEnter({
+      key: event.key,
+      zadnjiEnterBioImePotvrda,
+    });
+    if (odluka.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
+  }
+
   function naInput(event: Event) {
     const el = event.currentTarget;
     if (!(el instanceof HTMLInputElement)) return;
-    if (event instanceof InputEvent && event.isComposing) return;
+    const isComposing = event instanceof InputEvent ? event.isComposing : false;
+    if (isComposing) return;
+    const skiniEnter = odlukaInputZaImeEnterZastavicu({
+      zadnjiEnterBioImePotvrda,
+      isComposing: false,
+    });
+    if (skiniEnter.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
     const inputType = event instanceof InputEvent ? event.inputType : null;
     const odluka = odlukaUlazaNakonImeSesije({
       imeUTijeku: Boolean(imeKontekst),
       odbaciRep,
       mozeUrediti,
       kandidat: el.value,
-      residualVrijednost,
+      residual,
       inputType,
       isComposing: false,
     });
     odbaciRep = odluka.zadrziOdbacivanje;
-    if (odluka.ocistiResidual) residualVrijednost = null;
+    if (odluka.ocistiResidual) residual = null;
     if (!odluka.primijeni) {
       if (el.value !== nastavak) el.value = nastavak;
       return;
@@ -195,10 +218,10 @@
   function naCompositionStart() {
     const sesija = smijeZapocetiIme({ mozeUrediti, partijaId, turnToken });
     imeKontekst = sesija;
-    // Nova valjana sesija skida residual zaštitu stare.
+    // Nova valjana sesija skida residual zaštitu stare (drugi id).
     if (sesija) {
       odbaciRep = false;
-      residualVrijednost = null;
+      residual = null;
       blokirajSljedeciSubmit = false;
     }
   }
@@ -209,7 +232,9 @@
     const kontekst = imeKontekst;
     imeKontekst = null;
     if (!imeKontekstVrijedi(kontekst, partijaId, turnToken)) {
-      residualVrijednost = el.value;
+      residual = kontekst
+        ? { sesijaId: kontekst.id, vrijednost: el.value }
+        : { sesijaId: -1, vrijednost: el.value };
       if (el.value !== nastavak) el.value = nastavak;
       odbaciRep = true;
       blokirajSljedeciSubmit = true;
@@ -255,6 +280,7 @@
       onbeforeinput={naBeforeInput}
       onpointerdown={naPointerDownInput}
       onkeydown={naKeyDown}
+      onkeyup={naKeyUp}
       oninput={naInput}
       onpaste={naPaste}
       ondrop={naDrop}

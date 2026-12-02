@@ -5,13 +5,20 @@
  * IME ograničenja (KT1 na uređajima):
  * - iOS često ne šalje keydown za znakove; residual + inputType su fallback.
  * - Usporedba residual vrijednosti nije potpuna korelacija browser događaja.
- * - keyCode 229 / isComposing razlikuju IME Enter od legitimnog Entera gdje browser to nudi.
+ * - IME Enter potvrda = Enter uz isComposing (keyCode 229 bez isComposing ≠ potvrda).
+ * - Zastavica IME Entera živi samo dok traje isti fizički pritisak (keydown→keyup).
  */
 
 export type ImeKontekst = {
   id: number;
   partijaId: string;
   turnToken: string;
+};
+
+/** Residual odbijene IME sesije — vezan uz id te sesije. */
+export type ImeResidual = {
+  sesijaId: number;
+  vrijednost: string;
 };
 
 /** NFC + hr lowercase — ista pravila kao postojeći normalizirajUnos. */
@@ -59,7 +66,10 @@ export function smijeZapocetiIme(ulaz: {
   return { id: sljedeciImeSesijaId++, partijaId, turnToken };
 }
 
-/** Zakašnjeli compositionend nakon promjene poteza/partije. */
+/**
+ * Zakašnjeli compositionend nakon promjene poteza/partije.
+ * Identitet sesije (id) veže se uz residual pri odbacivanju — vidi ImeResidual.
+ */
 export function imeKontekstVrijedi(
   kontekst: ImeKontekst | null | undefined,
   partijaId: string | null | undefined,
@@ -112,13 +122,14 @@ const LEGITIMNI_INPUT_TIPOVI = new Set([
 /**
  * Odluka za input nakon (moguće) odbijene IME sesije.
  * Token-diff sam po sebi NE skida odbacivanje — residual / nova sesija / gest.
+ * Nepoznat/prazan inputType je konzervativan (ne skida zaštitu).
  */
 export function odlukaUlazaNakonImeSesije(ulaz: {
   imeUTijeku: boolean;
   odbaciRep: boolean;
   mozeUrediti: boolean;
   kandidat: string;
-  residualVrijednost: string | null;
+  residual: ImeResidual | null;
   inputType?: string | null;
   isComposing?: boolean;
 }): { primijeni: boolean; zadrziOdbacivanje: boolean; ocistiResidual: boolean } {
@@ -132,13 +143,17 @@ export function odlukaUlazaNakonImeSesije(ulaz: {
   if (!ulaz.odbaciRep) {
     return { primijeni: true, zadrziOdbacivanje: false, ocistiResidual: false };
   }
+  const residual = ulaz.residual;
   // Residual / isti sadržaj stare kompozicije — i dalje odbaci.
-  if (ulaz.residualVrijednost != null && ulaz.kandidat === ulaz.residualVrijednost) {
+  if (residual != null && ulaz.kandidat === residual.vrijednost) {
     return { primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false };
   }
   const tip = ulaz.inputType ?? '';
-  const legitimniTip = !tip || LEGITIMNI_INPUT_TIPOVI.has(tip);
-  if (ulaz.mozeUrediti && legitimniTip && ulaz.kandidat !== ulaz.residualVrijednost) {
+  // Nepoznat tip (uklj. prazan) — konzervativno zadrži odbacivanje.
+  if (!tip || !LEGITIMNI_INPUT_TIPOVI.has(tip)) {
+    return { primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false };
+  }
+  if (ulaz.mozeUrediti && ulaz.kandidat !== (residual?.vrijednost ?? null)) {
     return { primijeni: true, zadrziOdbacivanje: false, ocistiResidual: true };
   }
   return { primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false };
@@ -147,11 +162,17 @@ export function odlukaUlazaNakonImeSesije(ulaz: {
 export function odlukaBeforeInputNakonOdbaceneIme(ulaz: {
   mozeUrediti: boolean;
   cancelable: boolean;
-}): { preventDefault: boolean } {
+  /** Skini IME-Enter zastavicu na non-composing beforeinput. */
+  zadnjiEnterBioImePotvrda?: boolean;
+  isComposing?: boolean;
+}): { preventDefault: boolean; skiniImeEnter: boolean } {
+  const skiniImeEnter = Boolean(
+    ulaz.zadnjiEnterBioImePotvrda && !ulaz.isComposing,
+  );
   if (!ulaz.mozeUrediti && ulaz.cancelable) {
-    return { preventDefault: true };
+    return { preventDefault: true, skiniImeEnter };
   }
-  return { preventDefault: false };
+  return { preventDefault: false, skiniImeEnter };
 }
 
 /** Pointerdown / printabilni keydown skidaju residual zaštitu. */
@@ -171,23 +192,46 @@ export function odlukaPouzdanogGestaZaImeReset(ulaz: {
   };
 }
 
-/** Je li Enter tipka IME potvrda (ne legitimno slanje)? */
+/**
+ * Je li Enter tipka IME potvrda (ne legitimno slanje)?
+ * Samo isComposing — keyCode 229 bez kompozicije je nepoznato, ne potvrda.
+ */
 export function jeImePotvrdaEnter(ulaz: {
   isComposing: boolean;
   key: string;
   keyCode?: number;
 }): boolean {
   if (ulaz.key !== 'Enter') return false;
-  if (ulaz.isComposing) return true;
-  // Legacy IME signal na mnogim soft tipkovnicama.
-  if (ulaz.keyCode === 229) return true;
-  return false;
+  return ulaz.isComposing === true;
+}
+
+/** keyup Enter skida IME-Enter zastavicu istog fizičkog pritiska. */
+export function odlukaKeyupZaImeEnter(ulaz: {
+  key: string;
+  zadnjiEnterBioImePotvrda: boolean;
+}): { skiniImeEnter: boolean } {
+  if (ulaz.key !== 'Enter') return { skiniImeEnter: false };
+  return { skiniImeEnter: ulaz.zadnjiEnterBioImePotvrda };
+}
+
+/**
+ * Non-composing input nakon IME Entera (bez submita) skida zastavicu
+ * da sljedeći legitimni Enter ne bude progutan.
+ */
+export function odlukaInputZaImeEnterZastavicu(ulaz: {
+  zadnjiEnterBioImePotvrda: boolean;
+  isComposing: boolean;
+}): { skiniImeEnter: boolean } {
+  if (!ulaz.zadnjiEnterBioImePotvrda || ulaz.isComposing) {
+    return { skiniImeEnter: false };
+  }
+  return { skiniImeEnter: true };
 }
 
 /**
  * Odluka slanja:
  * - izricitaAktivacijaGumba: type=button Enter klik (ne form submitter nagađanje)
- * - sistemski Enter / form submit: poštuj IME flagove
+ * - sistemski Enter / form submit: poštuj IME flagove samo dok je pritisak još aktivan
  * - dok je kompozicija aktivna, ni gumb ne šalje
  */
 export function odlukaSlanjaNakonIme(ulaz: {

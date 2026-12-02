@@ -1,6 +1,9 @@
 /**
  * Geometrija mobilnog gameplay hosta (#222 C03).
  * Viewport = layout geometrija; nije dokaz otvorene tipkovnice.
+ *
+ * KT1 (uređaj): scroll dokumenta bez VV/resize eventa (neki Android) može
+ * ostaviti zastarjeli --mg-usable-height dok hostTop nije ponovno izmjeren.
  */
 
 export type MobilniViewportSnimka = {
