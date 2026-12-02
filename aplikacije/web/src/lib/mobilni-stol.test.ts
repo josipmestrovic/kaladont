@@ -3,7 +3,6 @@ import {
   dopuniCelijeSjedala,
   izvediUloguSjedala,
   jeValjaniIstekIsoZaMobilniPrikaz,
-  trebaSiromiBubbleRed,
 } from './mobilni-stol.js';
 
 describe('jeValjaniIstekIsoZaMobilniPrikaz', () => {
@@ -21,24 +20,6 @@ describe('jeValjaniIstekIsoZaMobilniPrikaz', () => {
   it('valjani ISO (s trimom) → true', () => {
     expect(jeValjaniIstekIsoZaMobilniPrikaz('2099-01-01T00:00:00.000Z')).toBe(true);
     expect(jeValjaniIstekIsoZaMobilniPrikaz('  2099-01-01T00:00:00.000Z  ')).toBe(true);
-  });
-});
-
-describe('trebaSiromiBubbleRed', () => {
-  it('2 sjedala: prag 14', () => {
-    expect(trebaSiromiBubbleRed({ brojSjedala: 2, duljinaRijeci: 13 })).toBe(false);
-    expect(trebaSiromiBubbleRed({ brojSjedala: 2, duljinaRijeci: 14 })).toBe(true);
-  });
-
-  it('3 sjedala: prag 10', () => {
-    expect(trebaSiromiBubbleRed({ brojSjedala: 3, duljinaRijeci: 9 })).toBe(false);
-    expect(trebaSiromiBubbleRed({ brojSjedala: 3, duljinaRijeci: 10 })).toBe(true);
-  });
-
-  it('4+ sjedala: prag 8', () => {
-    expect(trebaSiromiBubbleRed({ brojSjedala: 4, duljinaRijeci: 7 })).toBe(false);
-    expect(trebaSiromiBubbleRed({ brojSjedala: 4, duljinaRijeci: 8 })).toBe(true);
-    expect(trebaSiromiBubbleRed({ brojSjedala: 5, duljinaRijeci: 8 })).toBe(true);
   });
 });
 

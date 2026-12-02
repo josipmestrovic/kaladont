@@ -110,7 +110,7 @@ async function ocekujJedanRed(stol: ReturnType<Page['getByTestId']>, stupci: num
  * C05 FIX: stvarni prikaz kompaktnog stola (ne samo CSS klase).
  * Playwright ≠ dokaz sistemske tipkovnice.
  */
-test('C05: kompaktni stol 3 — bubble, timer, prijava, faze, širine', async ({ browser }) => {
+test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', async ({ browser }) => {
   test.setTimeout(150_000);
   const igraci = await dodajIgrace(browser, 3);
   const stranica = igraci[0]!.stranica;
@@ -144,27 +144,28 @@ test('C05: kompaktni stol 3 — bubble, timer, prijava, faze, širine', async ({
     await stranica.setViewportSize({ width: 390, height: 844 });
     const stol = stranica.getByTestId('mobilni-stol');
 
-    // Jedan bubble + duga riječ 22 + pokazivač
+    // Nema mobilnih bubbleova iznad avatara; riječ ide isključivo u MobilnaTrenutnaRijec.
     await injektirajKompaktniStol(stranica, {
       broj: 3,
       zadnjaRijec: 'abcdefghijklmnopqrštuv',
       zadnjaRijecIgracId: 'zadnji',
       naPotezuId: 'ja',
     });
-    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(1);
-    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toContainText(
+    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
+    await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
+    await expect(stranica.getByTestId('mobilni-stol-bubble-pokazivac')).toHaveCount(0);
+    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText(
       'abcdefghijklmnopqrštuv',
     );
-    await expect(stranica.getByTestId('mobilni-stol-bubble-pokazivac')).toHaveCount(1);
 
-    // Stabilnost: kratko→kratko ne skače avatare
+    // Stabilnost: kratko→kratko ne skače avatare (samo statusni pojas)
     await injektirajKompaktniStol(stranica, {
       broj: 3,
       zadnjaRijec: 'mir',
       zadnjaRijecIgracId: 'ja',
       naPotezuId: 'ja',
     });
-    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toContainText('mir');
+    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('mir');
     const yPrije = await stol
       .locator('.mobilni-stol__mreza--avatari')
       .evaluate((el) => el.getBoundingClientRect().top);
@@ -174,27 +175,30 @@ test('C05: kompaktni stol 3 — bubble, timer, prijava, faze, širine', async ({
       zadnjaRijecIgracId: 'zadnji',
       naPotezuId: 'ja',
     });
-    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toContainText('more');
+    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('more');
     const yPoslije = await stol
       .locator('.mobilni-stol__mreza--avatari')
       .evaluate((el) => el.getBoundingClientRect().top);
     expect(Math.abs(yPoslije - yPrije)).toBeLessThanOrEqual(2);
+    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
 
-    // Bubble prvog / posljednjeg
+    // Autor prvog / posljednjeg — i dalje bez bubblea; riječ iznad inputa
     await injektirajKompaktniStol(stranica, {
       broj: 3,
       zadnjaRijec: 'alpha',
       zadnjaRijecIgracId: 'ja',
       naPotezuId: 'bot',
     });
-    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toContainText('alpha');
+    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('alpha');
+    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
     await injektirajKompaktniStol(stranica, {
       broj: 3,
       zadnjaRijec: 'omega',
       zadnjaRijecIgracId: 'zadnji',
       naPotezuId: 'ja',
     });
-    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toContainText('omega');
+    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('omega');
+    await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
 
     // Sustavska riječ — bez bubblea; „Nastavi na” kad sufiks nije završetak
     await injektirajKompaktniStol(stranica, {
@@ -465,7 +469,7 @@ test('C05: privatna 2 i 4 — jedan horizontalni red + rub prijave', async ({ br
   }
 });
 
-test('C05: privatna 5+ — legacy red, bez MobilniStol', async ({ browser }) => {
+test('C05: privatna 5+ — legacy red, bez MobilniStol i bez bubblea', async ({ browser }) => {
   test.setTimeout(90_000);
   const igraci = await dodajIgrace(browser, 5);
   const stranica = igraci[0]!.stranica;
@@ -475,6 +479,8 @@ test('C05: privatna 5+ — legacy red, bez MobilniStol', async ({ browser }) => 
     await expect(stranica.getByTestId('mobilni-stol')).toHaveCount(0);
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
     await expect(stranica.getByTestId('mobilni-kontekst-rijec')).toBeVisible();
+    // Fokus5plus: nema rijec-oblak iznad avatara (riječ ostaje u kontekstu iznad unosa).
+    await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
   } finally {
     await zatvoriIgrace(igraci);
   }

@@ -1,7 +1,8 @@
 /**
  * Čisti helperi za kompaktni mobilni stol (C05) — samo prezentacijska logika.
+ * Mobilni bubbleovi odigranih riječi su uklonjeni; riječ ide u MobilnaTrenutnaRijec.
  */
-import { grafemi, type AvatarConfigV1 } from 'zajednicko';
+import { type AvatarConfigV1 } from 'zajednicko';
 import { jeValjaniIstekIsoZaMobilniPrikaz } from './timer-poteza.js';
 
 export { jeValjaniIstekIsoZaMobilniPrikaz };
@@ -24,24 +25,6 @@ export type MobilnoSjedaloPodaci = {
   jeGost: boolean;
   jeBot: boolean;
 };
-
-/** Broj grafema (digrafi iz zajedničkog); inače Array.from. */
-export function duljinaGrafema(tekst: string): number {
-  if (typeof grafemi === 'function') {
-    return grafemi(tekst).length;
-  }
-  return Array.from(tekst).length;
-}
-
-/** Treba li bubble pune širine (duga riječ za broj sjedala). */
-export function trebaSiromiBubbleRed(ulaz: {
-  brojSjedala: number;
-  duljinaRijeci: number;
-}): boolean {
-  const broj = Math.max(0, ulaz.brojSjedala);
-  const prag = broj <= 2 ? 14 : broj === 3 ? 10 : 8;
-  return ulaz.duljinaRijeci >= prag;
-}
 
 /**
  * Celije za grid: postojeći roster + null samo na kraju.

@@ -1374,12 +1374,6 @@
   const eliminiraniIdsMobilni = $derived(
     new Set(stanje.eliminacije.map((e) => e.igracId)),
   );
-  const bubbleMobilni = $derived.by(() => {
-    if (!prikazanaRijec?.rijec) return null;
-    if (prikazanaRijec.vrsta === 'sustav_rijec' || !prikazanaRijec.igracId) return null;
-    return { igracId: prikazanaRijec.igracId, rijec: prikazanaRijec.rijec };
-  });
-
   const mobilniKontekstPoteza = $derived({
     rutaPartijaId: partijaId,
     storePartijaId: stanje.partijaId,
@@ -3990,7 +3984,6 @@
         ? (pobjednikPartije()?.igracId ?? null)
         : null
     }
-    bubble={bubbleMobilni}
     prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
     trazenaSlova={stanje.trazenaSlova}
     timerKontekst={{
@@ -4037,7 +4030,7 @@
           {#if jeTrening}
             <div class="vlastito-sjedalo bez-akcije">
               <span class="avatar-s-bubbleom">
-                {#if zadnjiPotezIgraca(sjedalo.igracId)}
+                {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
                   <span
                     class="rijec-oblak"
                     use:prilagodiOblak
@@ -4071,7 +4064,7 @@
               onclick={otvoriIzbornikReakcija}
             >
               <span class="avatar-s-bubbleom">
-                {#if zadnjiPotezIgraca(sjedalo.igracId)}
+                {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
                   <span
                     class="rijec-oblak"
                     use:prilagodiOblak
@@ -4129,7 +4122,7 @@
         {:else if sjedalo.igracId.startsWith('racunalo-') || sjedalo.jeBot || jeTrening}
           <div class="tudje-sjedalo bez-akcije">
             <span class="avatar-s-bubbleom">
-              {#if zadnjiPotezIgraca(sjedalo.igracId)}
+              {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
                 <span
                   class="rijec-oblak"
                   use:prilagodiOblak
@@ -4169,7 +4162,7 @@
             onclick={(event) => otvoriIzbornikPrijaveIgraca(sjedalo.igracId, event)}
           >
             <span class="avatar-s-bubbleom">
-              {#if zadnjiPotezIgraca(sjedalo.igracId)}
+              {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
                 <span
                   class="rijec-oblak"
                   use:prilagodiOblak
