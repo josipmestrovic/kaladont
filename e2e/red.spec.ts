@@ -593,7 +593,10 @@ for (const zaslon of [
         const prije = await Promise.all(igraci.map(({ stranica }) => polozajiAvatara(stranica)));
         for (const { stranica } of igraci) {
           const unos = stranica.getByRole('textbox', { name: /Dovrši riječ na/ });
-          if (await unos.count()) await expect(unos).toHaveCSS('font-size', zaslon.width >= 1000 ? '22px' : '18px');
+          // Desktop .unos-rijeci = 22px; MobilniUnos nasljeđuje 16px (bez legacy 18px overlaya).
+          if (await unos.count()) {
+            await expect(unos).toHaveCSS('font-size', zaslon.width >= 1000 ? '22px' : '16px');
+          }
         }
         const provjeri = async () => {
           for (let indeks = 0; indeks < igraci.length; indeks += 1) {
@@ -632,6 +635,8 @@ for (const zaslon of [
                   || Boolean(sjedalo?.contains(element))
                   || Boolean(element.closest('.sustav-dodijelio'))
                   || Boolean(element.closest('.zona-poteza'))
+                  || Boolean(element.closest('[data-testid="mobilni-unos"]'))
+                  || Boolean(element.closest('.mobilni-unos'))
                   || Boolean(element.closest('.preglednik-obavijesti'))
                 );
               }))).toBe(true);
@@ -1027,7 +1032,8 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
     });
     expect(prolazno.naPotezuId).toBeNull();
     expect(prolazno.zadnjaRijec).toBe('kaladont');
-    await expect(stranica.locator('.zona-poteza')).not.toHaveClass(/mobilni-potez/);
+    // #222: na mobitelu nema .zona-poteza; legacy mobilni-potez overlay ne smije biti aktivan.
+    await expect(stranica.locator('.mobilni-potez')).toHaveCount(0);
     const unos = stranica.getByRole('textbox', { name: /Dovrši riječ|Pričekaj svoj red|Ispao si/ });
     if (await unos.count()) {
       await expect(unos.first()).not.toBeFocused();

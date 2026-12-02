@@ -1046,7 +1046,13 @@ test('mobilni prekid mreže zaključava potez i reconnect vraća stanje partije'
 
     await igrac.kontekst.setOffline(false);
     await expect(igrac.stranica.getByText('Veza je prekinuta.')).toBeHidden({ timeout: 15_000 });
-    await expect(igrac.stranica.getByText(/Traži se riječ na:|Igra počinje/).first()).toBeVisible();
+    // Mobilni path: stol-trazena („Nastavi riječ na”) / MobilniUnos; ne legacy „Traži se riječ na:”.
+    await expect(
+      igrac.stranica
+        .getByText(/Nastavi riječ na|Traži se riječ na:|Igra počinje|Dovrši riječ/)
+        .or(igrac.stranica.getByTestId('mobilni-unos'))
+        .first(),
+    ).toBeVisible();
   } finally {
     await zatvoriIgrace(igraci);
   }
@@ -1129,7 +1135,10 @@ test('mobilni Troboj: propušteni partija:pocetak oporavlja stol bez reload()', 
     });
     await expect(mobilni.stranica.locator('.igraci-red > li')).toHaveCount(3, { timeout: 20_000 });
     await expect(
-      mobilni.stranica.getByText(/Traži se riječ na:|Igra počinje|Dovrši riječ/).first(),
+      mobilni.stranica
+        .getByText(/Nastavi riječ na|Traži se riječ na:|Igra počinje|Dovrši riječ/)
+        .or(mobilni.stranica.getByTestId('mobilni-unos'))
+        .first(),
     ).toBeVisible({ timeout: 20_000 });
   } finally {
     await zatvoriIgrace(igraci);
