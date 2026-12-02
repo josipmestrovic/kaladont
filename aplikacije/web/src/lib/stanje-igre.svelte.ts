@@ -1224,11 +1224,14 @@ export function pokreniSlusateljeIgre(): void {
   }
 }
 
-/** Javni ulaz za sync nakon nepoznatog ishoda poteza (#142 D). */
+/** Javni ulaz za sync nakon nepoznatog ishoda poteza (#142 D / #222 C04). */
 export function zatraziSinkronizacijuPartije(opcije?: {
   requestId?: string;
+  /** Originalni token naredbe; default aktualni store token (reconnect/cold-open). */
+  aktivniTurnToken?: string | null;
   naPotvrdu?: (potvrda: import('zajednicko').PotvrdaNaredbePoteza) => void;
   naOcistiNaredbu?: () => void;
+  josTrebaRequest?: () => boolean;
 }): void {
   const socket = dohvatiSocket();
   if (!stanje.partijaId || napustioPartiju) return;
@@ -1236,10 +1239,12 @@ export function zatraziSinkronizacijuPartije(opcije?: {
     socket,
     partijaId: stanje.partijaId,
     requestId: opcije?.requestId,
-    aktivniTurnToken: stanje.turnToken,
+    aktivniTurnToken:
+      opcije?.aktivniTurnToken !== undefined ? opcije.aktivniTurnToken : stanje.turnToken,
     naSnimku: (snimka) => primijeniStanjePartije(snimka),
     naPotvrdu: opcije?.naPotvrdu,
     naOcistiNaredbu: opcije?.naOcistiNaredbu,
+    josTrebaRequest: opcije?.josTrebaRequest,
   });
 }
 

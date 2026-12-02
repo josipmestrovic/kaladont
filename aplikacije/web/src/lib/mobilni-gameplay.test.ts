@@ -6,10 +6,10 @@ import {
   mozeUreditiUnos,
   normalizirajPocetniBrojSjedala,
   odaberiMobilniGameplayLayout,
-  odlukaMobilnogPrihvacenogEventa,
-  smijeOcistitiMobilniDraftPoAck,
-  smijeOcistitiMobilniDraftPoEventu,
+  sljedeciDraftRev,
+  smijeOcistitiDraftPoAck,
   smijePotvrditiPredaju,
+  trebaBumpDraftRev,
   xPredajaVidljiv,
 } from './mobilni-gameplay.js';
 
@@ -320,142 +320,76 @@ describe('xPredajaVidljiv / mozePredatiX', () => {
   });
 });
 
-describe('clear draft / predaja stamp', () => {
-  const stamp = {
-    requestId: 'r1',
-    rijec: 'sloboda',
-    partijaId: 'p1',
-    turnToken: 'tok-send',
-  };
+describe('draftRev / ACK clear / predaja stamp (#222 C04)', () => {
+  it('C04: monotoni draftRev i bump samo pri stvarnoj promjeni', () => {
+    expect(sljedeciDraftRev(0)).toBe(1);
+    expect(sljedeciDraftRev(7)).toBe(8);
+    expect(trebaBumpDraftRev({ staraVrijednost: 'ab', novaVrijednost: 'ab' })).toBe(false);
+    expect(trebaBumpDraftRev({ staraVrijednost: 'ab', novaVrijednost: 'abc' })).toBe(true);
+    expect(trebaBumpDraftRev({ staraVrijednost: 'Ab', novaVrijednost: 'Ab'.normalize('NFC') })).toBe(
+      false,
+    );
+  });
 
-  it('C02: ACK clear samo za prihvaćen, matching requestId i isti draft kontekst', () => {
+  it('C04: ACK clear po draftRev — token smije napredovati', () => {
     expect(
-      smijeOcistitiMobilniDraftPoAck({
+      smijeOcistitiDraftPoAck({
         ishod: 'prihvacen',
         potvrdaRequestId: 'r1',
-        stamp,
+        zahtjevRequestId: 'r1',
+        zahtjevDraftRev: 3,
+        aktualniDraftRev: 3,
         draftOciscenZaRequestId: null,
         aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-send',
+        zahtjevPartijaId: 'p1',
       }),
     ).toBe(true);
+    // A→B→A: rev napredovao — ne briši.
     expect(
-      smijeOcistitiMobilniDraftPoAck({
+      smijeOcistitiDraftPoAck({
+        ishod: 'prihvacen',
+        potvrdaRequestId: 'r1',
+        zahtjevRequestId: 'r1',
+        zahtjevDraftRev: 3,
+        aktualniDraftRev: 5,
+        draftOciscenZaRequestId: null,
+        aktualnaPartijaId: 'p1',
+        zahtjevPartijaId: 'p1',
+      }),
+    ).toBe(false);
+    expect(
+      smijeOcistitiDraftPoAck({
         ishod: 'odbijen',
         potvrdaRequestId: 'r1',
-        stamp,
+        zahtjevRequestId: 'r1',
+        zahtjevDraftRev: 3,
+        aktualniDraftRev: 3,
         draftOciscenZaRequestId: null,
         aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-send',
+        zahtjevPartijaId: 'p1',
       }),
     ).toBe(false);
+  });
+
+  it('C04: novi potez s istom riječi ne smije dijeliti stari draftRev', () => {
+    const rev1 = sljedeciDraftRev(0);
+    const rev2 = sljedeciDraftRev(rev1); // novi potez
+    expect(rev1).not.toBe(rev2);
     expect(
-      smijeOcistitiMobilniDraftPoAck({
+      smijeOcistitiDraftPoAck({
         ishod: 'prihvacen',
-        potvrdaRequestId: 'r1',
-        stamp,
-        draftOciscenZaRequestId: 'r1',
+        potvrdaRequestId: 'r-stari',
+        zahtjevRequestId: 'r-stari',
+        zahtjevDraftRev: rev1,
+        aktualniDraftRev: rev2,
+        draftOciscenZaRequestId: null,
         aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-send',
+        zahtjevPartijaId: 'p1',
       }),
     ).toBe(false);
   });
 
-  it('C02 dorada: zakašnjeli ACK starog poteza ne briše draft novog tokena', () => {
-    expect(
-      smijeOcistitiMobilniDraftPoAck({
-        ishod: 'prihvacen',
-        potvrdaRequestId: 'r1',
-        stamp,
-        draftOciscenZaRequestId: null,
-        aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-novi',
-      }),
-    ).toBe(false);
-  });
-
-  it('C02 dorada: event smije razriješiti transport bez brisanja novijeg drafta', () => {
-    // Isti kontekst — smije i završiti i očistiti.
-    expect(
-      odlukaMobilnogPrihvacenogEventa({
-        jeVlastiti: true,
-        prihvacenaRijec: 'sloboda',
-        stamp,
-        draftOciscenZaRequestId: null,
-        aktivniRequestId: 'r1',
-        aktivniVrsta: 'rijec',
-        aktivniRijec: 'sloboda',
-        aktivniStatus: 'slanje',
-        aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-send',
-      }),
-    ).toEqual({ zavrsiRequestId: 'r1', ocistiDraft: true });
-
-    // Novi potez (drugi turnToken) — razriješi stari zahtjev, draft ostaje.
-    expect(
-      odlukaMobilnogPrihvacenogEventa({
-        jeVlastiti: true,
-        prihvacenaRijec: 'sloboda',
-        stamp,
-        draftOciscenZaRequestId: null,
-        aktivniRequestId: 'r1',
-        aktivniVrsta: 'rijec',
-        aktivniRijec: 'sloboda',
-        aktivniStatus: 'slanje',
-        aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-novi',
-      }),
-    ).toEqual({ zavrsiRequestId: 'r1', ocistiDraft: false });
-
-    // Već obrađen status — ne završavaj ponovo.
-    expect(
-      odlukaMobilnogPrihvacenogEventa({
-        jeVlastiti: true,
-        prihvacenaRijec: 'sloboda',
-        stamp,
-        draftOciscenZaRequestId: null,
-        aktivniRequestId: 'r1',
-        aktivniVrsta: 'rijec',
-        aktivniRijec: 'sloboda',
-        aktivniStatus: 'prihvacen',
-        aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-send',
-      }),
-    ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
-
-    // Noviji zahtjev aktivan — zakašnjeli event ne dira transport ni draft.
-    expect(
-      odlukaMobilnogPrihvacenogEventa({
-        jeVlastiti: true,
-        prihvacenaRijec: 'sloboda',
-        stamp,
-        draftOciscenZaRequestId: null,
-        aktivniRequestId: 'r2',
-        aktivniVrsta: 'rijec',
-        aktivniRijec: 'nova',
-        aktivniStatus: 'slanje',
-        aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-send',
-      }),
-    ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
-
-    expect(
-      smijeOcistitiMobilniDraftPoEventu({
-        jeVlastiti: true,
-        prihvacenaRijec: 'druga',
-        stamp,
-        draftOciscenZaRequestId: null,
-        aktivniRequestId: 'r1',
-        aktivniVrsta: 'rijec',
-        aktivniRijec: 'sloboda',
-        aktivniStatus: 'slanje',
-        aktualnaPartijaId: 'p1',
-        aktualniTurnToken: 'tok-send',
-      }),
-    ).toBe(false);
-  });
-
-  it('C02: zastarjela potvrda predaje ne prolazi', () => {
+  it('C02/C04: zastarjela potvrda predaje ne prolazi', () => {
     expect(
       smijePotvrditiPredaju({
         stampPartijaId: 'p1',

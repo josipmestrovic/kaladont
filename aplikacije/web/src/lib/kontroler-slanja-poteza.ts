@@ -1,5 +1,5 @@
 /**
- * Jedan životni ciklus slanja poteza (#142 A).
+ * Jedan životni ciklus slanja poteza (#142 A / #222 C04).
  * Timeout je rok komunikacije, ne dokaz da potez nije obrađen.
  */
 
@@ -13,12 +13,21 @@ export type StatusSlanja =
 
 export type VrstaNaredbePoteza = 'rijec' | 'ne-znam';
 
+export type PutanjaNaredbePoteza = 'mobilni' | 'desktop';
+
 export interface AktivniZahtjevPoteza {
   partijaId: string;
   requestId: string;
+  /** Originalni token u trenutku slanja — ne miješati s PrihvacenPotez.turnToken. */
   turnToken: string;
   vrsta: VrstaNaredbePoteza;
+  /** Normalizirana poslana riječ; samo za vrsta=rijec. */
   rijec?: string;
+  putanja: PutanjaNaredbePoteza;
+  /** Lokalni sudionik u trenutku slanja. */
+  igracId: string;
+  /** Monotona revizija drafta snimljena pri slanju (0 za ne-znam). */
+  draftRev: number;
   status: Exclude<StatusSlanja, 'mirovanje'>;
 }
 
@@ -26,7 +35,10 @@ export interface PokreniZahtjevUlaz {
   partijaId: string;
   turnToken: string;
   vrsta: VrstaNaredbePoteza;
+  putanja: PutanjaNaredbePoteza;
+  igracId: string;
   rijec?: string;
+  draftRev?: number;
   requestId?: string;
 }
 
@@ -47,6 +59,18 @@ const zadaniTimeout: TimeoutApi = {
 
 export function noviRequestIdPoteza(): string {
   return crypto.randomUUID();
+}
+
+/** ACK korelacija — samo polja iz PotvrdaNaredbePoteza. */
+export function ackPripadaZahtjevu(
+  potvrda: { partijaId: string; requestId: string; turnToken: string },
+  zahtjev: Pick<AktivniZahtjevPoteza, 'partijaId' | 'requestId' | 'turnToken'>,
+): boolean {
+  return (
+    potvrda.requestId === zahtjev.requestId &&
+    potvrda.partijaId === zahtjev.partijaId &&
+    potvrda.turnToken === zahtjev.turnToken
+  );
 }
 
 export function stvoriKontrolerSlanjaPoteza(opcije?: {
@@ -94,17 +118,24 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
   }
 
   function primijeniPotvrdu(potvrda: {
+    partijaId: string;
     requestId: string;
+    turnToken: string;
     ishod: 'prihvacen' | 'odbijen' | 'ignoriran';
   }): boolean {
+    if (!aktivni) return false;
+    if (!ackPripadaZahtjevu(potvrda, aktivni)) return false;
     if (potvrda.ishod === 'prihvacen') {
-      return zavrsiZahtjev('prihvacen', { requestId: potvrda.requestId });
+      return zavrsiZahtjev('prihvacen', {
+        requestId: potvrda.requestId,
+        partijaId: potvrda.partijaId,
+      });
     }
-    if (potvrda.ishod === 'odbijen') {
-      return zavrsiZahtjev('odbijen', { requestId: potvrda.requestId });
-    }
-    // ignoriran: očisti kao odbijen za UI (nema nove riječi), bez lažne jezične greške
-    return zavrsiZahtjev('odbijen', { requestId: potvrda.requestId });
+    // odbijen i ignoriran: transportno kao odbijen (bez lažne jezične greške za ignoriran)
+    return zavrsiZahtjev('odbijen', {
+      requestId: potvrda.requestId,
+      partijaId: potvrda.partijaId,
+    });
   }
 
   function mozePokrenuti(): boolean {
@@ -115,6 +146,8 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
   function pokreniZahtjev(ulaz: PokreniZahtjevUlaz): AktivniZahtjevPoteza | null {
     if (!mozePokrenuti()) return null;
     if (!ulaz.partijaId || !ulaz.turnToken) return null;
+    if (!ulaz.igracId?.trim()) return null;
+    if (ulaz.putanja !== 'mobilni' && ulaz.putanja !== 'desktop') return null;
 
     const zahtjev: AktivniZahtjevPoteza = {
       partijaId: ulaz.partijaId,
@@ -122,6 +155,9 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
       turnToken: ulaz.turnToken,
       vrsta: ulaz.vrsta,
       rijec: ulaz.rijec,
+      putanja: ulaz.putanja,
+      igracId: ulaz.igracId.trim(),
+      draftRev: ulaz.vrsta === 'rijec' ? Math.max(0, ulaz.draftRev ?? 0) : 0,
       status: 'slanje',
     };
     aktivni = zahtjev;
@@ -131,7 +167,7 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
   }
 
   /**
-   * Završava zahtjev samo ako se requestId (ili jedini aktivni) poklapa.
+   * Završava zahtjev samo ako se identifikatori poklapaju.
    * Zastarjeli callback ne smije dirati novi zahtjev.
    */
   function zavrsiZahtjev(
@@ -154,7 +190,6 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     if (!aktivni) return;
     if (aktivni.partijaId !== partijaId) return;
     if (!turnToken || turnToken !== aktivni.turnToken) return;
-    // ostaje u slanje / nepoznat_ishod — ne otključavaj
   }
 
   /**
@@ -168,7 +203,7 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     if (!aktivni || aktivni.partijaId !== partijaId) return;
     if (aktivni.status !== 'nepoznat_ishod' && aktivni.status !== 'sinkronizacija') return;
     if (!turnToken || turnToken === aktivni.turnToken) return;
-    ocisti();
+    ocisti({ partijaId, requestId: aktivni.requestId });
   }
 
   /** Promjena reda/tokena onemogućuje stari unos; ishod i dalje čeka ACK/sync. */
@@ -176,7 +211,6 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     if (!aktivni || aktivni.partijaId !== partijaId) return;
     if (!noviTurnToken || noviTurnToken === aktivni.turnToken) return;
     if (aktivni.status === 'slanje') {
-      // Token se promijenio — ne zaključuj lažno odbijanje; čekaj sync.
       ponistiTimeout();
       aktivni = { ...aktivni, status: 'nepoznat_ishod' };
       objavi();
@@ -193,13 +227,16 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     return true;
   }
 
-  function ocisti(razlog?: { partijaId?: string }): void {
-    if (razlog?.partijaId && aktivni && aktivni.partijaId !== razlog.partijaId) return;
-    ponistiTimeout();
-    if (aktivni !== null) {
-      aktivni = null;
-      objavi();
+  function ocisti(razlog?: { partijaId?: string; requestId?: string }): void {
+    if (!aktivni) {
+      ponistiTimeout();
+      return;
     }
+    if (razlog?.partijaId && aktivni.partijaId !== razlog.partijaId) return;
+    if (razlog?.requestId && aktivni.requestId !== razlog.requestId) return;
+    ponistiTimeout();
+    aktivni = null;
+    objavi();
   }
 
   function dohvatiAktivni(): AktivniZahtjevPoteza | null {
@@ -213,6 +250,11 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
       aktivni.status === 'nepoznat_ishod' ||
       aktivni.status === 'sinkronizacija'
     );
+  }
+
+  function trebaRequestSync(): boolean {
+    if (!aktivni) return false;
+    return aktivni.status === 'nepoznat_ishod' || aktivni.status === 'sinkronizacija';
   }
 
   function porukaStatusa(): string | null {
@@ -235,6 +277,7 @@ export function stvoriKontrolerSlanjaPoteza(opcije?: {
     ocisti,
     dohvatiAktivni,
     slanjeUTijeku,
+    trebaRequestSync,
     porukaStatusa,
     mozePokrenuti,
   };

@@ -149,19 +149,32 @@
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
+  import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
   import {
     azurirajZakljucaniBrojSjedala,
     mozePoslatiRijec,
     mozePredatiX,
     mozeUreditiUnos,
     odaberiMobilniGameplayLayout,
-    odlukaMobilnogPrihvacenogEventa,
-    smijeOcistitiMobilniDraftPoAck,
+    sljedeciDraftRev,
+    smijeOcistitiDraftPoAck,
     smijePotvrditiPredaju,
+    trebaBumpDraftRev,
     xPredajaVidljiv,
-    type MobilniSendStamp,
     type ZakljucaniBrojSjedala,
   } from '$lib/mobilni-gameplay.js';
+  import {
+    KODOVI_ODBIJENE_ZA_PRIJAVU,
+    legacySmijeObradjivatiZahtjev,
+    odlukaObradePotvrdeNaredbe,
+  } from '$lib/obrada-ishoda-naredbe.js';
+  import {
+    odlukaNakonPovratkaAplikacije,
+    odlukaPrikazaMobilneGreske,
+    smijeUklonitiTimeoutom,
+    type MobilnaGreskaPotezaStanje,
+  } from '$lib/mobilna-greska-poteza.js';
+  import { ocistiCekajuciRequestSync } from '$lib/sinkronizacija-partije.js';
   import {
     normalizirajPendingOdrediste,
     odlukaBeforeNavigatePopstate,
@@ -181,6 +194,7 @@
     mobilniDijalogTrap,
     primijeniDijalogViewport,
   } from '$lib/mobilni-dijalog.js';
+  import type { PutanjaNaredbePoteza } from '$lib/kontroler-slanja-poteza.js';
 
   const stanje = dohvatiStanjeIgre();
   const stanjeVeze = dohvatiStanjeVeze();
@@ -190,12 +204,17 @@
   let zavrsniSazetakPotvrden = $state(false);
 
   let unosNastavkaRijeci = $state('');
+  /** Monotona revizija drafta tijekom životnog ciklusa rute (#222 C04). */
+  let draftRev = $state(0);
   /** null = SSR / još nije poznat breakpoint; true = potvrđeni mobilni path (#222 C02). */
   let potvrdenMobilni = $state<boolean | null>(null);
   let zakljucaniBrojSjedala = $state<ZakljucaniBrojSjedala | null>(null);
-  let mobilniSendStamp = $state<MobilniSendStamp | null>(null);
   let draftOciscenZaRequestId = $state<string | null>(null);
-  let predajaStamp = $state<{ partijaId: string; turnToken: string } | null>(null);
+  let predajaStamp = $state<{
+    partijaId: string;
+    turnToken: string;
+    putanja: PutanjaNaredbePoteza;
+  } | null>(null);
   let neZnamDijalog = $state(false);
   let napustiDijalog = $state(false);
   /** In-app odredište nakon potvrđenog napuštanja; Back → '/'. */
@@ -210,6 +229,11 @@
   let dijalogOverlayEl = $state<HTMLElement | null>(null);
   let slanjeUTijeku = $state(false);
   let porukaCekanjaPotvrde = $state<string | null>(null);
+  let mobilnaGreska = $state<MobilnaGreskaPotezaStanje | null>(null);
+  let mobilnaGreskaSadaMs = $state(Date.now());
+  let mobilnaGreskaTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** Token vlastitog reda — bump draftRev pri novom vlastitom potezu. */
+  let draftRevZaTurnToken: string | null = null;
   // Interni timeout isključen — koristi se socket.timeout ACK (#142 B).
   const kontrolerSlanja = stvoriKontrolerSlanjaPoteza({
     trajanjeCekanjaMs: 0,
@@ -219,41 +243,147 @@
       const akt = kontrolerSlanja.dohvatiAktivni();
       if (akt?.status === 'nepoznat_ishod') {
         kontrolerSlanja.oznaciSinkronizaciju(akt.requestId);
+        const requestId = akt.requestId;
+        const partijaIdZahtjeva = akt.partijaId;
+        const originalniToken = akt.turnToken;
         zatraziSinkronizacijuPartije({
-          requestId: akt.requestId,
+          requestId,
+          aktivniTurnToken: originalniToken,
           naPotvrdu: (potvrda) => obradiPotvrduNaredbe(potvrda),
-          naOcistiNaredbu: () => kontrolerSlanja.ocisti({ partijaId: akt.partijaId }),
+          naOcistiNaredbu: () =>
+            kontrolerSlanja.ocisti({ partijaId: partijaIdZahtjeva, requestId }),
+          josTrebaRequest: () => {
+            const a = kontrolerSlanja.dohvatiAktivni();
+            return Boolean(a && a.requestId === requestId && kontrolerSlanja.trebaRequestSync());
+          },
         });
       }
     },
   });
 
-  function obradiPotvrduNaredbe(potvrda: PotvrdaNaredbePoteza, zaOdbijanje?: {
-    kod?: string;
-    poruka: string;
+  function bumpDraftRev() {
+    draftRev = sljedeciDraftRev(draftRev);
+  }
+
+  function postaviNastavakRijeci(nova: string) {
+    if (trebaBumpDraftRev({ staraVrijednost: unosNastavkaRijeci, novaVrijednost: nova })) {
+      bumpDraftRev();
+    }
+    unosNastavkaRijeci = nova;
+  }
+
+  function sakrijMobilnuGresku() {
+    if (mobilnaGreskaTimeout !== null) {
+      clearTimeout(mobilnaGreskaTimeout);
+      mobilnaGreskaTimeout = null;
+    }
+    mobilnaGreska = null;
+  }
+
+  function prikaziMobilnuGresku(ulaz: {
+    requestId: string;
+    partijaId: string;
+    turnToken: string;
+    kod: string;
+    tekst: string;
   }) {
-    const primijenjeno = kontrolerSlanja.primijeniPotvrdu(potvrda);
-    if (!primijenjeno) return;
-    // #222 C02: ACK-first clear — requestId + draft još u stamp kontekstu (turnToken).
+    const sada = Date.now();
+    mobilnaGreskaSadaMs = sada;
+    const odluka = odlukaPrikazaMobilneGreske({
+      trenutna: mobilnaGreska,
+      nova: ulaz,
+      sadaMs: sada,
+    });
+    if (!odluka.resetTimer || !odluka.stanje) return;
+    if (mobilnaGreskaTimeout !== null) clearTimeout(mobilnaGreskaTimeout);
+    mobilnaGreska = odluka.stanje;
+    const requestId = odluka.stanje.requestId;
+    const delay = Math.max(0, odluka.stanje.expiresAt - sada);
+    mobilnaGreskaTimeout = setTimeout(() => {
+      mobilnaGreskaTimeout = null;
+      if (
+        smijeUklonitiTimeoutom({
+          trenutna: mobilnaGreska,
+          timeoutRequestId: requestId,
+        })
+      ) {
+        mobilnaGreska = null;
+      }
+    }, delay);
+  }
+
+  function obradiPotvrduNaredbe(potvrda: PotvrdaNaredbePoteza) {
+    const zahtjev = kontrolerSlanja.dohvatiAktivni();
+    const odluka = odlukaObradePotvrdeNaredbe({
+      potvrda,
+      zahtjev,
+      aktualnaPartijaId: stanje.partijaId,
+      aktualniDraftRev: draftRev,
+      trenutnaNormaliziranaRijec: normalizirajRijecPoteza(unosNastavkaRijeci),
+      potvrdenMobilni: potvrdenMobilni === true,
+      prefiksRijeci,
+    });
+    if (!odluka.prihvati) return;
+
+    if (odluka.razrijesiTransport) {
+      kontrolerSlanja.primijeniPotvrdu(potvrda);
+    }
+
+    if (odluka.evidentirajOdbijenu && odluka.rijecZaEvidenciju) {
+      dodajOdbijenuRijec(odluka.rijecZaEvidenciju);
+      if (jeIzazov) odbijenaRijecZaIzazov = odluka.rijecZaEvidenciju;
+    }
+
+    if (odluka.stickyKod === 'ne_postoji' && odluka.stickyRijec) {
+      prikaziGreskuRijecNePostoji(odluka.stickyRijec);
+    } else if (odluka.stickyKod === 'iskoristena' && odluka.stickyRijec) {
+      prikaziGreskuRijecIskoristena(odluka.stickyRijec, odluka.iskoristeniOblik);
+    } else if (odluka.desktopJezičnaObrada && zahtjev?.rijec && potvrda.ishod === 'odbijen') {
+      const kod = potvrda.kod;
+      const poruka = potvrda.poruka;
+      const odbijenaRijec =
+        kod === 'RIJEC_NE_POSTOJI' || kod === 'RIJEC_ISKORISTENA' || kod === 'VLASTITO_IME'
+          ? zahtjev.rijec
+          : null;
+      if (kod === 'RIJEC_NE_POSTOJI') {
+        if (odbijenaRijec) prikaziGreskuRijecNePostoji(odbijenaRijec);
+      } else if (kod === 'RIJEC_ISKORISTENA') {
+        const oblik = izvuciIskoristeniOblikIzPoruke(poruka);
+        if (odbijenaRijec) prikaziGreskuRijecIskoristena(odbijenaRijec, oblik);
+      } else {
+        prikaziGreskuPoteza(poruka, kod === 'VLASTITO_IME' ? odbijenaRijec : null);
+      }
+    }
+
     if (
-      potvrdenMobilni &&
-      smijeOcistitiMobilniDraftPoAck({
+      odluka.ocistiDraft ||
+      smijeOcistitiDraftPoAck({
         ishod: potvrda.ishod,
         potvrdaRequestId: potvrda.requestId,
-        stamp: mobilniSendStamp,
+        zahtjevRequestId: zahtjev?.requestId,
+        zahtjevDraftRev: zahtjev?.draftRev,
+        aktualniDraftRev: draftRev,
         draftOciscenZaRequestId,
         aktualnaPartijaId: stanje.partijaId,
-        aktualniTurnToken: stanje.turnToken,
+        zahtjevPartijaId: zahtjev?.partijaId,
       })
     ) {
-      unosNastavkaRijeci = '';
+      postaviNastavakRijeci('');
       draftOciscenZaRequestId = potvrda.requestId;
+      bumpDraftRev();
     }
-    if (potvrda.ishod === 'odbijen' && zaOdbijanje) {
-      // UX odbijanja i dalje vodi postojeći potez:odbijen handler / lokalni poziv.
+
+    if (odluka.prikaziMobilniPopup && odluka.popupTekst && odluka.popupKod && zahtjev) {
+      prikaziMobilnuGresku({
+        requestId: potvrda.requestId,
+        partijaId: zahtjev.partijaId,
+        turnToken: zahtjev.turnToken,
+        kod: odluka.popupKod,
+        tekst: odluka.popupTekst,
+      });
     }
-    if (potvrda.ishod === 'ignoriran' && potvrda.poruka) {
-      // Ne tretiraj kao jezičnu grešku — samo status.
+
+    if (potvrda.ishod === 'ignoriran') {
       porukaCekanjaPotvrde = null;
     }
   }
@@ -265,16 +395,6 @@
   let prijavljeniIgraci = $state<Set<string>>(new Set());
   let prijavaIgracaUTijeku = $state<Set<string>>(new Set());
   const TRAJANJE_ODBIJANJA_GUMBA_MS = 550;
-  /** Usklađeno s poslužiteljskim KODOVI_PRAVE_POGRESKE — odbijene riječi za prijavu. */
-  const KODOVI_ODBIJENE_ZA_PRIJAVU = new Set([
-    'RIJEC_NE_POSTOJI',
-    'VLASTITO_IME',
-    'KRIVA_SLOVA',
-    'RIJEC_ISKORISTENA',
-    'NEDOPUSTENA_VRSTA',
-    'NIJE_OSNOVNI_OBLIK',
-    'PREKRATKA_RIJEC',
-  ]);
   let izbornikPrijaveIgracaId = $state<string | null>(null);
   let porukaPoteza = $state<string | null>(null);
   /**
@@ -396,9 +516,10 @@
 
   function posaljiPotez() {
     const rijec = normalizirajRijecPoteza(unosNastavkaRijeci);
-    // #222 C02 FIX: mobilni guard na razini naredbe (ne samo gumb).
-    if (potvrdenMobilni && mobilniDijalogOtvoren) return;
-    if (potvrdenMobilni) {
+    const putanja: PutanjaNaredbePoteza = potvrdenMobilni === true ? 'mobilni' : 'desktop';
+    // #222 C02/C04: guard na razini naredbe (ne samo gumb).
+    if (putanja === 'mobilni' && mobilniDijalogOtvoren) return;
+    if (putanja === 'mobilni') {
       if (
         !mozePoslatiRijec({
           ...mobilniKontekstPoteza,
@@ -407,6 +528,7 @@
           rijecZaSlanje: rijec || null,
           duljinaPrefiksa: prefiksRijeci.length,
           stickyOdbijenaRijec: odbijenaNepostojecaRijec ?? iskoristenaRijec,
+          dijalogOtvoren: mobilniDijalogOtvoren,
         })
       ) {
         return;
@@ -417,12 +539,17 @@
       if (odbijenaNepostojecaRijec !== null && rijec === odbijenaNepostojecaRijec) return;
       if (iskoristenaRijec !== null && rijec === iskoristenaRijec) return;
       if (!stanje.partijaId || !stanje.turnToken) return;
+      if (neZnamDijalog || napustiDijalog) return;
     }
+    if (!stanje.mojIgracId) return;
     const zahtjev = kontrolerSlanja.pokreniZahtjev({
       partijaId: stanje.partijaId!,
       turnToken: stanje.turnToken!,
       vrsta: 'rijec',
       rijec,
+      putanja,
+      igracId: stanje.mojIgracId,
+      draftRev,
     });
     if (!zahtjev) return;
     porukaPoteza = null;
@@ -430,15 +557,7 @@
     iskoristeniOblik = null;
     vlastitoImeRijec = null;
     zadnjaPoslanaRijec = rijec;
-    if (potvrdenMobilni) {
-      mobilniSendStamp = {
-        requestId: zahtjev.requestId,
-        rijec,
-        partijaId: zahtjev.partijaId,
-        turnToken: zahtjev.turnToken,
-      };
-      draftOciscenZaRequestId = null;
-    }
+    draftOciscenZaRequestId = null;
     // #161: ne prazni unos tijekom validacije — iOS tipkovnica ostaje; briše se tek na prihvaćanju.
     dohvatiSocket()
       .timeout(TRAJANJE_CEKANJA_POTVRDE_MS)
@@ -459,7 +578,7 @@
         },
       );
     // Mobilni path: ne forsiraj refocus (korisnik može imati zatvorenu tipkovnicu).
-    if (!potvrdenMobilni) {
+    if (putanja !== 'mobilni') {
       queueMicrotask(() => unosInput?.focus({ preventScroll: true }));
     }
   }
@@ -503,23 +622,29 @@
   }
 
   function posaljiNeZnam() {
-    // #222 C02 FIX: X — guard na razini naredbe prije dijaloga.
-    if (potvrdenMobilni && mobilniDijalogOtvoren) return;
-    if (potvrdenMobilni) {
+    // #222 C02/C04: X — guard na razini naredbe prije dijaloga.
+    if (potvrdenMobilni === true && mobilniDijalogOtvoren) return;
+    if (potvrdenMobilni === true) {
       if (
         !mozePredatiX({
           ...mobilniKontekstPoteza,
           slanjeUTijeku: kontrolerSlanja.slanjeUTijeku(),
           trajanjePotezaSek: stanje.trajanjePotezaSek,
           mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+          dijalogOtvoren: mobilniDijalogOtvoren,
         })
       ) {
         return;
       }
       if (!stanje.partijaId || !stanje.turnToken) return;
-      predajaStamp = { partijaId: stanje.partijaId, turnToken: stanje.turnToken };
+      predajaStamp = {
+        partijaId: stanje.partijaId,
+        turnToken: stanje.turnToken,
+        putanja: 'mobilni',
+      };
     } else {
       if (!kontrolerSlanja.mozePokrenuti() || kontrolerSlanja.slanjeUTijeku()) return;
+      if (neZnamDijalog || napustiDijalog) return;
       predajaStamp = null;
     }
     neZnamDijalog = true;
@@ -527,10 +652,10 @@
 
   /**
    * Emitira `potez:ne-znam`.
-   * `zahtijevaPredajaStamp` — samo X potvrda na mobilnom; napuštanje partije ne koristi stamp.
+   * `zahtijevaPredajaStamp` — X potvrda s predajaStamp; napuštanje partije ne koristi stamp.
    */
   function izvrsiPredajuPoteza(opcije: { zahtijevaPredajaStamp: boolean }): boolean {
-    if (!stanje.partijaId || !stanje.turnToken) return false;
+    if (!stanje.partijaId || !stanje.turnToken || !stanje.mojIgracId) return false;
     if (opcije.zahtijevaPredajaStamp) {
       if (
         !smijePotvrditiPredaju({
@@ -544,7 +669,7 @@
         predajaStamp = null;
         return false;
       }
-      // Ponovna provjera dopuštenja u trenutku potvrde.
+      // Ponovna provjera dopuštenja u trenutku potvrde (X pravila).
       if (
         !mozePredatiX({
           ...mobilniKontekstPoteza,
@@ -558,10 +683,15 @@
         return false;
       }
     }
+    const putanja: PutanjaNaredbePoteza =
+      predajaStamp?.putanja ?? (potvrdenMobilni === true ? 'mobilni' : 'desktop');
     const zahtjev = kontrolerSlanja.pokreniZahtjev({
       partijaId: stanje.partijaId,
       turnToken: stanje.turnToken,
       vrsta: 'ne-znam',
+      putanja,
+      igracId: stanje.mojIgracId,
+      draftRev: 0,
     });
     if (!zahtjev) return false;
     neZnamDijalog = false;
@@ -588,7 +718,8 @@
 
   /** X dijalog — predaja poteza bez napuštanja partije. */
   function potvrdiNeZnam() {
-    izvrsiPredajuPoteza({ zahtijevaPredajaStamp: potvrdenMobilni === true });
+    // Stamp (ne trenutni breakpoint) određuje treba li stamp provjera.
+    izvrsiPredajuPoteza({ zahtijevaPredajaStamp: predajaStamp != null });
   }
 
   /** Predaja poteza + izlaz na pending odredište ili naslovnu (Back / leave dijalog). */
@@ -1199,7 +1330,7 @@
     turnToken: stanje.turnToken,
     eliminiran: jeEliminiran,
     sustavBiraRijec: stanje.sustavBiraRijec,
-    terminal: gameplayZavrsen,
+    terminal: gameplayZavrsen || Boolean(stanje.ponistenaPoruka) || jePocetniPrijelaz,
     vezaSpremna,
   });
   const mobilniDijalogOtvoren = $derived(neZnamDijalog || napustiDijalog);
@@ -1215,6 +1346,7 @@
         rijecZaSlanje: trenutnaNormaliziranaRijec || null,
         duljinaPrefiksa: prefiksRijeci.length,
         stickyOdbijenaRijec: odbijenaNepostojecaRijec ?? iskoristenaRijec,
+        dijalogOtvoren: mobilniDijalogOtvoren,
       }),
   );
   const mobilniXVidljiv = $derived(xPredajaVidljiv({ trajanjePotezaSek: stanje.trajanjePotezaSek }));
@@ -1225,6 +1357,7 @@
         slanjeUTijeku,
         trajanjePotezaSek: stanje.trajanjePotezaSek,
         mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+        dijalogOtvoren: mobilniDijalogOtvoren,
       }),
   );
   const mobilniAriaLabela = $derived(
@@ -1282,7 +1415,8 @@
     const vrijednost = element.value;
     const pretvori = (tekst: string) => tekst.normalize('NFC').toLocaleLowerCase('hr-HR');
     // Greška RIJEC_NE_POSTOJI se gasi tek kad se normalizirana riječ stvarno promijeni (derived).
-    unosNastavkaRijeci = pretvori(vrijednost);
+    // #222 C04: bump draftRev samo pri stvarnoj promjeni prihvaćene vrijednosti.
+    postaviNastavakRijeci(pretvori(vrijednost));
     if (element.value === unosNastavkaRijeci) return;
     element.value = unosNastavkaRijeci;
     if (pocetak !== null && kraj !== null) element.setSelectionRange(pretvori(vrijednost.slice(0, pocetak)).length, pretvori(vrijednost.slice(0, kraj)).length);
@@ -1570,8 +1704,12 @@
       // #222 C02/C03: čekanje reda — očisti draft, tipkovnica ostaje.
       // Eliminacija / kraj — spusti tipkovnicu (input se i demontira).
       if (potvrdenMobilni) {
-        unosNastavkaRijeci = '';
+        if (unosNastavkaRijeci !== '') {
+          postaviNastavakRijeci('');
+          bumpDraftRev();
+        }
         if (jeEliminiran || gameplayZavrsen) {
+          sakrijMobilnuGresku();
           unosInput?.blur();
         }
         return;
@@ -1633,7 +1771,11 @@
     }
     if (zadnjiKljucOciscenogUnosa) oznaciPotezCovjekaZavrsen();
     zadnjiKljucOciscenogUnosa = kljucPoteza;
+    // Novi vlastiti potez — invalidiraj draft identitet (monotoni bump, ne reset na 0).
     unosNastavkaRijeci = '';
+    bumpDraftRev();
+    draftRevZaTurnToken = stanje.turnToken;
+    sakrijMobilnuGresku();
     korisnikJeFokusiraoUnos = false;
     porukaPoteza = null;
     odbijenaNepostojecaRijec = null;
@@ -2019,11 +2161,30 @@
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 999px)');
     const osvjezi = () => {
-      potvrdenMobilni = mq.matches;
+      const mobilni = mq.matches;
+      // Prelazak na desktop — sakrij mobilni popup (ne replay).
+      if (potvrdenMobilni === true && !mobilni) sakrijMobilnuGresku();
+      potvrdenMobilni = mobilni;
     };
     osvjezi();
     mq.addEventListener('change', osvjezi);
     return () => mq.removeEventListener('change', osvjezi);
+  });
+
+  // #222 C04: povratak iz pozadine — sakrij istekli popup; sinkroniziraj progress.
+  $effect(() => {
+    if (typeof document === 'undefined') return;
+    const naVidljivost = () => {
+      if (document.visibilityState !== 'visible') return;
+      const sada = Date.now();
+      mobilnaGreskaSadaMs = sada;
+      mobilnaGreska = odlukaNakonPovratkaAplikacije({
+        trenutna: mobilnaGreska,
+        sadaMs: sada,
+      });
+    };
+    document.addEventListener('visibilitychange', naVidljivost);
+    return () => document.removeEventListener('visibilitychange', naVidljivost);
   });
 
   $effect(() => {
@@ -3039,7 +3200,8 @@
     const naEliminaciju = (eliminacija: Eliminacija) => {
       if (!jeAktualnaPartija()) return;
       neZnamDijalog = false;
-      kontrolerSlanja.zavrsiZahtjev('prihvacen', { partijaId });
+      // #222 C04: eliminacija ne potvrđuje konkretni request — samo domena + token sync.
+      if (partijaId) kontrolerSlanja.obavijestiPromjenuReda(partijaId, stanje.turnToken);
       // Ubojita riječ (mrtva slova/kaladont) nikad ne stiže kroz potez:prihvacen - prikaži je iz eliminacije
       if (eliminacija.rijecUzrok && eliminacija.rijecUzrok !== prikazanaRijec?.rijec) {
         prethodnaRijecStola = prikazanaRijec?.rijec ?? null;
@@ -3052,6 +3214,10 @@
           trazenaSlova: null,
           vrijeme: new Date().toISOString(),
         };
+      }
+      // Lokalna eliminacija — sakrij popup; tuđa eliminacija ne dira lokalnu grešku.
+      if (eliminacija.igracId === stanje.mojIgracId) {
+        sakrijMobilnuGresku();
       }
       if (eliminacija.razlog !== 'ne_znam') return;
       const id = sljedeciIdReakcije++;
@@ -3072,41 +3238,19 @@
       if (!jeAktualnaPartija()) return;
       if (potez.partijaId && partijaId && potez.partijaId !== partijaId) return;
       if (dogadajJeZastario(potez.verzijaStanja)) return;
-      // #142 C: bez heuristike tuđiDokSamNaPotezu — kanonsko stanje je u stanje-igre.
-      // Potvrda je dovoljna za otključavanje unosa. To vrijedi i kada riječ
-      // odmah uzrokuje mrtva slova i ekran nove runde.
+      // #142 C / #222 C04: domena stola; transport završava isključivo korelirani ACK.
       neZnamDijalog = false;
+      // Draft clear po vlasništvu draftRev — NE potvrđuje requestId (nema ga u eventu).
       if (potez.igracId === stanje.mojIgracId) {
-        if (potvrdenMobilni) {
-          // #222 C02 FIX: ne završavaj kontroler samo po partijaId.
-          // PrihvacenPotez.turnToken je sljedeći red — korelacija ide preko stamp.requestId.
-          const aktivni = kontrolerSlanja.dohvatiAktivni();
-          const odluka = odlukaMobilnogPrihvacenogEventa({
-            jeVlastiti: true,
-            prihvacenaRijec: potez.rijec ?? '',
-            stamp: mobilniSendStamp,
-            draftOciscenZaRequestId,
-            aktivniRequestId: aktivni?.requestId ?? null,
-            aktivniVrsta: aktivni?.vrsta ?? null,
-            aktivniRijec: aktivni?.rijec ?? null,
-            aktivniStatus: aktivni?.status ?? null,
-            // Ne koristi potez.turnToken (sljedeći red) — samo aktualni draft kontekst.
-            aktualnaPartijaId: stanje.partijaId,
-            aktualniTurnToken: stanje.turnToken,
-          });
-          if (odluka.zavrsiRequestId) {
-            kontrolerSlanja.zavrsiZahtjev('prihvacen', {
-              requestId: odluka.zavrsiRequestId,
-              partijaId: mobilniSendStamp?.partijaId ?? partijaId,
-            });
-          }
-          if (odluka.ocistiDraft) {
-            unosNastavkaRijeci = '';
-            if (mobilniSendStamp) draftOciscenZaRequestId = mobilniSendStamp.requestId;
-          }
-        } else {
-          kontrolerSlanja.zavrsiZahtjev('prihvacen', { partijaId });
+        const a = kontrolerSlanja.dohvatiAktivni();
+        if (
+          a?.vrsta === 'rijec' &&
+          a.draftRev === draftRev &&
+          draftOciscenZaRequestId !== a.requestId
+        ) {
           unosNastavkaRijeci = '';
+          bumpDraftRev();
+          draftOciscenZaRequestId = a.requestId;
         }
       }
       // #189: toast iz payloada poteza (ne iz globalnog stanja / rijec:otkljucana).
@@ -3159,6 +3303,8 @@
     const naKraj = (kraj: KrajPartije) => {
       if (kraj.partijaId !== partijaId) return;
       neZnamDijalog = false;
+      sakrijMobilnuGresku();
+      ocistiCekajuciRequestSync({ partijaId: kraj.partijaId });
       kontrolerSlanja.ocisti({ partijaId });
     };
     const naStanjePartije = (novoStanje: StanjePartije) => {
@@ -3170,13 +3316,38 @@
     };
     const naOdbijenPotez = ({ kod, poruka }: OdbijenPotez) => {
       if (!jeAktualnaPartija()) return;
-      kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
-      const odbijenaRijec = kod === 'RIJEC_NE_POSTOJI' || kod === 'RIJEC_ISKORISTENA' || kod === 'VLASTITO_IME' ? zadnjaPoslanaRijec : null;
-      // RS-28: oblik iz serverske poruke (ne prikazuj poslanu riječ kao „već bila”).
+      const legacy = legacySmijeObradjivatiZahtjev({
+        zahtjev: kontrolerSlanja.dohvatiAktivni(),
+      });
+      // Mobilni in-flight / tek ACK-obrada: legacy ne finisha, ne sticky, ne evidencija, ne popup.
+      // Globalni store i dalje svira zvuk / streak / izazov sync.
+      if (legacy === 'preskoci_mobilni') return;
+
+      const aktivni = kontrolerSlanja.dohvatiAktivni();
+      if (aktivni?.putanja === 'desktop' && kontrolerSlanja.slanjeUTijeku()) {
+        kontrolerSlanja.zavrsiZahtjev('odbijen', {
+          requestId: aktivni.requestId,
+          partijaId: aktivni.partijaId,
+        });
+      } else if (legacy === 'nema_zahtjeva' || legacy === 'desktop') {
+        // Desktop bez aktivnog / već završen — zadrži postojeći završetak po partiji samo ako još in-flight.
+        if (kontrolerSlanja.slanjeUTijeku()) {
+          kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
+        }
+      }
+
+      const rijecZaLegacy =
+        aktivni?.putanja === 'desktop' && aktivni.rijec
+          ? aktivni.rijec
+          : zadnjaPoslanaRijec;
+      const odbijenaRijec =
+        kod === 'RIJEC_NE_POSTOJI' || kod === 'RIJEC_ISKORISTENA' || kod === 'VLASTITO_IME'
+          ? rijecZaLegacy
+          : null;
       const oblik = kod === 'RIJEC_ISKORISTENA' ? izvuciIskoristeniOblikIzPoruke(poruka) : null;
-      if (KODOVI_ODBIJENE_ZA_PRIJAVU.has(kod) && zadnjaPoslanaRijec) {
-        dodajOdbijenuRijec(zadnjaPoslanaRijec);
-        if (jeIzazov) odbijenaRijecZaIzazov = zadnjaPoslanaRijec;
+      if (KODOVI_ODBIJENE_ZA_PRIJAVU.has(kod) && rijecZaLegacy) {
+        dodajOdbijenuRijec(rijecZaLegacy);
+        if (jeIzazov) odbijenaRijecZaIzazov = rijecZaLegacy;
       }
       zadnjaPoslanaRijec = null;
       // #156: kasni odbijen nakon gubitka poteza ne smije ponovno otvoriti fokus.
@@ -3193,8 +3364,21 @@
     };
     const naGresku = ({ poruka }: { poruka: string }) => {
       if (!jeAktualnaPartija() || !kontrolerSlanja.slanjeUTijeku()) return;
-      kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
-      prikaziGreskuPoteza(poruka);
+      const legacy = legacySmijeObradjivatiZahtjev({
+        zahtjev: kontrolerSlanja.dohvatiAktivni(),
+      });
+      if (legacy === 'preskoci_mobilni') return;
+      const aktivni = kontrolerSlanja.dohvatiAktivni();
+      if (aktivni) {
+        kontrolerSlanja.zavrsiZahtjev('odbijen', {
+          requestId: aktivni.requestId,
+          partijaId: aktivni.partijaId,
+        });
+      } else {
+        kontrolerSlanja.zavrsiZahtjev('odbijen', { partijaId });
+      }
+      // Tehnička greška — desktop poruka; nije mobilni jezični popup.
+      if (potvrdenMobilni !== true) prikaziGreskuPoteza(poruka);
     };
 
     socket.on('reakcija:nova', naReakciju);
@@ -3215,6 +3399,8 @@
 
     return () => {
       postaviStolReakcijeAktivne(false);
+      sakrijMobilnuGresku();
+      ocistiCekajuciRequestSync(partijaId ? { partijaId } : undefined);
       kontrolerSlanja.ocisti();
       if (reakcijeCooldownTimeoutId !== null) clearTimeout(reakcijeCooldownTimeoutId);
       socket.off('reakcija:nova', naReakciju);
@@ -3231,6 +3417,8 @@
 
   onDestroy(() => {
     if (odbijanjeGumbaTimeout) clearTimeout(odbijanjeGumbaTimeout);
+    sakrijMobilnuGresku();
+    ocistiCekajuciRequestSync();
     ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();
@@ -3749,6 +3937,17 @@
     class:mobilni-gameplay-host--aktivan={potvrdenMobilni === true}
     bind:this={mobilniGameplayHost}
   >
+  {#if potvrdenMobilni === true && mobilnaGreska}
+    <div class="mobilna-greska-slot" data-testid="mobilna-greska-slot">
+      <MobilnaGreskaPoteza
+        id="mobilna-greska-poteza-tekst"
+        tekst={mobilnaGreska.tekst}
+        startedAt={mobilnaGreska.startedAt}
+        expiresAt={mobilnaGreska.expiresAt}
+        sadaMs={mobilnaGreskaSadaMs}
+      />
+    </div>
+  {/if}
   {#if toastNagradeJeVidljiv(toastNagrade) && toastNagrade.sadrzaj}
     <div
       class="toast-nagrade-poteza"
@@ -4077,14 +4276,6 @@
           {@render karticaTrazenaSlovaDesktop()}
         </div>
         <div class="mobilni-unos-host" data-testid="mobilni-unos">
-          <!-- Rezervirani slot: sprječava skakanje unosa kad se pojavi greška (#191 / KT1). -->
-          <div class="mobilni-unos-greska" data-testid="mobilni-unos-greska">
-            {#if imaPorukuPoteza}
-              <div id="mobilni-unos-greska-tekst">
-                {@render porukaOdbijenogPoteza()}
-              </div>
-            {/if}
-          </div>
           <MobilniUnos
             bind:inputEl={unosInput}
             nastavak={unosNastavkaRijeci}
@@ -4097,11 +4288,11 @@
             mozePredati={mobilniMozePredati}
             {slanjeUTijeku}
             ariaInvalid={unosImaGresku}
-            ariaDescribedBy={imaPorukuPoteza ? 'mobilni-unos-greska-tekst' : undefined}
+            ariaDescribedBy={mobilnaGreska ? 'mobilna-greska-poteza-tekst' : undefined}
             partijaId={stanje.partijaId}
             turnToken={stanje.turnToken}
             onNastavak={(v) => {
-              unosNastavkaRijeci = v;
+              postaviNastavakRijeci(v);
             }}
             onPosalji={() => posaljiPotez()}
             onPredaj={() => posaljiNeZnam()}
@@ -5348,6 +5539,17 @@
       overflow-y: auto;
       overscroll-behavior: contain;
       padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    /* C04: stabilan gornji slot izvan kritičnih elemenata stola (avatar/timer/bubble). */
+    .mobilna-greska-slot {
+      flex: 0 0 auto;
+      order: -1;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 100%;
+      padding: max(8px, env(safe-area-inset-top, 0px)) 12px 6px;
+      pointer-events: none;
+      z-index: 5;
     }
     .mobilni-kontekst-rijec {
       display: block;

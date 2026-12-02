@@ -141,29 +141,43 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         });
       }).toBe(true);
 
-      // Odbijanje: zadrži riječ, pokaži greska slot, onemogući Pošalji (sticky).
+      // Odbijanje: korelirani ACK iz emit payloada + sticky (C04).
       await stranica.evaluate(async () => {
         const putanja = '/src/lib/socket.ts';
         const { dohvatiSocket } = await import(putanja);
         const socket = dohvatiSocket();
         const izvorno = socket.emit;
         socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
-          if (dogadaj === 'potez:rijec') return socket;
+          if (dogadaj === 'potez:rijec') {
+            const payload = argumenti[0] as {
+              partijaId: string;
+              requestId: string;
+              turnToken: string;
+            };
+            const ack = argumenti[argumenti.length - 1];
+            if (typeof ack === 'function') {
+              (ack as (e: Error | null, p?: unknown) => void)(null, {
+                partijaId: payload.partijaId,
+                requestId: payload.requestId,
+                turnToken: payload.turnToken,
+                ishod: 'odbijen',
+                kod: 'RIJEC_NE_POSTOJI',
+                poruka: 'šačćžđda ne postoji u našoj bazi.',
+              });
+            }
+            return socket;
+          }
           return izvorno.call(socket, dogadaj, ...argumenti);
         };
         (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
         socket.emit = izvorno;
-        dohvatiSocket().emitEvent([
-          'potez:odbijen',
-          { kod: 'RIJEC_NE_POSTOJI', poruka: 'Ta riječ ne postoji u rječniku.' },
-        ]);
       });
-      const greska = stranica.getByTestId('mobilni-unos-greska');
-      await expect(greska.locator('.poruka-poteza')).toBeVisible();
-      await expect(greska).toContainText('ne postoji');
+      const greska = stranica.getByTestId('mobilna-greska-poteza');
+      await expect(greska).toBeVisible();
+      await expect(greska).toContainText('Riječ ne postoji.');
       // #156/#191: odbijanje ne smije maknuti fokus (DOM; tipkovnica = ručni QA).
       await expect(unos).toBeFocused();
-      await expect(unos).toHaveAttribute('aria-describedby', 'mobilni-unos-greska-tekst');
+      await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
       await expect(unos).toHaveValue('šačćžđ');
       await expect(unos).toHaveAttribute('data-provjera', 'isti-input');
       await expect(posalji).toBeDisabled();
@@ -301,7 +315,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     const mobilniUnos = stranica.getByTestId('mobilni-unos');
     const unos = mobilniUnos.getByRole('textbox', { name: 'Dovrši riječ na DA' });
     const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji' });
-    const greska = stranica.getByTestId('mobilni-unos-greska');
+    const greska = stranica.getByTestId('mobilna-greska-poteza');
 
     await expect(unos).toBeVisible();
     await expect(unos).toBeFocused();
@@ -309,9 +323,8 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     // TODO(C04): mobilni header/timer vizualne tvrdnje — čeka C04/C05 layout.
     await expect(stranica.locator('.mobilni-zaglavlje')).toHaveCount(0);
     await expect(posalji).toBeEnabled();
-    // Slot je uvijek u DOM-u (rezervirana visina); poruka još nije.
-    await expect(greska).toBeVisible();
-    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
+    // C04: popup nije u DOM-u dok nema greške (bez rezerviranog slota iznad inputa).
+    await expect(greska).toHaveCount(0);
 
     const yUnosaPrije = (await unos.boundingBox())!.y;
 
@@ -322,24 +335,36 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       const socket = dohvatiSocket();
       const izvorno = socket.emit;
       socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
-        if (dogadaj === 'potez:rijec') return socket;
+        if (dogadaj === 'potez:rijec') {
+          const payload = argumenti[0] as {
+            partijaId: string;
+            requestId: string;
+            turnToken: string;
+          };
+          const ack = argumenti[argumenti.length - 1];
+          if (typeof ack === 'function') {
+            (ack as (e: Error | null, p?: unknown) => void)(null, {
+              partijaId: payload.partijaId,
+              requestId: payload.requestId,
+              turnToken: payload.turnToken,
+              ishod: 'odbijen',
+              kod: 'RIJEC_NE_POSTOJI',
+              poruka: 'davbj ne postoji u našoj bazi.',
+            });
+          }
+          return socket;
+        }
         return izvorno.call(socket, dogadaj, ...argumenti);
       };
       (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
       socket.emit = izvorno;
-      dohvatiSocket().emitEvent([
-        'potez:odbijen',
-        { kod: 'RIJEC_NE_POSTOJI', poruka: 'Ta riječ ne postoji u rječniku.' },
-      ]);
     });
 
-    // Vidljiva greška u greska slotu — ne sticky tekst na Pošalji ikoni.
-    // TODO(C04): konačni popup odbijene riječi; privremeno slot + role=alert.
-    await expect(greska.locator('.poruka-poteza')).toBeVisible();
-    await expect(greska).toContainText('davbj');
-    await expect(greska).toContainText('ne postoji');
+    // C04 popup — kratki jezični tekst; sticky i dalje onemogućuje Pošalji.
+    await expect(greska).toBeVisible();
+    await expect(greska).toContainText('Riječ ne postoji.');
     await expect(unos).toBeFocused();
-    await expect(unos).toHaveAttribute('aria-describedby', 'mobilni-unos-greska-tekst');
+    await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
     await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
     await expect(posalji).not.toHaveText(/Riječ ne postoji/);
     await expect(posalji).toBeDisabled();
@@ -379,11 +404,11 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       (el as HTMLInputElement).value = 'VBJ';
       el.dispatchEvent(new InputEvent('input', { bubbles: true }));
     });
-    await expect(greska.locator('.poruka-poteza')).toBeVisible();
+    await expect(greska).toBeVisible();
     await expect(posalji).toBeDisabled();
 
     await unos.fill('vb');
-    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
+    // C04: istek popupa nije uvjet za skidanje stickyja — nova riječ otključava Pošalji.
     await expect(posalji).toBeEnabled();
     await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
 
@@ -394,23 +419,43 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
         const socket = dohvatiSocket();
         const izvorno = socket.emit;
         socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
-          if (dogadaj === 'potez:rijec') return socket;
+          if (dogadaj === 'potez:rijec') {
+            const tijelo = argumenti[0] as {
+              partijaId: string;
+              requestId: string;
+              turnToken: string;
+            };
+            const ack = argumenti[argumenti.length - 1];
+            if (typeof ack === 'function') {
+              (ack as (e: Error | null, p?: unknown) => void)(null, {
+                partijaId: tijelo.partijaId,
+                requestId: tijelo.requestId,
+                turnToken: tijelo.turnToken,
+                ishod: 'odbijen',
+                kod: payload.kod,
+                poruka: payload.poruka,
+              });
+            }
+            // Legacy nakon ACK — mobilni path mora ignorirati duplikat.
+            queueMicrotask(() => {
+              dohvatiSocket().emitEvent(['potez:odbijen', payload]);
+            });
+            return socket;
+          }
           return izvorno.call(socket, dogadaj, ...argumenti);
         };
         (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
         socket.emit = izvorno;
-        dohvatiSocket().emitEvent(['potez:odbijen', payload]);
       }, odbijen);
     };
 
     // RIJEC_ISKORISTENA (točna riječ): greska slot + sticky disable.
     await unos.fill('xyz');
     await injektirajOdbijanje({ kod: 'RIJEC_ISKORISTENA', poruka: 'Ta riječ je već bila.' });
-    await expect(greska.locator('.poruka-poteza')).toBeVisible();
-    await expect(greska).toContainText('daxyz');
-    await expect(greska).toContainText('već bila');
+    await expect(greska).toBeVisible();
+    await expect(greska).toContainText('Riječ je već bila.');
     await expect(unos).toBeFocused();
-    await expect(unos).toHaveAttribute('aria-describedby', 'mobilni-unos-greska-tekst');
+    await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
     await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
     await expect(posalji).not.toHaveText(/Riječ već bila/);
     await expect(posalji).toBeDisabled();
@@ -441,7 +486,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     expect(pokusajiIskoristene).toBe(0);
 
     await unos.fill('xy');
-    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
+    await expect(greska).toHaveCount(0);
     await expect(posalji).toBeEnabled();
 
     // RIJEC_ISKORISTENA (povezani oblik): slot prikazuje oblik (kao desktop poruka).
@@ -452,7 +497,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       kod: 'RIJEC_ISKORISTENA',
       poruka: "Već je iskorišten oblik te riječi: 'dobar'.",
     });
-    await expect(greska.locator('.poruka-poteza')).toBeVisible();
+    await expect(greska).toBeVisible();
     await expect(greska).toContainText('dobar');
     await expect(unos).toBeFocused();
     await expect(posalji).toBeDisabled();
@@ -460,7 +505,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
 
     await unos.fill('an');
-    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
+    await expect(greska).toHaveCount(0);
     await expect(posalji).toBeEnabled();
     // Izmjena odbijenog unosa: fokus ostaje.
     await expect(unos).toBeFocused();
@@ -471,7 +516,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       kod: 'VLASTITO_IME',
       poruka: 'Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.',
     });
-    await expect(greska.locator('.poruka-poteza')).toBeVisible();
+    await expect(greska).toBeVisible();
     await expect(greska).toContainText('dazagreb');
     await expect(greska).toContainText('Osobna imena');
     await expect(unos).toBeFocused();
