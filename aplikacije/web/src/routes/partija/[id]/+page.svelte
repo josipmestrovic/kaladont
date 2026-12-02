@@ -5,7 +5,7 @@
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
-  import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
+  import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, primijeniE2EDogadaj, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
     akcijaNakonPregledaZavrsenePartije,
@@ -3437,6 +3437,33 @@
   const REAKCIJE_TEKST_PROSIRENE: Record<VrstaReakcije, string> = { ...REAKCIJE_TEKST, tuzan: 'Ne znam' };
 
   onMount(() => {
+    // Kuka mora pokazivati na proxy koji ova stranica crta, ne na drugi Vite chunk.
+    const e2eProzor = window as Window & {
+      __KALADONT_E2E_STANJE__?: typeof stanje;
+      __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+    };
+    e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
+    e2eProzor.__KALADONT_E2E_EMIT__ = (event, data) => {
+      primijeniE2EDogadaj(event, data);
+      if (event !== 'partija:stanje' || !data || typeof data !== 'object') return;
+      const snimka = data as {
+        partijaId?: string;
+        zadnjaRijec?: string | null;
+        zadnjaRijecVrsta?: string | null;
+        zadnjaRijecIgracId?: string | null;
+        trazenaSlova?: string | null;
+      };
+      if (!snimka.zadnjaRijec || (snimka.partijaId && snimka.partijaId !== partijaId)) return;
+      prikazanaRijec = {
+        id: -Date.now(),
+        redniBroj: 0,
+        igracId: snimka.zadnjaRijecIgracId ?? null,
+        vrsta: snimka.zadnjaRijecVrsta === 'sustav_rijec' ? 'sustav_rijec' : 'rijec',
+        rijec: snimka.zadnjaRijec,
+        trazenaSlova: snimka.trazenaSlova ?? null,
+        vrijeme: new Date().toISOString(),
+      };
+    };
     ucitajOdbijeneIzSpremnika(partijaId);
     ucitajPrihvaceneZaPrijavuIzSpremnika(partijaId);
     void ucitajPoteze(false);

@@ -597,6 +597,33 @@ function nadimakIgraca(igracId: string | null | undefined): string {
   return stanje.sjedala.find((s) => s.igracId === igracId)?.nadimak ?? 'Igrač';
 }
 
+/** Playwright: isti primijenitelj koji drži store stranice (ne drugi chunk). */
+export function primijeniE2EDogadaj(event: string, data: unknown): void {
+  if (event === 'dokaz:zatrazen') primijeniDokazZatrazen(data as DokazZatrazen);
+  if (event === 'partija:stanje') primijeniStanjePartije(data as StanjePartije);
+  if (event === 'partija:kraj') {
+    const p = data as import('zajednicko').KrajPartije;
+    stanje.partijaId = p.partijaId;
+    stanje.kraj = p;
+    stanje.kontekst = p.kontekst ?? stanje.kontekst;
+    stanje.partijaZavrsava = true;
+    stanje.statusSpremanja = 'rezultati_spremljeni';
+    stanje.zakljucaniPrikazRezultataOdIso = zakljucajPrikazRezultataDeadline(
+      stanje.zakljucaniPrikazRezultataOdIso,
+      p.prikazRezultataOdIso,
+    );
+    if (!stanje.zavrsniPrijelaz && p.prikazRezultataOdIso && p.plasmani?.length) {
+      stanje.zavrsniPrijelaz = {
+        partijaId: p.partijaId,
+        prikazRezultataOdIso: p.prikazRezultataOdIso,
+        plasmani: p.plasmani,
+      };
+    }
+    stanje.rezultatiPrikazaniPartijaId = p.partijaId;
+    oznaciPartijuZavrsenom(p.partijaId);
+  }
+}
+
 export function pokreniSlusateljeIgre(): void {
   if (pokrenuto) return;
   pokrenuto = true;
@@ -743,42 +770,13 @@ export function pokreniSlusateljeIgre(): void {
   socket.on('dokaz:zatrazen', primijeniDokazZatrazen);
 
   // HINT PR14/PR05 e2e: Playwright može injektirati dokaz / stanje / kraj bez pravog server eventa.
+  // Stranica partije prepisuje kuku svojim proxyjem kad se montira.
   if (typeof window !== 'undefined') {
-    const e2eEmit = (event: string, data: unknown) => {
-      if (event === 'dokaz:zatrazen') primijeniDokazZatrazen(data as DokazZatrazen);
-      if (event === 'partija:stanje') primijeniStanjePartije(data as StanjePartije);
-      if (event === 'partija:kraj') {
-        const p = data as import('zajednicko').KrajPartije;
-        stanje.partijaId = p.partijaId;
-        stanje.kraj = p;
-        stanje.kontekst = p.kontekst ?? stanje.kontekst;
-        stanje.partijaZavrsava = true;
-        stanje.statusSpremanja = 'rezultati_spremljeni';
-        stanje.zakljucaniPrikazRezultataOdIso = zakljucajPrikazRezultataDeadline(
-          stanje.zakljucaniPrikazRezultataOdIso,
-          p.prikazRezultataOdIso,
-        );
-        if (!stanje.zavrsniPrijelaz && p.prikazRezultataOdIso && p.plasmani?.length) {
-          stanje.zavrsniPrijelaz = {
-            partijaId: p.partijaId,
-            prikazRezultataOdIso: p.prikazRezultataOdIso,
-            plasmani: p.plasmani,
-          };
-        }
-        // E2E: odmah otkrij konačni ekran (nema čekanja na interval ako rok nije u payloadu).
-        stanje.rezultatiPrikazaniPartijaId = p.partijaId;
-        oznaciPartijuZavrsenom(p.partijaId);
-        if (p.kontekst === 'izazov' && p.izazovSettlement) {
-          /* terminal može doći posebnim partija:stanje emitom */
-        }
-      }
-    };
     const e2eProzor = window as unknown as {
-      __KALADONT_E2E_EMIT__?: typeof e2eEmit;
+      __KALADONT_E2E_EMIT__?: typeof primijeniE2EDogadaj;
       __KALADONT_E2E_STANJE__?: typeof stanje;
     };
-    // Isti modul koji sluša socket — dinamički import u Playwrightu zna biti druga instanca.
-    e2eProzor.__KALADONT_E2E_EMIT__ = e2eEmit;
+    e2eProzor.__KALADONT_E2E_EMIT__ = primijeniE2EDogadaj;
     e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
     window.addEventListener('kaladont:dokaz-zatrazen', ((ev: CustomEvent<DokazZatrazen>) => {
       primijeniDokazZatrazen(ev.detail);
