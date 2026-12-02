@@ -172,7 +172,13 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
   let stickyKod: StickyKod = null;
   let stickyRijec: string | null = null;
   let iskoristeniOblik: string | null = null;
-  if (!arhivirani && jezična && rijec && istiPotez) {
+  if (
+    !arhivirani &&
+    jezična &&
+    rijec &&
+    istiPotez &&
+    ulaz.terminalnoStanje !== true
+  ) {
     if (kod === 'RIJEC_NE_POSTOJI') {
       stickyKod = 'ne_postoji';
       stickyRijec = rijec;
@@ -205,17 +211,19 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
       })
     : null;
 
-  const desktopJezična =
-    !arhivirani && z.putanja === 'desktop' && jezična && istaPartija;
-
-  const desktopTehnicka =
+  // Desktop UX (jezični + tehnički) dijeli turnToken zaštitu sa stickyjem —
+  // zakašnjeli ACK starog poteza ne smije postaviti grešku / vratiti fokus novog ili terminalnog stanja.
+  const desktopUxDozvoljen =
     !arhivirani &&
     z.putanja === 'desktop' &&
-    !jezična &&
     istaPartija &&
-    Boolean(poruka)
-      ? poruka
-      : null;
+    (ulaz.aktualniTurnToken?.trim() || null) === z.turnToken &&
+    ulaz.terminalnoStanje !== true;
+
+  const desktopJezična = desktopUxDozvoljen && jezična;
+
+  const desktopTehnicka =
+    desktopUxDozvoljen && !jezična && Boolean(poruka) ? poruka : null;
 
   return {
     prihvati: true,

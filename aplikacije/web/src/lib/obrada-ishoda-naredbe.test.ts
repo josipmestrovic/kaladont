@@ -167,6 +167,64 @@ describe('odlukaObradePotvrdeNaredbe', () => {
     expect(odluka.prikaziMobilniPopup).toBe(false);
   });
 
+  it('C04 FIX: zakašnjeli desktop ACK starog poteza bez UX fallbacka', () => {
+    const jezična = odlukaObradePotvrdeNaredbe({
+      potvrda: {
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-stari',
+        ishod: 'odbijen',
+        kod: 'KRIVA_SLOVA',
+        poruka: 'Kriva slova.',
+      },
+      zahtjev: zahtjev({ putanja: 'desktop', turnToken: 'tok-stari', rijec: 'xx' }),
+      ...baza,
+      aktualniTurnToken: 'tok-novi',
+      potvrdenMobilni: false,
+    });
+    expect(jezična.prihvati).toBe(true);
+    expect(jezična.razrijesiTransport).toBe(true);
+    expect(jezična.desktopJezičnaObrada).toBe(false);
+    expect(jezična.desktopTehnickaPoruka).toBeNull();
+    expect(jezična.stickyKod).toBeNull();
+
+    const tehnicka = odlukaObradePotvrdeNaredbe({
+      potvrda: {
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-stari',
+        ishod: 'odbijen',
+        kod: 'NIJE_TVOJ_POTEZ',
+        poruka: 'Nisi na potezu.',
+      },
+      zahtjev: zahtjev({ putanja: 'desktop', turnToken: 'tok-stari' }),
+      ...baza,
+      aktualniTurnToken: 'tok-novi',
+      potvrdenMobilni: false,
+    });
+    expect(tehnicka.desktopTehnickaPoruka).toBeNull();
+  });
+
+  it('C04 FIX: desktop ACK u terminalnom stanju bez UX fallbacka', () => {
+    const odluka = odlukaObradePotvrdeNaredbe({
+      potvrda: {
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-1',
+        ishod: 'odbijen',
+        kod: 'VLASTITO_IME',
+        poruka: 'x',
+      },
+      zahtjev: zahtjev({ putanja: 'desktop' }),
+      ...baza,
+      potvrdenMobilni: false,
+      terminalnoStanje: true,
+    });
+    expect(odluka.prihvati).toBe(true);
+    expect(odluka.desktopJezičnaObrada).toBe(false);
+    expect(odluka.desktopTehnickaPoruka).toBeNull();
+  });
+
   it('C04 FIX: desktop jezične poruke ostaju preko ACK-a', () => {
     for (const [kod, poruka] of [
       ['RIJEC_NE_POSTOJI', 'ne postoji'],

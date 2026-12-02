@@ -5515,7 +5515,11 @@
       overscroll-behavior: contain;
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
-    /* C04 FIX: kompaktan rezervirani slot (~kratka poruka) — dulja poruka smije narasti. */
+    /*
+     * C04 FIX: kompaktan rezervirani slot.
+     * Dulja poruka scrolla unutar popupa (max-height na MobilnaGreskaPoteza);
+     * unos ostaje sticky na dnu hosta unutar VV — bez velikog praznog prostora.
+     */
     .mobilna-greska-slot {
       flex: 0 0 auto;
       order: -1;
@@ -5523,13 +5527,16 @@
       width: 100%;
       max-width: 100%;
       min-height: 2.75rem;
+      max-height: 5.25rem;
       padding: max(4px, env(safe-area-inset-top, 0px)) 10px 2px;
       pointer-events: none;
       z-index: 5;
+      overflow: hidden;
     }
     .mobilna-greska-slot--prazan {
       /* Ista min-visina kao kratka greška — pojava/nestanak ne pomiču input. */
       min-height: 2.75rem;
+      max-height: 2.75rem;
     }
     .mobilni-kontekst-rijec {
       display: block;

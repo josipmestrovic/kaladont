@@ -526,6 +526,129 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(posalji).toBeEnabled();
     expect(await greska.boundingBox()).toBeTruthy();
     expect((await greska.boundingBox())!.height).toBeGreaterThan(8);
+
+    // 22 slova ukupno (prefiks „da” + 20) + dulja poruka o obliku: popup i gumbi u VV.
+    await unos.fill('abcdefghijklmnopqrst'); // 20 znakova nastavka
+    expect((await unos.inputValue()).length).toBe(20);
+    await injektirajOdbijanje({
+      kod: 'RIJEC_ISKORISTENA',
+      poruka: "Već je iskorišten oblik te riječi: 'prekombiniranioblikriječi'.",
+    });
+    await expect(greska).toBeVisible();
+    await expect(greska).toContainText('prekombiniranioblikriječi');
+    const xGumb = mobilniUnos.getByRole('button', { name: 'Ne znam' });
+    await expect(posalji).toBeVisible();
+    await expect(xGumb).toBeVisible();
+    const unutarViewporta = await stranica.evaluate(() => {
+      const host = document.querySelector('.mobilni-gameplay-host--aktivan') as HTMLElement | null;
+      const unosEl = document.querySelector('[data-testid="mobilni-unos"]') as HTMLElement | null;
+      const enter = document.querySelector(
+        '[data-testid="mobilni-unos"] button[aria-label="Pošalji"]',
+      ) as HTMLElement | null;
+      const x = document.querySelector(
+        '[data-testid="mobilni-unos"] button[aria-label="Ne znam"]',
+      ) as HTMLElement | null;
+      if (!host || !unosEl || !enter || !x) return false;
+      const vv = window.visualViewport;
+      const vvBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const hostBox = host.getBoundingClientRect();
+      const unosBox = unosEl.getBoundingClientRect();
+      const enterBox = enter.getBoundingClientRect();
+      const xBox = x.getBoundingClientRect();
+      const unutar = (b: DOMRect) =>
+        b.top >= hostBox.top - 2 &&
+        b.bottom <= Math.min(hostBox.bottom, vvBottom) + 2;
+      return unutar(unosBox) && unutar(enterBox) && unutar(xBox);
+    });
+    expect(unutarViewporta).toBe(true);
+
+    // Nova greška zamjenjuje staru i resetira 4s; duplikat ACK ne resetira.
+    await unos.fill('aaa');
+    const expiresPrva = await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      const izvorno = socket.emit;
+      let expires = 0;
+      socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
+        if (dogadaj === 'potez:rijec') {
+          const tijelo = argumenti[0] as {
+            partijaId: string;
+            requestId: string;
+            turnToken: string;
+          };
+          const ack = argumenti[argumenti.length - 1];
+          if (typeof ack === 'function') {
+            const potvrda = {
+              partijaId: tijelo.partijaId,
+              requestId: tijelo.requestId,
+              turnToken: tijelo.turnToken,
+              ishod: 'odbijen' as const,
+              kod: 'RIJEC_NE_POSTOJI',
+              poruka: 'daaaa ne postoji',
+            };
+            (ack as (e: Error | null, p?: unknown) => void)(null, potvrda);
+            // Duplikat istog ACK-a odmah nakon — ne smije resetirati trajanje.
+            (ack as (e: Error | null, p?: unknown) => void)(null, potvrda);
+          }
+          return socket;
+        }
+        return izvorno.call(socket, dogadaj, ...argumenti);
+      };
+      (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
+      socket.emit = izvorno;
+      const el = document.querySelector('[data-testid="mobilna-greska-poteza"]');
+      expires = Number(el?.getAttribute('data-expires-at') ?? 0);
+      return expires;
+    });
+    await expect(greska).toContainText('Riječ ne postoji.');
+    expect(expiresPrva).toBeGreaterThan(0);
+    const expiresNakonDuplikata = Number(
+      await greska.getAttribute('data-expires-at'),
+    );
+    expect(expiresNakonDuplikata).toBe(expiresPrva);
+
+    // Promjena inputa ne uklanja popup prije isteka.
+    await unos.fill('aaab');
+    await expect(greska).toBeVisible();
+    await expect(greska).toContainText('Riječ ne postoji.');
+
+    // Nova druga greška resetira expires.
+    await unos.fill('bbb');
+    await injektirajOdbijanje({
+      kod: 'RIJEC_ISKORISTENA',
+      poruka: 'Ta riječ je već bila.',
+    });
+    await expect(greska).toContainText('Riječ je već bila.');
+    const expiresDruga = Number(await greska.getAttribute('data-expires-at'));
+    expect(expiresDruga).toBeGreaterThan(expiresPrva);
+
+    // Istek popupa ne uklanja sticky.
+    await expect(greska).toHaveCount(0, { timeout: 5_500 });
+    await expect(posalji).toBeDisabled();
+    await expect(unos).toHaveAttribute('aria-invalid', 'true');
+
+    // Reconnect: Enter/X vidljivo disabled; nakon oporavka opet dostupni.
+    await unos.fill('ccc');
+    await expect(posalji).toBeEnabled();
+    await stranica.evaluate(async () => {
+      const { postaviStanjeVeze, postaviSpremnostPartije } = await import(
+        '/src/lib/stanje-veze.svelte.ts'
+      );
+      postaviStanjeVeze('ponovno_spajanje');
+      postaviSpremnostPartije('sinkronizacija');
+    });
+    await expect(posalji).toBeDisabled();
+    await expect(xGumb).toBeDisabled();
+    await stranica.evaluate(async () => {
+      const { postaviStanjeVeze, postaviSpremnostPartije } = await import(
+        '/src/lib/stanje-veze.svelte.ts'
+      );
+      postaviStanjeVeze('spremno');
+      postaviSpremnostPartije('spremna');
+    });
+    await expect(posalji).toBeEnabled();
+    await expect(xGumb).toBeEnabled();
   } finally {
     await zatvoriIgrace(igraci);
   }
@@ -581,6 +704,62 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     const posalji = stranica.locator('.posalji-gumb');
     await expect(unos).toBeVisible();
     await expect(stranica.locator('.zona-poteza')).not.toHaveClass(/mobilni-potez/);
+
+    // Desktop unos nakon value= (ne bind:value): pisanje, brisanje, case, kursor, Enter, Pošalji.
+    await unos.click();
+    await unos.pressSequentially('AbC');
+    await expect(unos).toHaveValue('abc');
+    expect(await unos.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(3);
+    await unos.press('Backspace');
+    await expect(unos).toHaveValue('ab');
+    await unos.evaluate((el) => {
+      (el as HTMLInputElement).value = 'AB';
+      el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+    await expect(unos).toHaveValue('ab');
+    const emitPut = await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      let broj = 0;
+      const izvorno = socket.emit;
+      const stub = (dogadaj: string, ...argumenti: unknown[]) => {
+        if (dogadaj === 'potez:rijec') {
+          broj += 1;
+          const tijelo = argumenti[0] as {
+            partijaId: string;
+            requestId: string;
+            turnToken: string;
+          };
+          const ack = argumenti[argumenti.length - 1];
+          if (typeof ack === 'function') {
+            (ack as (e: Error | null, p?: unknown) => void)(null, {
+              partijaId: tijelo.partijaId,
+              requestId: tijelo.requestId,
+              turnToken: tijelo.turnToken,
+              ishod: 'odbijen',
+              kod: 'PREKRATKA_RIJEC',
+              poruka: 'Premalo slova.',
+            });
+          }
+          return socket;
+        }
+        return izvorno.call(socket, dogadaj, ...argumenti);
+      };
+      socket.emit = stub;
+      (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+      const nakonEnter = broj;
+      (
+        document.querySelector('.posalji-gumb') as HTMLButtonElement
+      ).click();
+      const nakonGumb = broj;
+      socket.emit = izvorno;
+      return { nakonEnter, nakonGumb, vrijednost: (document.querySelector('.zona-poteza input') as HTMLInputElement).value };
+    });
+    expect(emitPut.nakonEnter).toBe(1);
+    // Sticky/disabled nakon Enter odbijanja — gumb možda ne šalje; vrijednost očuvana.
+    expect(emitPut.vrijednost).toBe('ab');
+    await expect(unos).toHaveValue('ab');
 
     await unos.fill('vbj');
     await stranica.evaluate(async () => {

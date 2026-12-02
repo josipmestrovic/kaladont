@@ -32,6 +32,8 @@
   role="status"
   aria-live="polite"
   data-testid="mobilna-greska-poteza"
+  data-started-at={startedAt}
+  data-expires-at={expiresAt}
 >
   <p class="mobilna-greska-poteza__tekst">{tekst}</p>
   <div class="mobilna-greska-poteza__traka" aria-hidden="true">
@@ -47,17 +49,21 @@
     box-sizing: border-box;
     width: 100%;
     max-width: 100%;
+    max-height: 4.75rem;
     pointer-events: none;
     padding: 6px 12px 5px;
     border-radius: 8px;
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     border: 1px solid var(--boja-rub);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .mobilna-greska-poteza__tekst {
     margin: 0;
-    font-size: 16px;
+    font-size: 18px;
     line-height: 1.3;
     font-weight: 600;
     color: var(--boja-tekst-naslov);
