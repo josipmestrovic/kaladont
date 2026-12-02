@@ -199,7 +199,11 @@
       isComposing: false,
     });
     odbaciRep = odluka.zadrziOdbacivanje;
-    if (odluka.ocistiResidual) residual = null;
+    if (odluka.ocistiResidual) {
+      residual = null;
+      // Prihvaćeni unos nakon residuala ne smije ostaviti zastarjelu submit blokadu.
+      blokirajSljedeciSubmit = false;
+    }
     if (!odluka.primijeni) {
       if (el.value !== nastavak) el.value = nastavak;
       return;

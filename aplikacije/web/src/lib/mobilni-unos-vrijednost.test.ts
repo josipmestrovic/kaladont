@@ -8,6 +8,7 @@ import {
   odlukaBeforeInputNakonOdbaceneIme,
   odlukaInputZaImeEnterZastavicu,
   odlukaKeyupZaImeEnter,
+  odlukaPouzdanogGestaZaImeReset,
   odlukaSlanjaNakonIme,
   odlukaUlazaNakonImeSesije,
   prihvatiIzmjenuNastavka,
@@ -157,7 +158,7 @@ describe('IME sesija A→B residual', () => {
     ).toEqual({ primijeni: true, zadrziOdbacivanje: false, ocistiResidual: true });
   });
 
-  it('C03: beforeinput ne skida residual; skida IME-Enter na non-compose', () => {
+  it('KT1: beforeinput ne skida IME-Enter (commit sekvenca)', () => {
     expect(
       odlukaBeforeInputNakonOdbaceneIme({
         mozeUrediti: false,
@@ -165,7 +166,7 @@ describe('IME sesija A→B residual', () => {
         zadnjiEnterBioImePotvrda: true,
         isComposing: false,
       }),
-    ).toEqual({ preventDefault: true, skiniImeEnter: true });
+    ).toEqual({ preventDefault: true, skiniImeEnter: false });
   });
 });
 
@@ -239,26 +240,48 @@ describe('IME Enter / gumb', () => {
 });
 
 describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
-  it('C03 FIX (a): IME Enter bez submita → tipkanje → Enter šalje', () => {
+  it('KT1: IME Enter → compositionend → non-compose input → implicitni submit blokiran', () => {
     let zadnjiEnterBioImePotvrda = false;
-    // keydown IME Enter
+    let blokirajSljedeciSubmit = false;
     expect(jeImePotvrdaEnter({ isComposing: true, key: 'Enter' })).toBe(true);
     zadnjiEnterBioImePotvrda = true;
-    // nema submita; keyup skida
-    expect(
-      odlukaKeyupZaImeEnter({ key: 'Enter', zadnjiEnterBioImePotvrda }),
-    ).toEqual({ skiniImeEnter: true });
-    zadnjiEnterBioImePotvrda = false;
-    // Unidentified tipkanje + input također skida (ako keyup nije došao)
-    zadnjiEnterBioImePotvrda = true;
+    // compositionend (valjana) — flag ostaje
     expect(
       odlukaInputZaImeEnterZastavicu({
         zadnjiEnterBioImePotvrda: true,
         isComposing: false,
       }),
+    ).toEqual({ skiniImeEnter: false });
+    expect(
+      odlukaBeforeInputNakonOdbaceneIme({
+        mozeUrediti: true,
+        cancelable: true,
+        zadnjiEnterBioImePotvrda: true,
+        isComposing: false,
+      }).skiniImeEnter,
+    ).toBe(false);
+    // implicitni form submit u istom pritisku
+    const submit = odlukaSlanjaNakonIme({
+      mozePoslati: true,
+      imeUTijeku: false,
+      blokirajSljedeciSubmit,
+      zadnjiEnterBioImePotvrda,
+      izricitaAktivacijaGumba: false,
+    });
+    expect(submit).toEqual({
+      posalji: false,
+      potrosiBlokadu: false,
+      potrosiImeEnter: true,
+    });
+    zadnjiEnterBioImePotvrda = false;
+  });
+
+  it('KT1: IME Enter bez submita → keyup → legitimni Enter šalje', () => {
+    let zadnjiEnterBioImePotvrda = true;
+    expect(
+      odlukaKeyupZaImeEnter({ key: 'Enter', zadnjiEnterBioImePotvrda }),
     ).toEqual({ skiniImeEnter: true });
     zadnjiEnterBioImePotvrda = false;
-    // legitimni Enter
     expect(
       odlukaSlanjaNakonIme({
         mozePoslati: true,
@@ -268,6 +291,92 @@ describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
         izricitaAktivacijaGumba: false,
       }).posalji,
     ).toBe(true);
+  });
+
+  it('KT1: IME Enter bez keyupa → pouzdani gest skida → Enter šalje', () => {
+    let zadnjiEnterBioImePotvrda = true;
+    // input commit ne skida
+    expect(
+      odlukaInputZaImeEnterZastavicu({
+        zadnjiEnterBioImePotvrda: true,
+        isComposing: false,
+      }).skiniImeEnter,
+    ).toBe(false);
+    // pointerdown / tipka
+    const gest = odlukaPouzdanogGestaZaImeReset({
+      odbaciRep: false,
+      blokirajSljedeciSubmit: false,
+      zadnjiEnterBioImePotvrda: true,
+    });
+    expect(gest.skiniImeEnter).toBe(true);
+    zadnjiEnterBioImePotvrda = false;
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: false,
+        zadnjiEnterBioImePotvrda,
+        izricitaAktivacijaGumba: false,
+      }).posalji,
+    ).toBe(true);
+  });
+
+  it('KT1: zastarjela kompozicija A→B → legitimni insertText → prvi submit šalje', () => {
+    let blokirajSljedeciSubmit = true;
+    const ulaz = odlukaUlazaNakonImeSesije({
+      imeUTijeku: false,
+      odbaciRep: true,
+      mozeUrediti: true,
+      kandidat: 'nova',
+      residual: { sesijaId: 1, vrijednost: 'stara' },
+      inputType: 'insertText',
+    });
+    expect(ulaz.primijeni).toBe(true);
+    expect(ulaz.ocistiResidual).toBe(true);
+    // MobilniUnos skida blokadu uz ocistiResidual
+    if (ulaz.ocistiResidual) blokirajSljedeciSubmit = false;
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: false,
+      }).posalji,
+    ).toBe(true);
+  });
+
+  it('KT1: izričiti klik Enter gumba šalje i čisti IME flagove', () => {
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: true,
+        zadnjiEnterBioImePotvrda: true,
+        izricitaAktivacijaGumba: true,
+      }),
+    ).toEqual({ posalji: true, potrosiBlokadu: true, potrosiImeEnter: true });
+  });
+
+  it('KT1: modal (mozePoslati=false) ne šalje ni gumbom ni Enterom', () => {
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: false,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: false,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: true,
+      }).posalji,
+    ).toBe(false);
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: false,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: false,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: false,
+      }).posalji,
+    ).toBe(false);
   });
 
   it('C03 FIX (b): keydown 229 Enter bez kompozicije → submit šalje', () => {
@@ -283,19 +392,6 @@ describe('sekvenca: IME Enter lifecycle (isti pritisak)', () => {
         izricitaAktivacijaGumba: false,
       }).posalji,
     ).toBe(true);
-  });
-
-  it('C03 FIX (c): IME Enter sa submitom u istom pritisku se ne šalje', () => {
-    const zadnjiEnterBioImePotvrda = true; // još nije keyup
-    expect(
-      odlukaSlanjaNakonIme({
-        mozePoslati: true,
-        imeUTijeku: false,
-        blokirajSljedeciSubmit: false,
-        zadnjiEnterBioImePotvrda,
-        izricitaAktivacijaGumba: false,
-      }),
-    ).toEqual({ posalji: false, potrosiBlokadu: false, potrosiImeEnter: true });
   });
 });
 

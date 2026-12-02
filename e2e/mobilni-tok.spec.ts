@@ -39,7 +39,9 @@ for (const brojSjedala of [2, 3, 4, 8]) {
           naPotezuId: stanje.mojIgracId, jePrivatna: broj === 8, sustavBiraRijec: false,
           zadnjaRijec: 'prepoznavanje', zadnjaRijecIgracId: 'protivnik-1', zadnjaRijecVrsta: 'rijec',
           trazenaSlova: 'ča',
-          istekPotezaIso: new Date(Date.now() + 30_000).toISOString(),
+          // Bez tajmera → X predaje vidljiv na MobilniUnosu.
+          trajanjePotezaSek: 0,
+          istekPotezaIso: '',
           eliminacije: [],
           statusSpremanja: 'nije_zavrsena',
           fazaPocetka: null,
@@ -47,26 +49,39 @@ for (const brojSjedala of [2, 3, 4, 8]) {
           verzijaStanja: lokalna + 1,
         }]);
       }, brojSjedala);
-      const unos = stranica.getByRole('textbox', { name: 'Dovrši riječ na ČA' });
+
+      const host = stranica.locator('.mobilni-gameplay-host--aktivan');
+      const mobilniUnos = stranica.getByTestId('mobilni-unos');
+      const unos = mobilniUnos.getByRole('textbox', { name: 'Dovrši riječ na ČA' });
+      const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji' });
+
+      await expect(host).toBeVisible();
+      await expect(mobilniUnos).toBeVisible();
       await expect(unos).toBeVisible();
-      // Autofokus uvijek: tipkovnički overlay se otvara čim igrač dođe na red.
+      // Jedan početni programski fokus po partiji je OK; nema mobilni-potez overlaya.
       await expect(unos).toBeFocused();
-      await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
+      await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
       await expect(stranica.getByTestId('postavka-autofokus-poteza')).toHaveCount(0);
-      await expect(unos).toHaveCSS('font-size', '18px');
       await expect(unos).toHaveAttribute('autocapitalize', 'none');
-      await expect(unos).toHaveAttribute('autocorrect', 'off');
+      await expect(posalji).toBeVisible();
+
       await unos.fill('ŠAČĆŽĐ');
       await expect(unos).toHaveValue('šačćžđ');
+      // IME: compositionstart obavezan za MobilniUnos (inače compositionend odbaci residual).
       await unos.evaluate((element) => {
+        element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
         element.value = 'Ž';
         element.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
       });
       await expect(unos).toHaveValue('Ž');
-      await unos.evaluate((element) => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
+      await unos.evaluate((element) => {
+        element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'Ž' }));
+      });
       await expect(unos).toHaveValue('ž');
       await unos.fill('ŠAČĆŽĐ');
       await unos.evaluate((element) => { element.dataset.provjera = 'isti-input'; element.setSelectionRange(2, 2); });
+
+      // VV → CSS var(--mg-usable-height) na hostu; Enter ostaje unutar hosta.
       for (const geometrija of [{ height: 320, offsetTop: 0 }, { height: 260, offsetTop: 75 }, { height: 420, offsetTop: 15 }]) {
         await stranica.evaluate((dimenzije) => {
           Object.assign(window.visualViewport!, { ...dimenzije, width: innerWidth, scale: 1 });
@@ -74,32 +89,37 @@ for (const brojSjedala of [2, 3, 4, 8]) {
           window.visualViewport!.dispatchEvent(new Event('scroll'));
         }, geometrija);
         await expect.poll(async () => {
-          const forma = stranica.locator('.zona-poteza');
-          const pravokutnik = await forma.boundingBox();
-          if (pravokutnik === null) return false;
-          const unutar =
-            pravokutnik.y >= geometrija.offsetTop &&
-            pravokutnik.y + pravokutnik.height <= geometrija.offsetTop + geometrija.height - 7;
-          // Puni pokrov: visina forme ≈ vidljivi viewport − 16 px umetka.
-          const pokriva = Math.abs(pravokutnik.height - (geometrija.height - 16)) <= 2;
-          if (!unutar || !pokriva) return false;
-          // Unos + Pošalji moraju biti u overlayu; ostalo smije scrollati (overflow-y) u uskom VV.
-          const [unosBox, posaljiBox] = await Promise.all([
-            unos.boundingBox(),
-            stranica.locator('.posalji-gumb').boundingBox(),
-          ]);
-          if (!unosBox || !posaljiBox) return false;
-          const unutarForme = (b: { x: number; y: number; width: number; height: number }) =>
-            b.y >= pravokutnik.y - 2 &&
-            b.y + b.height <= pravokutnik.y + pravokutnik.height + 2 &&
-            b.x >= pravokutnik.x - 2 &&
-            b.x + b.width <= pravokutnik.x + pravokutnik.width + 2;
-          return unutarForme(unosBox) && unutarForme(posaljiBox);
+          return stranica.evaluate((g) => {
+            const el = document.querySelector('.mobilni-gameplay-host--aktivan') as HTMLElement | null;
+            if (!el) return false;
+            const usable = parseFloat(el.style.getPropertyValue('--mg-usable-height'));
+            const offset = parseFloat(el.style.getPropertyValue('--mg-vv-offset-top'));
+            if (!Number.isFinite(usable) || !Number.isFinite(offset)) return false;
+            const hostTop = el.getBoundingClientRect().top;
+            const ocekivano = Math.max(0, g.offsetTop + g.height - hostTop);
+            return Math.abs(usable - ocekivano) <= 2 && Math.abs(offset - g.offsetTop) <= 1;
+          }, geometrija);
         }).toBe(true);
+        const [hostBox, unosBox, posaljiBox] = await Promise.all([
+          host.boundingBox(),
+          unos.boundingBox(),
+          posalji.boundingBox(),
+        ]);
+        expect(hostBox).toBeTruthy();
+        expect(unosBox).toBeTruthy();
+        expect(posaljiBox).toBeTruthy();
+        const unutarHosta = (b: { x: number; y: number; width: number; height: number }) =>
+          b.y >= hostBox!.y - 2 &&
+          b.y + b.height <= hostBox!.y + hostBox!.height + 2 &&
+          b.x >= hostBox!.x - 2 &&
+          b.x + b.width <= hostBox!.x + hostBox!.width + 2;
+        expect(unutarHosta(unosBox!)).toBe(true);
+        expect(unutarHosta(posaljiBox!)).toBe(true);
         await expect(unos).toHaveAttribute('data-provjera', 'isti-input');
         expect(await unos.evaluate((element) => element.selectionStart)).toBe(2);
       }
-      // Odgođeni VV resize nakon nestabilnog prvog layouta i dalje prati geometriju.
+
+      // Odgođeni VV resize i dalje osvježava CSS varijable.
       await stranica.evaluate(async () => {
         Object.assign(window.visualViewport!, { height: 390, width: innerWidth, offsetTop: 20, offsetLeft: 0 });
         await new Promise((r) => setTimeout(r, 120));
@@ -107,74 +127,85 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         window.visualViewport!.dispatchEvent(new Event('scroll'));
       });
       await expect.poll(async () => {
-        const pravokutnik = await stranica.locator('.zona-poteza').boundingBox();
-        if (pravokutnik === null) return false;
-        return (
-          Math.abs(pravokutnik.height - (390 - 16)) <= 2 &&
-          pravokutnik.y >= 20 &&
-          Boolean(await unos.boundingBox()) &&
-          Boolean(await stranica.locator('.posalji-gumb').boundingBox())
-        );
+        return stranica.evaluate(() => {
+          const el = document.querySelector('.mobilni-gameplay-host--aktivan') as HTMLElement | null;
+          if (!el) return false;
+          const usable = parseFloat(el.style.getPropertyValue('--mg-usable-height'));
+          const offset = parseFloat(el.style.getPropertyValue('--mg-vv-offset-top'));
+          const hostTop = el.getBoundingClientRect().top;
+          const ocekivano = Math.max(0, 20 + 390 - hostTop);
+          return Math.abs(usable - ocekivano) <= 2 && Math.abs(offset - 20) <= 1;
+        });
       }).toBe(true);
+
+      // Odbijanje: zadrži riječ, pokaži greska slot, onemogući Pošalji (sticky).
       await stranica.evaluate(async () => {
         const putanja = '/src/lib/socket.ts';
         const { dohvatiSocket } = await import(putanja);
-        dohvatiSocket().emitEvent(['potez:odbijen', { kod: 'RIJEC_NE_POSTOJI', poruka: 'Ta riječ ne postoji u rječniku.' }]);
+        const socket = dohvatiSocket();
+        const izvorno = socket.emit;
+        socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
+          if (dogadaj === 'potez:rijec') return socket;
+          return izvorno.call(socket, dogadaj, ...argumenti);
+        };
+        (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
+        socket.emit = izvorno;
+        dohvatiSocket().emitEvent([
+          'potez:odbijen',
+          { kod: 'RIJEC_NE_POSTOJI', poruka: 'Ta riječ ne postoji u rječniku.' },
+        ]);
       });
-      // #156: odbijena riječ ne zatvara mobilni fokus dok je igrač i dalje na potezu.
-      await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
-      await expect(unos).toBeFocused();
-      await expect(unos).toHaveAttribute('data-provjera', 'isti-input');
+      const greska = stranica.getByTestId('mobilni-unos-greska');
+      await expect(greska.locator('.poruka-poteza')).toBeVisible();
+      await expect(greska).toContainText('ne postoji');
       await expect(unos).toHaveValue('šačćžđ');
-      const oblak = stranica.locator('.rijec-oblak');
-      const sirine = await oblak.evaluate((element) => ({ oblak: element.getBoundingClientRect().width, roditelj: element.parentElement!.getBoundingClientRect().width }));
-      expect(sirine.oblak).toBeLessThanOrEqual(sirine.roditelj + 1);
-      await expect(oblak).toHaveText('prepoznavanje');
-      // prilagodiOblak: mobitel baza 22px, stisni do 12 za duge riječi.
-      expect(await oblak.evaluate((element) => {
-        const px = parseFloat(getComputedStyle(element).fontSize);
-        return px >= 12 && px <= 22;
-      })).toBe(true);
-       await stranica.evaluate(async () => {
-         const putanja = '/src/lib/stanje-igre.svelte.ts';
-         const { dohvatiStanjeIgre } = await import(putanja);
-         dohvatiStanjeIgre().zadnjaRijec = 'mir';
-       });
-       await expect(oblak).toHaveText('mir');
-      await expect(oblak).toHaveCSS('font-size', '22px');
-       expect(await oblak.evaluate((element) => element.getBoundingClientRect().width < element.parentElement!.clientWidth / 2)).toBe(true);
-       const dugaRijec = 'č'.repeat(31);
-       await stranica.evaluate(async (rijec) => {
-         const putanja = '/src/lib/stanje-igre.svelte.ts';
-         const { dohvatiStanjeIgre } = await import(putanja);
-         dohvatiStanjeIgre().zadnjaRijec = rijec;
-       }, dugaRijec);
-       await expect(oblak).toHaveText(dugaRijec);
-       await expect(oblak).toHaveCSS('font-size', '12px');
-       // Troboj (3 sjedala) sužava bijelu zonu — malo širi budžet širine/visine.
-       expect(await oblak.evaluate((element, broj) => {
-         const stil = getComputedStyle(element);
-         const lineHeight = parseFloat(stil.lineHeight);
-         const faktor = broj === 3 ? 2.8 : 2;
-         const budzet = Number.isFinite(lineHeight)
-           ? lineHeight * faktor + 8
-           : parseFloat(stil.fontSize) * (faktor + 0.4) + 8;
-         const dozvolaSirine = broj === 3 ? 8 : 0;
-         return (
-           element.scrollWidth <= element.clientWidth + dozvolaSirine &&
-           element.getBoundingClientRect().height <= budzet
-         );
-       }, brojSjedala)).toBe(true);
+      await expect(unos).toHaveAttribute('data-provjera', 'isti-input');
+      await expect(posalji).toBeDisabled();
+
+      // #222: kontekst riječi je stol-trazena (ne legacy rijec-oblak u overlayu).
+      const kontekst = stranica.getByTestId('mobilni-kontekst-rijec');
+      await expect(kontekst).toContainText('prepoznavanje');
+      await stranica.evaluate(async () => {
+        const putanja = '/src/lib/stanje-igre.svelte.ts';
+        const { dohvatiStanjeIgre } = await import(putanja);
+        dohvatiStanjeIgre().zadnjaRijec = 'mir';
+      });
+      await expect(kontekst).toContainText('mir');
+      const dugaRijec = 'č'.repeat(31);
+      await stranica.evaluate(async (rijec) => {
+        const putanja = '/src/lib/stanje-igre.svelte.ts';
+        const { dohvatiStanjeIgre } = await import(putanja);
+        dohvatiStanjeIgre().zadnjaRijec = rijec;
+      }, dugaRijec);
+      await expect(kontekst).toContainText(dugaRijec);
+      // Kontekst ne smije horizontalno preliti viewport (C05 će zamijeniti layout).
+      expect(
+        await kontekst.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 2 && el.getBoundingClientRect().right <= window.innerWidth + 1,
+        ),
+      ).toBe(true);
+
       await stranica.screenshot({ path: podaciTesta.outputPath('mobilni-unos.png') });
-      await stranica.locator('.ne-znam-gumb').click();
-      await expect(stranica.getByRole('dialog').getByRole('button', { name: 'Ne', exact: true })).toBeVisible();
-      await stranica.getByRole('dialog').getByRole('button', { name: 'Ne', exact: true }).click();
+
+      // Skini sticky pa otvori Predati dijalog preko X (aria-label Ne znam).
+      await unos.fill('x');
+      await expect(posalji).toBeEnabled();
+      await stranica.getByRole('button', { name: 'Ne znam' }).click();
+      const dijalog = stranica.getByRole('dialog', { name: 'Predati potez?' });
+      await expect(dijalog).toBeVisible();
+      await expect(dijalog.getByRole('button', { name: 'Ne', exact: true })).toBeVisible();
+      await dijalog.getByRole('button', { name: 'Ne', exact: true }).click();
+
       await stranica.evaluate(() => {
         Object.assign(window.visualViewport!, { height: innerHeight, width: innerWidth, offsetTop: 0 });
         window.visualViewport!.dispatchEvent(new Event('resize'));
       });
       await unos.blur();
-      await expect(stranica.locator('.zona-poteza')).not.toHaveClass(/mobilni-potez/);
+      // Blur ne uklanja MobilniUnos i ne zahtijeva legacy mobilni-potez klasu.
+      await expect(mobilniUnos).toBeVisible();
+      await expect(stranica.locator('.mobilni-potez')).toHaveCount(0);
+
+      await unos.fill('ŠAČĆŽĐ');
       const poslano = await stranica.evaluate(async () => {
         const putanja = '/src/lib/socket.ts';
         const { dohvatiSocket } = await import(putanja);
@@ -185,7 +216,7 @@ for (const brojSjedala of [2, 3, 4, 8]) {
           if (dogadaj === 'potez:rijec') { potez = argumenti[0] as { rijec: string }; return socket; }
           return izvorno.call(socket, dogadaj, ...argumenti);
         };
-        (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+        (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
         socket.emit = izvorno;
         return potez;
       });
@@ -217,67 +248,57 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await udjiUJavniRed(igraci);
     await cekajIstuPartiju(igraci);
 
-    const injektirajStanje = async (opcije: { sTimerom: boolean }) => {
-      await stranica.evaluate(async (sTimerom) => {
-        const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
-        const putanjaSocketa = '/src/lib/socket.ts';
-        const { dohvatiStanjeIgre } = await import(putanjaStanja);
-        const { dohvatiSocket } = await import(putanjaSocketa);
-        const stanje = dohvatiStanjeIgre();
-        const sjedalo = stanje.sjedala.find(
-          (igrac: { igracId: string }) => igrac.igracId === stanje.mojIgracId,
-        );
-        const lokalna = stanje.verzijaStanja ?? 0;
-        const sada = new Date().toISOString();
-        dohvatiSocket().emitEvent([
-          'partija:stanje',
-          {
-            ...JSON.parse(JSON.stringify(stanje)),
-            sjedala: [
-              { ...sjedalo, igracId: stanje.mojIgracId, nadimak: 'Igrac0' },
-              { ...sjedalo, igracId: 'protivnik-1', nadimak: 'Igrac1' },
-            ],
-            naPotezuId: stanje.mojIgracId,
-            sustavBiraRijec: false,
-            zadnjaRijec: 'arkada',
-            zadnjaRijecIgracId: 'protivnik-1',
-            zadnjaRijecVrsta: 'rijec',
-            trazenaSlova: 'da',
-            serverVrijemeIso: sada,
-            istekPotezaIso: sTimerom ? new Date(Date.now() + 30_000).toISOString() : '',
-            trajanjePotezaSek: sTimerom ? 30 : null,
-            eliminacije: [],
-            statusSpremanja: 'nije_zavrsena',
-            verzijaStanja: lokalna + 1,
-          },
-        ]);
-      }, opcije.sTimerom);
-    };
+    await stranica.evaluate(async () => {
+      const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
+      const putanjaSocketa = '/src/lib/socket.ts';
+      const { dohvatiStanjeIgre } = await import(putanjaStanja);
+      const { dohvatiSocket } = await import(putanjaSocketa);
+      const stanje = dohvatiStanjeIgre();
+      const sjedalo = stanje.sjedala.find(
+        (igrac: { igracId: string }) => igrac.igracId === stanje.mojIgracId,
+      );
+      const lokalna = stanje.verzijaStanja ?? 0;
+      const sada = new Date().toISOString();
+      dohvatiSocket().emitEvent([
+        'partija:stanje',
+        {
+          ...JSON.parse(JSON.stringify(stanje)),
+          sjedala: [
+            { ...sjedalo, igracId: stanje.mojIgracId, nadimak: 'Igrac0' },
+            { ...sjedalo, igracId: 'protivnik-1', nadimak: 'Igrac1' },
+          ],
+          naPotezuId: stanje.mojIgracId,
+          sustavBiraRijec: false,
+          zadnjaRijec: 'arkada',
+          zadnjaRijecIgracId: 'protivnik-1',
+          zadnjaRijecVrsta: 'rijec',
+          trazenaSlova: 'da',
+          serverVrijemeIso: sada,
+          istekPotezaIso: '',
+          trajanjePotezaSek: 0,
+          eliminacije: [],
+          statusSpremanja: 'nije_zavrsena',
+          verzijaStanja: lokalna + 1,
+        },
+      ]);
+    });
 
-    await injektirajStanje({ sTimerom: false });
-    const unos = stranica.getByRole('textbox', { name: 'Dovrši riječ na DA' });
+    const mobilniUnos = stranica.getByTestId('mobilni-unos');
+    const unos = mobilniUnos.getByRole('textbox', { name: 'Dovrši riječ na DA' });
+    const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji' });
+    const greska = stranica.getByTestId('mobilni-unos-greska');
+
     await expect(unos).toBeVisible();
+    // Početni fokus jednom po partiji — ne zahtijevamo refokus nakon svakog odbijanja.
     await expect(unos).toBeFocused();
-    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
-    await expect(stranica.locator('.mobilni-zaglavlje')).toBeVisible();
-    await expect(stranica.locator('.mobilni-zaglavlje')).not.toHaveClass(/mobilni-zaglavlje--timer/);
-    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveText('TVOJ RED');
-    await expect(stranica.locator('.mobilni-timer-crta')).toHaveCount(0);
+    await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
+    await expect(stranica.locator('.mobilni-zaglavlje')).toHaveCount(0);
+    await expect(posalji).toBeEnabled();
+    // Slot je uvijek u DOM-u (rezervirana visina); poruka još nije.
+    await expect(greska).toBeVisible();
+    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
 
-    await injektirajStanje({ sTimerom: true });
-    await expect(stranica.locator('.mobilni-zaglavlje')).toHaveClass(/mobilni-zaglavlje--timer/);
-    await expect(stranica.locator('.mobilni-tvoj-red')).toHaveText('TVOJ RED');
-    await expect(stranica.locator('.mobilni-timer-crta [role="timer"]')).toBeVisible();
-    await expect(stranica.locator('.mobilni-timer-crta .timer-crta-punjenje')).toBeVisible();
-    await expect(stranica.locator('.mobilni-timer-crta .timer-crta-staza')).toHaveCount(0);
-
-    await expect(stranica.locator('.mobilna-trenutna-rijec')).toHaveText('arkada');
     const yUnosaPrije = (await unos.boundingBox())!.y;
-    const posalji = stranica.locator('.posalji-gumb');
-    const slot = stranica.locator('.poruka-poteza-slot');
-
-    await expect(slot).toHaveCount(1);
-    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
 
     await unos.fill('vbj');
     await stranica.evaluate(async () => {
@@ -289,7 +310,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
         if (dogadaj === 'potez:rijec') return socket;
         return izvorno.call(socket, dogadaj, ...argumenti);
       };
-      (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+      (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
       socket.emit = izvorno;
       dohvatiSocket().emitEvent([
         'potez:odbijen',
@@ -297,24 +318,21 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       ]);
     });
 
-    await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
-    await expect(posalji).toHaveText('Riječ ne postoji');
-    await expect(posalji).toHaveClass(/posalji-rijec-ne-postoji/);
+    // Vidljiva greška u greska slotu — ne sticky tekst na Pošalji ikoni.
+    await expect(greska.locator('.poruka-poteza')).toBeVisible();
+    await expect(greska).toContainText('davbj');
+    await expect(greska).toContainText('ne postoji');
+    await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
+    await expect(posalji).not.toHaveText(/Riječ ne postoji/);
     await expect(posalji).toBeDisabled();
     await expect(unos).toHaveValue('vbj');
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
-    await expect(unos).toHaveAttribute('aria-describedby', 'greska-rijec-ne-postoji');
-    await expect(stranica.locator('#greska-rijec-ne-postoji')).toContainText('davbj');
-    await expect(stranica.locator('.unos-rijeci')).toHaveClass(/unos-ima-gresku/);
-    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
-    await expect(unos).toBeFocused();
-    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
 
     const yUnosaPoslije = (await unos.boundingBox())!.y;
     // Subpixel / font metrics na android-chrome projekciji (CI 2.06–3.7 px).
     expect(Math.abs(yUnosaPoslije - yUnosaPrije)).toBeLessThanOrEqual(5);
 
-    // Blokada ponovnog slanja nepromijenjene riječi (gumb + Enter/submit).
+    // Sticky: ista riječ ne prolazi (submit + klik Pošalji).
     const pokusajiIstog = await stranica.evaluate(async () => {
       const putanja = '/src/lib/socket.ts';
       const { dohvatiSocket } = await import(putanja);
@@ -328,9 +346,11 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
         }
         return izvorno.call(socket, dogadaj, ...argumenti);
       };
-      const forma = document.querySelector('.zona-poteza') as HTMLFormElement;
+      const forma = document.querySelector('form.mobilni-unos') as HTMLFormElement;
       forma.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-      (document.querySelector('.posalji-gumb') as HTMLButtonElement).click();
+      (
+        document.querySelector('[data-testid="mobilni-unos"] button[aria-label="Pošalji"]') as HTMLButtonElement
+      ).click();
       socket.emit = izvorno;
       return broj;
     });
@@ -341,16 +361,13 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       (el as HTMLInputElement).value = 'VBJ';
       el.dispatchEvent(new InputEvent('input', { bubbles: true }));
     });
-    await expect(posalji).toHaveText('Riječ ne postoji');
+    await expect(greska.locator('.poruka-poteza')).toBeVisible();
     await expect(posalji).toBeDisabled();
 
     await unos.fill('vb');
-    await expect(posalji).toContainText('Pošalji');
-    await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
+    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
     await expect(posalji).toBeEnabled();
     await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
-    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
-    await expect(unos).toBeFocused();
 
     const injektirajOdbijanje = async (odbijen: { kod: string; poruka: string }) => {
       await stranica.evaluate(async (payload) => {
@@ -362,26 +379,23 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
           if (dogadaj === 'potez:rijec') return socket;
           return izvorno.call(socket, dogadaj, ...argumenti);
         };
-        (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+        (document.querySelector('form.mobilni-unos') as HTMLFormElement).requestSubmit();
         socket.emit = izvorno;
         dohvatiSocket().emitEvent(['potez:odbijen', payload]);
       }, odbijen);
     };
 
-    // RIJEC_ISKORISTENA (točna riječ): sticky tekst na gumbu, fokus ostaje.
+    // RIJEC_ISKORISTENA (točna riječ): greska slot + sticky disable.
     await unos.fill('xyz');
     await injektirajOdbijanje({ kod: 'RIJEC_ISKORISTENA', poruka: 'Ta riječ je već bila.' });
-    await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
-    await expect(posalji).toHaveText('Riječ već bila');
-    await expect(posalji).toHaveClass(/posalji-rijec-ne-postoji/);
+    await expect(greska.locator('.poruka-poteza')).toBeVisible();
+    await expect(greska).toContainText('daxyz');
+    await expect(greska).toContainText('već bila');
+    await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
+    await expect(posalji).not.toHaveText(/Riječ već bila/);
     await expect(posalji).toBeDisabled();
     await expect(unos).toHaveValue('xyz');
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
-    await expect(unos).toHaveAttribute('aria-describedby', 'greska-rijec-iskoristena');
-    await expect(stranica.locator('#greska-rijec-iskoristena')).toHaveText('Riječ već bila.');
-    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
-    await expect(unos).toBeFocused();
-    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
 
     const pokusajiIskoristene = await stranica.evaluate(async () => {
       const putanja = '/src/lib/socket.ts';
@@ -396,52 +410,49 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
         }
         return izvorno.call(socket, dogadaj, ...argumenti);
       };
-      const forma = document.querySelector('.zona-poteza') as HTMLFormElement;
+      const forma = document.querySelector('form.mobilni-unos') as HTMLFormElement;
       forma.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-      (document.querySelector('.posalji-gumb') as HTMLButtonElement).click();
+      (
+        document.querySelector('[data-testid="mobilni-unos"] button[aria-label="Pošalji"]') as HTMLButtonElement
+      ).click();
       socket.emit = izvorno;
       return broj;
     });
     expect(pokusajiIskoristene).toBe(0);
 
     await unos.fill('xy');
-    await expect(posalji).toContainText('Pošalji');
+    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
     await expect(posalji).toBeEnabled();
-    await expect(unos).toBeFocused();
 
-    // RIJEC_ISKORISTENA (povezani oblik): isti gumb UX; bez vidljive poruke / oblika / odbijene riječi.
+    // RIJEC_ISKORISTENA (povezani oblik): sticky disable + poruka u greska slotu.
     await unos.fill('ane');
     await injektirajOdbijanje({
       kod: 'RIJEC_ISKORISTENA',
       poruka: "Već je iskorišten oblik te riječi: 'dobar'.",
     });
-    await expect(stranica.locator('.poruka-poteza')).toHaveCount(0);
-    await expect(posalji).toHaveText('Riječ već bila');
+    await expect(greska.locator('.poruka-poteza')).toBeVisible();
+    await expect(greska).toContainText('dobar');
     await expect(posalji).toBeDisabled();
     await expect(unos).toHaveValue('ane');
-    await expect(unos).toBeFocused();
-    await expect(stranica.locator('.zona-poteza')).toHaveClass(/mobilni-potez/);
-    await expect(stranica.locator('#greska-rijec-iskoristena')).toHaveText('Riječ već bila.');
-    await expect(stranica.locator('#greska-rijec-iskoristena')).not.toContainText('dobar');
-    await expect(stranica.locator('#greska-rijec-iskoristena')).not.toContainText('ane');
-    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeLessThanOrEqual(1);
+    await expect(unos).toHaveAttribute('aria-invalid', 'true');
 
     await unos.fill('an');
-    await expect(posalji).toContainText('Pošalji');
+    await expect(greska.locator('.poruka-poteza')).toHaveCount(0);
     await expect(posalji).toBeEnabled();
 
-    // Druga validacijska greška i dalje koristi slot iznad unosa (ne gumb).
+    // VLASTITO_IME i dalje ide u greska slot iznad unosa.
     await unos.fill('zagreb');
     await injektirajOdbijanje({
       kod: 'VLASTITO_IME',
       poruka: 'Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.',
     });
-    await expect(stranica.locator('.poruka-poteza')).toBeVisible();
-    await expect(stranica.locator('.poruka-poteza')).toContainText('dazagreb');
-    await expect(stranica.locator('.poruka-poteza')).toContainText('Osobna imena');
-    await expect(posalji).not.toHaveText('Riječ već bila');
-    await expect(posalji).not.toHaveText('Riječ ne postoji');
-    expect(await slot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height)).toBeGreaterThan(8);
+    await expect(greska.locator('.poruka-poteza')).toBeVisible();
+    await expect(greska).toContainText('dazagreb');
+    await expect(greska).toContainText('Osobna imena');
+    await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
+    await expect(posalji).not.toHaveText(/Riječ već bila|Riječ ne postoji/);
+    expect(await greska.boundingBox()).toBeTruthy();
+    expect((await greska.boundingBox())!.height).toBeGreaterThan(8);
   } finally {
     await zatvoriIgrace(igraci);
   }
@@ -615,6 +626,7 @@ test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser
     const unos = stranica.getByRole('textbox', { name: 'Dovrši riječ na ČA' });
     await expect(unos).toBeVisible();
     await unos.fill('');
+    // Mobilni (potvrdenMobilni) → form.mobilni-unos; desktop → form.zona-poteza.
     const poslano = await stranica.evaluate(async () => {
       const putanja = '/src/lib/socket.ts';
       const { dohvatiSocket } = await import(putanja);
@@ -625,7 +637,10 @@ test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser
         if (dogadaj === 'potez:rijec') { potez = argumenti[0] as { rijec: string }; return socket; }
         return izvorno.call(socket, dogadaj, ...argumenti);
       };
-      (document.querySelector('.zona-poteza') as HTMLFormElement).requestSubmit();
+      const forma = (document.querySelector('form.mobilni-unos') ??
+        document.querySelector('form.zona-poteza')) as HTMLFormElement | null;
+      if (!forma) throw new Error('Nema forme za unos poteza');
+      forma.requestSubmit();
       socket.emit = izvorno;
       return potez;
     });

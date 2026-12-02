@@ -162,17 +162,19 @@ export function odlukaUlazaNakonImeSesije(ulaz: {
 export function odlukaBeforeInputNakonOdbaceneIme(ulaz: {
   mozeUrediti: boolean;
   cancelable: boolean;
-  /** Skini IME-Enter zastavicu na non-composing beforeinput. */
+  /**
+   * Non-composing beforeinput može biti dio IME commit sekvence
+   * (Enter → compositionend → beforeinput → submit) — ne skidaj IME-Enter ovdje.
+   */
   zadnjiEnterBioImePotvrda?: boolean;
   isComposing?: boolean;
 }): { preventDefault: boolean; skiniImeEnter: boolean } {
-  const skiniImeEnter = Boolean(
-    ulaz.zadnjiEnterBioImePotvrda && !ulaz.isComposing,
-  );
+  void ulaz.zadnjiEnterBioImePotvrda;
+  void ulaz.isComposing;
   if (!ulaz.mozeUrediti && ulaz.cancelable) {
-    return { preventDefault: true, skiniImeEnter };
+    return { preventDefault: true, skiniImeEnter: false };
   }
-  return { preventDefault: false, skiniImeEnter };
+  return { preventDefault: false, skiniImeEnter: false };
 }
 
 /** Pointerdown / printabilni keydown skidaju residual zaštitu. */
@@ -215,17 +217,20 @@ export function odlukaKeyupZaImeEnter(ulaz: {
 }
 
 /**
- * Non-composing input nakon IME Entera (bez submita) skida zastavicu
- * da sljedeći legitimni Enter ne bude progutan.
+ * Non-composing input NAKON IME Entera često je commit istih sekvenci
+ * (compositionend → input → implicitni submit) — ne skidaj zastavicu ovdje.
+ * Skidanje: keyup Enter, pouzdani gest, ili potrošnja u odlukaSlanjaNakonIme.
+ *
+ * Browser napomena (ručno na uređaju): neki IME ne šalju keyup za Enter;
+ * tada gest (pointerdown / tipka) mora skinuti zastavicu prije legitimnog submita.
  */
 export function odlukaInputZaImeEnterZastavicu(ulaz: {
   zadnjiEnterBioImePotvrda: boolean;
   isComposing: boolean;
 }): { skiniImeEnter: boolean } {
-  if (!ulaz.zadnjiEnterBioImePotvrda || ulaz.isComposing) {
-    return { skiniImeEnter: false };
-  }
-  return { skiniImeEnter: true };
+  void ulaz.zadnjiEnterBioImePotvrda;
+  void ulaz.isComposing;
+  return { skiniImeEnter: false };
 }
 
 /**

@@ -131,6 +131,8 @@ export function pretplatiMobilniViewport(opcije: {
   vv?.addEventListener('scroll', naVv);
   win.addEventListener('resize', naWin);
   win.addEventListener('orientationchange', naWin);
+  // hostTop može zastarjeti kad se dokument pomakne bez VV/resize hosta (Android).
+  win.addEventListener('scroll', naWin, { passive: true, capture: true });
 
   const ro =
     typeof ResizeObserver !== 'undefined'
@@ -149,6 +151,7 @@ export function pretplatiMobilniViewport(opcije: {
       vv?.removeEventListener('scroll', naVv);
       win.removeEventListener('resize', naWin);
       win.removeEventListener('orientationchange', naWin);
+      win.removeEventListener('scroll', naWin, true);
       ro?.disconnect();
     },
   };

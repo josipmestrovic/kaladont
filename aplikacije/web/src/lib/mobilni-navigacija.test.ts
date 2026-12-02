@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  odlukaBeforeNavigatePopstate,
   odlukaPopstateIgre,
   putanjaPendingOdredista,
   trebaPotvrduNapustanjaNavigacije,
@@ -151,20 +152,19 @@ describe('dijalozi predaje / napuštanja', () => {
   });
 
   it('C03: sekvenca desktop Ne znam — otvori (stamp null) → effect ne gasi dok jeNaPotezu', () => {
-    // Simulacija posaljiNeZnam desktop grane + effect.
-    let neZnamDijalog = false;
-    let predajaStamp: { partijaId: string; turnToken: string } | null = null;
-    // open
-    predajaStamp = null;
-    neZnamDijalog = true;
+    // Simulacija posaljiNeZnam desktop grane (bez stamp) + effect.
+    const neZnamDijalog = true;
     const potvrdenMobilni = false;
-    const mobilniXStamp = potvrdenMobilni === true && predajaStamp != null;
+    const stampPartijaId: string | null = null;
+    const stampTurnToken: string | null = null;
+    const mobilniXStamp = potvrdenMobilni && stampPartijaId !== null && stampTurnToken !== null;
+    expect(mobilniXStamp).toBe(false);
     expect(
       trebaZatvoritiDijalogPredaje({
         dijalogOtvoren: neZnamDijalog,
-        nacin: mobilniXStamp ? 'mobilni_stamp' : 'desktop',
-        stampPartijaId: predajaStamp?.partijaId,
-        stampTurnToken: predajaStamp?.turnToken,
+        nacin: 'desktop',
+        stampPartijaId,
+        stampTurnToken,
         aktualnaPartijaId: 'p1',
         aktualniTurnToken: 't1',
         eliminiran: false,
@@ -173,7 +173,6 @@ describe('dijalozi predaje / napuštanja', () => {
         jeNaPotezu: true,
       }),
     ).toBe(false);
-    expect(neZnamDijalog).toBe(true);
   });
 
   it('C03: pending odredište čuva query i hash', () => {
@@ -184,5 +183,53 @@ describe('dijalozi predaje / napuštanja', () => {
         hash: '#y',
       }),
     ).toBe('/profil?x=1#y');
+  });
+});
+
+describe('odlukaBeforeNavigatePopstate', () => {
+  it('KT1: ista putanja → shallow, window handler', () => {
+    expect(
+      odlukaBeforeNavigatePopstate({
+        fromPathname: '/partija/p1',
+        toPathname: '/partija/p1',
+        aktivnoSudjelovanje: true,
+        aktualnaPartijaId: 'p1',
+        eliminiran: false,
+        terminal: false,
+      }),
+    ).toBe('prepusti_window_handleru');
+  });
+
+  it('KT1: druga putanja + aktivni → potvrda; elim/terminal → dopusti', () => {
+    expect(
+      odlukaBeforeNavigatePopstate({
+        fromPathname: '/partija/p1',
+        toPathname: '/',
+        aktivnoSudjelovanje: true,
+        aktualnaPartijaId: 'p1',
+        eliminiran: false,
+        terminal: false,
+      }),
+    ).toBe('potvrdi_napustanje');
+    expect(
+      odlukaBeforeNavigatePopstate({
+        fromPathname: '/partija/p1',
+        toPathname: '/',
+        aktivnoSudjelovanje: true,
+        aktualnaPartijaId: 'p1',
+        eliminiran: true,
+        terminal: false,
+      }),
+    ).toBe('dopusti');
+    expect(
+      odlukaBeforeNavigatePopstate({
+        fromPathname: '/partija/p1',
+        toPathname: '/',
+        aktivnoSudjelovanje: false,
+        aktualnaPartijaId: 'p1',
+        eliminiran: false,
+        terminal: false,
+      }),
+    ).toBe('dopusti');
   });
 });

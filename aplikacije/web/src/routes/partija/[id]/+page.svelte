@@ -164,6 +164,7 @@
   } from '$lib/mobilni-gameplay.js';
   import {
     normalizirajPendingOdrediste,
+    odlukaBeforeNavigatePopstate,
     odlukaPopstateIgre,
     putanjaPendingOdredista,
     trebaPotvrduNapustanjaNavigacije,
@@ -174,7 +175,12 @@
   import {
     pretplatiMobilniViewport,
     primijeniMobilniViewportCss,
+    type MobilniViewportSnimka,
   } from '$lib/mobilni-viewport.js';
+  import {
+    mobilniDijalogTrap,
+    primijeniDijalogViewport,
+  } from '$lib/mobilni-dijalog.js';
 
   const stanje = dohvatiStanjeIgre();
   const stanjeVeze = dohvatiStanjeVeze();
@@ -199,6 +205,9 @@
   /** Jedan početni programski fokus po partijaId (#222 C03) — nije UI stanje. */
   let pocetniFokusPartijaId: string | null = null;
   let mobilniGameplayHost = $state<HTMLElement | null>(null);
+  /** Zadnja VV snimka s hosta — dijalozi dijele istu geometriju (bez pratiMobilniUnos). */
+  let zadnjaMobilniViewportSnimka = $state<MobilniViewportSnimka | null>(null);
+  let dijalogOverlayEl = $state<HTMLElement | null>(null);
   let slanjeUTijeku = $state(false);
   let porukaCekanjaPotvrde = $state<string | null>(null);
   // Interni timeout isključen — koristi se socket.timeout ACK (#142 B).
@@ -1191,25 +1200,30 @@
     terminal: gameplayZavrsen,
     vezaSpremna,
   });
-  const mobilniMozeUrediti = $derived(mozeUreditiUnos(mobilniKontekstPoteza));
+  const mobilniDijalogOtvoren = $derived(neZnamDijalog || napustiDijalog);
+  const mobilniMozeUrediti = $derived(
+    mozeUreditiUnos(mobilniKontekstPoteza) && !mobilniDijalogOtvoren,
+  );
   const mobilniMozePoslati = $derived(
-    mozePoslatiRijec({
-      ...mobilniKontekstPoteza,
-      slanjeUTijeku,
-      mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
-      rijecZaSlanje: trenutnaNormaliziranaRijec || null,
-      duljinaPrefiksa: prefiksRijeci.length,
-      stickyOdbijenaRijec: odbijenaNepostojecaRijec ?? iskoristenaRijec,
-    }),
+    !mobilniDijalogOtvoren &&
+      mozePoslatiRijec({
+        ...mobilniKontekstPoteza,
+        slanjeUTijeku,
+        mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+        rijecZaSlanje: trenutnaNormaliziranaRijec || null,
+        duljinaPrefiksa: prefiksRijeci.length,
+        stickyOdbijenaRijec: odbijenaNepostojecaRijec ?? iskoristenaRijec,
+      }),
   );
   const mobilniXVidljiv = $derived(xPredajaVidljiv({ trajanjePotezaSek: stanje.trajanjePotezaSek }));
   const mobilniMozePredati = $derived(
-    mozePredatiX({
-      ...mobilniKontekstPoteza,
-      slanjeUTijeku,
-      trajanjePotezaSek: stanje.trajanjePotezaSek,
-      mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
-    }),
+    !mobilniDijalogOtvoren &&
+      mozePredatiX({
+        ...mobilniKontekstPoteza,
+        slanjeUTijeku,
+        trajanjePotezaSek: stanje.trajanjePotezaSek,
+        mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+      }),
   );
   const mobilniAriaLabela = $derived(
     !mobilniMozeUrediti
@@ -1662,6 +1676,7 @@
     const id = stanje.partijaId;
     if (!id || id !== partijaId) return;
     if (jeEliminiran || gameplayZavrsen || jePocetniPrijelaz) return;
+    if (mobilniDijalogOtvoren) return;
     if (pocetniFokusPartijaId === id) return;
     const input = unosInput;
     if (!input || input.disabled) return;
@@ -1669,11 +1684,22 @@
       return;
     }
     pocetniFokusPartijaId = id;
+    const inputRef = input;
     queueMicrotask(() => {
       void tick().then(() => {
+        // KT1: odgođeni callback ponovno provjerava rutu, store, input, dijalog, terminal.
         if (pocetniFokusPartijaId !== id) return;
-        if (jeEliminiran || gameplayZavrsen) return;
-        if (!unosInput || unosInput.disabled) return;
+        if (!potvrdenMobilni) return;
+        if (partijaId !== id || stanje.partijaId !== id) return;
+        if (jeEliminiran || gameplayZavrsen || jePocetniPrijelaz) return;
+        if (neZnamDijalog || napustiDijalog) return;
+        if (!unosInput || unosInput !== inputRef || unosInput.disabled) return;
+        if (
+          typeof unosInput.getClientRects === 'function' &&
+          unosInput.getClientRects().length === 0
+        ) {
+          return;
+        }
         unosInput.focus({ preventScroll: true });
         zabiljeziMobilniFokus('pocetni_fokus', {
           partijaId: id,
@@ -1688,17 +1714,29 @@
   $effect(() => {
     const host = mobilniGameplayHost;
     if (!potvrdenMobilni || !host) {
+      zadnjaMobilniViewportSnimka = null;
       if (host) primijeniMobilniViewportCss(host, null);
       return;
     }
     const pretplata = pretplatiMobilniViewport({
       host,
-      naSnimku: (snimka) => primijeniMobilniViewportCss(host, snimka),
+      naSnimku: (snimka) => {
+        zadnjaMobilniViewportSnimka = snimka;
+        primijeniMobilniViewportCss(host, snimka);
+        if (dijalogOverlayEl) primijeniDijalogViewport(dijalogOverlayEl, snimka);
+      },
     });
     return () => {
       pretplata.destroy();
       primijeniMobilniViewportCss(host, null);
     };
+  });
+
+  /** KT1: dijalog overlay prati istu VV geometriju (iznad tipkovnice). */
+  $effect(() => {
+    const overlay = dijalogOverlayEl;
+    if (!overlay || !mobilniDijalogOtvoren) return;
+    primijeniDijalogViewport(overlay, zadnjaMobilniViewportSnimka);
   });
 
   /** Sustavski Back: igra → dijalog (drugi Back ≠ Da); rezultati → naslovna (#192). Tipkovnica nije history. */
@@ -2232,19 +2270,24 @@
     }
     // Leave dijalog samo na zaključanom mobilnom pathu (ne matchMedia resize).
     if (potvrdenMobilni !== true) return;
+    // KT1: prije pushState potvrdi aktualnu partiju i aktivno sudjelovanje.
+    const aktivnaIgra =
+      !!stanje.partijaId &&
+      stanje.partijaId === partijaId &&
+      !stanje.kraj &&
+      stanje.statusSpremanja === 'nije_zavrsena' &&
+      !jeEliminiran;
+    if (!aktivnaIgra) {
+      zastitaPovijesti = 'nema';
+      return;
+    }
     // Re-arm jednog 'igra' entryja — bez gomilanja i bez auto-Da.
     pushState('', { [KLJUC_ZASTITE]: 'igra' });
     zastitaPovijesti = 'igra';
     if (odluka === 'zadrzi_dijalog') return;
-    if (
-      !stanje.kraj &&
-      stanje.statusSpremanja === 'nije_zavrsena' &&
-      !jeEliminiran
-    ) {
-      pendingOdrediste = null; // Back → naslovnica
-      napustiDijalog = true;
-      neZnamDijalog = false;
-    }
+    pendingOdrediste = null; // Back → naslovnica
+    napustiDijalog = true;
+    neZnamDijalog = false;
   }
 
   $effect(() => {
@@ -2279,12 +2322,52 @@
   // #200: /obavijesti privremeno zadrži kraj u storeu (prikaz sandučića).
   // #208: Back s Obavijesti na završenu partiju hvata layout politika → naslovnica.
   // C03: in-app napuštanje AKTIVNE partije samo na potvrđenom mobilnom pathu.
-  beforeNavigate(({ type, to, cancel }) => {
-    if (type === 'popstate' || odlazakNakonZavrsetkaUTijeku || potvrdenaNavigacijaUTijeku) {
+  beforeNavigate(({ type, from, to, cancel }) => {
+    if (odlazakNakonZavrsetkaUTijeku || potvrdenaNavigacijaUTijeku) {
       return;
     }
     const rutaId = partijaId;
     if (!rutaId) return;
+
+    if (type === 'popstate') {
+      // KT1: razlikuj shallow (ista putanja) od stvarne history navigacije.
+      const odluka = odlukaBeforeNavigatePopstate({
+        fromPathname: from?.url.pathname,
+        toPathname: to?.url.pathname,
+        aktivnoSudjelovanje:
+          potvrdenMobilni === true && aktivnoSudjelovanjeZaNapustanje,
+        aktualnaPartijaId: stanje.partijaId ?? rutaId,
+        eliminiran: jeEliminiran,
+        terminal: gameplayZavrsen || Boolean(stanje.kraj),
+      });
+      if (odluka === 'prepusti_window_handleru') return;
+      if (odluka === 'potvrdi_napustanje' && to) {
+        cancel();
+        pendingOdrediste = normalizirajPendingOdrediste({
+          pathname: to.url.pathname,
+          search: to.url.search,
+          hash: to.url.hash,
+        });
+        napustiDijalog = true;
+        neZnamDijalog = false;
+        return;
+      }
+      // dopusti — završena / elim / bez aktivnog sudjelovanja
+      if (stanje.kraj?.partijaId === rutaId) {
+        oznaciPartijuZavrsenom(rutaId);
+      }
+      if (!to || to.url.pathname.startsWith('/partija/')) return;
+      if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
+      const akcijaPop = akcijaNakonPregledaZavrsenePartije({
+        zavrsenaPartijaId: rutaId,
+        stanjePartijaId: stanje.partijaId,
+      });
+      if (!akcijaPop?.ocistiLokalno) return;
+      if (stanje.kraj?.partijaId !== rutaId && !jePartijaPoznatoZavrsena(rutaId)) return;
+      napustiLokalnuPartiju();
+      zaustaviGovor();
+      return;
+    }
 
     if (
       potvrdenMobilni === true &&
@@ -3975,6 +4058,12 @@
           {@render karticaTrazenaSlovaDesktop()}
         </div>
         <div class="mobilni-unos-host" data-testid="mobilni-unos">
+          <!-- Rezervirani slot: sprječava skakanje unosa kad se pojavi greška (#191 / KT1). -->
+          <div class="mobilni-unos-greska" data-testid="mobilni-unos-greska" aria-live="polite">
+            {#if imaPorukuPoteza}
+              {@render porukaOdbijenogPoteza()}
+            {/if}
+          </div>
           <MobilniUnos
             bind:inputEl={unosInput}
             nastavak={unosNastavkaRijeci}
@@ -4229,8 +4318,8 @@
   <div
     class="dijalog-overlay"
     role="presentation"
+    bind:this={dijalogOverlayEl}
     onclick={() => (neZnamDijalog = false)}
-    onkeydown={(e) => e.key === 'Escape' && (neZnamDijalog = false)}
   >
     <div
       class="dijalog potvrda-ne-znam"
@@ -4238,8 +4327,8 @@
       aria-modal="true"
       aria-labelledby="potvrda-ne-znam-naslov"
       tabindex="-1"
+      use:mobilniDijalogTrap={{ onEscape: () => (neZnamDijalog = false) }}
       onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => e.stopPropagation()}
     >
       <h3 id="potvrda-ne-znam-naslov">Predati potez?</h3>
       <div class="dijalog-gumbi">
@@ -4254,8 +4343,8 @@
   <div
     class="dijalog-overlay"
     role="presentation"
+    bind:this={dijalogOverlayEl}
     onclick={odustaniOdNapustanja}
-    onkeydown={(e) => e.key === 'Escape' && odustaniOdNapustanja()}
   >
     <div
       class="dijalog potvrda-napusti"
@@ -4263,8 +4352,8 @@
       aria-modal="true"
       aria-labelledby="potvrda-napusti-naslov"
       tabindex="-1"
+      use:mobilniDijalogTrap={{ onEscape: odustaniOdNapustanja }}
       onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => e.stopPropagation()}
     >
       <h3 id="potvrda-napusti-naslov">Želiš li napustiti?</h3>
       <p class="dijalog-opis">Ako izađeš, predao si potez.</p>
@@ -4292,6 +4381,8 @@
     left: 50%;
     transform: translateX(-50%);
     z-index: 1050;
+    /* KT1: ne blokiraj input/modal; C07 uklanja mobilne gameplay toaste. */
+    pointer-events: none;
     width: min(520px, calc(100vw - 24px));
     padding: 10px 14px;
     border-radius: 10px;
@@ -5233,6 +5324,13 @@
     .mobilni-kontekst-rijec :global(.stol-trazena) {
       padding: 4px 0 2px;
     }
+    .mobilni-unos-greska {
+      margin: 0 0 0.45rem;
+      min-height: 2.75rem;
+    }
+    .mobilni-unos-greska :global(.poruka-poteza) {
+      margin: 0;
+    }
     .mobilni-unos-host {
       position: sticky;
       bottom: 0;
@@ -5908,6 +6006,16 @@
   }
   .desktop-tvoj-red-hint {
     display: none;
+  }
+  .mobilni-unos-greska {
+    margin: 0 0 0.45rem;
+    min-height: 2.75rem;
+  }
+  .mobilni-unos-greska:empty {
+    min-height: 2.75rem;
+  }
+  .mobilni-unos-greska :global(.poruka-poteza) {
+    margin: 0;
   }
   .mobilni-unos-host {
     width: 100%;

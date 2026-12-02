@@ -106,3 +106,32 @@ export function trebaZatvoritiDijalogNapustanja(ulaz: {
   if (!ulaz.dijalogOtvoren) return false;
   return ulaz.eliminiran || ulaz.terminal;
 }
+
+/**
+ * beforeNavigate za type=popstate (#222 KT1).
+ * - Ista putanja = shallow Back/Forward (pushState zaštita) → window handler.
+ * - Druga putanja = stvarna history navigacija → potvrda ako je aktivni sudionik.
+ */
+export function odlukaBeforeNavigatePopstate(ulaz: {
+  fromPathname: string | null | undefined;
+  toPathname: string | null | undefined;
+  aktivnoSudjelovanje: boolean;
+  aktualnaPartijaId: string | null | undefined;
+  eliminiran: boolean;
+  terminal: boolean;
+}): 'prepusti_window_handleru' | 'potvrdi_napustanje' | 'dopusti' {
+  const from = ulaz.fromPathname ?? '';
+  const to = ulaz.toPathname ?? '';
+  if (!to || from === to) return 'prepusti_window_handleru';
+  if (ulaz.terminal || ulaz.eliminiran || !ulaz.aktivnoSudjelovanje) return 'dopusti';
+  if (
+    trebaPotvrduNapustanjaNavigacije({
+      aktivnoSudjelovanje: true,
+      aktualnaPartijaId: ulaz.aktualnaPartijaId,
+      odredistePathname: to,
+    })
+  ) {
+    return 'potvrdi_napustanje';
+  }
+  return 'dopusti';
+}
