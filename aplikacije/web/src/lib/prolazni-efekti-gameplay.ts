@@ -147,7 +147,7 @@ export function napustiKontekstProlaznihEfekata(ulaz: {
   const bioAktivan = token.aktivan;
   const bioPotvrdjen = kontekstPotvrdjenSPagea;
   token = { ...token, aktivan: false };
-  kontekstPotvrdjenSPagea = false;
+  // Obavijesti slušatelje PRIJE gašenja potvrde — desktop flush mora moći promovirati red.
   for (const slušatelj of slušatelji) {
     slušatelj({
       aktivan: false,
@@ -157,6 +157,7 @@ export function napustiKontekstProlaznihEfekata(ulaz: {
       bioPotvrdjen,
     });
   }
+  kontekstPotvrdjenSPagea = false;
 }
 
 /**

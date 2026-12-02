@@ -249,4 +249,18 @@ describe('napustiNepotvrdjeniKontekst', () => {
       }),
     );
   });
+
+  it('desktop napuštanje drži potvrdu dok traje listener (flush nije self-blocking)', () => {
+    let potvrdaTijekomListenera = false;
+    const { gen } = postaviPotiskivanjeProlaznihEfekata({
+      aktivan: false,
+      partijaId: 'p1',
+    });
+    pretplatiPromjenuPotiskivanjaProlaznihEfekata(() => {
+      potvrdaTijekomListenera = jeKontekstProlaznihEfekataPotvrdjen();
+    });
+    napustiKontekstProlaznihEfekata({ gen, partijaId: 'p1' });
+    expect(potvrdaTijekomListenera).toBe(true);
+    expect(jeKontekstProlaznihEfekataPotvrdjen()).toBe(false);
+  });
 });
