@@ -1,9 +1,15 @@
 /**
- * Kontrolirano prihvaćanje vrijednosti mobilnog unosa (#222 C02).
+ * Kontrolirano prihvaćanje vrijednosti mobilnog unosa (#222 C02/C03).
  * Jedino mjesto koje odlučuje smije li nastavak ući u aplikacijsko stanje.
+ *
+ * IME ograničenja (KT1 na uređajima):
+ * - iOS često ne šalje keydown za znakove; residual + inputType su fallback.
+ * - Usporedba residual vrijednosti nije potpuna korelacija browser događaja.
+ * - keyCode 229 / isComposing razlikuju IME Enter od legitimnog Entera gdje browser to nudi.
  */
 
 export type ImeKontekst = {
+  id: number;
   partijaId: string;
   turnToken: string;
 };
@@ -24,7 +30,6 @@ export function prihvatiIzmjenuNastavka(ulaz: {
   imeUTijeku?: boolean;
 }): string | null {
   if (!ulaz.mozeUrediti) return null;
-  // Tijekom IME kompozicije ne upisujem međustanje u app stanje.
   if (ulaz.imeUTijeku) return null;
   const normaliziran = normalizirajNastavak(ulaz.kandidat);
   const max = Math.max(0, ulaz.maxlength);
@@ -33,6 +38,13 @@ export function prihvatiIzmjenuNastavka(ulaz: {
     return znakovi.slice(0, max).join('');
   }
   return normaliziran;
+}
+
+let sljedeciImeSesijaId = 1;
+
+/** Samo za testove. */
+export function resetirajImeSesijaIdZaTest(sljedeci = 1): void {
+  sljedeciImeSesijaId = sljedeci;
 }
 
 export function smijeZapocetiIme(ulaz: {
@@ -44,7 +56,7 @@ export function smijeZapocetiIme(ulaz: {
   const partijaId = ulaz.partijaId?.trim() || null;
   const turnToken = ulaz.turnToken?.trim() || null;
   if (!partijaId || !turnToken) return null;
-  return { partijaId, turnToken };
+  return { id: sljedeciImeSesijaId++, partijaId, turnToken };
 }
 
 /** Zakašnjeli compositionend nakon promjene poteza/partije. */
@@ -85,27 +97,53 @@ export function izracunajRestoreSelekciju(ulaz: {
   };
 }
 
+const LEGITIMNI_INPUT_TIPOVI = new Set([
+  'insertText',
+  'insertReplacementText',
+  'insertFromPaste',
+  'insertFromDrop',
+  'deleteContentBackward',
+  'deleteContentForward',
+  'deleteByCut',
+  'deleteByDrag',
+  'deleteContent',
+]);
+
 /**
- * Zakašnjeli input nakon nevaljane IME sesije ne smije upisati tekst.
- * Odbacivanje skida samo pouzdani gest (npr. pointerdown), ne beforeinput.
+ * Odluka za input nakon (moguće) odbijene IME sesije.
+ * Token-diff sam po sebi NE skida odbacivanje — residual / nova sesija / gest.
  */
 export function odlukaUlazaNakonImeSesije(ulaz: {
   imeUTijeku: boolean;
-  odbaciUlazDoGestikulacije: boolean;
-}): { primijeni: boolean; zadrziOdbacivanje: boolean } {
-  if (ulaz.imeUTijeku) {
-    return { primijeni: false, zadrziOdbacivanje: ulaz.odbaciUlazDoGestikulacije };
+  odbaciRep: boolean;
+  mozeUrediti: boolean;
+  kandidat: string;
+  residualVrijednost: string | null;
+  inputType?: string | null;
+  isComposing?: boolean;
+}): { primijeni: boolean; zadrziOdbacivanje: boolean; ocistiResidual: boolean } {
+  if (ulaz.imeUTijeku || ulaz.isComposing) {
+    return {
+      primijeni: false,
+      zadrziOdbacivanje: ulaz.odbaciRep,
+      ocistiResidual: false,
+    };
   }
-  if (ulaz.odbaciUlazDoGestikulacije) {
-    return { primijeni: false, zadrziOdbacivanje: true };
+  if (!ulaz.odbaciRep) {
+    return { primijeni: true, zadrziOdbacivanje: false, ocistiResidual: false };
   }
-  return { primijeni: true, zadrziOdbacivanje: false };
+  // Residual / isti sadržaj stare kompozicije — i dalje odbaci.
+  if (ulaz.residualVrijednost != null && ulaz.kandidat === ulaz.residualVrijednost) {
+    return { primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false };
+  }
+  const tip = ulaz.inputType ?? '';
+  const legitimniTip = !tip || LEGITIMNI_INPUT_TIPOVI.has(tip);
+  if (ulaz.mozeUrediti && legitimniTip && ulaz.kandidat !== ulaz.residualVrijednost) {
+    return { primijeni: true, zadrziOdbacivanje: false, ocistiResidual: true };
+  }
+  return { primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false };
 }
 
-/**
- * beforeinput nakon nevaljane kompozicije nije nužno nova korisnička gesta
- * (može biti ostatak IME commit niza) — ne skidaj odbacivanje.
- */
 export function odlukaBeforeInputNakonOdbaceneIme(ulaz: {
   mozeUrediti: boolean;
   cancelable: boolean;
@@ -116,42 +154,83 @@ export function odlukaBeforeInputNakonOdbaceneIme(ulaz: {
   return { preventDefault: false };
 }
 
-/** Pointerdown (ili drugi pouzdani gest) smije skinuti IME odbacivanje/blokadu. */
+/** Pointerdown / printabilni keydown skidaju residual zaštitu. */
 export function odlukaPouzdanogGestaZaImeReset(ulaz: {
-  odbaciUlazDoGestikulacije: boolean;
+  odbaciRep: boolean;
   blokirajSljedeciSubmit: boolean;
-  potrosiSubmitNakonKompozicije: boolean;
+  zadnjiEnterBioImePotvrda: boolean;
 }): {
   skiniOdbacivanje: boolean;
   skiniBlokaduSubmit: boolean;
-  skiniPotrosiKompoziciju: boolean;
+  skiniImeEnter: boolean;
 } {
   return {
-    skiniOdbacivanje: ulaz.odbaciUlazDoGestikulacije,
+    skiniOdbacivanje: ulaz.odbaciRep,
     skiniBlokaduSubmit: ulaz.blokirajSljedeciSubmit,
-    skiniPotrosiKompoziciju: ulaz.potrosiSubmitNakonKompozicije,
+    skiniImeEnter: ulaz.zadnjiEnterBioImePotvrda,
   };
 }
 
+/** Je li Enter tipka IME potvrda (ne legitimno slanje)? */
+export function jeImePotvrdaEnter(ulaz: {
+  isComposing: boolean;
+  key: string;
+  keyCode?: number;
+}): boolean {
+  if (ulaz.key !== 'Enter') return false;
+  if (ulaz.isComposing) return true;
+  // Legacy IME signal na mnogim soft tipkovnicama.
+  if (ulaz.keyCode === 229) return true;
+  return false;
+}
+
 /**
- * Submit nakon IME:
- * - nevaljana kompozicija → blokiraj
- * - Enter koji zatvara valjanu kompoziciju → potroši bez slanja (tekst ostaje u draftu)
+ * Odluka slanja:
+ * - izricitaAktivacijaGumba: type=button Enter klik (ne form submitter nagađanje)
+ * - sistemski Enter / form submit: poštuj IME flagove
+ * - dok je kompozicija aktivna, ni gumb ne šalje
  */
-export function odlukaSubmitNakonImeSesije(ulaz: {
+export function odlukaSlanjaNakonIme(ulaz: {
   mozePoslati: boolean;
   imeUTijeku: boolean;
   blokirajSljedeciSubmit: boolean;
-  potrosiSubmitNakonKompozicije: boolean;
-}): { submit: boolean; potrosiBlokadu: boolean; potrosiKompoziciju: boolean } {
+  zadnjiEnterBioImePotvrda: boolean;
+  izricitaAktivacijaGumba: boolean;
+}): {
+  posalji: boolean;
+  potrosiBlokadu: boolean;
+  potrosiImeEnter: boolean;
+} {
+  if (ulaz.imeUTijeku) {
+    return { posalji: false, potrosiBlokadu: false, potrosiImeEnter: false };
+  }
+  if (ulaz.izricitaAktivacijaGumba) {
+    if (!ulaz.mozePoslati) {
+      return { posalji: false, potrosiBlokadu: false, potrosiImeEnter: true };
+    }
+    return { posalji: true, potrosiBlokadu: true, potrosiImeEnter: true };
+  }
   if (ulaz.blokirajSljedeciSubmit) {
-    return { submit: false, potrosiBlokadu: true, potrosiKompoziciju: false };
+    return { posalji: false, potrosiBlokadu: true, potrosiImeEnter: true };
   }
-  if (ulaz.potrosiSubmitNakonKompozicije) {
-    return { submit: false, potrosiBlokadu: false, potrosiKompoziciju: true };
+  if (ulaz.zadnjiEnterBioImePotvrda) {
+    return { posalji: false, potrosiBlokadu: false, potrosiImeEnter: true };
   }
-  if (ulaz.imeUTijeku || !ulaz.mozePoslati) {
-    return { submit: false, potrosiBlokadu: false, potrosiKompoziciju: false };
+  if (!ulaz.mozePoslati) {
+    return { posalji: false, potrosiBlokadu: false, potrosiImeEnter: false };
   }
-  return { submit: true, potrosiBlokadu: false, potrosiKompoziciju: false };
+  return { posalji: true, potrosiBlokadu: false, potrosiImeEnter: false };
+}
+
+/** Printabilni / brisani tipkovnički unos (bez IME) smije skinuti residual. */
+export function jeLegitimniTipkovnickiZnak(ulaz: {
+  key: string;
+  isComposing: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+}): boolean {
+  if (ulaz.isComposing || ulaz.ctrlKey || ulaz.metaKey || ulaz.altKey) return false;
+  if (ulaz.key === 'Backspace' || ulaz.key === 'Delete') return true;
+  return ulaz.key.length === 1;
 }

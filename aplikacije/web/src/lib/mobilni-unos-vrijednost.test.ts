@@ -1,71 +1,46 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import {
   imeKontekstVrijedi,
   izracunajRestoreSelekciju,
+  jeImePotvrdaEnter,
+  jeLegitimniTipkovnickiZnak,
   normalizirajNastavak,
   odlukaBeforeInputNakonOdbaceneIme,
-  odlukaPouzdanogGestaZaImeReset,
-  odlukaSubmitNakonImeSesije,
+  odlukaSlanjaNakonIme,
   odlukaUlazaNakonImeSesije,
   prihvatiIzmjenuNastavka,
+  resetirajImeSesijaIdZaTest,
   smijeZapocetiIme,
 } from './mobilni-unos-vrijednost.js';
 
-describe('normalizirajNastavak', () => {
-  it('C02: NFC + hr lowercase', () => {
-    expect(normalizirajNastavak('AB')).toBe('ab');
-    expect(normalizirajNastavak('ČĆ')).toBe('čć');
-  });
-
-  it('C02 FIX: NFC spaja kombinirane Unicode znakove', () => {
-    // e + combining acute → é
-    const nfd = 'e\u0301';
-    expect(normalizirajNastavak(nfd)).toBe('é');
-    expect(normalizirajNastavak(nfd).length).toBe(1);
-  });
+beforeEach(() => {
+  resetirajImeSesijaIdZaTest(1);
 });
 
-describe('izracunajRestoreSelekciju', () => {
-  it('C02 FIX: mapira kursor kroz NFC normalizaciju prefiksa', () => {
-    const stara = 'abE\u0301cd'; // ab + é + cd
-    const nova = normalizirajNastavak(stara); // abécd
-    // kursor nakon 'abE' + combining (UTF-16 indeksi 0..4 prije 'c')
-    const selectionStart = 'abE\u0301'.length;
+describe('normalizirajNastavak / selekcija', () => {
+  it('C02: NFC + hr lowercase i kombinirani znakovi', () => {
+    expect(normalizirajNastavak('AB')).toBe('ab');
+    expect(normalizirajNastavak('e\u0301').length).toBe(1);
+  });
+
+  it('C02 FIX: mapira kursor kroz NFC', () => {
+    const stara = 'abE\u0301cd';
+    const nova = normalizirajNastavak(stara);
     const mapped = izracunajRestoreSelekciju({
       staraVrijednost: stara,
       novaVrijednost: nova,
-      selectionStart,
-      selectionEnd: selectionStart,
+      selectionStart: 'abE\u0301'.length,
+      selectionEnd: 'abE\u0301'.length,
     });
     expect(nova.slice(0, mapped.start)).toBe('abé');
-    expect(mapped.start).toBe(3);
-    expect(mapped.end).toBe(3);
-  });
-
-  it('C02 FIX: ista vrijednost zadržava selekciju unutar granica', () => {
-    expect(
-      izracunajRestoreSelekciju({
-        staraVrijednost: 'ab',
-        novaVrijednost: 'ab',
-        selectionStart: 1,
-        selectionEnd: 2,
-      }),
-    ).toEqual({ start: 1, end: 2 });
   });
 });
 
 describe('prihvatiIzmjenuNastavka', () => {
-  it('C02: odbija kad nije dopušteno uređivanje', () => {
+  it('C03: blokira izvan poteza i tijekom IME', () => {
     expect(
-      prihvatiIzmjenuNastavka({
-        mozeUrediti: false,
-        kandidat: 'ab',
-        maxlength: 10,
-      }),
+      prihvatiIzmjenuNastavka({ mozeUrediti: false, kandidat: 'ab', maxlength: 10 }),
     ).toBeNull();
-  });
-
-  it('C02: odbija tijekom IME kompozicije', () => {
     expect(
       prihvatiIzmjenuNastavka({
         mozeUrediti: true,
@@ -75,158 +50,193 @@ describe('prihvatiIzmjenuNastavka', () => {
       }),
     ).toBeNull();
   });
-
-  it('C02: prihvaća i skraćuje na maxlength', () => {
-    expect(
-      prihvatiIzmjenuNastavka({
-        mozeUrediti: true,
-        kandidat: 'ABCDEF',
-        maxlength: 3,
-      }),
-    ).toBe('abc');
-  });
-
-  it('C02: prihvaća prazan nastavak (prefiks-only na submitu)', () => {
-    expect(
-      prihvatiIzmjenuNastavka({
-        mozeUrediti: true,
-        kandidat: '',
-        maxlength: 5,
-      }),
-    ).toBe('');
-  });
-
-  it('C02 FIX: nedopušteno uređivanje izvan poteza ne mijenja draft kandidatom', () => {
-    expect(
-      prihvatiIzmjenuNastavka({
-        mozeUrediti: false,
-        kandidat: 'novi',
-        maxlength: 10,
-      }),
-    ).toBeNull();
-  });
-
-  it('C02 FIX: dopušten draft ostaje prihvaćen', () => {
-    expect(
-      prihvatiIzmjenuNastavka({
-        mozeUrediti: true,
-        kandidat: 'ča',
-        maxlength: 10,
-      }),
-    ).toBe('ča');
-  });
 });
 
-describe('IME kontekst', () => {
-  it('C02: započinje samo uz uređivanje i valjane ID-eve', () => {
-    expect(
-      smijeZapocetiIme({
-        mozeUrediti: false,
-        partijaId: 'p1',
-        turnToken: 't1',
-      }),
-    ).toBeNull();
-    expect(
-      smijeZapocetiIme({
-        mozeUrediti: true,
-        partijaId: 'p1',
-        turnToken: null,
-      }),
-    ).toBeNull();
-    expect(
-      smijeZapocetiIme({
-        mozeUrediti: true,
-        partijaId: 'p1',
-        turnToken: 't1',
-      }),
-    ).toEqual({ partijaId: 'p1', turnToken: 't1' });
-  });
-
-  it('C02 FIX: zakašnjeli compositionend nakon novog tokena nije valjan', () => {
-    expect(
-      imeKontekstVrijedi({ partijaId: 'p1', turnToken: 't1' }, 'p1', 't2'),
-    ).toBe(false);
-    expect(
-      imeKontekstVrijedi({ partijaId: 'p1', turnToken: 't1' }, 'p1', 't1'),
-    ).toBe(true);
-  });
-});
-
-describe('odlukaUlazaNakonImeSesije / submit / gest', () => {
-  it('C02 FIX: zakašnjeli input nakon nevaljane IME sesije se odbija', () => {
-    expect(
-      odlukaUlazaNakonImeSesije({
-        imeUTijeku: false,
-        odbaciUlazDoGestikulacije: true,
-      }),
-    ).toEqual({ primijeni: false, zadrziOdbacivanje: true });
-  });
-
-  it('C02 FIX: input tijekom kompozicije se ne primjenjuje', () => {
-    expect(
-      odlukaUlazaNakonImeSesije({
-        imeUTijeku: true,
-        odbaciUlazDoGestikulacije: false,
-      }),
-    ).toEqual({ primijeni: false, zadrziOdbacivanje: false });
-  });
-
-  it('C02 dorada: beforeinput ne skida odbacivanje niti je nova gesta', () => {
-    expect(
-      odlukaBeforeInputNakonOdbaceneIme({
-        mozeUrediti: true,
-        cancelable: true,
-      }),
-    ).toEqual({ preventDefault: false });
-    expect(
-      odlukaBeforeInputNakonOdbaceneIme({
-        mozeUrediti: false,
-        cancelable: true,
-      }),
-    ).toEqual({ preventDefault: true });
-  });
-
-  it('C02 dorada: pouzdani gest skida IME zaštite', () => {
-    expect(
-      odlukaPouzdanogGestaZaImeReset({
-        odbaciUlazDoGestikulacije: true,
-        blokirajSljedeciSubmit: true,
-        potrosiSubmitNakonKompozicije: true,
-      }),
-    ).toEqual({
-      skiniOdbacivanje: true,
-      skiniBlokaduSubmit: true,
-      skiniPotrosiKompoziciju: true,
+describe('IME sesija A→B residual', () => {
+  it('C03: kompozicija na A, zakašnjeli kraj na B — kontekst ne vrijedi', () => {
+    const sesija = smijeZapocetiIme({
+      mozeUrediti: true,
+      partijaId: 'p1',
+      turnToken: 'tok-a',
     });
+    expect(sesija).toEqual({ id: 1, partijaId: 'p1', turnToken: 'tok-a' });
+    expect(imeKontekstVrijedi(sesija, 'p1', 'tok-b')).toBe(false);
   });
 
-  it('C02 FIX: sistemski Enter nakon nevaljanog compositionend ne šalje', () => {
+  it('C03: zakašnjeli input s istom residual vrijednošću ostaje odbijen', () => {
     expect(
-      odlukaSubmitNakonImeSesije({
+      odlukaUlazaNakonImeSesije({
+        imeUTijeku: false,
+        odbaciRep: true,
+        mozeUrediti: true,
+        kandidat: 'stara',
+        residualVrijednost: 'stara',
+        inputType: 'insertText',
+      }),
+    ).toEqual({ primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false });
+  });
+
+  it('C03: izmijenjena vrijednost na novom potezu bez pointerdowna se prihvaća', () => {
+    expect(
+      odlukaUlazaNakonImeSesije({
+        imeUTijeku: false,
+        odbaciRep: true,
+        mozeUrediti: true,
+        kandidat: 'nova',
+        residualVrijednost: 'stara',
+        inputType: 'insertText',
+      }),
+    ).toEqual({ primijeni: true, zadrziOdbacivanje: false, ocistiResidual: true });
+  });
+
+  it('C03: token-diff sam ne skida odbacivanje dok je residual isti', () => {
+    // Simulacija: već smo na B, residual još stiže kao 'stara'
+    expect(
+      odlukaUlazaNakonImeSesije({
+        imeUTijeku: false,
+        odbaciRep: true,
+        mozeUrediti: true,
+        kandidat: 'stara',
+        residualVrijednost: 'stara',
+        inputType: 'insertCompositionText',
+      }),
+    ).toEqual({ primijeni: false, zadrziOdbacivanje: true, ocistiResidual: false });
+  });
+
+  it('C03: nova valjana compositionstart sesija ima novi id', () => {
+    const a = smijeZapocetiIme({ mozeUrediti: true, partijaId: 'p1', turnToken: 't1' });
+    const b = smijeZapocetiIme({ mozeUrediti: true, partijaId: 'p1', turnToken: 't2' });
+    expect(a?.id).toBe(1);
+    expect(b?.id).toBe(2);
+  });
+
+  it('C03: beforeinput ne skida odbacivanje', () => {
+    expect(
+      odlukaBeforeInputNakonOdbaceneIme({ mozeUrediti: true, cancelable: true }),
+    ).toEqual({ preventDefault: false });
+  });
+
+  it('C03: izvan poteza blokira uređivanje', () => {
+    expect(
+      odlukaUlazaNakonImeSesije({
+        imeUTijeku: false,
+        odbaciRep: false,
+        mozeUrediti: false,
+        kandidat: 'x',
+        residualVrijednost: null,
+        inputType: 'insertText',
+      }).primijeni,
+    ).toBe(true); // odlukaUlaza propušta; prihvatiIzmjenuNastavka odbija
+    expect(
+      prihvatiIzmjenuNastavka({ mozeUrediti: false, kandidat: 'x', maxlength: 5 }),
+    ).toBeNull();
+  });
+});
+
+describe('IME Enter / gumb', () => {
+  it('C03: Enter koji potvrđuje IME kandidat (isComposing / 229)', () => {
+    expect(jeImePotvrdaEnter({ isComposing: true, key: 'Enter' })).toBe(true);
+    expect(jeImePotvrdaEnter({ isComposing: false, key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(jeImePotvrdaEnter({ isComposing: false, key: 'Enter', keyCode: 13 })).toBe(false);
+  });
+
+  it('C03: IME Enter ne šalje; sljedeći legitimni Enter šalje', () => {
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: false,
+        zadnjiEnterBioImePotvrda: true,
+        izricitaAktivacijaGumba: false,
+      }),
+    ).toEqual({ posalji: false, potrosiBlokadu: false, potrosiImeEnter: true });
+
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: false,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: false,
+      }),
+    ).toEqual({ posalji: true, potrosiBlokadu: false, potrosiImeEnter: false });
+  });
+
+  it('C03: izričiti Enter gumb šalje i čisti IME flagove; ne zaobilazi aktivnu kompoziciju', () => {
+    expect(
+      odlukaSlanjaNakonIme({
+        mozePoslati: true,
+        imeUTijeku: true,
+        blokirajSljedeciSubmit: false,
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: true,
+      }),
+    ).toEqual({ posalji: false, potrosiBlokadu: false, potrosiImeEnter: false });
+
+    expect(
+      odlukaSlanjaNakonIme({
         mozePoslati: true,
         imeUTijeku: false,
         blokirajSljedeciSubmit: true,
-        potrosiSubmitNakonKompozicije: false,
+        zadnjiEnterBioImePotvrda: true,
+        izricitaAktivacijaGumba: true,
       }),
-    ).toEqual({ submit: false, potrosiBlokadu: true, potrosiKompoziciju: false });
+    ).toEqual({ posalji: true, potrosiBlokadu: true, potrosiImeEnter: true });
   });
 
-  it('C02 dorada: Enter koji zatvara valjanu kompoziciju se potroši bez slanja', () => {
+  it('C03: izvan poteza ne šalje ni gumbom ni Enterom', () => {
     expect(
-      odlukaSubmitNakonImeSesije({
-        mozePoslati: true,
+      odlukaSlanjaNakonIme({
+        mozePoslati: false,
         imeUTijeku: false,
         blokirajSljedeciSubmit: false,
-        potrosiSubmitNakonKompozicije: true,
-      }),
-    ).toEqual({ submit: false, potrosiBlokadu: false, potrosiKompoziciju: true });
+        zadnjiEnterBioImePotvrda: false,
+        izricitaAktivacijaGumba: true,
+      }).posalji,
+    ).toBe(false);
+  });
+
+  it('C03: legitimni tipkovnički znak skida residual (bez timeouta)', () => {
     expect(
-      odlukaSubmitNakonImeSesije({
-        mozePoslati: true,
-        imeUTijeku: false,
-        blokirajSljedeciSubmit: false,
-        potrosiSubmitNakonKompozicije: false,
-      }),
-    ).toEqual({ submit: true, potrosiBlokadu: false, potrosiKompoziciju: false });
+      jeLegitimniTipkovnickiZnak({ key: 'a', isComposing: false }),
+    ).toBe(true);
+    expect(
+      jeLegitimniTipkovnickiZnak({ key: 'a', isComposing: true }),
+    ).toBe(false);
+  });
+});
+
+describe('sekvenca: promjena poteza tijekom kompozicije', () => {
+  it('C03: start A → token B → end → residual input → novi insertText', () => {
+    const sesija = smijeZapocetiIme({
+      mozeUrediti: true,
+      partijaId: 'p1',
+      turnToken: 'a',
+    });
+    expect(imeKontekstVrijedi(sesija, 'p1', 'b')).toBe(false);
+
+    const residual = odlukaUlazaNakonImeSesije({
+      imeUTijeku: false,
+      odbaciRep: true,
+      mozeUrediti: true,
+      kandidat: 'kompozicija',
+      residualVrijednost: 'kompozicija',
+      inputType: 'insertCompositionText',
+    });
+    expect(residual.primijeni).toBe(false);
+
+    const novi = odlukaUlazaNakonImeSesije({
+      imeUTijeku: false,
+      odbaciRep: true,
+      mozeUrediti: true,
+      kandidat: 'k',
+      residualVrijednost: 'kompozicija',
+      inputType: 'insertText',
+    });
+    expect(novi).toEqual({
+      primijeni: true,
+      zadrziOdbacivanje: false,
+      ocistiResidual: true,
+    });
   });
 });

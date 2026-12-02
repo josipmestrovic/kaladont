@@ -3,16 +3,18 @@
   import {
     imeKontekstVrijedi,
     izracunajRestoreSelekciju,
+    jeImePotvrdaEnter,
+    jeLegitimniTipkovnickiZnak,
     odlukaBeforeInputNakonOdbaceneIme,
     odlukaPouzdanogGestaZaImeReset,
-    odlukaSubmitNakonImeSesije,
+    odlukaSlanjaNakonIme,
     odlukaUlazaNakonImeSesije,
     prihvatiIzmjenuNastavka,
     smijeZapocetiIme,
     type ImeKontekst,
   } from '$lib/mobilni-unos-vrijednost.js';
 
-  /** Stalni mobilni unos riječi (#222 C02) — kontrolirani input bez disabled/readonly. */
+  /** Stalni mobilni unos riječi (#222 C02/C03). */
   let {
     inputEl = $bindable<HTMLInputElement | null>(null),
     nastavak,
@@ -49,14 +51,11 @@
     onPredaj: () => void;
   } = $props();
 
-  /** Aktivna IME kompozicija vezana uz partiju/potez u trenutku početka. */
   let imeKontekst = $state<ImeKontekst | null>(null);
-  /** Nakon nevaljanog compositionend — blokiraj zakašnjele input do pouzdanog gestusa. */
-  let odbaciUlazDoGestikulacije = $state(false);
-  /** Sistemski Enter odmah nakon nevaljanog compositionend ne smije poslati. */
+  let odbaciRep = $state(false);
+  let residualVrijednost = $state<string | null>(null);
   let blokirajSljedeciSubmit = $state(false);
-  /** Enter koji zatvara valjanu kompoziciju — potroši submit, ne šalji u istom gestu. */
-  let potrosiSubmitNakonKompozicije = $state(false);
+  let zadnjiEnterBioImePotvrda = $state(false);
 
   function zadrziFokus(event: PointerEvent) {
     event.preventDefault();
@@ -64,13 +63,16 @@
 
   function skiniImeZastitePouzdaniGestom() {
     const odluka = odlukaPouzdanogGestaZaImeReset({
-      odbaciUlazDoGestikulacije,
+      odbaciRep,
       blokirajSljedeciSubmit,
-      potrosiSubmitNakonKompozicije,
+      zadnjiEnterBioImePotvrda,
     });
-    if (odluka.skiniOdbacivanje) odbaciUlazDoGestikulacije = false;
+    if (odluka.skiniOdbacivanje) {
+      odbaciRep = false;
+      residualVrijednost = null;
+    }
     if (odluka.skiniBlokaduSubmit) blokirajSljedeciSubmit = false;
-    if (odluka.skiniPotrosiKompoziciju) potrosiSubmitNakonKompozicije = false;
+    if (odluka.skiniImeEnter) zadnjiEnterBioImePotvrda = false;
   }
 
   function vratiSelekciju(
@@ -112,28 +114,69 @@
     }
   }
 
+  function pokusajPoslati(izricitaAktivacijaGumba: boolean) {
+    const odluka = odlukaSlanjaNakonIme({
+      mozePoslati,
+      imeUTijeku: Boolean(imeKontekst),
+      blokirajSljedeciSubmit,
+      zadnjiEnterBioImePotvrda,
+      izricitaAktivacijaGumba,
+    });
+    if (odluka.potrosiBlokadu) blokirajSljedeciSubmit = false;
+    if (odluka.potrosiImeEnter) zadnjiEnterBioImePotvrda = false;
+    if (odluka.posalji) onPosalji();
+  }
+
   function naBeforeInput(event: InputEvent) {
     const odluka = odlukaBeforeInputNakonOdbaceneIme({
       mozeUrediti,
       cancelable: event.cancelable,
     });
     if (odluka.preventDefault) event.preventDefault();
-    // Namjerno ne skidamo odbacivanje — beforeinput može biti IME ostatak.
   }
 
   function naPointerDownInput() {
     skiniImeZastitePouzdaniGestom();
   }
 
+  function naKeyDown(event: KeyboardEvent) {
+    if (jeImePotvrdaEnter({
+      isComposing: event.isComposing,
+      key: event.key,
+      keyCode: event.keyCode,
+    })) {
+      zadnjiEnterBioImePotvrda = true;
+      return;
+    }
+    if (
+      jeLegitimniTipkovnickiZnak({
+        key: event.key,
+        isComposing: event.isComposing,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+      })
+    ) {
+      skiniImeZastitePouzdaniGestom();
+    }
+  }
+
   function naInput(event: Event) {
     const el = event.currentTarget;
     if (!(el instanceof HTMLInputElement)) return;
     if (event instanceof InputEvent && event.isComposing) return;
+    const inputType = event instanceof InputEvent ? event.inputType : null;
     const odluka = odlukaUlazaNakonImeSesije({
       imeUTijeku: Boolean(imeKontekst),
-      odbaciUlazDoGestikulacije,
+      odbaciRep,
+      mozeUrediti,
+      kandidat: el.value,
+      residualVrijednost,
+      inputType,
+      isComposing: false,
     });
-    odbaciUlazDoGestikulacije = odluka.zadrziOdbacivanje;
+    odbaciRep = odluka.zadrziOdbacivanje;
+    if (odluka.ocistiResidual) residualVrijednost = null;
     if (!odluka.primijeni) {
       if (el.value !== nastavak) el.value = nastavak;
       return;
@@ -150,7 +193,14 @@
   }
 
   function naCompositionStart() {
-    imeKontekst = smijeZapocetiIme({ mozeUrediti, partijaId, turnToken });
+    const sesija = smijeZapocetiIme({ mozeUrediti, partijaId, turnToken });
+    imeKontekst = sesija;
+    // Nova valjana sesija skida residual zaštitu stare.
+    if (sesija) {
+      odbaciRep = false;
+      residualVrijednost = null;
+      blokirajSljedeciSubmit = false;
+    }
   }
 
   function naCompositionEnd(event: CompositionEvent) {
@@ -158,29 +208,25 @@
     if (!(el instanceof HTMLInputElement)) return;
     const kontekst = imeKontekst;
     imeKontekst = null;
-    // Enter (ili ekvivalent) koji zatvara kompoziciju ne smije odmah poslati.
-    potrosiSubmitNakonKompozicije = true;
     if (!imeKontekstVrijedi(kontekst, partijaId, turnToken)) {
-      // Zastarjeli IME kraj (promjena poteza) — ne upisuj u draft; vrati DOM.
+      residualVrijednost = el.value;
       if (el.value !== nastavak) el.value = nastavak;
-      odbaciUlazDoGestikulacije = true;
+      odbaciRep = true;
       blokirajSljedeciSubmit = true;
       return;
     }
     primijeniKandidat(el, el.value);
   }
 
+  /** Sistemski Enter (form submit) — zasebno od klika na Enter gumb. */
   function naSubmit(event: SubmitEvent) {
     event.preventDefault();
-    const odluka = odlukaSubmitNakonImeSesije({
-      mozePoslati,
-      imeUTijeku: Boolean(imeKontekst),
-      blokirajSljedeciSubmit,
-      potrosiSubmitNakonKompozicije,
-    });
-    if (odluka.potrosiBlokadu) blokirajSljedeciSubmit = false;
-    if (odluka.potrosiKompoziciju) potrosiSubmitNakonKompozicije = false;
-    if (odluka.submit) onPosalji();
+    pokusajPoslati(false);
+  }
+
+  /** Izričiti klik/aktivacija vizualnog Enter gumba (type=button). */
+  function naKlikEnter() {
+    pokusajPoslati(true);
   }
 
   function naPredaj() {
@@ -208,6 +254,7 @@
       aria-busy={slanjeUTijeku}
       onbeforeinput={naBeforeInput}
       onpointerdown={naPointerDownInput}
+      onkeydown={naKeyDown}
       oninput={naInput}
       onpaste={naPaste}
       ondrop={naDrop}
@@ -227,11 +274,12 @@
       </button>
     {/if}
     <button
-      type="submit"
+      type="button"
       class="mobilni-unos-enter"
       aria-label="Pošalji"
       disabled={!mozePoslati}
       onpointerdown={zadrziFokus}
+      onclick={naKlikEnter}
     >
       <CornerDownLeft size={22} strokeWidth={2.4} aria-hidden="true" />
     </button>
