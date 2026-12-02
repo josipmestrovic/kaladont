@@ -328,13 +328,15 @@ describe('clear draft / predaja stamp', () => {
     turnToken: 'tok-send',
   };
 
-  it('C02: ACK clear samo za prihvaćen i matching requestId', () => {
+  it('C02: ACK clear samo za prihvaćen, matching requestId i isti draft kontekst', () => {
     expect(
       smijeOcistitiMobilniDraftPoAck({
         ishod: 'prihvacen',
         potvrdaRequestId: 'r1',
         stamp,
         draftOciscenZaRequestId: null,
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-send',
       }),
     ).toBe(true);
     expect(
@@ -343,6 +345,8 @@ describe('clear draft / predaja stamp', () => {
         potvrdaRequestId: 'r1',
         stamp,
         draftOciscenZaRequestId: null,
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-send',
       }),
     ).toBe(false);
     expect(
@@ -351,11 +355,27 @@ describe('clear draft / predaja stamp', () => {
         potvrdaRequestId: 'r1',
         stamp,
         draftOciscenZaRequestId: 'r1',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-send',
       }),
     ).toBe(false);
   });
 
-  it('C02 FIX: event završava/čisti samo uz korelirani aktivni requestId', () => {
+  it('C02 dorada: zakašnjeli ACK starog poteza ne briše draft novog tokena', () => {
+    expect(
+      smijeOcistitiMobilniDraftPoAck({
+        ishod: 'prihvacen',
+        potvrdaRequestId: 'r1',
+        stamp,
+        draftOciscenZaRequestId: null,
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-novi',
+      }),
+    ).toBe(false);
+  });
+
+  it('C02 dorada: event smije razriješiti transport bez brisanja novijeg drafta', () => {
+    // Isti kontekst — smije i završiti i očistiti.
     expect(
       odlukaMobilnogPrihvacenogEventa({
         jeVlastiti: true,
@@ -366,24 +386,28 @@ describe('clear draft / predaja stamp', () => {
         aktivniVrsta: 'rijec',
         aktivniRijec: 'sloboda',
         aktivniStatus: 'slanje',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-send',
       }),
     ).toEqual({ zavrsiRequestId: 'r1', ocistiDraft: true });
 
-    // Već obrađen (ACK-first) — ne resetiraj.
+    // Novi potez (drugi turnToken) — razriješi stari zahtjev, draft ostaje.
     expect(
       odlukaMobilnogPrihvacenogEventa({
         jeVlastiti: true,
         prihvacenaRijec: 'sloboda',
         stamp,
-        draftOciscenZaRequestId: 'r1',
+        draftOciscenZaRequestId: null,
         aktivniRequestId: 'r1',
         aktivniVrsta: 'rijec',
         aktivniRijec: 'sloboda',
-        aktivniStatus: 'prihvacen',
+        aktivniStatus: 'slanje',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-novi',
       }),
-    ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
+    ).toEqual({ zavrsiRequestId: 'r1', ocistiDraft: false });
 
-    // Već završen status bez draft markera — i dalje ne dira.
+    // Već obrađen status — ne završavaj ponovo.
     expect(
       odlukaMobilnogPrihvacenogEventa({
         jeVlastiti: true,
@@ -394,10 +418,12 @@ describe('clear draft / predaja stamp', () => {
         aktivniVrsta: 'rijec',
         aktivniRijec: 'sloboda',
         aktivniStatus: 'prihvacen',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-send',
       }),
     ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
 
-    // Noviji zahtjev aktivan — zakašnjeli event ne dira.
+    // Noviji zahtjev aktivan — zakašnjeli event ne dira transport ni draft.
     expect(
       odlukaMobilnogPrihvacenogEventa({
         jeVlastiti: true,
@@ -408,6 +434,8 @@ describe('clear draft / predaja stamp', () => {
         aktivniVrsta: 'rijec',
         aktivniRijec: 'nova',
         aktivniStatus: 'slanje',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-send',
       }),
     ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
 
@@ -421,6 +449,8 @@ describe('clear draft / predaja stamp', () => {
         aktivniVrsta: 'rijec',
         aktivniRijec: 'sloboda',
         aktivniStatus: 'slanje',
+        aktualnaPartijaId: 'p1',
+        aktualniTurnToken: 'tok-send',
       }),
     ).toBe(false);
   });

@@ -3,6 +3,8 @@ import {
   imeKontekstVrijedi,
   izracunajRestoreSelekciju,
   normalizirajNastavak,
+  odlukaBeforeInputNakonOdbaceneIme,
+  odlukaPouzdanogGestaZaImeReset,
   odlukaSubmitNakonImeSesije,
   odlukaUlazaNakonImeSesije,
   prihvatiIzmjenuNastavka,
@@ -150,7 +152,7 @@ describe('IME kontekst', () => {
   });
 });
 
-describe('odlukaUlazaNakonImeSesije / submit', () => {
+describe('odlukaUlazaNakonImeSesije / submit / gest', () => {
   it('C02 FIX: zakašnjeli input nakon nevaljane IME sesije se odbija', () => {
     expect(
       odlukaUlazaNakonImeSesije({
@@ -169,20 +171,62 @@ describe('odlukaUlazaNakonImeSesije / submit', () => {
     ).toEqual({ primijeni: false, zadrziOdbacivanje: false });
   });
 
+  it('C02 dorada: beforeinput ne skida odbacivanje niti je nova gesta', () => {
+    expect(
+      odlukaBeforeInputNakonOdbaceneIme({
+        mozeUrediti: true,
+        cancelable: true,
+      }),
+    ).toEqual({ preventDefault: false });
+    expect(
+      odlukaBeforeInputNakonOdbaceneIme({
+        mozeUrediti: false,
+        cancelable: true,
+      }),
+    ).toEqual({ preventDefault: true });
+  });
+
+  it('C02 dorada: pouzdani gest skida IME zaštite', () => {
+    expect(
+      odlukaPouzdanogGestaZaImeReset({
+        odbaciUlazDoGestikulacije: true,
+        blokirajSljedeciSubmit: true,
+        potrosiSubmitNakonKompozicije: true,
+      }),
+    ).toEqual({
+      skiniOdbacivanje: true,
+      skiniBlokaduSubmit: true,
+      skiniPotrosiKompoziciju: true,
+    });
+  });
+
   it('C02 FIX: sistemski Enter nakon nevaljanog compositionend ne šalje', () => {
     expect(
       odlukaSubmitNakonImeSesije({
         mozePoslati: true,
         imeUTijeku: false,
         blokirajSljedeciSubmit: true,
+        potrosiSubmitNakonKompozicije: false,
       }),
-    ).toEqual({ submit: false, potrosiBlokadu: true });
+    ).toEqual({ submit: false, potrosiBlokadu: true, potrosiKompoziciju: false });
+  });
+
+  it('C02 dorada: Enter koji zatvara valjanu kompoziciju se potroši bez slanja', () => {
     expect(
       odlukaSubmitNakonImeSesije({
         mozePoslati: true,
         imeUTijeku: false,
         blokirajSljedeciSubmit: false,
+        potrosiSubmitNakonKompozicije: true,
       }),
-    ).toEqual({ submit: true, potrosiBlokadu: false });
+    ).toEqual({ submit: false, potrosiBlokadu: false, potrosiKompoziciju: true });
+    expect(
+      odlukaSubmitNakonImeSesije({
+        mozePoslati: true,
+        imeUTijeku: false,
+        blokirajSljedeciSubmit: false,
+        potrosiSubmitNakonKompozicije: false,
+      }),
+    ).toEqual({ submit: true, potrosiBlokadu: false, potrosiKompoziciju: false });
   });
 });

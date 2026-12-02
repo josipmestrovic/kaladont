@@ -3,6 +3,8 @@
   import {
     imeKontekstVrijedi,
     izracunajRestoreSelekciju,
+    odlukaBeforeInputNakonOdbaceneIme,
+    odlukaPouzdanogGestaZaImeReset,
     odlukaSubmitNakonImeSesije,
     odlukaUlazaNakonImeSesije,
     prihvatiIzmjenuNastavka,
@@ -49,13 +51,26 @@
 
   /** Aktivna IME kompozicija vezana uz partiju/potez u trenutku početka. */
   let imeKontekst = $state<ImeKontekst | null>(null);
-  /** Nakon nevaljanog compositionend — blokiraj zakašnjele input evente do korisničkog gestusa. */
+  /** Nakon nevaljanog compositionend — blokiraj zakašnjele input do pouzdanog gestusa. */
   let odbaciUlazDoGestikulacije = $state(false);
   /** Sistemski Enter odmah nakon nevaljanog compositionend ne smije poslati. */
   let blokirajSljedeciSubmit = $state(false);
+  /** Enter koji zatvara valjanu kompoziciju — potroši submit, ne šalji u istom gestu. */
+  let potrosiSubmitNakonKompozicije = $state(false);
 
   function zadrziFokus(event: PointerEvent) {
     event.preventDefault();
+  }
+
+  function skiniImeZastitePouzdaniGestom() {
+    const odluka = odlukaPouzdanogGestaZaImeReset({
+      odbaciUlazDoGestikulacije,
+      blokirajSljedeciSubmit,
+      potrosiSubmitNakonKompozicije,
+    });
+    if (odluka.skiniOdbacivanje) odbaciUlazDoGestikulacije = false;
+    if (odluka.skiniBlokaduSubmit) blokirajSljedeciSubmit = false;
+    if (odluka.skiniPotrosiKompoziciju) potrosiSubmitNakonKompozicije = false;
   }
 
   function vratiSelekciju(
@@ -98,15 +113,16 @@
   }
 
   function naBeforeInput(event: InputEvent) {
-    if (!mozeUrediti && event.cancelable) {
-      event.preventDefault();
-      return;
-    }
-    // Korisnički gest nakon nevaljane IME sesije — dopusti novi unos.
-    if (odbaciUlazDoGestikulacije && mozeUrediti) {
-      odbaciUlazDoGestikulacije = false;
-      blokirajSljedeciSubmit = false;
-    }
+    const odluka = odlukaBeforeInputNakonOdbaceneIme({
+      mozeUrediti,
+      cancelable: event.cancelable,
+    });
+    if (odluka.preventDefault) event.preventDefault();
+    // Namjerno ne skidamo odbacivanje — beforeinput može biti IME ostatak.
+  }
+
+  function naPointerDownInput() {
+    skiniImeZastitePouzdaniGestom();
   }
 
   function naInput(event: Event) {
@@ -142,6 +158,8 @@
     if (!(el instanceof HTMLInputElement)) return;
     const kontekst = imeKontekst;
     imeKontekst = null;
+    // Enter (ili ekvivalent) koji zatvara kompoziciju ne smije odmah poslati.
+    potrosiSubmitNakonKompozicije = true;
     if (!imeKontekstVrijedi(kontekst, partijaId, turnToken)) {
       // Zastarjeli IME kraj (promjena poteza) — ne upisuj u draft; vrati DOM.
       if (el.value !== nastavak) el.value = nastavak;
@@ -158,8 +176,10 @@
       mozePoslati,
       imeUTijeku: Boolean(imeKontekst),
       blokirajSljedeciSubmit,
+      potrosiSubmitNakonKompozicije,
     });
     if (odluka.potrosiBlokadu) blokirajSljedeciSubmit = false;
+    if (odluka.potrosiKompoziciju) potrosiSubmitNakonKompozicije = false;
     if (odluka.submit) onPosalji();
   }
 
@@ -187,6 +207,7 @@
       aria-invalid={ariaInvalid}
       aria-busy={slanjeUTijeku}
       onbeforeinput={naBeforeInput}
+      onpointerdown={naPointerDownInput}
       oninput={naInput}
       onpaste={naPaste}
       ondrop={naDrop}

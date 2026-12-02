@@ -166,24 +166,53 @@ export function mozePredatiX(ulaz: {
   return true;
 }
 
-/** ACK-first clear: korelirani requestId. */
+/**
+ * Je li draft još u kontekstu stamp-a (partija + originalni turnToken slanja)?
+ * Transportni requestId nije dovoljan — novi potez može imati isti pending ACK/event.
+ */
+export function draftPripadaStampKontekstu(ulaz: {
+  stamp: MobilniSendStamp | null | undefined;
+  aktualnaPartijaId: string | null | undefined;
+  aktualniTurnToken: string | null | undefined;
+}): boolean {
+  if (!ulaz.stamp) return false;
+  const partija = ulaz.aktualnaPartijaId?.trim() || null;
+  const token = ulaz.aktualniTurnToken?.trim() || null;
+  if (!partija || !token) return false;
+  return ulaz.stamp.partijaId === partija && ulaz.stamp.turnToken === token;
+}
+
+/** ACK-first clear: requestId + draft još pripada stamp kontekstu. */
 export function smijeOcistitiMobilniDraftPoAck(ulaz: {
   ishod: 'prihvacen' | 'odbijen' | 'ignoriran';
   potvrdaRequestId: string;
   stamp: MobilniSendStamp | null | undefined;
   draftOciscenZaRequestId: string | null | undefined;
+  aktualnaPartijaId: string | null | undefined;
+  aktualniTurnToken: string | null | undefined;
 }): boolean {
   if (ulaz.ishod !== 'prihvacen') return false;
   if (!ulaz.stamp) return false;
   if (ulaz.stamp.requestId !== ulaz.potvrdaRequestId) return false;
   if (ulaz.draftOciscenZaRequestId === ulaz.potvrdaRequestId) return false;
+  // Zakašnjeli ACK starog poteza smije razriješiti zahtjev, ne brisati novi draft.
+  if (
+    !draftPripadaStampKontekstu({
+      stamp: ulaz.stamp,
+      aktualnaPartijaId: ulaz.aktualnaPartijaId,
+      aktualniTurnToken: ulaz.aktualniTurnToken,
+    })
+  ) {
+    return false;
+  }
   return true;
 }
 
 /**
  * Odluka za mobilni `potez:prihvacen` event.
  * Ne koristi PrihvacenPotez.turnToken (token sljedećeg reda).
- * Završava kontroler samo uz requestId iz stamp-a koji još odgovara aktivnom zahtjevu.
+ * Transport se smije razriješiti uz aktivni requestId; brisanje drafta samo dok
+ * draft još pripada stamp kontekstu. Puna korelacija naredbi → C04.
  */
 export function odlukaMobilnogPrihvacenogEventa(ulaz: {
   jeVlastiti: boolean;
@@ -195,6 +224,8 @@ export function odlukaMobilnogPrihvacenogEventa(ulaz: {
   aktivniRijec: string | null | undefined;
   /** Samo još aktivni (ne već prihvaćen/odbijen) smije se završiti eventom. */
   aktivniStatus: string | null | undefined;
+  aktualnaPartijaId: string | null | undefined;
+  aktualniTurnToken: string | null | undefined;
 }): { zavrsiRequestId: string | null; ocistiDraft: boolean } {
   const negativan = { zavrsiRequestId: null, ocistiDraft: false };
   if (!ulaz.jeVlastiti || !ulaz.stamp) return negativan;
@@ -202,7 +233,6 @@ export function odlukaMobilnogPrihvacenogEventa(ulaz: {
   const rijec = ulaz.prihvacenaRijec.normalize('NFC').trim();
   if (!rijec || rijec !== ulaz.stamp.rijec) return negativan;
 
-  const vecOciscen = ulaz.draftOciscenZaRequestId === ulaz.stamp.requestId;
   const statusAktivan =
     ulaz.aktivniStatus === 'slanje' ||
     ulaz.aktivniStatus === 'nepoznat_ishod' ||
@@ -213,11 +243,20 @@ export function odlukaMobilnogPrihvacenogEventa(ulaz: {
     ulaz.aktivniVrsta === 'rijec' &&
     (ulaz.aktivniRijec?.normalize('NFC').trim() ?? '') === ulaz.stamp.rijec;
 
-  // ACK je već završio/očistio — event ne smije dirati noviji ili već obrađeni zahtjev.
-  if (vecOciscen) return negativan;
+  // requestId+riječ nisu potpuna korelacija (C04); ovdje samo razriješi in-flight transport.
   if (!aktivniPoklapa) return negativan;
 
-  return { zavrsiRequestId: ulaz.stamp.requestId, ocistiDraft: true };
+  const zavrsiRequestId = ulaz.stamp.requestId;
+  const vecOciscen = ulaz.draftOciscenZaRequestId === ulaz.stamp.requestId;
+  const ocistiDraft =
+    !vecOciscen &&
+    draftPripadaStampKontekstu({
+      stamp: ulaz.stamp,
+      aktualnaPartijaId: ulaz.aktualnaPartijaId,
+      aktualniTurnToken: ulaz.aktualniTurnToken,
+    });
+
+  return { zavrsiRequestId, ocistiDraft };
 }
 
 /** True ako event smije obrisati draft — zahtijeva korelirani aktivni zahtjev. */

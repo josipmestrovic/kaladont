@@ -87,7 +87,7 @@ export function izracunajRestoreSelekciju(ulaz: {
 
 /**
  * Zakašnjeli input nakon nevaljane IME sesije ne smije upisati tekst.
- * `odbaciUlaz` ostaje aktivan dok korisnik ne pokrene novi beforeinput gest.
+ * Odbacivanje skida samo pouzdani gest (npr. pointerdown), ne beforeinput.
  */
 export function odlukaUlazaNakonImeSesije(ulaz: {
   imeUTijeku: boolean;
@@ -102,17 +102,56 @@ export function odlukaUlazaNakonImeSesije(ulaz: {
   return { primijeni: true, zadrziOdbacivanje: false };
 }
 
-/** Sistemski Enter nakon nevaljanog compositionend ne smije poslati. */
+/**
+ * beforeinput nakon nevaljane kompozicije nije nužno nova korisnička gesta
+ * (može biti ostatak IME commit niza) — ne skidaj odbacivanje.
+ */
+export function odlukaBeforeInputNakonOdbaceneIme(ulaz: {
+  mozeUrediti: boolean;
+  cancelable: boolean;
+}): { preventDefault: boolean } {
+  if (!ulaz.mozeUrediti && ulaz.cancelable) {
+    return { preventDefault: true };
+  }
+  return { preventDefault: false };
+}
+
+/** Pointerdown (ili drugi pouzdani gest) smije skinuti IME odbacivanje/blokadu. */
+export function odlukaPouzdanogGestaZaImeReset(ulaz: {
+  odbaciUlazDoGestikulacije: boolean;
+  blokirajSljedeciSubmit: boolean;
+  potrosiSubmitNakonKompozicije: boolean;
+}): {
+  skiniOdbacivanje: boolean;
+  skiniBlokaduSubmit: boolean;
+  skiniPotrosiKompoziciju: boolean;
+} {
+  return {
+    skiniOdbacivanje: ulaz.odbaciUlazDoGestikulacije,
+    skiniBlokaduSubmit: ulaz.blokirajSljedeciSubmit,
+    skiniPotrosiKompoziciju: ulaz.potrosiSubmitNakonKompozicije,
+  };
+}
+
+/**
+ * Submit nakon IME:
+ * - nevaljana kompozicija → blokiraj
+ * - Enter koji zatvara valjanu kompoziciju → potroši bez slanja (tekst ostaje u draftu)
+ */
 export function odlukaSubmitNakonImeSesije(ulaz: {
   mozePoslati: boolean;
   imeUTijeku: boolean;
   blokirajSljedeciSubmit: boolean;
-}): { submit: boolean; potrosiBlokadu: boolean } {
+  potrosiSubmitNakonKompozicije: boolean;
+}): { submit: boolean; potrosiBlokadu: boolean; potrosiKompoziciju: boolean } {
   if (ulaz.blokirajSljedeciSubmit) {
-    return { submit: false, potrosiBlokadu: true };
+    return { submit: false, potrosiBlokadu: true, potrosiKompoziciju: false };
+  }
+  if (ulaz.potrosiSubmitNakonKompozicije) {
+    return { submit: false, potrosiBlokadu: false, potrosiKompoziciju: true };
   }
   if (ulaz.imeUTijeku || !ulaz.mozePoslati) {
-    return { submit: false, potrosiBlokadu: false };
+    return { submit: false, potrosiBlokadu: false, potrosiKompoziciju: false };
   }
-  return { submit: true, potrosiBlokadu: false };
+  return { submit: true, potrosiBlokadu: false, potrosiKompoziciju: false };
 }

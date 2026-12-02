@@ -205,7 +205,7 @@
   }) {
     const primijenjeno = kontrolerSlanja.primijeniPotvrdu(potvrda);
     if (!primijenjeno) return;
-    // #222 C02: ACK-first clear mobilnog drafta (requestId), ne heuristika na event tokenu.
+    // #222 C02: ACK-first clear — requestId + draft još u stamp kontekstu (turnToken).
     if (
       potvrdenMobilni &&
       smijeOcistitiMobilniDraftPoAck({
@@ -213,6 +213,8 @@
         potvrdaRequestId: potvrda.requestId,
         stamp: mobilniSendStamp,
         draftOciscenZaRequestId,
+        aktualnaPartijaId: stanje.partijaId,
+        aktualniTurnToken: stanje.turnToken,
       })
     ) {
       unosNastavkaRijeci = '';
@@ -2854,6 +2856,9 @@
             aktivniVrsta: aktivni?.vrsta ?? null,
             aktivniRijec: aktivni?.rijec ?? null,
             aktivniStatus: aktivni?.status ?? null,
+            // Ne koristi potez.turnToken (sljedeći red) — samo aktualni draft kontekst.
+            aktualnaPartijaId: stanje.partijaId,
+            aktualniTurnToken: stanje.turnToken,
           });
           if (odluka.zavrsiRequestId) {
             kontrolerSlanja.zavrsiZahtjev('prihvacen', {
