@@ -5,7 +5,7 @@
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
-  import { dohvatiStanjeIgre, napustiLokalnuPartiju, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
+  import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
     akcijaNakonPregledaZavrsenePartije,
@@ -150,7 +150,10 @@
   import {
     invalidirajPotiskivanjeProlaznihEfekata,
     jePotiskivanjeProlaznihEfekata,
+    napustiKontekstProlaznihEfekata,
+    napustiNepotvrdjeniKontekstProlaznihEfekata,
     postaviPotiskivanjeProlaznihEfekata,
+    smijePotvrditiKontekstProlaznihEfekata,
     trebaPotiskivanjeProlaznihEfekata,
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
@@ -501,6 +504,7 @@
   let jeOtvorenIzbornikReakcija = $state(false);
   let reakcijeOnemogucene = $state(false);
   let reakcijeCooldownTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  const reakcijeBubbleTimeoutIds = new Set<ReturnType<typeof setTimeout>>();
   let otvorenaKolekcijaKategorija = $state<string | null>(null);
   let vlastitoSjedaloGumb: HTMLButtonElement | null = $state(null);
   let gumbiReakcija: HTMLButtonElement[] = $state([]);
@@ -845,8 +849,18 @@
     vratiFokusNaUnosNakonGreske();
   }
 
+  function ocistiTimeoutoveReakcija(): void {
+    for (const timeoutId of reakcijeBubbleTimeoutIds) clearTimeout(timeoutId);
+    reakcijeBubbleTimeoutIds.clear();
+    if (reakcijeCooldownTimeoutId !== null) {
+      clearTimeout(reakcijeCooldownTimeoutId);
+      reakcijeCooldownTimeoutId = null;
+    }
+    reakcijeOnemogucene = false;
+  }
+
   async function otvoriIzbornikReakcija(_event: MouseEvent) {
-    if (jePotiskivanjeProlaznihEfekata()) return;
+    if (potiskivanjeProlaznih) return;
     if (jeTrening || reakcijeOnemogucene) return;
     jeOtvorenIzbornikReakcija = !jeOtvorenIzbornikReakcija;
     if (jeOtvorenIzbornikReakcija) {
@@ -861,7 +875,7 @@
   }
 
   function posaljiReakciju(poruka: BrzaPoruka) {
-    if (jePotiskivanjeProlaznihEfekata()) return;
+    if (potiskivanjeProlaznih) return;
     if (jeTrening || reakcijeOnemogucene) return;
     dohvatiSocket().emit('reakcija:posalji', { poruka });
     zatvoriIzbornikReakcija(true);
@@ -2110,15 +2124,35 @@
     }),
   );
 
-  /** C07: sync flaga potiskivanja; cleanup ne gasi novu partiju (token gen). */
+  /** C07: reaktivni kriterij za markup / lokalne effecte (bez drugog gameplay storea). */
+  const potiskivanjeProlaznih = $derived(
+    trebaPotiskivanjeProlaznihEfekata({
+      potvrdenMobilni,
+      prikazRutePartije,
+    }),
+  );
+
+  /** C07: sync flaga tek kad su breakpoint i faza poznati; hold ostaje do tada. */
   let prethodnoPotiskivanjeProlaznih = false;
+  let tokenPotiskivanjaGen: number | null = null;
+  let tokenPotiskivanjaPartijaId: string | null = null;
   $effect(() => {
     const id = partijaId ?? null;
+    if (
+      !smijePotvrditiKontekstProlaznihEfekata({
+        potvrdenMobilni,
+        prikazRutePartije,
+      })
+    ) {
+      return;
+    }
     const aktivan = trebaPotiskivanjeProlaznihEfekata({
       potvrdenMobilni,
       prikazRutePartije,
     });
     const { gen } = postaviPotiskivanjeProlaznihEfekata({ aktivan, partijaId: id });
+    tokenPotiskivanjaGen = gen;
+    tokenPotiskivanjaPartijaId = id;
     const bioAktivan = prethodnoPotiskivanjeProlaznih;
     prethodnoPotiskivanjeProlaznih = aktivan;
     if (aktivan && !bioAktivan) {
@@ -2126,8 +2160,11 @@
         if (toastNagrade.sadrzaj) {
           primijeniToastNagrade(praznoStanjeToastaNagrade());
         }
+        ocistiGameplayKonfete();
         zatvoriIzbornikReakcija();
         reakcije = [];
+        for (const timeoutId of reakcijeBubbleTimeoutIds) clearTimeout(timeoutId);
+        reakcijeBubbleTimeoutIds.clear();
         if (reakcijeCooldownTimeoutId !== null) {
           clearTimeout(reakcijeCooldownTimeoutId);
           reakcijeCooldownTimeoutId = null;
@@ -2137,6 +2174,7 @@
       });
     }
     return () => {
+      // Effect re-run: samo vlasnički invalidiraj — ne odbacuj desktop red.
       invalidirajPotiskivanjeProlaznihEfekata({ gen, partijaId: id });
     };
   });
@@ -3387,15 +3425,17 @@
     const socket = dohvatiSocket();
 
     const prikaziReakciju = (igracId: string, poruka: VrstaReakcije, saZvukom = true) => {
-      // C07: mobilni gameplay — bez oblaka / chat SFX (live listener ostaje aktivan).
+      // C07: sinkroni guard za globalni handler — bez oblaka / chat SFX.
       if (jePotiskivanjeProlaznihEfekata()) return;
       const id = sljedeciIdReakcije++;
       reakcije = [...reakcije, { id, igracId, poruka }];
       odskociAvatara = { ...odskociAvatara, [igracId]: (odskociAvatara[igracId] ?? 0) + 1 };
       if (saZvukom) pustiAudio('chat-poruka');
-      window.setTimeout(() => {
+      const timeoutId = window.setTimeout(() => {
+        reakcijeBubbleTimeoutIds.delete(timeoutId);
         reakcije = reakcije.filter((reakcija) => reakcija.id !== id);
       }, 3500);
+      reakcijeBubbleTimeoutIds.add(timeoutId);
     };
 
     const naReakciju = ({ igracId, poruka }: { igracId: string; poruka: BrzaPoruka }) => {
@@ -3431,9 +3471,11 @@
       const id = sljedeciIdReakcije++;
       reakcije = [...reakcije, { id, igracId: eliminacija.igracId, poruka: 'tuzan' }];
       odskociAvatara = { ...odskociAvatara, [eliminacija.igracId]: (odskociAvatara[eliminacija.igracId] ?? 0) + 1 };
-      window.setTimeout(() => {
+      const timeoutId = window.setTimeout(() => {
+        reakcijeBubbleTimeoutIds.delete(timeoutId);
         reakcije = reakcije.filter((reakcija) => reakcija.id !== id);
       }, 3500);
+      reakcijeBubbleTimeoutIds.add(timeoutId);
     };
 
     /** Usuglašeno sa stanje-igre: starija verzija ne smije dirati prikazanu riječ. */
@@ -3550,7 +3592,7 @@
       sakrijMobilnuGresku();
       ocistiCekajuciRequestSync(partijaId ? { partijaId } : undefined);
       kontrolerSlanja.ocisti();
-      if (reakcijeCooldownTimeoutId !== null) clearTimeout(reakcijeCooldownTimeoutId);
+      ocistiTimeoutoveReakcija();
       socket.off('reakcija:nova', naReakciju);
       socket.off('partija:eliminacija', naEliminaciju);
       socket.off('potez:prihvacen', naPrihvacenPotez);
@@ -3564,8 +3606,16 @@
   });
 
   onDestroy(() => {
-    // C07: ugasi potiskivanje za ovu partiju (token; ne dira tuđu novu partiju).
-    postaviPotiskivanjeProlaznihEfekata({ aktivan: false, partijaId: partijaId ?? null });
+    // C07: napusti kontekst samo kao vlasnik tokena (bez nezaštićenog postavi).
+    if (tokenPotiskivanjaGen != null) {
+      napustiKontekstProlaznihEfekata({
+        gen: tokenPotiskivanjaGen,
+        partijaId: tokenPotiskivanjaPartijaId,
+      });
+    } else {
+      napustiNepotvrdjeniKontekstProlaznihEfekata();
+    }
+    ocistiTimeoutoveReakcija();
     // C06: invalidiraj lazy import gen — zakašnjeli resolve ne smije dirati stari kontekst.
     fokus5PlusImportGen += 1;
     fokus5PlusUcitavanjeUTijeku = false;
@@ -3674,7 +3724,7 @@
   </p>
 {/snippet}
 
-{#if KonfetiKomponenta && stanje.intenzitetKonfetaIskustva}
+{#if KonfetiKomponenta && stanje.intenzitetKonfetaIskustva && !potiskivanjeProlaznih}
   {#key stanje.oznakaKonfetaIskustva}
     <KonfetiKomponenta intenzitet={stanje.intenzitetKonfetaIskustva} />
   {/key}
@@ -4240,6 +4290,25 @@
                 {/if}
               </span>
             </div>
+          {:else if potiskivanjeProlaznih}
+            <div class="vlastito-sjedalo bez-akcije">
+              <span class="avatar-s-bubbleom">
+                <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
+                  {#key odskociAvatara[sjedalo.igracId] ?? 0}
+                    <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
+                  {/key}
+                  {#if aktivno && !fokusPrikazAktivan && stanje.istekPotezaIso && !gameplayZavrsen}
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
+                  {/if}
+                </span>
+              </span>
+              <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+                <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
+                {#if statusSjedala(sjedalo)}
+                  <span class="rang-razina">{statusSjedala(sjedalo)}</span>
+                {/if}
+              </span>
+            </div>
           {:else}
             <button
               bind:this={vlastitoSjedaloGumb}
@@ -4252,7 +4321,7 @@
               onclick={otvoriIzbornikReakcija}
             >
               <span class="avatar-s-bubbleom">
-                {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
+                {#if zadnjiPotezIgraca(sjedalo.igracId)}
                   <span
                     class="rijec-oblak"
                     use:prilagodiOblak
@@ -4274,17 +4343,15 @@
                 {/if}
               </span>
             </button>
-            {#if !jePotiskivanjeProlaznihEfekata()}
-              <div class="reakcije-overlay" aria-live="polite">
-                {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
-                  <span class="reakcija-oblak" role="status">
-                    <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
-                    {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
-                  </span>
-                {/each}
-              </div>
-            {/if}
-            {#if jeOtvorenIzbornikReakcija && !jePotiskivanjeProlaznihEfekata()}
+            <div class="reakcije-overlay" aria-live="polite">
+              {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
+                <span class="reakcija-oblak" role="status">
+                  <span aria-hidden="true">{REAKCIJE_EMOJI_PROSIRENE[reakcija.poruka]}</span>
+                  {REAKCIJE_TEKST_PROSIRENE[reakcija.poruka]}
+                </span>
+              {/each}
+            </div>
+            {#if jeOtvorenIzbornikReakcija}
               <div
                 bind:this={izbornikReakcija}
                 id="izbornik-brzih-poruka"
@@ -4334,7 +4401,7 @@
                 {/if}
             </span>
           </div>
-          {#if !jePotiskivanjeProlaznihEfekata()}
+          {#if !potiskivanjeProlaznih}
             <div class="reakcije-overlay" aria-live="polite">
               {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
                 <span class="reakcija-oblak" role="status">
@@ -4388,7 +4455,7 @@
               </button>
             </div>
           {/if}
-          {#if !jePotiskivanjeProlaznihEfekata()}
+          {#if !potiskivanjeProlaznih}
             <div class="reakcije-overlay" aria-live="polite">
               {#each reakcije.filter((reakcija) => reakcija.igracId === sjedalo.igracId) as reakcija (reakcija.id)}
                 <span class="reakcija-oblak" role="status">

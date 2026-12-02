@@ -59,17 +59,27 @@ describe('odlukaUbacajaDostignuca C07', () => {
 });
 
 describe('odbaciRedDostignucaBezAck', () => {
-  it('prazni red u poznati bez diranja već prikazanih stavki', () => {
+  it('prazni red u poznati; opcionalno uklanja vidljive popupove', () => {
     const prikazana = obavijest('vidljiva');
     const uRedu = obavijest('ceka');
-    const iduci = odbaciRedDostignucaBezAck({
+    const bezVidljivih = odbaciRedDostignucaBezAck({
       poznati: new Set(['vidljiva']),
       red: [uRedu],
       stavke: [prikazana],
     });
-    expect(iduci.red).toEqual([]);
-    expect(iduci.poznati.has('ceka')).toBe(true);
-    expect(iduci.poznati.has('vidljiva')).toBe(true);
-    expect(iduci.stavke).toEqual([prikazana]);
+    expect(bezVidljivih.red).toEqual([]);
+    expect(bezVidljivih.stavke).toEqual([prikazana]);
+
+    const sVidljivima = odbaciRedDostignucaBezAck(
+      {
+        poznati: new Set(['vidljiva']),
+        red: [uRedu],
+        stavke: [prikazana],
+      },
+      { ukloniVidljive: true },
+    );
+    expect(sVidljivima.stavke).toEqual([]);
+    expect(sVidljivima.poznati.has('ceka')).toBe(true);
+    expect(sVidljivima.poznati.has('vidljiva')).toBe(true);
   });
 });

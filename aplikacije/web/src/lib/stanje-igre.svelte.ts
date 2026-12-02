@@ -48,6 +48,7 @@ import {
   trebamJednokratniEfekt,
   trebaPrimijenitiSnimku,
 } from './verzija-stanja-partije.js';
+import { jePotiskivanjeProlaznihEfekata } from './prolazni-efekti-gameplay.js';
 import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 
 interface StanjeIgre {
@@ -230,6 +231,8 @@ function zatvoriDokazNakonHold(zatvori: () => void): void {
 }
 
 function pokreniKonfete(intenzitet: 'mali' | 'srednji' | 'veliki', trajanjeMs = 3_200): void {
+  // C07: mobilni gameplay — bez konfeta odigranih riječi (uključujući Kaladont); zvuk ostaje.
+  if (jePotiskivanjeProlaznihEfekata()) return;
   stanje.intenzitetKonfetaIskustva = intenzitet;
   stanje.oznakaKonfetaIskustva += 1;
   if (timerKonfetaIskustva) clearTimeout(timerKonfetaIskustva);
@@ -237,6 +240,13 @@ function pokreniKonfete(intenzitet: 'mali' | 'srednji' | 'veliki', trajanjeMs = 
     stanje.intenzitetKonfetaIskustva = null;
     timerKonfetaIskustva = null;
   }, trajanjeMs);
+}
+
+/** C07: očisti aktivne gameplay konfete i timeout pri ulasku u potiskivanje (bez replaya). */
+export function ocistiGameplayKonfete(): void {
+  if (timerKonfetaIskustva) clearTimeout(timerKonfetaIskustva);
+  timerKonfetaIskustva = null;
+  stanje.intenzitetKonfetaIskustva = null;
 }
 
 function prikaziStavkeIskustva(stavke: readonly StavkaIskustva[]): void {

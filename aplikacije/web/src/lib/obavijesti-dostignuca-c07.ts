@@ -33,15 +33,23 @@ export function odlukaUbacajaDostignuca(ulaz: {
   return { vrsta: 'prikazi', svjeze };
 }
 
-/** Isprazni red bez ACK-a; ID-evi ostaju / ulaze u poznati. Stavke (već prikazane) ostaju. */
+/**
+ * Isprazni red i vidljive popupove bez ACK-a.
+ * ID-evi ulaze u poznati; već poslane potvrde (potvrdeni) se ne diraju ovdje.
+ */
 export function odbaciRedDostignucaBezAck(
   stanje: StanjeRedaDostignucaC07,
+  opcije: { ukloniVidljive?: boolean } = {},
 ): StanjeRedaDostignucaC07 {
+  const ukloniVidljive = opcije.ukloniVidljive === true;
   const poznati = new Set(stanje.poznati);
   for (const obavijest of stanje.red) poznati.add(obavijest.id);
+  if (ukloniVidljive) {
+    for (const obavijest of stanje.stavke) poznati.add(obavijest.id);
+  }
   return {
     poznati,
     red: [],
-    stavke: [...stanje.stavke],
+    stavke: ukloniVidljive ? [] : [...stanje.stavke],
   };
 }

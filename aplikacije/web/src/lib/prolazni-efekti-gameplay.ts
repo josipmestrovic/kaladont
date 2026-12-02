@@ -1,6 +1,6 @@
 /**
  * C07: zajednički flag potiskivanja prolaznih mobilnih efekata
- * (toast nagrade, dostignuća, reakcije) tijekom aktivne igre / završnog tijeka.
+ * (toast nagrade, dostignuća, reakcije, gameplay konfeti) tijekom aktivne igre / završnog tijeka.
  */
 import type { PrikazRutePartije } from './zavrsene-partije.js';
 
@@ -16,16 +16,28 @@ let token: TokenPotiskivanjaProlaznihEfekata = {
   partijaId: null,
   aktivan: false,
 };
-/** True nakon što je page barem jednom pozvao postavi… za trenutni lifecycle. */
+/** True tek kad page potvrdi poznati breakpoint i poznatu fazu rute. */
 let kontekstPotvrdjenSPagea = false;
 
-type SlušateljPromjene = (ulaz: {
+export type PromjenaPotiskivanjaProlaznihEfekata = {
   aktivan: boolean;
   bioAktivan: boolean;
-  /** Prvi postavi s pagea u ovom lifecycleu — flush hold race. */
+  /** Prva potvrda konteksta u ovom lifecycleu (hold → prikaz ili potiskivanje). */
   prvaPotvrda: boolean;
-}) => void;
+  /** Stvarno napuštanje konteksta (unmount) — smije odbaciti hold. */
+  napustanje: boolean;
+};
+
+type SlušateljPromjene = (ulaz: PromjenaPotiskivanjaProlaznihEfekata) => void;
 const slušatelji = new Set<SlušateljPromjene>();
+
+/** Smije li page potvrditi suppression kontekst (inače hold ostaje). */
+export function smijePotvrditiKontekstProlaznihEfekata(ulaz: {
+  potvrdenMobilni: boolean | null;
+  prikazRutePartije: PrikazRutePartije;
+}): boolean {
+  return ulaz.potvrdenMobilni !== null && ulaz.prikazRutePartije !== 'nepoznato';
+}
 
 export function trebaPotiskivanjeProlaznihEfekata(ulaz: {
   potvrdenMobilni: boolean | null;
@@ -62,7 +74,8 @@ export function dohvatiTokenPotiskivanjaProlaznihEfekata(): TokenPotiskivanjaPro
 }
 
 /**
- * Page sync. Vraća gen za cleanup vlasništva — stari effect ne smije ugasiti novu partiju.
+ * Page sync nakon poznatog breakpointa i faze.
+ * Vraća gen za vlasnički cleanup — stari effect ne smije ugasiti novu partiju.
  */
 export function postaviPotiskivanjeProlaznihEfekata(ulaz: {
   aktivan: boolean;
@@ -79,14 +92,20 @@ export function postaviPotiskivanjeProlaznihEfekata(ulaz: {
   kontekstPotvrdjenSPagea = true;
   if (prvaPotvrda || bioAktivan !== ulaz.aktivan) {
     for (const slušatelj of slušatelji) {
-      slušatelj({ aktivan: ulaz.aktivan, bioAktivan, prvaPotvrda });
+      slušatelj({
+        aktivan: ulaz.aktivan,
+        bioAktivan,
+        prvaPotvrda,
+        napustanje: false,
+      });
     }
   }
   return { gen };
 }
 
 /**
- * Cleanup starog effecta / unmount: gasi samo ako gen i partijaId još pripadaju tom vlasniku.
+ * Cleanup effecta pri ponovnom izvršavanju: gasi aktivan samo za vlasnika.
+ * Ne briše potvrdu konteksta i ne odbacuje desktop red dostignuća.
  */
 export function invalidirajPotiskivanjeProlaznihEfekata(ulaz: {
   gen: number;
@@ -95,17 +114,53 @@ export function invalidirajPotiskivanjeProlaznihEfekata(ulaz: {
   if (token.gen !== ulaz.gen) return;
   if (token.partijaId !== ulaz.partijaId) return;
   const bioAktivan = token.aktivan;
+  if (!bioAktivan) return;
+  token = { ...token, aktivan: false };
+  for (const slušatelj of slušatelji) {
+    slušatelj({
+      aktivan: false,
+      bioAktivan: true,
+      prvaPotvrda: false,
+      napustanje: false,
+    });
+  }
+}
+
+/**
+ * Stvarno napuštanje konteksta (unmount pagea).
+ * Samo vlasnik smije resetirati potvrdu; hold se odbacuje bez ACK-a.
+ */
+export function napustiKontekstProlaznihEfekata(ulaz: {
+  gen: number;
+  partijaId: string | null;
+}): void {
+  if (token.gen !== ulaz.gen) return;
+  if (token.partijaId !== ulaz.partijaId) return;
+  const bioAktivan = token.aktivan;
   token = { ...token, aktivan: false };
   kontekstPotvrdjenSPagea = false;
-  if (bioAktivan) {
-    for (const slušatelj of slušatelji) {
-      slušatelj({ aktivan: false, bioAktivan, prvaPotvrda: false });
-    }
-  } else {
-    // Napuštanje prije potvrde / hold: odbaci neprikazano bez ACK-a.
-    for (const slušatelj of slušatelji) {
-      slušatelj({ aktivan: false, bioAktivan: false, prvaPotvrda: false });
-    }
+  for (const slušatelj of slušatelji) {
+    slušatelj({
+      aktivan: false,
+      bioAktivan,
+      prvaPotvrda: false,
+      napustanje: true,
+    });
+  }
+}
+
+/**
+ * Napuštanje prije potvrde konteksta (cold-open unmount) — odbaci hold bez ACK-a.
+ */
+export function napustiNepotvrdjeniKontekstProlaznihEfekata(): void {
+  if (kontekstPotvrdjenSPagea) return;
+  for (const slušatelj of slušatelji) {
+    slušatelj({
+      aktivan: false,
+      bioAktivan: false,
+      prvaPotvrda: false,
+      napustanje: true,
+    });
   }
 }
 

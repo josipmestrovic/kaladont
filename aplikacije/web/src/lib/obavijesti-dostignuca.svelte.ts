@@ -15,6 +15,7 @@ import {
   jeKontekstProlaznihEfekataPotvrdjen,
   jePotiskivanjeProlaznihEfekata,
   pretplatiPromjenuPotiskivanjaProlaznihEfekata,
+  type PromjenaPotiskivanjaProlaznihEfekata,
 } from './prolazni-efekti-gameplay.js';
 import { dohvatiSocket } from './socket.js';
 
@@ -54,16 +55,22 @@ function jePutanjaPartije(): boolean {
 
 /**
  * Cold-open race: GET/socket mogu stići prije page flaga.
- * Hold u redu bez prikaza dok page ne potvrdi kontekst
- * (ili dok viewport ostaje mobilni prije flaga).
+ * Hold u redu bez prikaza dok page ne potvrdi poznati kontekst.
  */
 function cekamoPotvrduMobilnogKontekstaNaPartiji(): boolean {
   if (!jePutanjaPartije()) return false;
-  if (!jeKontekstProlaznihEfekataPotvrdjen()) return true;
-  return false;
+  return !jeKontekstProlaznihEfekataPotvrdjen();
+}
+
+/** Ne promoviraj held stavke dok čekamo potvrdu ili dok traje potiskivanje. */
+function smijePromoviratiIzReda(): boolean {
+  if (jePotiskivanjeProlaznihEfekata()) return false;
+  if (cekamoPotvrduMobilnogKontekstaNaPartiji()) return false;
+  return true;
 }
 
 function prikaziJos(): boolean {
+  if (!smijePromoviratiIzReda()) return false;
   const prije = stavke.length;
   while (stavke.length < MAKSIMALNO_VIDLJIVIH && red.length > 0) {
     const sljedeca = red.shift();
@@ -75,25 +82,33 @@ function prikaziJos(): boolean {
   return stavke.length > prije;
 }
 
-/**
- * Ulazak u potiskivanje: isprazni red bez ACK-a (ID ostaje u poznati).
- * Već prikazane stavke ostaju — njihovi timeouti/ACK su legitimni.
- */
-export function odbaciNeprikazanoBezAck(): void {
-  const iduci = odbaciRedDostignucaBezAck({ poznati, red, stavke });
+function primijeniOdbacivanje(ulaz: { ukloniVidljive: boolean }): void {
+  const iduci = odbaciRedDostignucaBezAck(
+    { poznati, red, stavke },
+    { ukloniVidljive: ulaz.ukloniVidljive },
+  );
   poznati.clear();
   for (const id of iduci.poznati) poznati.add(id);
   red = iduci.red;
+  if (ulaz.ukloniVidljive) stavke = [];
+}
+
+/**
+ * Ulazak u potiskivanje: isprazni red i vidljive popupove bez ACK-a.
+ * Već poslane potvrde (potvrdeni) ostaju.
+ */
+export function odbaciNeprikazanoBezAck(ulaz: { ukloniVidljive?: boolean } = {}): void {
+  primijeniOdbacivanje({ ukloniVidljive: ulaz.ukloniVidljive === true });
 }
 
 /** Desktop potvrda / izlazak iz holda — nastavi normalni prikaz. */
 export function nastaviPrikazDostignucaNakonPotvrde(): void {
-  if (jePotiskivanjeProlaznihEfekata()) return;
+  if (!smijePromoviratiIzReda()) return;
   if (prikaziJos()) pustiAudio('dostignuce-otkljucano');
 }
 
 export function primijeniPotiskivanjeDostignuca(): void {
-  odbaciNeprikazanoBezAck();
+  odbaciNeprikazanoBezAck({ ukloniVidljive: true });
 }
 
 export function ubaciObavijestiDostignuca(nove: readonly ObavijestOtkljucanogDostignuca[]): void {
@@ -117,7 +132,7 @@ export function ubaciObavijestiDostignuca(nove: readonly ObavijestOtkljucanogDos
 export function zatvoriDostignuce(id: string): void {
   if (!stavke.some((stavka) => stavka.id === id)) return;
   stavke = stavke.filter((stavka) => stavka.id !== id);
-  if (jePotiskivanjeProlaznihEfekata()) return;
+  if (!smijePromoviratiIzReda()) return;
   prikaziJos();
 }
 
@@ -149,6 +164,7 @@ async function ucitajNepotvrdene(): Promise<void> {
     try {
       const odgovor = await api<{ ok: true; obavijesti: ObavijestOtkljucanogDostignuca[] }>('/dostignuca/obavijesti');
       ubaciObavijestiDostignuca(odgovor.obavijesti);
+      // ACK samo za stvarno prikazane stavke — nikad za hold/potisnuto.
       const nepotvrdeneNaEkranu = stavke.filter((stavka) => !potvrdeni.has(stavka.id)).map((stavka) => stavka.id);
       if (nepotvrdeneNaEkranu.length > 0) await potvrdi(nepotvrdeneNaEkranu);
     } catch {
@@ -160,26 +176,24 @@ async function ucitajNepotvrdene(): Promise<void> {
   return ucitavanje;
 }
 
-function naPromjenuPotiskivanja(ulaz: {
-  aktivan: boolean;
-  bioAktivan: boolean;
-  prvaPotvrda: boolean;
-}): void {
+function naPromjenuPotiskivanja(ulaz: PromjenaPotiskivanjaProlaznihEfekata): void {
   if (ulaz.aktivan) {
     primijeniPotiskivanjeDostignuca();
     return;
   }
+  if (ulaz.napustanje) {
+    // Unmount / napuštanje: hold → poznati bez ACK-a; ne diraj potvrdeni.
+    odbaciNeprikazanoBezAck({ ukloniVidljive: false });
+    return;
+  }
   if (ulaz.bioAktivan) {
-    // Izlazak iz potiskivanja: ne briši poznati; red je već prazan.
+    // Izlazak iz potiskivanja (effect re-run): ne briši poznati; red je prazan.
     return;
   }
   if (ulaz.prvaPotvrda) {
     // Page potvrdio desktop (hold → prikaz).
     nastaviPrikazDostignucaNakonPotvrde();
-    return;
   }
-  // invalidiraj bez aktivnog potiskivanja: očisti hold bez ACK-a.
-  odbaciNeprikazanoBezAck();
 }
 
 export function pokreniObavijestiDostignuca(): () => void {
