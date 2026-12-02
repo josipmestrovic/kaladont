@@ -6,6 +6,7 @@ import {
   mozeUreditiUnos,
   normalizirajPocetniBrojSjedala,
   odaberiMobilniGameplayLayout,
+  odlukaMobilnogPrihvacenogEventa,
   smijeOcistitiMobilniDraftPoAck,
   smijeOcistitiMobilniDraftPoEventu,
   smijePotvrditiPredaju,
@@ -320,7 +321,12 @@ describe('xPredajaVidljiv / mozePredatiX', () => {
 });
 
 describe('clear draft / predaja stamp', () => {
-  const stamp = { requestId: 'r1', rijec: 'sloboda', partijaId: 'p1' };
+  const stamp = {
+    requestId: 'r1',
+    rijec: 'sloboda',
+    partijaId: 'p1',
+    turnToken: 'tok-send',
+  };
 
   it('C02: ACK clear samo za prihvaćen i matching requestId', () => {
     expect(
@@ -349,29 +355,72 @@ describe('clear draft / predaja stamp', () => {
     ).toBe(false);
   });
 
-  it('C02: event clear samo uz stamp rijec i neočišćen request', () => {
+  it('C02 FIX: event završava/čisti samo uz korelirani aktivni requestId', () => {
     expect(
-      smijeOcistitiMobilniDraftPoEventu({
+      odlukaMobilnogPrihvacenogEventa({
         jeVlastiti: true,
         prihvacenaRijec: 'sloboda',
         stamp,
         draftOciscenZaRequestId: null,
+        aktivniRequestId: 'r1',
+        aktivniVrsta: 'rijec',
+        aktivniRijec: 'sloboda',
+        aktivniStatus: 'slanje',
       }),
-    ).toBe(true);
+    ).toEqual({ zavrsiRequestId: 'r1', ocistiDraft: true });
+
+    // Već obrađen (ACK-first) — ne resetiraj.
     expect(
-      smijeOcistitiMobilniDraftPoEventu({
+      odlukaMobilnogPrihvacenogEventa({
         jeVlastiti: true,
         prihvacenaRijec: 'sloboda',
         stamp,
         draftOciscenZaRequestId: 'r1',
+        aktivniRequestId: 'r1',
+        aktivniVrsta: 'rijec',
+        aktivniRijec: 'sloboda',
+        aktivniStatus: 'prihvacen',
       }),
-    ).toBe(false);
+    ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
+
+    // Već završen status bez draft markera — i dalje ne dira.
+    expect(
+      odlukaMobilnogPrihvacenogEventa({
+        jeVlastiti: true,
+        prihvacenaRijec: 'sloboda',
+        stamp,
+        draftOciscenZaRequestId: null,
+        aktivniRequestId: 'r1',
+        aktivniVrsta: 'rijec',
+        aktivniRijec: 'sloboda',
+        aktivniStatus: 'prihvacen',
+      }),
+    ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
+
+    // Noviji zahtjev aktivan — zakašnjeli event ne dira.
+    expect(
+      odlukaMobilnogPrihvacenogEventa({
+        jeVlastiti: true,
+        prihvacenaRijec: 'sloboda',
+        stamp,
+        draftOciscenZaRequestId: null,
+        aktivniRequestId: 'r2',
+        aktivniVrsta: 'rijec',
+        aktivniRijec: 'nova',
+        aktivniStatus: 'slanje',
+      }),
+    ).toEqual({ zavrsiRequestId: null, ocistiDraft: false });
+
     expect(
       smijeOcistitiMobilniDraftPoEventu({
         jeVlastiti: true,
         prihvacenaRijec: 'druga',
         stamp,
         draftOciscenZaRequestId: null,
+        aktivniRequestId: 'r1',
+        aktivniVrsta: 'rijec',
+        aktivniRijec: 'sloboda',
+        aktivniStatus: 'slanje',
       }),
     ).toBe(false);
   });

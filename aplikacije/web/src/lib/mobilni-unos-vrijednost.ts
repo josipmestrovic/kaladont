@@ -59,6 +59,10 @@ export function imeKontekstVrijedi(
   return kontekst.partijaId === p && kontekst.turnToken === t;
 }
 
+/**
+ * Mapiranje selekcije nakon NFC/lowercase — isto pravilo kao `normalizirajUnos`
+ * u gameplay ruti: normaliziraj prefiks do kursora pa uzmi duljinu.
+ */
 export function izracunajRestoreSelekciju(ulaz: {
   staraVrijednost: string;
   novaVrijednost: string;
@@ -67,22 +71,48 @@ export function izracunajRestoreSelekciju(ulaz: {
 }): { start: number; end: number } {
   const start = ulaz.selectionStart ?? ulaz.novaVrijednost.length;
   const end = ulaz.selectionEnd ?? start;
-  // Ako se duljina promijenila normalizacijom, pomakni granice proporcionalno u codepointima.
-  const stari = Array.from(ulaz.staraVrijednost);
-  const novi = Array.from(ulaz.novaVrijednost);
-  const mapiraj = (indeks: number) => {
-    const pre = Array.from(ulaz.staraVrijednost.slice(0, Math.max(0, indeks))).length;
-    return novi.slice(0, Math.min(pre, novi.length)).join('').length;
-  };
   if (ulaz.staraVrijednost === ulaz.novaVrijednost) {
     return {
-      start: Math.min(start, ulaz.novaVrijednost.length),
-      end: Math.min(end, ulaz.novaVrijednost.length),
+      start: Math.min(Math.max(0, start), ulaz.novaVrijednost.length),
+      end: Math.min(Math.max(0, end), ulaz.novaVrijednost.length),
     };
   }
-  void stari;
+  const mapiraj = (indeks: number) =>
+    normalizirajNastavak(ulaz.staraVrijednost.slice(0, Math.max(0, indeks))).length;
   return {
-    start: mapiraj(start),
-    end: mapiraj(end),
+    start: Math.min(mapiraj(start), ulaz.novaVrijednost.length),
+    end: Math.min(mapiraj(end), ulaz.novaVrijednost.length),
   };
+}
+
+/**
+ * Zakašnjeli input nakon nevaljane IME sesije ne smije upisati tekst.
+ * `odbaciUlaz` ostaje aktivan dok korisnik ne pokrene novi beforeinput gest.
+ */
+export function odlukaUlazaNakonImeSesije(ulaz: {
+  imeUTijeku: boolean;
+  odbaciUlazDoGestikulacije: boolean;
+}): { primijeni: boolean; zadrziOdbacivanje: boolean } {
+  if (ulaz.imeUTijeku) {
+    return { primijeni: false, zadrziOdbacivanje: ulaz.odbaciUlazDoGestikulacije };
+  }
+  if (ulaz.odbaciUlazDoGestikulacije) {
+    return { primijeni: false, zadrziOdbacivanje: true };
+  }
+  return { primijeni: true, zadrziOdbacivanje: false };
+}
+
+/** Sistemski Enter nakon nevaljanog compositionend ne smije poslati. */
+export function odlukaSubmitNakonImeSesije(ulaz: {
+  mozePoslati: boolean;
+  imeUTijeku: boolean;
+  blokirajSljedeciSubmit: boolean;
+}): { submit: boolean; potrosiBlokadu: boolean } {
+  if (ulaz.blokirajSljedeciSubmit) {
+    return { submit: false, potrosiBlokadu: true };
+  }
+  if (ulaz.imeUTijeku || !ulaz.mozePoslati) {
+    return { submit: false, potrosiBlokadu: false };
+  }
+  return { submit: true, potrosiBlokadu: false };
 }

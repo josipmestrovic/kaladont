@@ -3,6 +3,8 @@
   import {
     imeKontekstVrijedi,
     izracunajRestoreSelekciju,
+    odlukaSubmitNakonImeSesije,
+    odlukaUlazaNakonImeSesije,
     prihvatiIzmjenuNastavka,
     smijeZapocetiIme,
     type ImeKontekst,
@@ -47,6 +49,10 @@
 
   /** Aktivna IME kompozicija vezana uz partiju/potez u trenutku početka. */
   let imeKontekst = $state<ImeKontekst | null>(null);
+  /** Nakon nevaljanog compositionend — blokiraj zakašnjele input evente do korisničkog gestusa. */
+  let odbaciUlazDoGestikulacije = $state(false);
+  /** Sistemski Enter odmah nakon nevaljanog compositionend ne smije poslati. */
+  let blokirajSljedeciSubmit = $state(false);
 
   function zadrziFokus(event: PointerEvent) {
     event.preventDefault();
@@ -94,6 +100,12 @@
   function naBeforeInput(event: InputEvent) {
     if (!mozeUrediti && event.cancelable) {
       event.preventDefault();
+      return;
+    }
+    // Korisnički gest nakon nevaljane IME sesije — dopusti novi unos.
+    if (odbaciUlazDoGestikulacije && mozeUrediti) {
+      odbaciUlazDoGestikulacije = false;
+      blokirajSljedeciSubmit = false;
     }
   }
 
@@ -101,7 +113,15 @@
     const el = event.currentTarget;
     if (!(el instanceof HTMLInputElement)) return;
     if (event instanceof InputEvent && event.isComposing) return;
-    if (imeKontekst) return;
+    const odluka = odlukaUlazaNakonImeSesije({
+      imeUTijeku: Boolean(imeKontekst),
+      odbaciUlazDoGestikulacije,
+    });
+    odbaciUlazDoGestikulacije = odluka.zadrziOdbacivanje;
+    if (!odluka.primijeni) {
+      if (el.value !== nastavak) el.value = nastavak;
+      return;
+    }
     primijeniKandidat(el, el.value);
   }
 
@@ -125,6 +145,8 @@
     if (!imeKontekstVrijedi(kontekst, partijaId, turnToken)) {
       // Zastarjeli IME kraj (promjena poteza) — ne upisuj u draft; vrati DOM.
       if (el.value !== nastavak) el.value = nastavak;
+      odbaciUlazDoGestikulacije = true;
+      blokirajSljedeciSubmit = true;
       return;
     }
     primijeniKandidat(el, el.value);
@@ -132,7 +154,13 @@
 
   function naSubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (mozePoslati && !imeKontekst) onPosalji();
+    const odluka = odlukaSubmitNakonImeSesije({
+      mozePoslati,
+      imeUTijeku: Boolean(imeKontekst),
+      blokirajSljedeciSubmit,
+    });
+    if (odluka.potrosiBlokadu) blokirajSljedeciSubmit = false;
+    if (odluka.submit) onPosalji();
   }
 
   function naPredaj() {

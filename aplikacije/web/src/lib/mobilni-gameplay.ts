@@ -14,6 +14,8 @@ export interface MobilniSendStamp {
   requestId: string;
   rijec: string;
   partijaId: string;
+  /** Token u trenutku slanja naredbe — ne miješati s PrihvacenPotez.turnToken. */
+  turnToken: string;
 }
 
 /** Potpun početni broj sjedala (uključujući kasnije ispale); inače null. */
@@ -179,20 +181,50 @@ export function smijeOcistitiMobilniDraftPoAck(ulaz: {
 }
 
 /**
- * Event clear samo kad stamp još vrijedi i nije već očišćen.
- * Ne koristi PrihvacenPotez.turnToken (to je token sljedećeg reda).
+ * Odluka za mobilni `potez:prihvacen` event.
+ * Ne koristi PrihvacenPotez.turnToken (token sljedećeg reda).
+ * Završava kontroler samo uz requestId iz stamp-a koji još odgovara aktivnom zahtjevu.
  */
-export function smijeOcistitiMobilniDraftPoEventu(ulaz: {
+export function odlukaMobilnogPrihvacenogEventa(ulaz: {
   jeVlastiti: boolean;
   prihvacenaRijec: string;
   stamp: MobilniSendStamp | null | undefined;
   draftOciscenZaRequestId: string | null | undefined;
-}): boolean {
-  if (!ulaz.jeVlastiti || !ulaz.stamp) return false;
-  if (ulaz.draftOciscenZaRequestId === ulaz.stamp.requestId) return false;
+  aktivniRequestId: string | null | undefined;
+  aktivniVrsta: 'rijec' | 'ne-znam' | null | undefined;
+  aktivniRijec: string | null | undefined;
+  /** Samo još aktivni (ne već prihvaćen/odbijen) smije se završiti eventom. */
+  aktivniStatus: string | null | undefined;
+}): { zavrsiRequestId: string | null; ocistiDraft: boolean } {
+  const negativan = { zavrsiRequestId: null, ocistiDraft: false };
+  if (!ulaz.jeVlastiti || !ulaz.stamp) return negativan;
+
   const rijec = ulaz.prihvacenaRijec.normalize('NFC').trim();
-  if (!rijec || rijec !== ulaz.stamp.rijec) return false;
-  return true;
+  if (!rijec || rijec !== ulaz.stamp.rijec) return negativan;
+
+  const vecOciscen = ulaz.draftOciscenZaRequestId === ulaz.stamp.requestId;
+  const statusAktivan =
+    ulaz.aktivniStatus === 'slanje' ||
+    ulaz.aktivniStatus === 'nepoznat_ishod' ||
+    ulaz.aktivniStatus === 'sinkronizacija';
+  const aktivniPoklapa =
+    statusAktivan &&
+    ulaz.aktivniRequestId === ulaz.stamp.requestId &&
+    ulaz.aktivniVrsta === 'rijec' &&
+    (ulaz.aktivniRijec?.normalize('NFC').trim() ?? '') === ulaz.stamp.rijec;
+
+  // ACK je već završio/očistio — event ne smije dirati noviji ili već obrađeni zahtjev.
+  if (vecOciscen) return negativan;
+  if (!aktivniPoklapa) return negativan;
+
+  return { zavrsiRequestId: ulaz.stamp.requestId, ocistiDraft: true };
+}
+
+/** True ako event smije obrisati draft — zahtijeva korelirani aktivni zahtjev. */
+export function smijeOcistitiMobilniDraftPoEventu(
+  ulaz: Parameters<typeof odlukaMobilnogPrihvacenogEventa>[0],
+): boolean {
+  return odlukaMobilnogPrihvacenogEventa(ulaz).ocistiDraft;
 }
 
 /** Potvrda predaje: stamp mora odgovarati aktualnoj partiji i tokenu. */

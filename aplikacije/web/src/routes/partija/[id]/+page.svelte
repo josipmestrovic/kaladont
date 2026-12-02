@@ -155,8 +155,8 @@
     mozePredatiX,
     mozeUreditiUnos,
     odaberiMobilniGameplayLayout,
+    odlukaMobilnogPrihvacenogEventa,
     smijeOcistitiMobilniDraftPoAck,
-    smijeOcistitiMobilniDraftPoEventu,
     smijePotvrditiPredaju,
     xPredajaVidljiv,
     type MobilniSendStamp,
@@ -365,14 +365,30 @@
 
   function posaljiPotez() {
     const rijec = normalizirajRijecPoteza(unosNastavkaRijeci);
-    // Prefiks-only (prazan nastavak) je valjana riječ od točno trazenaSlova — RS-05/RS-06.
-    if (!rijec || rijec.length < prefiksRijeci.length || !kontrolerSlanja.mozePokrenuti()) return;
-    if (odbijenaNepostojecaRijec !== null && rijec === odbijenaNepostojecaRijec) return;
-    if (iskoristenaRijec !== null && rijec === iskoristenaRijec) return;
-    if (!stanje.partijaId || !stanje.turnToken) return;
+    // #222 C02 FIX: mobilni guard na razini naredbe (ne samo gumb).
+    if (potvrdenMobilni) {
+      if (
+        !mozePoslatiRijec({
+          ...mobilniKontekstPoteza,
+          slanjeUTijeku: kontrolerSlanja.slanjeUTijeku(),
+          mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+          rijecZaSlanje: rijec || null,
+          duljinaPrefiksa: prefiksRijeci.length,
+          stickyOdbijenaRijec: odbijenaNepostojecaRijec ?? iskoristenaRijec,
+        })
+      ) {
+        return;
+      }
+    } else {
+      // Prefiks-only (prazan nastavak) je valjana riječ od točno trazenaSlova — RS-05/RS-06.
+      if (!rijec || rijec.length < prefiksRijeci.length || !kontrolerSlanja.mozePokrenuti()) return;
+      if (odbijenaNepostojecaRijec !== null && rijec === odbijenaNepostojecaRijec) return;
+      if (iskoristenaRijec !== null && rijec === iskoristenaRijec) return;
+      if (!stanje.partijaId || !stanje.turnToken) return;
+    }
     const zahtjev = kontrolerSlanja.pokreniZahtjev({
-      partijaId: stanje.partijaId,
-      turnToken: stanje.turnToken,
+      partijaId: stanje.partijaId!,
+      turnToken: stanje.turnToken!,
       vrsta: 'rijec',
       rijec,
     });
@@ -387,6 +403,7 @@
         requestId: zahtjev.requestId,
         rijec,
         partijaId: zahtjev.partijaId,
+        turnToken: zahtjev.turnToken,
       };
       draftOciscenZaRequestId = null;
     }
@@ -454,37 +471,66 @@
   }
 
   function posaljiNeZnam() {
-    if (!kontrolerSlanja.mozePokrenuti() || kontrolerSlanja.slanjeUTijeku()) return;
+    // #222 C02 FIX: X — guard na razini naredbe prije dijaloga.
     if (potvrdenMobilni) {
+      if (
+        !mozePredatiX({
+          ...mobilniKontekstPoteza,
+          slanjeUTijeku: kontrolerSlanja.slanjeUTijeku(),
+          trajanjePotezaSek: stanje.trajanjePotezaSek,
+          mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+        })
+      ) {
+        return;
+      }
       if (!stanje.partijaId || !stanje.turnToken) return;
       predajaStamp = { partijaId: stanje.partijaId, turnToken: stanje.turnToken };
     } else {
+      if (!kontrolerSlanja.mozePokrenuti() || kontrolerSlanja.slanjeUTijeku()) return;
       predajaStamp = null;
     }
     neZnamDijalog = true;
   }
 
-  function potvrdiNeZnam() {
-    if (!stanje.partijaId || !stanje.turnToken) return;
-    if (
-      potvrdenMobilni &&
-      !smijePotvrditiPredaju({
-        stampPartijaId: predajaStamp?.partijaId,
-        stampTurnToken: predajaStamp?.turnToken,
-        aktualnaPartijaId: stanje.partijaId,
-        aktualniTurnToken: stanje.turnToken,
-      })
-    ) {
-      neZnamDijalog = false;
-      predajaStamp = null;
-      return;
+  /**
+   * Emitira `potez:ne-znam`.
+   * `zahtijevaPredajaStamp` — samo X potvrda na mobilnom; napuštanje partije ne koristi stamp.
+   */
+  function izvrsiPredajuPoteza(opcije: { zahtijevaPredajaStamp: boolean }): boolean {
+    if (!stanje.partijaId || !stanje.turnToken) return false;
+    if (opcije.zahtijevaPredajaStamp) {
+      if (
+        !smijePotvrditiPredaju({
+          stampPartijaId: predajaStamp?.partijaId,
+          stampTurnToken: predajaStamp?.turnToken,
+          aktualnaPartijaId: stanje.partijaId,
+          aktualniTurnToken: stanje.turnToken,
+        })
+      ) {
+        neZnamDijalog = false;
+        predajaStamp = null;
+        return false;
+      }
+      // Ponovna provjera dopuštenja u trenutku potvrde.
+      if (
+        !mozePredatiX({
+          ...mobilniKontekstPoteza,
+          slanjeUTijeku: kontrolerSlanja.slanjeUTijeku(),
+          trajanjePotezaSek: stanje.trajanjePotezaSek,
+          mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+        })
+      ) {
+        neZnamDijalog = false;
+        predajaStamp = null;
+        return false;
+      }
     }
     const zahtjev = kontrolerSlanja.pokreniZahtjev({
       partijaId: stanje.partijaId,
       turnToken: stanje.turnToken,
       vrsta: 'ne-znam',
     });
-    if (!zahtjev) return;
+    if (!zahtjev) return false;
     neZnamDijalog = false;
     predajaStamp = null;
     dohvatiSocket()
@@ -504,6 +550,12 @@
           obradiPotvrduNaredbe(potvrda);
         },
       );
+    return true;
+  }
+
+  /** X dijalog — predaja poteza bez napuštanja partije. */
+  function potvrdiNeZnam() {
+    izvrsiPredajuPoteza({ zahtijevaPredajaStamp: potvrdenMobilni === true });
   }
 
   /** Predaja poteza + izlaz na naslovnu (sistemski Back / napusti dijalog). */
@@ -511,7 +563,8 @@
     napustiDijalog = false;
     ignorirajSljedeciPopstate = true;
     if (jeNaPotezu && stanje.partijaId && stanje.turnToken) {
-      potvrdiNeZnam();
+      // Napuštanje zadržava staru semantiku — bez predajaStamp zahtjeva.
+      izvrsiPredajuPoteza({ zahtijevaPredajaStamp: false });
     }
     napustiPartiju();
   }
@@ -1442,9 +1495,13 @@
           gameplayZavrsen: true,
         });
       }
-      // #222 C02: mobilni path čisti nacrt bez blura (tipkovnica ostaje).
+      // #222 C02 FIX: čekanje reda — očisti draft, tipkovnica ostaje.
+      // Eliminacija / kraj — spusti tipkovnicu (input se i demontira).
       if (potvrdenMobilni) {
         unosNastavkaRijeci = '';
+        if (jeEliminiran || gameplayZavrsen) {
+          unosInput?.blur();
+        }
         return;
       }
       if (mobilniZaslon()) {
@@ -2784,21 +2841,32 @@
       // odmah uzrokuje mrtva slova i ekran nove runde.
       neZnamDijalog = false;
       if (potez.igracId === stanje.mojIgracId) {
-        kontrolerSlanja.zavrsiZahtjev('prihvacen', { partijaId });
         if (potvrdenMobilni) {
-          // Ne koristi PrihvacenPotez.turnToken (sljedeći red). Stamp + rijec.
-          if (
-            smijeOcistitiMobilniDraftPoEventu({
-              jeVlastiti: true,
-              prihvacenaRijec: potez.rijec,
-              stamp: mobilniSendStamp,
-              draftOciscenZaRequestId,
-            })
-          ) {
+          // #222 C02 FIX: ne završavaj kontroler samo po partijaId.
+          // PrihvacenPotez.turnToken je sljedeći red — korelacija ide preko stamp.requestId.
+          const aktivni = kontrolerSlanja.dohvatiAktivni();
+          const odluka = odlukaMobilnogPrihvacenogEventa({
+            jeVlastiti: true,
+            prihvacenaRijec: potez.rijec ?? '',
+            stamp: mobilniSendStamp,
+            draftOciscenZaRequestId,
+            aktivniRequestId: aktivni?.requestId ?? null,
+            aktivniVrsta: aktivni?.vrsta ?? null,
+            aktivniRijec: aktivni?.rijec ?? null,
+            aktivniStatus: aktivni?.status ?? null,
+          });
+          if (odluka.zavrsiRequestId) {
+            kontrolerSlanja.zavrsiZahtjev('prihvacen', {
+              requestId: odluka.zavrsiRequestId,
+              partijaId: mobilniSendStamp?.partijaId ?? partijaId,
+            });
+          }
+          if (odluka.ocistiDraft) {
             unosNastavkaRijeci = '';
             if (mobilniSendStamp) draftOciscenZaRequestId = mobilniSendStamp.requestId;
           }
         } else {
+          kontrolerSlanja.zavrsiZahtjev('prihvacen', { partijaId });
           unosNastavkaRijeci = '';
         }
       }
@@ -3759,7 +3827,7 @@
         </div>
       {/if}
 
-      {#if !gameplayZavrsen && potvrdenMobilni}
+      {#if !gameplayZavrsen && potvrdenMobilni && !jeEliminiran}
         <div class="mobilni-unos-host" data-testid="mobilni-unos">
           <MobilniUnos
             bind:inputEl={unosInput}
