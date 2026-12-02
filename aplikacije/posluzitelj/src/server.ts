@@ -32,6 +32,7 @@ import {
   registrirajStariLinkPotvrdeEmaila,
   type OpcijeAuthRateLimita,
 } from './racuni/rute.js';
+import { registrirajOnboardingRegistracijeRute } from './racuni/registracija-onboarding-rute.js';
 import { registrirajProfilRute } from './profil/rute.js';
 import { registrirajNaslovnicaRute } from './naslovnica/rute.js';
 import { registrirajLjestviceRute } from './ljestvice/rute.js';
@@ -78,6 +79,7 @@ import { obradiLeaseStaginga, type LeaseStaginga } from './sigurnost/staging-opt
 import type { ZapisSocketHandlerGreske } from './sigurnost/socket-handler.js';
 import { ponistiPartijeUTijekuUBazi } from './igra/upis-partije.js';
 import { ocistiIstekleNepotvrdjeneRacune } from './racuni/ciscenje-nepotvrdjenih.js';
+import { ocistiIstekleAuthZapise } from './racuni/auth-ciscenje.js';
 import { botovi, izmjeneBotova, nizoviPobjedaIgraca } from './baza/shema.js';
 import { omotajSocketHandler } from './sigurnost/socket-handler.js';
 import { MetrikeNadzora } from './nadzor/metrike.js';
@@ -249,6 +251,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
         naSesijeIgracaOpozvane: (igracId) => opozoviSocketSesijeIgraca(igracId),
       });
+      await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
       await registrirajProfilRute(apiApp, rjecnik);
       await registrirajNaslovnicaRute(apiApp);
       await registrirajLjestviceRute(apiApp);
@@ -686,6 +689,16 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   }, 24 * 60 * 60 * 1000);
   cistacNepotvrdjenih.unref();
 
+  void ocistiIstekleAuthZapise().then((broj) => {
+    if (broj.pendingOznaceno + broj.pendingObrisano + broj.oauthObrisano + broj.handoffObrisano > 0) {
+      app.log.info(broj, 'Očišćeni su istekli auth zapisi (pending/oauth/handoff)');
+    }
+  }).catch((greska) => app.log.error({ greska }, 'Čišćenje auth zapisa nije uspjelo'));
+  const cistacAuthZapisa = setInterval(() => {
+    void ocistiIstekleAuthZapise().catch((greska) => app.log.error({ greska }, 'Čišćenje auth zapisa nije uspjelo'));
+  }, 15 * 60 * 1000);
+  cistacAuthZapisa.unref();
+
   void ocistiStareSanducicPoruke().then((broj) => {
     if (broj > 0) app.log.info({ broj }, 'Obrisane su istekle sandučic poruke');
   }).catch((greska) => app.log.error({ greska }, 'Čišćenje sandučica nije uspjelo'));
@@ -1072,6 +1085,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     if (zatvoreno) return;
     zatvoreno = true;
     clearInterval(cistacNepotvrdjenih);
+    clearInterval(cistacAuthZapisa);
     clearInterval(cistacSanducica);
     clearInterval(cistacGostIzazova);
     zatvoriNadzor();

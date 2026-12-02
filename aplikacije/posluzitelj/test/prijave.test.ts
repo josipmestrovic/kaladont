@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { izgradiPosluzitelj } from '../src/server.js';
@@ -148,7 +149,7 @@ describe('POST /prijave-igraca', () => {
       url: '/api/racuni/registracija',
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: `admin-prijave-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: `admin-prijave-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: `P${randomUUID().replaceAll('-', '').slice(0, 11)}` }),
     });
     expect(registracija.statusCode).toBe(200);
     const admin = registracija.json() as { igracId: string; sesijskiToken: string };
@@ -182,7 +183,7 @@ describe('POST /prijave-igraca', () => {
       url: '/api/racuni/registracija',
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: `admin-brisanje-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: `admin-brisanje-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: `B${randomUUID().replaceAll('-', '').slice(0, 11)}` }),
     });
     const admin = registracija.json() as { igracId: string; sesijskiToken: string };
     igracIds.push(admin.igracId);
@@ -230,7 +231,7 @@ describe('POST /prijave-igraca', () => {
       url: '/api/racuni/registracija',
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: `admin-zasticen-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ email: `admin-zasticen-${Date.now()}@example.com`, lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true, nadimak: `Z${randomUUID().replaceAll('-', '').slice(0, 11)}` }),
     });
     const admin = registracija.json() as { igracId: string; sesijskiToken: string };
     igracIds.push(admin.igracId);

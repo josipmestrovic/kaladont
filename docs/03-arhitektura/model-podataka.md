@@ -50,7 +50,20 @@ Jedinstvena tablica za goste, registrirane i administratore. Registracija gosta 
 | id | uuid PK | Javni trajni identitet; gost ga ne koristi kao pristupni token |
 | vrsta | enum: `gost`, `registriran`, `admin` | |
 | upravljac | enum: `covjek`, `bot` | Tko upravlja identitetom (ADR-017). Bot nikad ne dobiva sesiju; zadano `covjek` |
-| nadimak | text | Fiksni "Gost" za goste; jedinstven za registrirane |
+| nadimak | text | Fiksni "Gost" za goste; case-insensitive jedinstven za aktivne registrirane ljude/admine (partial UNIQUE na kanonskom `translate`). Migracija `0080` prije indeksa deterministički sanira postojeće ljudske duplikate: najstariji (`coalesce(registriran_at, stvoren)`, zatim `stvoren`, zatim `id`) zadržava original; ostali dobivaju `_1`, `_2`… uz skraćivanje osnove na max 12 znakova. Mapiranje stari→novi: tablica `migracija_nadimak_sanacija_0080`. Gosti, botovi i soft-delete se ne preimenuju. Tijekom sanacije SQL drži `LOCK TABLE igraci IN SHARE ROW EXCLUSIVE MODE` (maintenance / bez konkurentnih upisa starih klijenata). |
+
+### Audit sanacije nadimaka (`migracija_nadimak_sanacija_0080`)
+
+| Stupac | Tip | Opis |
+|---|---|---|
+| igrac_id | uuid PK, FK → igraci ON DELETE CASCADE | Igrač čiji je nadimak promijenjen u 0080 |
+| stari_nadimak | text | Vrijednost prije sanacije |
+| novi_nadimak | text | Vrijednost nakon sufiksa |
+| saniran_at | timestamptz | Trenutak zapisa |
+
+**Namjena:** operativni oporavak starih nadimaka nakon migracije (read-only inventura + ručni restore uz odobrenje). Soft-delete računa **eksplicitno** briše audit red (CASCADE se ne okida). Zadržati dok staging/prod smoke ne potvrdi stabilnost; uklanjanje tablice tek po odluci vlasnika.
+
+**Oporavak (samo uz izričito odobrenje):** iz audita `UPDATE igraci SET nadimak = stari_nadimak …` po `igrac_id`, uz privremeno spuštanje unique indeksa ili jedan-po-jedan red bez kolizija; ne resetirati drizzle journal. Lokalni dev gdje je starija inačica 0080 već primijenjena: nova SQL inačica se neće sama ponovno izvršiti — inventura journala/indeksa/audita je read-only.
 | avatar_id | smallint | Stabilni ID avatara iz statičkog kataloga web aplikacije |
 | email | text, null | Samo registrirani; jedinstven |
 | email_na_cekanju | text, null | Nova adresa registriranog računa dok ne bude potvrđena; stari potvrđeni email ostaje aktivan |
@@ -81,7 +94,7 @@ Nepotvrđeni registrirani račun može se prijaviti i promijeniti email, ali ne 
 
 Prijave riječi vežu se uz završenu partiju, konkretan odigrani potez i sudionika partije. Svaki sudionik, uključujući gosta, može prijaviti najviše tri različita poteza po partiji; isti potez ne može prijaviti dvaput. Privatne partije također se označavaju kao završene u `partije`, iako ne ulaze u javno bodovanje, kako bi ovaj auditni trag imao stabilnu vezu.
 
-Indeksi: parcijalni unique funkcionalni indeks na `lower(email)` uz `email IS NOT NULL`. Email se u aplikaciji sprema kanoniziran kao lowercase, a indeks dodatno štiti od utrke između istodobnih registracija.
+Indeksi: parcijalni unique funkcionalni indeks na `lower(email)` uz `email IS NOT NULL`. Email se u aplikaciji sprema kanoniziran kao lowercase, a indeks dodatno štiti od utrke između istodobnih registracija. Parcijalni unique na kanonskom nadimku (`translate` ASCII+hrvatska velika→mala) za aktivne ljudske `registriran`/`admin` retke (`obrisan_at IS NULL`); gosti i soft-delete nisu u indeksu.
 
 ## botovi
 
@@ -125,6 +138,32 @@ Serverska sesija registriranog igrača. Sirovi token se ne sprema u bazu; `token
 | istek | timestamptz | Fiksni istek 30 dana nakon izdavanja |
 
 Logout briše samo odgovarajući red. Uspješan reset lozinke briše sve sesije tog igrača. Promjene lozinke ili emaila (kad postoje kao zasebne rute) zasad ne brišu sesije. Pri brisanju računa sesije se brišu, privatni podaci se uklanjaju, a red igrača ostaje anonimiziran radi zajedničke povijesti.
+
+## Temelji višestruke autentikacije (migracija `0081`)
+
+Aditivne tablice za Google/email tokove. Ne mijenjaju postojeće račune, XP, rangove ni `sesije`. Privremeni tokeni koriste prefikse `pending.` / `oauth.` / `handoff.` / `preglednik.` (SHA-256 hex u bazi) i **ne** prolaze postojeći auth middleware (`sesija.` / `gost.`). Browser cookie `kaladont_auth_preglednik` (HttpOnly, SameSite=Lax, Secure izvan development, TTL **25 h**) veže pending/OAuth/handoff; nije Kaladont sesija.
+
+### autentikacijski_identiteti
+
+Trajni OIDC subjekt (`provider` = `google`) vezan uz igrača. UNIQUE(`provider`, `provider_subject`) i UNIQUE(`igrac_id`, `provider`). Ne pohranjuje tokene, ime ni sliku.
+
+### registracije_na_cekanju
+
+Privremena pending registracija (`metoda` email|google, TTL 24 h od `stvoren`). Status eksplicitno: `aktivna` | `potrosena` | `opozvana` | `istekla`. Snimak inicijalne sesije: `inicijalna_sesija_vrsta` + ID-ovi (FK na `sesije`/`igraci` ON DELETE SET NULL; vrsta ostaje kao dokaz). Jedinstvenost aktivnog emaila: **`pg_advisory_xact_lock` + opoziv + INSERT u istoj transakciji** (bez partial unique s `now()`).
+
+Konflikt pri novom unosu istog emaila: aktivni **verificirani** pending drugog preglednika se **ne** opoziva — servis baca `KonfliktVerificiranogPendinga` (`KONFLIKT_VERIFICIRANOG_PENDINGA`); C03 prikazuje kontrolirani restart / „dovrši postojeći tok”. Nepotvrđeni pending (bilo koji preglednik) ili verificirani isti preglednik smiju se zamijeniti.
+
+CHECK metode vrijedi za `status = aktivna`; neaktivni redovi smiju biti scrubani. Pri prijelazu u `potrosena` / `opozvana` / `istekla` odmah se brišu `email`, `lozinka_hash`, `potvrda_email_token_hash`, `provider_subject`. Cleanup zatim briše neaktivne ljuske nakon 1 dana (ne 7 dana s tajnama). Resend (`rotirajPotvrduEmaila`) je atomski UPDATE (status, expiry, browser, nepotvrđenost) i **ne** produžuje `istice`. Atomic consume: jedan `UPDATE … RETURNING`.
+
+### oauth_transakcije
+
+Kratkotrajna OAuth transakcija (TTL 15 min). `state_hash` unique; **`pkce_verifier` plaintext** (potreban za code exchange) — zaštita: kratki TTL, samo server-side, nikad u logovima/analytics, brisanje/potrošnja nakon consume ili expiry. Ista shema snimka inicijalne sesije. Atomic consume state+preglednik+namjera.
+
+### autentikacijski_handoff
+
+Jednokratni browser-bound handoff (TTL 5 min) nakon OIDC/email toka — bez Kaladont bearera. `tip_ishoda` + `referenca_vrsta`/`referenca_id` uz CHECK konzistentnosti (npr. `prijavljen` ⇒ `igrac`). Snimak inicijalne sesije (`inicijalna_sesija_vrsta` + id-ovi **bez FK**) razlikuje tok bez bindinga (`vrsta IS NULL` → `nije_trazeno`) od nestale/opozvane sesije (`nedostaje_ili_opozvano`). Živi `sesija_id` FK je opcionalan (SET NULL). Revalidacija odbija soft-delete i botove.
+
+Konfiguracija: `GOOGLE_AUTH_OMOGUCEN` default `false`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` smiju biti prazni dok je flag off. **`EMAIL_ONBOARDING_OMOGUCEN` default `false`** — novi email tok (pocetak→potvrda→dovrsi) iza zastavice; legacy registracija ostaje. Cookie `kaladont_auth_pending` nosi opaque pending token (≤ 24 h). Finish čita email/lozinkaHash **prije** scrub-a u istoj TX, zatim `izdajSesiju({ tx })`. Cleanup (`auth-ciscenje`) ne dira igrače, sesije ni provider identitete.
 
 ### Gamifikacijski agregati igrača
 

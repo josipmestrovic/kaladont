@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api } from '$lib/api.js';
+  import { ApiGreska, api } from '$lib/api.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import {
     animiranaPozadinaUkljucena,
@@ -12,6 +12,8 @@
   import AudioKontrola from '$lib/komponente/AudioKontrola.svelte';
   import PrekidacPostavke from '$lib/komponente/PrekidacPostavke.svelte';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
+  import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
+  import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   interface Profil {
@@ -37,6 +39,9 @@
   let trenutnaLozinka = $state('');
   let novaLozinka = $state('');
   let porukaLozinka = $state<string | null>(null);
+  let nadimakZaSpremanje = $state('');
+  let statusNadimka = $state<StatusNadimka>('prazno');
+  let porukaNadimka = $state<string | null>(null);
   let animacijaUkljucena = $state(true);
 
   const registriran = jeRegistriranKorisnik();
@@ -49,6 +54,7 @@
     void (async () => {
       try {
         profil = await api<Profil>('/profil');
+        nadimakZaSpremanje = profil.nadimak;
       } catch (e) {
         greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
       }
@@ -65,6 +71,31 @@
       lozinkaZaEmail = '';
     } catch (e) {
       porukaEmail = e instanceof Error ? e.message : 'Neuspjela promjena emaila.';
+    }
+  }
+
+  async function spremiNadimak(e: SubmitEvent) {
+    e.preventDefault();
+    porukaNadimka = null;
+    const trimmed = nadimakZaSpremanje.trim();
+    if (!profil || statusNadimka !== 'dostupan' || trimmed === profil.nadimak) return;
+    try {
+      const odgovor = await api<{ nadimak: string }>('/profil/nadimak', {
+        method: 'PUT',
+        body: JSON.stringify({ nadimak: trimmed }),
+      });
+      profil = { ...profil, nadimak: odgovor.nadimak };
+      nadimakZaSpremanje = odgovor.nadimak;
+      await osvjeziSocketIdentitet();
+      window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+      porukaNadimka = 'Nadimak uspješno spremljen.';
+    } catch (e) {
+      porukaNadimka =
+        e instanceof ApiGreska && e.kod === 'NADIMAK_ZAUZET'
+          ? e.message
+          : e instanceof Error
+            ? e.message
+            : 'Neuspjela promjena nadimka.';
     }
   }
 
@@ -132,6 +163,27 @@
         onclick={() =>
           zabiljeziUmamiDogadjaj('avatar-uredjivanje-otvoreno', { izvor: 'postavke' })}
       >Uredi avatar</a>
+    </section>
+
+    <section class="sekcija">
+      <h2>Nadimak</h2>
+      <p class="podtekst">Trenutni nadimak: <strong>{profil.nadimak}</strong></p>
+      <form onsubmit={spremiNadimak} class="forma">
+        <UnosNadimka
+          bind:vrijednost={nadimakZaSpremanje}
+          onStatusPromjena={(s) => { statusNadimka = s; }}
+        />
+        <button
+          type="submit"
+          class="spremnik-gumb"
+          disabled={statusNadimka !== 'dostupan' || nadimakZaSpremanje.trim() === profil.nadimak}
+        >
+          Spremi nadimak
+        </button>
+      </form>
+      {#if porukaNadimka}
+        <p class="obavijest" class:greska-obavijest={porukaNadimka !== 'Nadimak uspješno spremljen.'}>{porukaNadimka}</p>
+      {/if}
     </section>
 
     <section class="sekcija">
@@ -264,5 +316,9 @@
   .greska {
     color: var(--boja-poraz-tekst);
     font-weight: 600;
+  }
+
+  .greska-obavijest {
+    color: var(--boja-poraz-tekst);
   }
 </style>

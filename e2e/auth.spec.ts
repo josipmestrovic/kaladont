@@ -1,13 +1,16 @@
 import { expect, test } from '@playwright/test';
+import { ispuniNadimakRegistracije, jedinstveniNadimak } from './pomocnici/nadimak.js';
 import { oznaciPrihvatNaRegistraciji } from './pomocnici/uvjeti.js';
 
 test('registracija i prijava zadržavaju sesiju nakon reloadanja', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
+  const nadimakVrijednost = jedinstveniNadimak('E2E');
 
   await page.goto('/registracija');
   const nadimak = page.getByPlaceholder('Tvoj nadimak');
-  await nadimak.fill('E2EIgrac');
-  await expect(nadimak).toHaveValue('E2EIgrac');
+  await nadimak.fill(nadimakVrijednost);
+  await expect(nadimak).toHaveValue(nadimakVrijednost);
+  await expect(page.getByText('Nadimak je dostupan.')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Dalje', exact: true }).click();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Lozinka').fill('lozinka123');
@@ -31,8 +34,7 @@ test('logout poništava sesiju nakon ponovnog učitavanja', async ({ page }) => 
   const email = `e2e-logout-${Date.now()}@example.com`;
 
   await page.goto('/registracija');
-  await page.getByPlaceholder('Tvoj nadimak').fill('LogoutIgrac');
-  await page.getByRole('button', { name: 'Dalje', exact: true }).click();
+  await ispuniNadimakRegistracije(page, jedinstveniNadimak('Out'));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Lozinka').fill('lozinka123');
   await oznaciPrihvatNaRegistraciji(page);
@@ -127,8 +129,7 @@ test('stranica uvjeta prikazuje 16+ i datum objave', async ({ page }) => {
 
 test('registracija bez kućica ne prolazi', async ({ page }) => {
   await page.goto('/registracija');
-  await page.getByPlaceholder('Tvoj nadimak').fill('BezKucica');
-  await page.getByRole('button', { name: 'Dalje', exact: true }).click();
+  await ispuniNadimakRegistracije(page, jedinstveniNadimak('Bez'));
   await page.getByLabel('Email').fill(`bez-kucica-${Date.now()}@example.com`);
   await page.getByLabel('Lozinka').fill('lozinka123');
   const registriraj = page.getByRole('button', { name: 'Registriraj se', exact: true });

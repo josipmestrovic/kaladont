@@ -1,6 +1,7 @@
 import { randomUUID, randomInt } from 'node:crypto';
 import { and, count, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import {
+  kanonizirajNadimak,
   nasumicnaKonfiguracijaAvatara,
   REZERVNI_NADIMAK_JAVNOG_FONDA_V5,
   UZORAK_NADIMKA,
@@ -10,6 +11,7 @@ import {
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { botovi, izmjeneBotova, igraci, operativnePrimjene, postavkeBotova } from '../baza/shema.js';
+import { jeNadimakSlobodanZaBota, sqlKanonNadimka, sqlUvjetZauzetostiNadimka } from '../racuni/nadimak-servis.js';
 import {
   BROJ_GOSTIJU_FONDA_V5,
   CILJ_AKTIVNIH_FONDA_V5,
@@ -123,25 +125,32 @@ export async function pregledZamjeneFondaBotova() {
   const zeljeniNadimci = ciljevi.filter((bot) => bot.tip === 'imenovani' && bot.nadimak).map((bot) => bot.nadimak!);
   const zauzetiZeljeni = zeljeniNadimci.length
     ? await baza.select({ nadimak: igraci.nadimak, igracId: igraci.id, upravljac: igraci.upravljac, kljucSeeda: botovi.kljucSeeda })
-      .from(igraci)
-      .leftJoin(botovi, eq(botovi.igracId, igraci.id))
-      .where(sql`lower(${igraci.nadimak}) in (${sql.join(zeljeniNadimci.map((nadimak) => sql`${nadimak.toLocaleLowerCase('hr-HR')}`), sql`, `)})`)
-    : [];
-  const ciljniNadimciLower = new Set(zeljeniNadimci.map((n) => n.toLocaleLowerCase('hr-HR')));
+        .from(igraci)
+        .leftJoin(botovi, eq(botovi.igracId, igraci.id))
+        .where(and(
+          sql`${sqlKanonNadimka()} in (${sql.join(zeljeniNadimci.map((nadimak) => sql`${kanonizirajNadimak(nadimak)}`), sql`, `)})`,
+          sqlUvjetZauzetostiNadimka(),
+        ))
+      : [];
+  const ciljniNadimciKanon = new Set(zeljeniNadimci.map((n) => kanonizirajNadimak(n)));
   const kolizije = zauzetiZeljeni
-    .filter((redak) => {
-      if (redak.kljucSeeda && ciljniKljuci.has(redak.kljucSeeda)) return false;
-      return ciljniNadimciLower.has(redak.nadimak.toLocaleLowerCase('hr-HR'));
-    })
-    .map((redak) => ({
-      nadimak: redak.nadimak,
-      igracId: redak.igracId,
-      upravljac: redak.upravljac,
-      kljucSeeda: redak.kljucSeeda,
-    }));
+      .filter((redak) => {
+        if (redak.kljucSeeda && ciljniKljuci.has(redak.kljucSeeda)) return false;
+        return ciljniNadimciKanon.has(kanonizirajNadimak(redak.nadimak));
+      })
+      .map((redak) => ({
+        nadimak: redak.nadimak,
+        igracId: redak.igracId,
+        upravljac: redak.upravljac,
+        kljucSeeda: redak.kljucSeeda,
+      }));
   const rezervniZauzet = await baza.select({ nadimak: igraci.nadimak }).from(igraci)
-    .where(sql`lower(${igraci.nadimak}) = ${REZERVNI_NADIMAK_JAVNOG_FONDA_V5.toLocaleLowerCase('hr-HR')}`)
-    .limit(1);
+    .leftJoin(botovi, eq(botovi.igracId, igraci.id))
+    .where(and(
+      sql`${sqlKanonNadimka()} = ${kanonizirajNadimak(REZERVNI_NADIMAK_JAVNOG_FONDA_V5)}`,
+      sqlUvjetZauzetostiNadimka(),
+    ))
+      .limit(1);
   const planZamjenaKolizija = kolizije.map((kolizija) => ({
     zeljeni: kolizija.nadimak,
     zamjena: rezervniZauzet.length === 0 ? REZERVNI_NADIMAK_JAVNOG_FONDA_V5 : null,
@@ -190,11 +199,11 @@ export async function zamijeniFondBotova(adminId: string | null = null, aktivniL
   }
 
   const ciljevi = stavkeZamjeneFondaBotova().map((cilj) => {
-    const kolizija = pregled.planZamjenaKolizija.find((p) => p.zeljeni.toLocaleLowerCase('hr-HR') === cilj.nadimak?.toLocaleLowerCase('hr-HR'));
+    const kolizija = pregled.planZamjenaKolizija.find((p) => kanonizirajNadimak(p.zeljeni) === kanonizirajNadimak(cilj.nadimak ?? ''));
     if (kolizija?.zamjena) return { ...cilj, nadimak: kolizija.zamjena };
     return cilj;
   });
-  if (new Set(ciljevi.map((c) => c.nadimak!.toLocaleLowerCase('hr-HR'))).size !== ciljevi.length) {
+  if (new Set(ciljevi.map((c) => kanonizirajNadimak(c.nadimak!))).size !== ciljevi.length) {
     throw new Error('Nakon rezolucije kolizija nadimci fonda V5 nisu jedinstveni.');
   }
 
@@ -227,7 +236,7 @@ export async function zamijeniFondBotova(adminId: string | null = null, aktivniL
     }
     const sviAktivni = await tx.select({ igracId: botovi.igracId, kljucSeeda: botovi.kljucSeeda })
       .from(botovi).where(eq(botovi.aktivan, true)).for('update');
-    const zauzetiNadimci = new Set(postojeV5.filter((bot) => bot.tip === 'imenovani').map((bot) => bot.nadimak.toLocaleLowerCase('hr-HR')));
+    const zauzetiNadimci = new Set(postojeV5.filter((bot) => bot.tip === 'imenovani').map((bot) => kanonizirajNadimak(bot.nadimak)));
     let deaktivirano = 0;
     for (const bot of sviAktivni) {
       if (ciljniKljuci.has(bot.kljucSeeda)) continue;
@@ -275,8 +284,8 @@ export async function zamijeniFondBotova(adminId: string | null = null, aktivniL
 type BotTransaction = Parameters<Parameters<typeof baza.transaction>[0]>[0];
 
 function jeOdobrenNadimakNovogBota(nadimak: string): boolean {
-  const gornji = nadimak.toLocaleUpperCase('hr-HR');
-  return ODOBRENI_NADIMCI_NOVIH_BOTOVA.some((n) => n.toLocaleUpperCase('hr-HR') === gornji);
+  const kanonski = kanonizirajNadimak(nadimak);
+  return ODOBRENI_NADIMCI_NOVIH_BOTOVA.some((n) => kanonizirajNadimak(n) === kanonski);
 }
 
 async function izaberiNadimak(
@@ -288,7 +297,7 @@ async function izaberiNadimak(
   const kandidati = opcije?.strogiNadimak
     ? (ulaz.nadimak ? [ulaz.nadimak] : [])
     : ulaz.nadimak
-      ? [ulaz.nadimak, ...ODOBRENI_NADIMCI_NOVIH_BOTOVA.filter((n) => n.toLocaleLowerCase('hr-HR') !== ulaz.nadimak!.toLocaleLowerCase('hr-HR'))]
+      ? [ulaz.nadimak, ...ODOBRENI_NADIMCI_NOVIH_BOTOVA.filter((n) => kanonizirajNadimak(n) !== kanonizirajNadimak(ulaz.nadimak!))]
       : [...ODOBRENI_NADIMCI_NOVIH_BOTOVA];
 
   for (const kandidat of kandidati) {
@@ -296,10 +305,8 @@ async function izaberiNadimak(
     if (opcije?.strogiNadimak && !jeOdobrenNadimakNovogBota(kandidat)) {
       throw new Error(`Strogi fond V5 dopušta samo odobrene nadimke: ${kandidat}`);
     }
-    const normalizirani = kandidat.toLocaleLowerCase('hr-HR');
-    if (zauzetiNadimci.has(normalizirani)) continue;
-    const [postojeci] = await tx.select({ id: igraci.id }).from(igraci).where(sql`lower(${igraci.nadimak}) = ${normalizirani}`).limit(1);
-    if (!postojeci) return kandidat;
+    if (!(await jeNadimakSlobodanZaBota(tx, kandidat, zauzetiNadimci))) continue;
+    return kandidat;
   }
   throw new Error('Nema slobodnog odobrenog nadimka u katalogu botova.');
 }
@@ -312,7 +319,7 @@ async function stvoriBotaUTransakciji(
   opcije?: { strogiNadimak?: boolean },
 ) {
   const nadimak = ulaz.tip === 'gost' ? 'Gost' : await izaberiNadimak(tx, ulaz, zauzetiNadimci, opcije);
-  zauzetiNadimci.add(nadimak.toLocaleLowerCase('hr-HR'));
+  zauzetiNadimci.add(kanonizirajNadimak(nadimak));
   const nasumicni = () => randomInt(0, 1_000_000) / 1_000_000;
   const [igrac] = await tx.insert(igraci).values({
     vrsta: 'registriran', upravljac: 'bot', nadimak,
