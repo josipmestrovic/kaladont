@@ -350,11 +350,7 @@ function kandidatniParovi(idx: RjecnikIndeks): string[] {
       }
     }
     if (!imaS) continue;
-    let imaA = false;
-    for (const _ of idx.igriviNa(P, prazan)) {
-      imaA = true;
-      break;
-    }
+    const imaA = !idx.igriviNa(P, prazan)[Symbol.iterator]().next().done;
     if (!imaA) continue;
     parovi.push(P);
   }
