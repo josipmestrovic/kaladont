@@ -418,6 +418,14 @@
         kod: odluka.popupKod,
         tekst: odluka.popupTekst,
       });
+    } else if (odluka.mobilniTehnickaPoruka && zahtjev) {
+      prikaziMobilnuGresku({
+        requestId: potvrda.requestId,
+        partijaId: zahtjev.partijaId,
+        turnToken: zahtjev.turnToken,
+        kod: potvrda.kod,
+        tekst: odluka.mobilniTehnickaPoruka,
+      });
     }
 
     if (potvrda.ishod === 'ignoriran') {
@@ -2896,10 +2904,9 @@
       napustiDijalog = false;
       pendingOdrediste = null;
     }
-    // Ne završavaj aktivni zahtjev samo zbog UI zaključavanja — čisti se na
-    // potvrđenom ishodu, kraju partije ili unmountu.
+    // Završen gameplay samo oslobađa slanje; kontekst čuva riječ za zakašnjeli ACK.
     if (gameplayZavrsen || stanje.ponistenaPoruka) {
-      kontrolerSlanja.ocisti({ partijaId: stanje.partijaId });
+      kontrolerSlanja.oslobodiBlokaduZadrziKontekst({ partijaId: stanje.partijaId });
     }
   });
 
@@ -3606,7 +3613,9 @@
       neZnamDijalog = false;
       sakrijMobilnuGresku();
       ocistiCekajuciRequestSync({ partijaId: kraj.partijaId });
-      kontrolerSlanja.ocisti({ partijaId });
+      if (partijaId) {
+        kontrolerSlanja.oslobodiBlokaduZadrziKontekst({ partijaId });
+      }
     };
     const naStanjePartije = (novoStanje: StanjePartije) => {
       if (novoStanje.partijaId !== partijaId) return;

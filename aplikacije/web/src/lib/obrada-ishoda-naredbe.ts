@@ -95,6 +95,8 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
   desktopJezičnaObrada: boolean;
   /** Tehnička odbijanja na desktopu — zadrži postojeće poruke preko ACK-a. */
   desktopTehnickaPoruka: string | null;
+  /** Tehnička odbijanja na mobilnom — prikazuju se odvojeno od jezičnog popupa. */
+  mobilniTehnickaPoruka: string | null;
 } {
   const negativan = {
     prihvati: false,
@@ -111,6 +113,7 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
     ocistiDraft: false,
     desktopJezičnaObrada: false,
     desktopTehnickaPoruka: null as string | null,
+    mobilniTehnickaPoruka: null as string | null,
   };
 
   const z = ulaz.zahtjev;
@@ -225,6 +228,19 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
   const desktopTehnicka =
     desktopUxDozvoljen && !jezična && Boolean(poruka) ? poruka : null;
 
+  const mobilniTehnicka =
+    !arhivirani &&
+    z.putanja === 'mobilni' &&
+    ulaz.potvrdenMobilni &&
+    !jezična &&
+    Boolean(poruka) &&
+    istaPartija &&
+    (ulaz.aktualniTurnToken?.trim() || null) === z.turnToken &&
+    ulaz.lokalniNaPotezu !== false &&
+    ulaz.terminalnoStanje !== true
+      ? poruka
+      : null;
+
   return {
     prihvati: true,
     razrijesiTransport: true,
@@ -240,6 +256,7 @@ export function odlukaObradePotvrdeNaredbe(ulaz: {
     ocistiDraft: false,
     desktopJezičnaObrada: desktopJezična,
     desktopTehnickaPoruka: desktopTehnicka,
+    mobilniTehnickaPoruka: mobilniTehnicka,
   };
 }
 

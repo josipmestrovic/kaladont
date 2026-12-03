@@ -556,6 +556,17 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     expect(await greska.boundingBox()).toBeTruthy();
     expect((await greska.boundingBox())!.height).toBeGreaterThan(8);
 
+    // Tehničko odbijanje dolazi istim koreliranim ACK-om, ali nije sticky jezična greška.
+    await unos.fill('brzo');
+    await injektirajOdbijanje({
+      kod: 'PREBRZO',
+      poruka: 'Previše pokušaja. Pričekaj trenutak.',
+    });
+    await expect(greska).toBeVisible();
+    await expect(greska).toContainText('Previše pokušaja. Pričekaj trenutak.');
+    await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(posalji).toBeEnabled();
+
     // 22 slova ukupno (prefiks „da” + 20) + dulja poruka o obliku: popup i gumbi u VV.
     await unos.fill('abcdefghijklmnopqrst'); // 20 znakova nastavka
     expect((await unos.inputValue()).length).toBe(20);

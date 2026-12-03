@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { AktivniZahtjevPoteza } from './kontroler-slanja-poteza.js';
+import {
+  stvoriKontrolerSlanjaPoteza,
+  type AktivniZahtjevPoteza,
+} from './kontroler-slanja-poteza.js';
 import {
   legacySmijeObradjivatiZahtjev,
   mobilniTekstJezičneGreske,
@@ -128,6 +131,58 @@ describe('odlukaObradePotvrdeNaredbe', () => {
     expect(odluka.prikaziMobilniPopup).toBe(false);
     expect(odluka.ocistiDraft).toBe(false);
   });
+
+  it.each(['mobilni', 'desktop'] as const)(
+    'C04 FIX: završna snimka čuva odbijenu riječ do ACK-a na %s putanji',
+    (putanja) => {
+      const kontroler = stvoriKontrolerSlanjaPoteza({ trajanjeCekanjaMs: 0 });
+      const aktivni = kontroler.pokreniZahtjev({
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-1',
+        vrsta: 'rijec',
+        rijec: 'sloboda',
+        putanja,
+        igracId: 'ja',
+        draftRev: 3,
+      });
+      expect(aktivni).not.toBeNull();
+
+      kontroler.oslobodiBlokaduZadrziKontekst({
+        partijaId: 'p1',
+        requestId: 'r1',
+      });
+      expect(kontroler.dohvatiAktivni()).toBeNull();
+
+      const potvrda = {
+        partijaId: 'p1',
+        requestId: 'r1',
+        turnToken: 'tok-1',
+        ishod: 'odbijen' as const,
+        kod: 'RIJEC_NE_POSTOJI',
+        poruka: 'Riječ ne postoji.',
+      };
+      const zahtjevZaPotvrdu = kontroler.dohvatiZahtjevZaPotvrdu(potvrda);
+      expect(zahtjevZaPotvrdu?.requestId).toBe('r1');
+      expect(kontroler.potvrdaJeZaArhivu(potvrda)).toBe(true);
+
+      const odluka = odlukaObradePotvrdeNaredbe({
+        potvrda,
+        zahtjev: zahtjevZaPotvrdu,
+        ...baza,
+        terminalnoStanje: true,
+        arhiviraniIshod: true,
+      });
+      expect(odluka.prihvati).toBe(true);
+      expect(odluka.evidentirajOdbijenu).toBe(true);
+      expect(odluka.rijecZaEvidenciju).toBe('sloboda');
+      expect(odluka.stickyKod).toBeNull();
+      expect(odluka.prikaziMobilniPopup).toBe(false);
+      expect(kontroler.primijeniPotvrdu(potvrda)).toBe(true);
+      kontroler.ocistiArhiviraniKontekst(potvrda.requestId);
+      expect(kontroler.dohvatiZahtjevZaPotvrdu(potvrda)).toBeNull();
+    },
+  );
 
   it('C04: mobilni jezični popup za pripadajući draft', () => {
     const odluka = odlukaObradePotvrdeNaredbe({
@@ -267,7 +322,45 @@ describe('odlukaObradePotvrdeNaredbe', () => {
       ...baza,
     });
     expect(odluka.prikaziMobilniPopup).toBe(false);
+    expect(odluka.mobilniTehnickaPoruka).toBe('Nisi na potezu.');
     expect(odluka.evidentirajOdbijenu).toBe(false);
+  });
+
+  it('C04 FIX: mobilni PREBRZO ostaje koreliran i suzdržan u terminalnom stanju', () => {
+    const potvrda = {
+      partijaId: 'p1',
+      requestId: 'r1',
+      turnToken: 'tok-1',
+      ishod: 'odbijen' as const,
+      kod: 'PREBRZO',
+      poruka: 'Previše pokušaja. Pričekaj trenutak.',
+    };
+    const aktivna = odlukaObradePotvrdeNaredbe({
+      potvrda,
+      zahtjev: zahtjev(),
+      ...baza,
+    });
+    expect(aktivna.prihvati).toBe(true);
+    expect(aktivna.mobilniTehnickaPoruka).toBe(potvrda.poruka);
+    expect(aktivna.prikaziMobilniPopup).toBe(false);
+    expect(aktivna.evidentirajOdbijenu).toBe(false);
+
+    expect(
+      odlukaObradePotvrdeNaredbe({
+        potvrda,
+        zahtjev: zahtjev(),
+        ...baza,
+        terminalnoStanje: true,
+      }).mobilniTehnickaPoruka,
+    ).toBeNull();
+    expect(
+      odlukaObradePotvrdeNaredbe({
+        potvrda,
+        zahtjev: zahtjev(),
+        ...baza,
+        aktualniTurnToken: 'tok-drugi',
+      }).mobilniTehnickaPoruka,
+    ).toBeNull();
   });
 
   it('C04 FIX: terminalni zahtjev — idempotentno bez duplikata', () => {
