@@ -24,7 +24,7 @@ Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`). Kad je off, rute ispod 
 | `POST /api/racuni/registracija/pocetak` | Email+lozinka; obavezan `gost.` bearer; browser cookie `kaladont_auth_preglednik` + pending cookie `kaladont_auth_pending`; **bez** sesije/računa |
 | `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend |
 | `POST /api/racuni/registracija/potvrda` | Confirmation token + browser/pending veza; GET nikad ne potvrđuje |
-| `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL |
+| `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL; zaključani svježi snapshot + neovisni IP/email hash limiti |
 | `POST /api/racuni/registracija/dovrsi` | Nadimak + 16+ + uvjeti; upgrade gosta + RS-20; sesija nakon commit |
 
 ## Računi — nadimak

@@ -14,6 +14,7 @@ import {
   igraci,
   oauthTransakcije,
   registracijeNaCekanju,
+  sesije,
 } from '../src/baza/shema.js';
 import { ocistiIstekleAuthZapise } from '../src/racuni/auth-ciscenje.js';
 import {
@@ -580,6 +581,19 @@ describe('auth temelj (DB)', () => {
 
     const ciscenje = await ocistiIstekleAuthZapise();
     expect(ciscenje.handoffObrisano).toBeGreaterThanOrEqual(1);
+  });
+
+  it('globalni cleanup briše istekle sesije izvan izdavanja', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await stvoriGostaZaBinding();
+    await baza
+      .update(sesije)
+      .set({ istek: new Date(Date.now() - 1000) })
+      .where(eq(sesije.id, gost.sesijaId));
+
+    const ciscenje = await ocistiIstekleAuthZapise();
+    expect(ciscenje.sesijeObrisano).toBeGreaterThanOrEqual(1);
+    expect(await dohvatiSesiju(gost.token)).toBeNull();
   });
 
   it('opaque tokeni ne prolaze dohvatiSesiju; lookup nakon „restarta” i dalje radi', async ({ skip }) => {

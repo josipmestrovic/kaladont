@@ -46,6 +46,7 @@ Voditelj obrade je **piši farmaceut, obrt za računalno programiranje, vl. Josi
 | Emoji reakcije                     | 1 svake 2 s                                         | RS-22 |
 | Prijave grešaka                    | 5 na sat po identitetu                              | —     |
 | Registracija/prijava/reset lozinke | 10 pokušaja u 15 min po IP-u                        | —     |
+| Start/resend email registracije   | 10/15 min po IP-u i neovisno po HMAC hashu emaila    | —     |
 | Zahtjev za reset emaila            | 10 zahtjeva u 15 min po IP-u                        | —     |
 | Potvrda emaila                     | 10 pokušaja u 15 min po IP-u                        | —     |
 | HTTP općenito                      | razuman globalni limit po IP-u (Fastify rate-limit) | —     |

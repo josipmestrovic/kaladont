@@ -3,6 +3,7 @@
  * Legacy POST /racuni/registracija ostaje; ove rute su 404 dok je EMAIL_ONBOARDING_OMOGUCEN=false.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { createHmac } from 'node:crypto';
 import { hash as argonHash } from '@node-rs/argon2';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -35,14 +36,15 @@ import {
 } from './registracija-dovrsi.js';
 import {
   EmailZauzetError,
+  InicijalnaSesijaNevaljanaError,
   KonfliktVerificiranogPendinga,
   ResendCooldownError,
   ResendLimitError,
   dohvatiAktivnuRegistracijuPoTokenu,
   jeKonfliktVerificiranogPendinga,
+  pripremiPonovnoSlanjeEmailPotvrde,
   potvrdiEmailRegistracijeNaCekanju,
   preostaliResendCooldownMs,
-  rotirajPotvrduEmaila,
   stvoriRegistracijuNaCekanju,
 } from './registracije-na-cekanju.js';
 import { jeGostSesijskiToken, jeSesijskiToken } from './sesije.js';
@@ -66,6 +68,12 @@ const ShemaDovrsavanja = z.object({
   potvrdaDob16: z.literal(true, { message: 'Potvrdi da imaš najmanje 16 godina.' }),
   prihvacamUvjete: z.literal(true, { message: 'Prihvati Uvjete korištenja.' }),
 });
+
+const OVAJ_EMAIL_LIMIT = Symbol('ovaj-email-limit');
+
+type ZahtjevSaEmailLimitom = FastifyRequest & {
+  [OVAJ_EMAIL_LIMIT]?: string;
+};
 
 function onboardingOmogucen(): boolean {
   return process.env.EMAIL_ONBOARDING_OMOGUCEN === 'true';
@@ -140,6 +148,24 @@ export async function registrirajOnboardingRegistracijeRute(
   const ogranicenje = (postavke: typeof limitPokusaja & { keyGenerator?: (zahtjev: FastifyRequest) => string }) =>
     opcijeRateLimita.omogucen ? { config: { rateLimit: postavke } } : {};
 
+  const hashEmailaZaLimit = (email: string) =>
+    createHmac('sha256', konfiguracija.SESIJA_TAJNA).update(normalizirajEmail(email)).digest('hex');
+  const emailZaLimit = (zahtjev: ZahtjevSaEmailLimitom): string | undefined => {
+    if (zahtjev[OVAJ_EMAIL_LIMIT]) return zahtjev[OVAJ_EMAIL_LIMIT];
+    const tijelo = zahtjev.body as { email?: unknown } | undefined;
+    return typeof tijelo?.email === 'string' && tijelo.email.trim()
+      ? hashEmailaZaLimit(tijelo.email)
+      : undefined;
+  };
+  const ucitajEmailZaResendLimit = async (zahtjev: FastifyRequest) => {
+    const pendingToken = dohvatiPendingToken(zahtjev);
+    const preglednikToken = dohvatiPreglednikToken(zahtjev);
+    if (!pendingToken || !preglednikToken) return;
+    const pending = await dohvatiAktivnuRegistracijuPoTokenu(pendingToken, preglednikToken);
+    if (pending?.email) {
+      (zahtjev as ZahtjevSaEmailLimitom)[OVAJ_EMAIL_LIMIT] = hashEmailaZaLimit(pending.email);
+    }
+  };
   const zahtijevajFlag = async (
     _zahtjev: FastifyRequest,
     odgovor: import('fastify').FastifyReply,
@@ -148,19 +174,45 @@ export async function registrirajOnboardingRegistracijeRute(
       return odgovor.code(404).send({ ok: false, greska: 'Nije pronađeno.' });
     }
   };
+  const prethandleriSlanja: import('fastify').preHandlerHookHandler[] = [zahtijevajFlag];
+  const prethandleriResenda: import('fastify').preHandlerHookHandler[] = [zahtijevajFlag, ucitajEmailZaResendLimit];
+  if (opcijeRateLimita.omogucen) {
+    const provjeraLimitaIp = app.createRateLimit({
+      max: limitPokusaja.max,
+      timeWindow: limitPokusaja.timeWindow,
+      keyGenerator: (zahtjev) => zahtjev.ip,
+    });
+    const provjeraLimitaEmaila = app.createRateLimit({
+      max: limitPokusaja.max,
+      timeWindow: limitPokusaja.timeWindow,
+      keyGenerator: (zahtjev) => `email:${emailZaLimit(zahtjev as ZahtjevSaEmailLimitom) ?? 'nepoznato'}`,
+      allowList: (zahtjev) => !emailZaLimit(zahtjev as ZahtjevSaEmailLimitom),
+    });
+    const provjeriLimite = async (
+      zahtjev: FastifyRequest,
+      odgovor: import('fastify').FastifyReply,
+    ) => {
+      for (const provjera of [provjeraLimitaIp, provjeraLimitaEmaila]) {
+        const ishod = await provjera(zahtjev);
+        if (ishod.isAllowed || !ishod.isExceeded) continue;
+        odgovor.header('retry-after', ishod.ttlInSeconds);
+        odgovor.header('x-ratelimit-limit', ishod.max);
+        odgovor.header('x-ratelimit-remaining', 0);
+        return odgovor.code(429).send({
+          ok: false,
+          kod: 'AUTH_RATE_LIMIT',
+          greska: 'Previše pokušaja. Pričekaj prije nastavka.',
+        });
+      }
+    };
+    prethandleriSlanja.push(provjeriLimite);
+    prethandleriResenda.push(provjeriLimite);
+  }
 
   app.post(
     '/racuni/registracija/pocetak',
     {
-      ...ogranicenje({
-        ...limitPokusaja,
-        keyGenerator: (zahtjev) => {
-          const tijelo = zahtjev.body as { email?: string } | undefined;
-          const email = typeof tijelo?.email === 'string' ? normalizirajEmail(tijelo.email) : '';
-          return `${zahtjev.ip}:${email || 'bez-emaila'}`;
-        },
-      }),
-      preHandler: zahtijevajFlag,
+      preHandler: prethandleriSlanja,
     },
     async (zahtjev, odgovor) => {
       zaglavljaBezSpremanja(odgovor);
@@ -210,6 +262,9 @@ export async function registrirajOnboardingRegistracijeRute(
         }
         if (greska instanceof EmailZauzetError) {
           return odgovor.code(409).send({ ok: false, greska: greska.message });
+        }
+        if (greska instanceof InicijalnaSesijaNevaljanaError) {
+          return odgovor.code(409).send({ ok: false, kod: greska.kod, greska: greska.message });
         }
         if (jeKonfliktVerificiranogPendinga(greska) || greska instanceof KonfliktVerificiranogPendinga) {
           return odgovor.code(409).send({
@@ -307,7 +362,7 @@ export async function registrirajOnboardingRegistracijeRute(
 
   app.post(
     '/racuni/registracija/ponovno-poslati',
-    { ...ogranicenje(limitPokusaja), preHandler: zahtijevajFlag },
+    { preHandler: prethandleriResenda },
     async (zahtjev, odgovor) => {
       zaglavljaBezSpremanja(odgovor);
       const pendingToken = dohvatiPendingToken(zahtjev);
@@ -315,30 +370,36 @@ export async function registrirajOnboardingRegistracijeRute(
       if (!pendingToken || !preglednikToken) {
         return odgovor.code(400).send({ ok: false, greska: 'Nema aktivne registracije na čekanju.' });
       }
-      const aktivna = await dohvatiAktivnuRegistracijuPoTokenu(pendingToken, preglednikToken);
-      if (!aktivna || aktivna.emailPotvrdjen) {
-        return odgovor.code(400).send({ ok: false, greska: 'Ponovno slanje nije moguće.' });
+
+      const pripremljeno = await pripremiPonovnoSlanjeEmailPotvrde({
+        pendingToken,
+        preglednikToken,
+      });
+      if (pripremljeno.stanje === 'cooldown') {
+        return odgovorResendCooldown(odgovor, pripremljeno.preostaloMs);
       }
-      const cooldownMs = preostaliResendCooldownMs(aktivna.ponovnoSlanjeAt);
-      if (cooldownMs > 0) return odgovorResendCooldown(odgovor, cooldownMs);
-      if (aktivna.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) {
+      if (pripremljeno.stanje === 'limit') {
         return odgovor.code(429).send({ ok: false, kod: 'RESEND_LIMIT', greska: 'Dosegnut je limit ponovnih slanja.' });
       }
-
-      const rotirano = await rotirajPotvrduEmaila(aktivna.id, preglednikToken);
-      if (!rotirano) {
-        const ponovo = await dohvatiAktivnuRegistracijuPoTokenu(pendingToken, preglednikToken);
-        const preostalo = preostaliResendCooldownMs(ponovo?.ponovnoSlanjeAt ?? null);
-        if (preostalo > 0) return odgovorResendCooldown(odgovor, preostalo);
+      if (pripremljeno.stanje === 'sesija_nevaljana') {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'SESIJA_NEVALJANA',
+          greska: 'Inicijalna gostujuća sesija više nije valjana. Pokreni registraciju ponovno.',
+        });
+      }
+      if (pripremljeno.stanje !== 'spremno') {
         return odgovor.code(400).send({ ok: false, greska: 'Ponovno slanje nije moguće.' });
       }
 
-      if (aktivna.email) {
-        await posaljiPotvrduPending(app, aktivna.email, rotirano.potvrdaEmailToken);
-      }
+      await posaljiPotvrduPending(
+        app,
+        pripremljeno.email,
+        pripremljeno.potvrdaEmailToken,
+      );
       return {
         ok: true,
-        istice: rotirano.red.istice.toISOString(),
+        istice: pripremljeno.red.istice.toISOString(),
         resendCooldownMs: COOLDOWN_PENDING_RESEND_MS,
       };
     },

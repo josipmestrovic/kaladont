@@ -690,8 +690,14 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   cistacNepotvrdjenih.unref();
 
   void ocistiIstekleAuthZapise().then((broj) => {
-    if (broj.pendingOznaceno + broj.pendingObrisano + broj.oauthObrisano + broj.handoffObrisano > 0) {
-      app.log.info(broj, 'Očišćeni su istekli auth zapisi (pending/oauth/handoff)');
+    if (
+      broj.pendingOznaceno
+      + broj.pendingObrisano
+      + broj.oauthObrisano
+      + broj.handoffObrisano
+      + broj.sesijeObrisano > 0
+    ) {
+      app.log.info(broj, 'Očišćeni su istekli auth zapisi i sesije');
     }
   }).catch((greska) => app.log.error({ greska }, 'Čišćenje auth zapisa nije uspjelo'));
   const cistacAuthZapisa = setInterval(() => {

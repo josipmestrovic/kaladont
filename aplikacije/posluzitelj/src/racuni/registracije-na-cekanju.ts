@@ -11,7 +11,7 @@ import {
   type MetodaRegistracijeNaCekanju,
   type StatusRegistracijeNaCekanju,
 } from './auth-ishodi.js';
-import { revalidirajInicijalnuSesiju } from './inicijalna-sesija.js';
+import { revalidirajInicijalnuSesiju, zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 import { generirajOpaqueToken, hashirajOpaqueToken, PREFIKS_PENDING } from './opaque-tokeni.js';
 
 type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
@@ -64,6 +64,15 @@ export class EmailZauzetError extends Error {
   }
 }
 
+export class InicijalnaSesijaNevaljanaError extends Error {
+  readonly kod = 'SESIJA_NEVALJANA' as const;
+
+  constructor() {
+    super('Inicijalna gostujuća sesija više nije valjana.');
+    this.name = 'InicijalnaSesijaNevaljanaError';
+  }
+}
+
 /** Briše osjetljive privremene podatke čim red više nije aktivan. */
 const OSJETLJIVA_PENDING_POLJA = {
   email: null,
@@ -106,6 +115,9 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
 
   if (ulaz.metoda === 'email' && ulaz.email) {
     await zakljucajAuthEmail(ulaz.email, tx);
+    if (!(await zakljucajInicijalnuSesiju(ulaz, tx))) {
+      throw new InicijalnaSesijaNevaljanaError();
+    }
 
     const zauzet = await pronadiIgracaPoAuthEmailu(ulaz.email, tx);
     if (zauzet) throw new EmailZauzetError();
@@ -152,6 +164,8 @@ async function stvoriUnutarTx(ulaz: UlazNoveRegistracijeNaCekanju, tx: Tx) {
         isNull(registracijeNaCekanju.potrosenoAt),
       ),
     );
+  } else if (!(await zakljucajInicijalnuSesiju(ulaz, tx))) {
+    throw new InicijalnaSesijaNevaljanaError();
   }
 
   const saljePotvrdu = Boolean(potvrdaToken);
@@ -269,6 +283,80 @@ export async function rotirajPotvrduEmaila(
     )
     .returning();
   return red ? { red, potvrdaEmailToken: potvrdaToken } : null;
+}
+
+export type IshodPripremePonovnogSlanja =
+  | {
+    stanje: 'spremno';
+    email: string;
+    red: typeof registracijeNaCekanju.$inferSelect;
+    potvrdaEmailToken: string;
+  }
+  | { stanje: 'cooldown'; preostaloMs: number }
+  | { stanje: 'limit' }
+  | { stanje: 'sesija_nevaljana' }
+  | { stanje: 'nevaljano' };
+
+/**
+ * Svježi email, cooldown, broj slanja i rotacija tokena dolaze iz iste TX.
+ * Slanje providera mora se dogoditi tek nakon commit-a.
+ */
+export async function pripremiPonovnoSlanjeEmailPotvrde(opcije: {
+  pendingToken: string;
+  preglednikToken: string;
+}): Promise<IshodPripremePonovnogSlanja> {
+  return baza.transaction(async (tx) => {
+    const pregled = await dohvatiAktivnuRegistracijuPoTokenu(
+      opcije.pendingToken,
+      opcije.preglednikToken,
+      tx,
+    );
+    if (
+      !pregled
+      || pregled.metoda !== 'email'
+      || !pregled.email
+      || pregled.emailPotvrdjen
+    ) {
+      return { stanje: 'nevaljano' };
+    }
+
+    await zakljucajAuthEmail(pregled.email, tx);
+    const binding = await zakljucajInicijalnuSesiju(pregled, tx);
+    if (!binding || binding.vrsta !== 'gost') return { stanje: 'sesija_nevaljana' };
+
+    const pending = await zakljucajAktivnuRegistracijuPoTokenu(
+      opcije.pendingToken,
+      opcije.preglednikToken,
+      tx,
+    );
+    if (
+      !pending
+      || pending.id !== pregled.id
+      || pending.metoda !== 'email'
+      || !pending.email
+      || pending.email !== pregled.email
+      || pending.emailPotvrdjen
+      || pending.inicijalnaSesijaId !== binding.sesijaId
+      || pending.inicijalniIgracId !== binding.igracId
+    ) {
+      return { stanje: 'nevaljano' };
+    }
+
+    const preostaloMs = preostaliResendCooldownMs(pending.ponovnoSlanjeAt);
+    if (preostaloMs > 0) return { stanje: 'cooldown', preostaloMs };
+    if (pending.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) {
+      return { stanje: 'limit' };
+    }
+
+    const rotirano = await rotirajPotvrduEmaila(pending.id, opcije.preglednikToken, tx);
+    if (!rotirano) return { stanje: 'nevaljano' };
+    return {
+      stanje: 'spremno',
+      email: pending.email,
+      red: rotirano.red,
+      potvrdaEmailToken: rotirano.potvrdaEmailToken,
+    };
+  });
 }
 
 /** Za status/resend: preostali cooldown ms ili 0. */
