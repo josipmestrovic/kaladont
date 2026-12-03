@@ -78,6 +78,7 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
       await expect(stranica.getByTestId('postavka-autofokus-poteza')).toHaveCount(0);
       await expect(unos).toHaveAttribute('autocapitalize', 'none');
+      await expect(unos).toHaveAttribute('autocorrect', 'off');
       await expect(posalji).toBeVisible();
       // Stabilnost: isti input čvor kroz VV/potez (nema remounta).
       await unos.evaluate((el) => {
@@ -753,6 +754,11 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     const posalji = stranica.locator('.posalji-gumb');
     await expect(unos).toBeVisible();
     await expect(stranica.locator('.zona-poteza')).not.toHaveClass(/mobilni-potez/);
+    const ikonaPosalji = posalji.locator('.ikona-posalji--desktop');
+    await expect(ikonaPosalji).toBeVisible();
+    await ikonaPosalji.evaluate((element) => {
+      (element as HTMLElement).dataset.stabilanKrozPending = 'da';
+    });
 
     // Desktop unos nakon value= (ne bind:value): pisanje, brisanje, case, kursor, Enter, Pošalji.
     await unos.click();
@@ -761,6 +767,81 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     expect(await unos.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(3);
     await unos.press('Backspace');
     await expect(unos).toHaveValue('ab');
+
+    // Pending i odbijanje ne smiju remountati IkonaPosalji ni vratiti je na početnu varijantu.
+    await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      const izvorno = socket.emit;
+      const prozor = window as unknown as {
+        __kaladontPendingAck?: (greska: Error | null, potvrda?: unknown) => void;
+        __kaladontPendingTijelo?: {
+          partijaId: string;
+          requestId: string;
+          turnToken: string;
+        };
+        __kaladontPendingEmitIzvorno?: typeof socket.emit;
+      };
+      prozor.__kaladontPendingEmitIzvorno = izvorno;
+      socket.emit = (dogadaj: string, ...argumenti: unknown[]) => {
+        if (dogadaj === 'potez:rijec') {
+          const potvrdi = argumenti[argumenti.length - 1];
+          prozor.__kaladontPendingTijelo = argumenti[0] as {
+            partijaId: string;
+            requestId: string;
+            turnToken: string;
+          };
+          if (typeof potvrdi === 'function') {
+            prozor.__kaladontPendingAck = potvrdi as (
+              greska: Error | null,
+              potvrda?: unknown,
+            ) => void;
+          }
+          return socket;
+        }
+        return izvorno.call(socket, dogadaj, ...argumenti);
+      };
+    });
+    await posalji.click();
+    await expect(posalji).toBeDisabled();
+    await expect(posalji.locator('.posalji-status')).toHaveText('Šaljemo…');
+    await expect(posalji.locator('.ikona-posalji--desktop')).toHaveAttribute(
+      'data-stabilan-kroz-pending',
+      'da',
+    );
+
+    await stranica.evaluate(async () => {
+      const putanja = '/src/lib/socket.ts';
+      const { dohvatiSocket } = await import(putanja);
+      const socket = dohvatiSocket();
+      const prozor = window as unknown as {
+        __kaladontPendingAck?: (greska: Error | null, potvrda?: unknown) => void;
+        __kaladontPendingTijelo?: {
+          partijaId: string;
+          requestId: string;
+          turnToken: string;
+        };
+        __kaladontPendingEmitIzvorno?: typeof socket.emit;
+      };
+      if (!prozor.__kaladontPendingAck || !prozor.__kaladontPendingTijelo) {
+        throw new Error('Nema spremljenog pending ACK-a za provjeru');
+      }
+      const tijelo = prozor.__kaladontPendingTijelo;
+      socket.emit = prozor.__kaladontPendingEmitIzvorno ?? socket.emit;
+      prozor.__kaladontPendingAck(null, {
+        ...tijelo,
+        ishod: 'odbijen',
+        kod: 'PREBRZO',
+        poruka: 'Previše pokušaja. Pričekaj trenutak.',
+      });
+    });
+    await expect(posalji.locator('.posalji-status')).toHaveText('Odbijeno');
+    await expect(posalji.locator('.ikona-posalji--desktop')).toHaveAttribute(
+      'data-stabilan-kroz-pending',
+      'da',
+    );
+    await expect(posalji.locator('.posalji-status')).toHaveCount(0);
     await unos.evaluate((el) => {
       (el as HTMLInputElement).value = 'AB';
       el.dispatchEvent(new InputEvent('input', { bubbles: true }));

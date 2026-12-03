@@ -273,6 +273,7 @@
       value={nastavak}
       autocomplete="off"
       autocapitalize="none"
+      autocorrect="off"
       spellcheck={false}
       inputmode="text"
       enterkeyhint="send"

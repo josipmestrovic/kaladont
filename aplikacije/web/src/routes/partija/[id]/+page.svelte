@@ -1520,6 +1520,21 @@
   const greskaIskoristenaNaGumbu = $derived(greskaRijecIskoristena && uMobilnomFokusu);
   const greskaIskoristenaKaoPoruka = $derived(greskaRijecIskoristena && !uMobilnomFokusu);
   const greskaRijeciNaGumbu = $derived(greskaNePostojiNaGumbu || greskaIskoristenaNaGumbu);
+  const posaljiTekstStanja = $derived(
+    !jeNaPotezu
+      ? null
+      : posaljiOdbijen
+        ? 'Odbijeno'
+        : greskaNePostojiNaGumbu
+          ? 'Riječ ne postoji'
+          : greskaIskoristenaNaGumbu
+            ? 'Riječ već bila'
+            : slanjeUTijeku
+              ? porukaCekanjaPotvrde
+                ? 'Provjera…'
+                : 'Šaljemo…'
+              : null,
+  );
   const imaPorukuPoteza = $derived(
     porukaPoteza !== null || greskaNePostojiKaoPoruka || greskaIskoristenaKaoPoruka,
   );
@@ -4829,7 +4844,7 @@
               <button
                 type="submit"
                 class="posalji-gumb"
-                class:posalji-gumb--ikona={!(posaljiOdbijen && jeNaPotezu) && !(greskaNePostojiNaGumbu && jeNaPotezu) && !(greskaIskoristenaNaGumbu && jeNaPotezu) && !(slanjeUTijeku && jeNaPotezu)}
+                class:posalji-gumb--ikona={posaljiTekstStanja === null}
                 class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
                 class:posalji-rijec-ne-postoji={greskaRijeciNaGumbu && jeNaPotezu && !posaljiOdbijen}
                 disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena}
@@ -4844,28 +4859,25 @@
                         ? 'Riječ već bila'
                         : `Pošalji, niz bez greške: ${stanje.trenutniStreak}`}
               >
-                {#if posaljiOdbijen && jeNaPotezu}
-                  Odbijeno
-                {:else if greskaNePostojiNaGumbu && jeNaPotezu}
-                  Riječ ne postoji
-                {:else if greskaIskoristenaNaGumbu && jeNaPotezu}
-                  Riječ već bila
-                {:else if slanjeUTijeku && jeNaPotezu}
-                  {porukaCekanjaPotvrde ? 'Provjera…' : 'Šaljemo…'}
-                {:else}
-                  <span class="posalji-sadrzaj">
-                    <IkonaPosalji varijanta="desktop" nizBezGreske={stanje.trenutniStreak} />
-                    {#if stanje.trenutniStreak > 0}
-                      <span class="posalji-streak" aria-hidden="true">
-                        <span class="posalji-vatre">
-                          {#each Array(brojVatriUGumbu) as _}
-                            <img src="/ikone/19-vatra.webp" alt="" />
-                          {/each}
-                        </span>
-                        <strong>{stanje.trenutniStreak}</strong>
+                <span
+                  class="posalji-sadrzaj"
+                  class:posalji-sadrzaj--skriven={posaljiTekstStanja !== null}
+                  aria-hidden="true"
+                >
+                  <IkonaPosalji varijanta="desktop" nizBezGreske={stanje.trenutniStreak} />
+                  {#if stanje.trenutniStreak > 0}
+                    <span class="posalji-streak" aria-hidden="true">
+                      <span class="posalji-vatre">
+                        {#each Array(brojVatriUGumbu) as _}
+                          <img src="/ikone/19-vatra.webp" alt="" />
+                        {/each}
                       </span>
-                    {/if}
-                  </span>
+                      <strong>{stanje.trenutniStreak}</strong>
+                    </span>
+                  {/if}
+                </span>
+                {#if posaljiTekstStanja !== null}
+                  <span class="posalji-status">{posaljiTekstStanja}</span>
                 {/if}
               </button>
             </div>
@@ -6525,6 +6537,12 @@
     gap: 0.65em;
     max-width: 100%;
     min-width: 0;
+  }
+  .posalji-sadrzaj--skriven {
+    display: none;
+  }
+  .posalji-status {
+    display: inline-block;
   }
   .posalji-labela {
     flex: 0 1 auto;
