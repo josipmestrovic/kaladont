@@ -6,9 +6,12 @@
   let {
     rijec = null,
     trazenaSlova = null,
+    jeSustav = false,
   }: {
     rijec: string | null;
     trazenaSlova: string | null;
+    /** Sustavska riječ ne ističe sufiks; uputa „Nastavi na” ostaje. */
+    jeSustav?: boolean;
   } = $props();
 
   const dijelovi = $derived.by(() => {
@@ -21,6 +24,7 @@
     }
 
     if (
+      !jeSustav &&
       nastavak &&
       rijecNfc.toLocaleLowerCase('hr').endsWith(nastavak.toLocaleLowerCase('hr'))
     ) {
@@ -38,12 +42,7 @@
 
 <div class="mobilna-trenutna-rijec" data-testid="mobilna-trenutna-rijec" aria-live="polite">
   {#if dijelovi.tijelo !== null}
-    <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined}>
-      <span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>
-      {#if dijelovi.zavrsetak}
-        <span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>
-      {/if}
-    </p>
+    <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined}><span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>{/if}</p>
   {/if}
   {#if dijelovi.nastavak && !dijelovi.zavrsetak}
     <p class="mobilna-trenutna-rijec__uputa">

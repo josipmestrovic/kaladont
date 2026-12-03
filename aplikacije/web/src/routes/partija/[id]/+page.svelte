@@ -4285,6 +4285,7 @@
         : null
     }
     prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
+    rijecJeSustav={prikazanaRijec?.vrsta === 'sustav_rijec' || !prikazanaRijec?.igracId}
     trazenaSlova={stanje.trazenaSlova}
     timerKontekst={{
       istekIso: stanje.istekPotezaIso,
@@ -4620,6 +4621,7 @@
           <MobilnaTrenutnaRijec
             rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
             trazenaSlova={stanje.trazenaSlova}
+            jeSustav={prikazanaRijec?.vrsta === 'sustav_rijec' || !prikazanaRijec?.igracId}
           />
         {/if}
         <div class="mobilni-unos-host" data-testid="mobilni-unos">

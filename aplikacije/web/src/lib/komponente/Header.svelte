@@ -347,6 +347,8 @@
   @media (min-width: 1000px) {
     .header-sadrzaj {
       max-width: 980px;
+      /* Isti desni rub avatara kao naslovnica (980 bez unutarnjeg 16px). */
+      padding-inline: 0;
     }
 
     /* Isti horizontalni okvir kao landing (.landing padding 16px + izbornik 980px). */
