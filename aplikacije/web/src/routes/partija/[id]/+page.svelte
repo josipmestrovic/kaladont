@@ -1476,6 +1476,12 @@
         dijalogOtvoren: mobilniDijalogOtvoren,
       }),
   );
+  /** Samo stvarna sustavska riječ. Prazan prikaz nije sustav — 5+ inače pada na zadnjaRijec igrača. */
+  const mobilnaRijecJeSustav = $derived(
+    prikazanaRijec
+      ? prikazanaRijec.vrsta === 'sustav_rijec'
+      : stanje.zadnjaRijecVrsta === 'sustav_rijec',
+  );
   const mobilniAriaLabela = $derived(
     !mobilniMozeUrediti
       ? jeEliminiran
@@ -4285,7 +4291,7 @@
         : null
     }
     prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
-    rijecJeSustav={prikazanaRijec?.vrsta === 'sustav_rijec' || !prikazanaRijec?.igracId}
+    rijecJeSustav={mobilnaRijecJeSustav}
     trazenaSlova={stanje.trazenaSlova}
     timerKontekst={{
       istekIso: stanje.istekPotezaIso,
@@ -4621,7 +4627,7 @@
           <MobilnaTrenutnaRijec
             rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
             trazenaSlova={stanje.trazenaSlova}
-            jeSustav={prikazanaRijec?.vrsta === 'sustav_rijec' || !prikazanaRijec?.igracId}
+            jeSustav={mobilnaRijecJeSustav}
           />
         {/if}
         <div class="mobilni-unos-host" data-testid="mobilni-unos">
