@@ -2168,7 +2168,11 @@
       potvrdenMobilni,
       prikazRutePartije,
     });
-    const { gen } = postaviPotiskivanjeProlaznihEfekata({ aktivan, partijaId: id });
+    // Slušatelji (npr. red dostignuća) čitaju i pišu vlastiti $state — bez untracka effect
+    // postaje ovisan o tome i vrti se u beskonačnoj petlji (effect_update_depth_exceeded).
+    const { gen } = untrack(() =>
+      postaviPotiskivanjeProlaznihEfekata({ aktivan, partijaId: id }),
+    );
     tokenPotiskivanjaGen = gen;
     tokenPotiskivanjaPartijaId = id;
     const bioAktivan = prethodnoPotiskivanjeProlaznih;
