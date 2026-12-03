@@ -198,7 +198,7 @@ describe('odlukaObradePotvrdeNaredbe', () => {
       ...baza,
     });
     expect(odluka.prikaziMobilniPopup).toBe(true);
-    expect(odluka.popupTekst).toBe('Riječ ne postoji.');
+    expect(odluka.popupTekst).toBe('Riječ ne postoji');
     expect(odluka.stickyKod).toBe('ne_postoji');
   });
 

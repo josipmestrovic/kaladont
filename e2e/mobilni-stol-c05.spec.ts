@@ -210,20 +210,22 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
     await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('omega');
     await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
 
-    // Sustavska riječ — bez bubblea; „Nastavi na” kad sufiks nije završetak
+    // Sustavska riječ prikazuje samo riječ, uvijek sa zadnja dva istaknuta grafema.
     await injektirajKompaktniStol(stranica, {
       broj: 3,
-      zadnjaRijec: 'sustavska',
+      zadnjaRijec: 'konj',
       zadnjaRijecIgracId: null,
       zadnjaRijecVrsta: 'sustav_rijec',
-      trazenaSlova: 'ka',
+      trazenaSlova: 'xy',
       naPotezuId: 'ja',
     });
     await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('sustavska');
-    await expect(stranica.getByText('Nastavi na')).toBeVisible();
+    const mobilnaRijec = stranica.getByTestId('mobilna-trenutna-rijec');
+    await expect(mobilnaRijec).toContainText('konj');
+    await expect(mobilnaRijec.locator('.mobilna-trenutna-rijec__zavrsetak')).toHaveText('onj');
+    await expect(stranica.getByText('Nastavi na')).toHaveCount(0);
 
-    // Kad je nastavak već istaknut — bez zasebne upute
+    // Zadnja dva grafema ostaju istaknuta i kad su jednaka traženom nastavku.
     await injektirajKompaktniStol(stranica, {
       broj: 3,
       zadnjaRijec: 'slobodan',
@@ -231,7 +233,11 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
       trazenaSlova: 'an',
       naPotezuId: 'ja',
     });
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('slobodan');
+    const rijecSaNastavkom = stranica.getByTestId('mobilna-trenutna-rijec');
+    await expect(rijecSaNastavkom).toContainText('slobodan');
+    await expect(
+      rijecSaNastavkom.locator('.mobilna-trenutna-rijec__zavrsetak'),
+    ).toHaveText('an');
     await expect(stranica.getByText('Nastavi na')).toHaveCount(0);
 
     // Eliminirani na stabilnoj poziciji (indeks 2) + potpun roster

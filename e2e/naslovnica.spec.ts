@@ -154,9 +154,10 @@ test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', as
   const gostCta = page.getByTestId('naslovnica-gost-registracija');
   await expect(gostCta).toBeVisible({ timeout: 20_000 });
   await expect(gostCta).toHaveAttribute('href', '/registracija');
-  await expect(gostCta).toHaveText('Sačuvaj napredak.');
-  await expect(gostCta).not.toContainText('Registriraj se');
+  await expect(gostCta).toHaveText('Registriraj se');
   const gostBlok = page.getByTestId('naslovnica-gost-cta');
+  await expect(gostBlok).toContainText('Sačuvaj napredak.');
+  await expect(gostBlok).toContainText('Registriraj se');
   await expect(gostBlok).toContainText('Već imaš račun?');
   await expect(page.getByTestId('naslovnica-gost-prijava')).toHaveAttribute('href', '/prijava');
 
@@ -165,7 +166,7 @@ test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', as
     timeout: 20_000,
   });
   await expect(brzaIgra.getByTestId('naslovnica-brza-igra-gost-napomena')).toHaveText(
-    'Besplatno · Bez registracije',
+    'Bez registracije',
   );
 
   const izazovi = page.getByTestId('naslovnica-izazovi');

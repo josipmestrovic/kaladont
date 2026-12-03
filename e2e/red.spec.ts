@@ -1125,11 +1125,11 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
     });
     expect(prolazno.naPotezuId).toBeNull();
     expect(prolazno.zadnjaRijec).toBe('kaladont');
-    // #222: čekanje reda — MobilniUnos ostaje (C03 jedan početni fokus po partiji je OK),
+    // #222: čekanje reda — MobilniUnos ostaje bez fokusiranog inputa i akcija,
     // ali Pošalji je onemogućen i labela je „Pričekaj”.
     const mobilni = stranica.getByTestId('mobilni-unos');
     await expect(mobilni).toBeVisible();
-    await expect(mobilni.getByRole('textbox', { name: 'Pričekaj svoj red' })).toBeVisible();
+    await expect(mobilni.getByRole('textbox', { name: 'Čekaš red' })).toBeVisible();
     await expect(mobilni.getByRole('button', { name: 'Pošalji' })).toBeDisabled();
 
     await stranica.evaluate(async (zrtvaId) => {

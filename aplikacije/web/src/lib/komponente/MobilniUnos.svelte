@@ -10,11 +10,13 @@
     odlukaPouzdanogGestaZaImeReset,
     odlukaSlanjaNakonIme,
     odlukaUlazaNakonImeSesije,
+    normalizirajNastavak,
     prihvatiIzmjenuNastavka,
     smijeZapocetiIme,
     type ImeKontekst,
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
+  import CekanjeReda from './CekanjeReda.svelte';
   import IkonaPosalji from './IkonaPosalji.svelte';
 
   /** Stalni mobilni unos riječi (#222 C02/C03). */
@@ -24,6 +26,7 @@
     prefiks,
     maxlength,
     ariaLabel,
+    cekaRed,
     mozeUrediti,
     mozePoslati,
     xVidljiv,
@@ -43,6 +46,7 @@
     prefiks: string;
     maxlength: number;
     ariaLabel: string;
+    cekaRed: boolean;
     mozeUrediti: boolean;
     mozePoslati: boolean;
     xVidljiv: boolean;
@@ -57,6 +61,8 @@
     onPosalji: () => void;
     onPredaj: () => void;
   } = $props();
+
+  const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
 
   let imeKontekst = $state<ImeKontekst | null>(null);
   let odbaciRep = $state(false);
@@ -99,26 +105,52 @@
     el.setSelectionRange(selekcija.start, selekcija.end);
   }
 
+  function izdvojiNastavak(kandidat: string): {
+    nastavak: string;
+    vrijednostZaMapiranje: string;
+    pomakSelekcije: number;
+  } {
+    const normaliziran = normalizirajNastavak(kandidat);
+    if (normaliziran.startsWith(prefiksUnosa)) {
+      return {
+        nastavak: normaliziran.slice(prefiksUnosa.length),
+        vrijednostZaMapiranje: kandidat,
+        pomakSelekcije: 0,
+      };
+    }
+
+    return {
+      nastavak: normaliziran,
+      vrijednostZaMapiranje: `${prefiksUnosa}${kandidat}`,
+      pomakSelekcije: prefiksUnosa.length,
+    };
+  }
+
   function primijeniKandidat(el: HTMLInputElement, kandidat: string, imeUTijeku = false) {
+    const razdvojeno = izdvojiNastavak(kandidat);
     const prihvaceno = prihvatiIzmjenuNastavka({
       mozeUrediti,
-      kandidat,
+      kandidat: razdvojeno.nastavak,
       maxlength,
       imeUTijeku,
     });
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
+    const startInputa = el.selectionStart ?? kandidat.length;
+    const endInputa = el.selectionEnd ?? startInputa;
+    const start = startInputa + razdvojeno.pomakSelekcije;
+    const end = endInputa + razdvojeno.pomakSelekcije;
 
     if (prihvaceno === null) {
-      el.value = nastavak;
-      vratiSelekciju(el, kandidat, nastavak, start, end);
+      const vrijednost = `${prefiksUnosa}${nastavak}`;
+      el.value = vrijednost;
+      vratiSelekciju(el, razdvojeno.vrijednostZaMapiranje, vrijednost, start, end);
       return;
     }
 
     onNastavak(prihvaceno);
-    if (prihvaceno !== kandidat) {
-      el.value = prihvaceno;
-      vratiSelekciju(el, kandidat, prihvaceno, start, end);
+    const vrijednost = `${prefiksUnosa}${prihvaceno}`;
+    if (vrijednost !== kandidat) {
+      el.value = vrijednost;
+      vratiSelekciju(el, razdvojeno.vrijednostZaMapiranje, vrijednost, start, end);
     }
   }
 
@@ -140,11 +172,41 @@
       mozeUrediti,
       cancelable: event.cancelable,
     });
-    if (odluka.preventDefault) event.preventDefault();
+    if (odluka.preventDefault) {
+      event.preventDefault();
+      return;
+    }
+
+    const el = event.currentTarget;
+    if (!(el instanceof HTMLInputElement) || !prefiksUnosa) return;
+
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    const brisePrefiksNaGranici =
+      event.inputType === 'deleteContentBackward' &&
+      start === end &&
+      start === prefiksUnosa.length;
+
+    if (event.inputType === 'insertReplacementText') return;
+    if (start >= prefiksUnosa.length && !brisePrefiksNaGranici) return;
+
+    event.preventDefault();
+    el.setSelectionRange(Math.max(start, prefiksUnosa.length), Math.max(end, prefiksUnosa.length));
   }
 
   function naPointerDownInput() {
     skiniImeZastitePouzdaniGestom();
+  }
+
+  function naPointerUpInput(event: PointerEvent) {
+    const el = event.currentTarget;
+    if (!(el instanceof HTMLInputElement) || !prefiksUnosa) return;
+
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    if (start === end && start < prefiksUnosa.length) {
+      el.setSelectionRange(prefiksUnosa.length, prefiksUnosa.length);
+    }
   }
 
   function naKeyDown(event: KeyboardEvent) {
@@ -206,7 +268,8 @@
     odbaciRep = odluka.zadrziOdbacivanje;
     if (odluka.ocistiResidual) residual = null;
     if (!odluka.primijeni) {
-      if (el.value !== nastavak) el.value = nastavak;
+      const vrijednost = `${prefiksUnosa}${nastavak}`;
+      if (el.value !== vrijednost) el.value = vrijednost;
       return;
     }
     primijeniKandidat(el, el.value);
@@ -238,7 +301,8 @@
     imeKontekst = null;
     if (!imeKontekstVrijedi(kontekst, partijaId, turnToken)) {
       residual = { vrijednost: el.value };
-      if (el.value !== nastavak) el.value = nastavak;
+      const vrijednost = `${prefiksUnosa}${nastavak}`;
+      if (el.value !== vrijednost) el.value = vrijednost;
       odbaciRep = true;
       blokirajSljedeciSubmit = true;
       return;
@@ -264,63 +328,73 @@
 
 <form class="mobilni-unos" onsubmit={naSubmit}>
   <div class="mobilni-unos-red">
-    {#if prefiks}
-      <span class="prefiks" aria-hidden="true">{prefiks}</span>
+    <div class="mobilni-unos-polje">
+      {#if cekaRed}
+        <span class="mobilni-unos-cekanje">
+          <CekanjeReda />
+        </span>
+      {/if}
+      <input
+        bind:this={inputEl}
+        type="text"
+        value={cekaRed ? '' : `${prefiksUnosa}${nastavak}`}
+        autocomplete="off"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck={true}
+        inputmode="text"
+        enterkeyhint="send"
+        maxlength={prefiksUnosa.length + maxlength}
+        aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
+        aria-busy={slanjeUTijeku}
+        disabled={cekaRed}
+        onbeforeinput={naBeforeInput}
+        onpointerdown={naPointerDownInput}
+        onpointerup={naPointerUpInput}
+        onkeydown={naKeyDown}
+        onkeyup={naKeyUp}
+        oninput={naInput}
+        onpaste={naPaste}
+        ondrop={naDrop}
+        oncompositionstart={naCompositionStart}
+        oncompositionend={naCompositionEnd}
+      />
+    </div>
+    {#if !cekaRed}
+      <div class="mobilni-unos-akcije">
+        {#if xVidljiv}
+          <button
+            type="button"
+            class="mobilni-unos-x"
+            aria-label="Ne znam"
+            disabled={!mozePredati}
+            onpointerdown={zadrziFokus}
+            onclick={naPredaj}
+          >
+            <img
+              class="mobilni-unos-ikona"
+              src="/ikone/predaja-x.webp"
+              alt=""
+              width="44"
+              height="44"
+              draggable="false"
+            />
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="mobilni-unos-enter"
+          aria-label="Pošalji"
+          disabled={!mozePoslati}
+          onpointerdown={zadrziFokus}
+          onclick={naKlikEnter}
+        >
+          <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
+        </button>
+      </div>
     {/if}
-    <input
-      bind:this={inputEl}
-      type="text"
-      value={nastavak}
-      autocomplete="off"
-      autocapitalize="none"
-      autocorrect="off"
-      spellcheck={false}
-      inputmode="text"
-      enterkeyhint="send"
-      maxlength={maxlength}
-      aria-label={ariaLabel}
-      aria-describedby={ariaDescribedBy}
-      aria-invalid={ariaInvalid}
-      aria-busy={slanjeUTijeku}
-      onbeforeinput={naBeforeInput}
-      onpointerdown={naPointerDownInput}
-      onkeydown={naKeyDown}
-      onkeyup={naKeyUp}
-      oninput={naInput}
-      onpaste={naPaste}
-      ondrop={naDrop}
-      oncompositionstart={naCompositionStart}
-      oncompositionend={naCompositionEnd}
-    />
-    {#if xVidljiv}
-      <button
-        type="button"
-        class="mobilni-unos-x"
-        aria-label="Ne znam"
-        disabled={!mozePredati}
-        onpointerdown={zadrziFokus}
-        onclick={naPredaj}
-      >
-        <img
-          class="mobilni-unos-ikona"
-          src="/ikone/predaja-x.webp"
-          alt=""
-          width="44"
-          height="44"
-          draggable="false"
-        />
-      </button>
-    {/if}
-    <button
-      type="button"
-      class="mobilni-unos-enter"
-      aria-label="Pošalji"
-      disabled={!mozePoslati}
-      onpointerdown={zadrziFokus}
-      onclick={naKlikEnter}
-    >
-      <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
-    </button>
   </div>
 </form>
 
@@ -332,20 +406,21 @@
   .mobilni-unos-red {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    justify-content: space-between;
+    gap: 0.5rem;
     width: 100%;
-    min-height: 2.75rem;
+    min-height: 3.5rem;
   }
 
-  .prefiks {
-    flex: 0 0 auto;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    user-select: none;
+  .mobilni-unos-polje {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   input {
-    flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
     min-height: 2.75rem;
     margin: 0;
@@ -355,6 +430,22 @@
     background: color-mix(in srgb, Canvas 92%, transparent);
     color: inherit;
     font: inherit;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+  }
+
+  .mobilni-unos-cekanje {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    padding: 0.55rem 0.7rem;
+    color: var(--boja-tekst-sekundarni);
+    font: inherit;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    pointer-events: none;
   }
 
   .mobilni-unos-x,
@@ -375,6 +466,14 @@
     cursor: pointer;
   }
 
+  .mobilni-unos-akcije {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.125rem;
+  }
+
   .mobilni-unos-ikona {
     display: block;
     width: 2.75rem;
@@ -388,5 +487,10 @@
   .mobilni-unos-enter:disabled {
     opacity: 0.45;
     cursor: default;
+  }
+
+  .mobilni-unos-enter {
+    width: 3.5rem;
+    height: 3.5rem;
   }
 </style>

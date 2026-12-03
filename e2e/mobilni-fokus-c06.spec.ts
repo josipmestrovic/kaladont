@@ -195,7 +195,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
     await expect(unos).toBeVisible();
     await expect(posalji).toBeVisible();
     await unos.fill('ab');
-    await expect(unos).toHaveValue('ab');
+    await expect(unos).toHaveValue('anab');
     await expect(posalji).toBeEnabled();
     const hostOverflow = await stranica.evaluate(() => {
       const el = document.querySelector(
@@ -407,7 +407,7 @@ test('C06: pad importa — igriv fallback uz vlastiti potez', async ({ browser }
     await expect(unos).toBeVisible();
     await expect(unos).toBeEnabled();
     await unos.fill('test');
-    await expect(unos).toHaveValue('test');
+    await expect(unos).toHaveValue('antest');
     await expect(posalji).toBeEnabled();
   } finally {
     await zatvoriIgrace(igraci);

@@ -46,35 +46,55 @@
 
 <style>
   .mobilna-greska-poteza {
+    position: absolute;
+    z-index: 2;
+    top: max(4px, env(safe-area-inset-top, 0px));
+    right: 0;
+    left: 0;
     box-sizing: border-box;
-    width: 100%;
+    display: flex;
+    flex-direction: column;
+    width: auto;
     max-width: 100%;
-    pointer-events: none;
+    max-height: calc(
+      var(--mobilna-greska-slot-visina, 3.125rem) + 2rem - max(4px, env(safe-area-inset-top, 0px))
+    );
+    overflow: hidden;
+    pointer-events: auto;
     padding: 6px 12px 5px;
-    border-radius: 8px;
+    border-radius: 8px 8px 0 0;
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     border: 1px solid var(--boja-rub);
+    border-bottom: 0;
   }
 
   .mobilna-greska-poteza__tekst {
+    flex: 1 1 auto;
+    min-height: 0;
     margin: 0;
     font-size: 18px;
     line-height: 1.3;
     font-weight: 600;
     color: var(--boja-tekst-naslov);
+    text-align: center;
     overflow-wrap: anywhere;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .mobilna-greska-poteza__traka {
-    margin-top: 5px;
+    flex: 0 0 2px;
+    width: calc(100% + 26px);
+    margin: 5px -13px -5px;
     height: 2px;
-    border-radius: 999px;
+    border-radius: 0;
     background: color-mix(in srgb, var(--boja-rub) 70%, transparent);
     overflow: hidden;
   }
 
   .mobilna-greska-poteza__progress {
+    /* Ovo je odbrojavanje roka obavijesti, ne ukrasna animacija. */
     height: 100%;
     width: var(--mg-progress-start, 100%);
     border-radius: inherit;
@@ -92,10 +112,4 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .mobilna-greska-poteza__progress {
-      animation: none;
-      width: var(--mg-progress-start, 100%);
-    }
-  }
 </style>

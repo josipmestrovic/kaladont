@@ -34,7 +34,7 @@ export function mobilniTekstJezičneGreske(ulaz: {
 }): string | null {
   switch (ulaz.kod) {
     case 'RIJEC_NE_POSTOJI':
-      return 'Riječ ne postoji.';
+      return 'Riječ ne postoji';
     case 'RIJEC_ISKORISTENA': {
       const oblik = izvuciIskoristeniOblikIzPoruke(ulaz.poruka);
       if (oblik) return `Oblik te riječi već iskorišten: ${oblik}.`;

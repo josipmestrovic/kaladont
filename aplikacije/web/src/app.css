@@ -425,12 +425,14 @@ button {
 
 /* Suptilan hover feedback na svemu klikabilnom (uz zvuk hover-efekt iz audio-manager.ts). */
 a,
-button:not(:disabled) {
+button:not(:disabled),
+[data-ui-klikabilno] {
   transition: opacity 0.15s ease;
 }
 
 a:hover,
-button:not(:disabled):hover {
+button:not(:disabled):hover,
+[data-ui-klikabilno]:hover {
   opacity: 0.8;
 }
 

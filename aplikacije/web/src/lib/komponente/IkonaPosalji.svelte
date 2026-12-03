@@ -120,6 +120,7 @@
   <img
     src={prikazPrvog}
     class:aktivna={aktivniSloj === 0}
+    class:bez-vatara={varijanta === 'desktop' && prikazPrvog === osnovnaPutanja}
     alt=""
     decoding="async"
     draggable="false"
@@ -127,6 +128,7 @@
   <img
     src={prikazDrugog}
     class:aktivna={aktivniSloj === 1}
+    class:bez-vatara={varijanta === 'desktop' && prikazDrugog === osnovnaPutanja}
     alt=""
     decoding="async"
     draggable="false"
@@ -143,14 +145,18 @@
   }
 
   .ikona-posalji--desktop {
-    width: 7.5rem;
+    width: 8rem;
     max-width: 100%;
-    height: 3rem;
+    height: 56px;
+  }
+
+  .ikona-posalji--desktop img.bez-vatara {
+    transform: scale(1.3333);
   }
 
   .ikona-posalji--mobilni {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 3.5rem;
+    height: 3.5rem;
   }
 
   img {

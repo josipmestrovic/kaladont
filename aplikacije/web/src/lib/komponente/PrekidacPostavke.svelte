@@ -20,7 +20,12 @@
   }
 </script>
 
-<label class="prekidac-postavke" class:ukljuceno={checked} data-testid={testId}>
+<label
+  class="prekidac-postavke"
+  class:ukljuceno={checked}
+  data-testid={testId}
+  data-ui-klikabilno
+>
   <span class="prekidac-postavke__sadrzaj">
     {@render children()}
   </span>

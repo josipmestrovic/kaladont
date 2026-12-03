@@ -1,56 +1,25 @@
-<script lang="ts">
-  import type { PravilnikPartije, ProfilBotaIzazova } from 'zajednicko';
-  import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
-  import { TEKSTOVI_PRAVILNIKA } from '$lib/igraj-rute.js';
-
-  let {
-    pravila = null,
-    // Zadržano radi postojećih pozivatelja; težina više nije na traci.
-    profileId: _zadrzaniProfil = null,
-  }: {
-    pravila?: PravilnikPartije | null;
-    profileId?: ProfilBotaIzazova | null;
-  } = $props();
-
-  const tekstPravila = $derived(pravila ? TEKSTOVI_PRAVILNIKA[pravila] : null);
-</script>
-
-<aside class="trening-meta" aria-label="Postavke treninga" data-testid="trening-meta">
+<aside class="trening-meta" aria-label="Način igre" data-testid="trening-meta">
   <span class="stavka">
-    <span class="oznaka">Način igre</span>
+    <span class="oznaka">Način igre:</span>
     <strong>Trening</strong>
   </span>
-  {#if tekstPravila && pravila}
-    <span class="stavka pravila">
-      <span class="oznaka">Pravila</span>
-      <PojamPomoc
-        tekst={tekstPravila.naziv}
-        opis={tekstPravila.opis}
-        id={`trening-pravila-${pravila}`}
-        pozicioniranje="uz-okidac"
-      />
-    </span>
-  {/if}
 </aside>
 
 <style>
   .trening-meta {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px 14px;
+    justify-content: center;
     width: 100vw;
     margin: 0 0 10px;
     margin-left: calc(50% - 50vw);
-    padding: 10px max(16px, calc(50vw - 50%));
-    border: 1px solid var(--boja-obrub);
-    border-bottom: none;
-    border-radius: 0 0 8px 8px;
-    background: var(--boja-povrsina-2);
+    padding: 8px max(16px, calc(50vw - 50%));
+    background: transparent;
     font-size: var(--tekst-mali);
     line-height: 1.35;
     overflow: visible;
     box-sizing: border-box;
+    text-align: center;
   }
 
   .stavka {
@@ -71,8 +40,23 @@
     font-weight: 800;
   }
 
-  .pravila :global(.pojam-gumb) {
-    font-weight: 800;
-    color: var(--boja-tekst-osnovni);
+  @media (max-width: 999px) {
+    .trening-meta {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 1;
+      width: 100%;
+      max-width: 100%;
+      height: var(--mobilna-greska-slot-visina);
+      justify-content: center;
+      margin: 0;
+      padding: max(4px, env(safe-area-inset-top, 0px)) max(16px, calc(50vw - 50%)) 4px;
+      text-align: center;
+      overflow: hidden;
+    }
+
+    .stavka {
+      justify-content: center;
+    }
   }
 </style>

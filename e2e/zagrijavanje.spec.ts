@@ -23,7 +23,7 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await expect(sjedala).toHaveCount(2);
   await expect(page.locator('.igraci-red').getByText('BOTaničar')).toBeVisible();
   await expect(page.getByTestId('trening-meta')).toContainText('Trening');
-  await expect(page.getByTestId('trening-meta')).toContainText('Klasični');
+  await expect(page.getByTestId('trening-meta')).not.toContainText('Klasični');
   await expect(page.locator('.timer-prsten')).toHaveCount(0);
 
   // Čovjek odustaje čim dođe na potez; bot igra samo.
