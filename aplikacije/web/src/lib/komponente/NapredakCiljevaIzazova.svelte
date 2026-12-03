@@ -86,42 +86,34 @@
         testId: 'izazov-uvjet-duge',
       });
     }
-    if (
-      gp &&
-      !gp.bezPogreske.required &&
-      !gp.bezZavrsavanjaNaKa?.required &&
-      gp.dugeRijeci.required === 0
-    ) {
-      stavke.push({ tekst: 'Pobijedi' });
-    } else if (!gp) {
-      stavke.push({ tekst: 'Pobijedi' });
-    }
     return stavke;
   });
 </script>
 
-{#if posebniUvjeti.length > 0}
-  <aside class="ciljevi-izazova" aria-label="Uvjeti izazova" data-testid="izazov-ciljevi">
-    <p class="uvjeti-reda" data-testid="izazov-uvjeti-naslov">
-      <span class="uvjeti-oznaka">Posebni uvjeti:</span>
+<aside class="ciljevi-izazova" aria-label="Uvjeti izazova" data-testid="izazov-ciljevi">
+  <p class="uvjeti-reda" data-testid="izazov-uvjeti-naslov">
+    <span class="uvjeti-oznaka">Izazov:</span>
+    {#if posebniUvjeti.length > 0}
       {#each posebniUvjeti as stavka, i (stavka.testId ?? stavka.tekst)}
         {#if i > 0}<span class="razdjelnik" aria-hidden="true">·</span>{/if}
         <span data-testid={stavka.testId}>{stavka.tekst}</span>
       {/each}
-    </p>
-  </aside>
-{/if}
+    {:else}
+      <span>bez posebnih uvjeta</span>
+    {/if}
+  </p>
+</aside>
 
 <style>
   .ciljevi-izazova {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100vw;
     margin: 0 0 10px;
     margin-left: calc(50% - 50vw);
-    padding: 10px max(16px, calc(50vw - 50%));
-    border: 1px solid var(--boja-obrub);
-    border-bottom: none;
-    border-radius: 0 0 8px 8px;
-    background: var(--boja-povrsina-2);
+    padding: 8px max(16px, calc(50vw - 50%));
+    background: transparent;
     font-size: var(--tekst-mali);
     box-sizing: border-box;
   }
@@ -129,12 +121,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
+    justify-content: center;
     column-gap: 6px;
     row-gap: 2px;
     margin: 0;
     color: var(--boja-tekst-sekundarni);
     font-weight: 600;
     line-height: 1.35;
+    text-align: center;
   }
   .uvjeti-oznaka {
     color: var(--boja-tekst-osnovni);
@@ -143,5 +137,19 @@
   .razdjelnik {
     font-weight: 700;
     opacity: 0.7;
+  }
+
+  @media (max-width: 999px) {
+    .ciljevi-izazova {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 1;
+      width: 100%;
+      max-width: 100%;
+      height: var(--mobilna-greska-slot-visina);
+      margin: 0;
+      padding: max(4px, env(safe-area-inset-top, 0px)) max(16px, calc(50vw - 50%)) 4px;
+      overflow: hidden;
+    }
   }
 </style>

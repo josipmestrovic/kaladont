@@ -195,7 +195,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
     await expect(unos).toBeVisible();
     await expect(posalji).toBeVisible();
     await unos.fill('ab');
-    await expect(unos).toHaveValue('ab');
+    await expect(unos).toHaveValue('anab');
     await expect(posalji).toBeEnabled();
     const hostOverflow = await stranica.evaluate(() => {
       const el = document.querySelector(
@@ -226,7 +226,8 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
     await expect(stranica.getByTestId('mobilni-fokus5plus').locator('.timer-crta')).toHaveCount(
       1,
     );
-    await expect(posalji).toBeDisabled();
+    await expect(posalji).toHaveCount(0);
+    await expect(unos).toHaveAttribute('aria-label', 'Čekaš red');
 
     // Izlaz iz fokusa (usable ≥ 520) — isti DOM input; ne očekujemo auto-blur
     await postaviVv(stranica, 640);
@@ -250,6 +251,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
     await expect(stranica.locator('.igraci-red > li.eliminiran')).toHaveCount(2);
     await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
+    await expect(unos).toHaveValue('anab');
 
     // Ponovno fokus, zatim lokalna eliminacija → fokus se gasi odmah
     await postaviVv(stranica, 320);
@@ -407,7 +409,7 @@ test('C06: pad importa — igriv fallback uz vlastiti potez', async ({ browser }
     await expect(unos).toBeVisible();
     await expect(unos).toBeEnabled();
     await unos.fill('test');
-    await expect(unos).toHaveValue('test');
+    await expect(unos).toHaveValue('antest');
     await expect(posalji).toBeEnabled();
   } finally {
     await zatvoriIgrace(igraci);

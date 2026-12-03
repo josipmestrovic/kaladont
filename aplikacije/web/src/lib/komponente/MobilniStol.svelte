@@ -22,7 +22,6 @@
     fazaAktivnogPrikaza: boolean;
     eliminiranIds: ReadonlySet<string> | readonly string[];
     prikazanaRijecTekst: string | null;
-    rijecJeSustav?: boolean;
     trazenaSlova: string | null;
     timerKontekst: {
       istekIso: string | null;
@@ -50,7 +49,6 @@
     fazaAktivnogPrikaza,
     eliminiranIds,
     prikazanaRijecTekst,
-    rijecJeSustav = false,
     trazenaSlova,
     timerKontekst,
     izbornikPrijaveIgracaId,
@@ -268,7 +266,7 @@
     {/each}
   </div>
 
-  <MobilnaTrenutnaRijec rijec={prikazanaRijecTekst} {trazenaSlova} jeSustav={rijecJeSustav} />
+  <MobilnaTrenutnaRijec rijec={prikazanaRijecTekst} {trazenaSlova} />
 </div>
 
 <style>
@@ -276,7 +274,7 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     max-width: 100%;
     min-width: 0;

@@ -253,7 +253,7 @@
                 id="gost-napomena-brza-igra"
                 class="stavka-napomena stavka-napomena--gost"
                 data-testid="naslovnica-brza-igra-gost-napomena"
-                >Besplatno · Bez registracije</small
+                >Bez registracije</small
               >
             {/if}
           </span>

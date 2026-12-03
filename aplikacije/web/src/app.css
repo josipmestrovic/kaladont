@@ -164,6 +164,10 @@
   --boja-plocica: var(--boja-krem);
   --boja-plocica-tekst: #1a1815;
   --boja-plocica-obrub: rgb(26 24 21 / 18%);
+  --boja-kartica-rijeci-pozadina: #1a1815;
+  --boja-kartica-rijeci-obrub: #11100e;
+  --boja-kartica-rijeci-tekst: #ffffff;
+  --boja-kartica-rijeci-isticanje: #f4c95d;
 
   /* Razmaci */
   --razmak-4: 4px;
@@ -425,12 +429,14 @@ button {
 
 /* Suptilan hover feedback na svemu klikabilnom (uz zvuk hover-efekt iz audio-manager.ts). */
 a,
-button:not(:disabled) {
+button:not(:disabled),
+[data-ui-klikabilno] {
   transition: opacity 0.15s ease;
 }
 
 a:hover,
-button:not(:disabled):hover {
+button:not(:disabled):hover,
+[data-ui-klikabilno]:hover {
   opacity: 0.8;
 }
 

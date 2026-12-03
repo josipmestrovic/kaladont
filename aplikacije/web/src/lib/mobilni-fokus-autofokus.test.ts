@@ -102,7 +102,7 @@ describe('mobilni-fokus-autofokus', () => {
     a.potrosiRecovery();
     expect(a.preostaliRecovery()).toBe(1);
     expect(a.trebaPokusaj()).toBe(true);
-    a.biljeziUspjeh();
+    a.biljeziDomFokus();
     expect(a.trebaPokusaj()).toBe(false);
     a.noviPotez('p|t2|cd');
     a.otkazi();
@@ -216,6 +216,23 @@ describe('mobilni-fokus-autofokus', () => {
         dijalogOtvoren: false,
         input: connected,
         relatedTarget: null,
+      }),
+    ).toBe(true);
+
+    const gumbUnutarMobilneForme = {};
+    const mobilniInput = {
+      isConnected: true,
+      closest: (selektor: string) => {
+        expect(selektor).toBe('.zona-poteza, .mobilni-unos');
+        return { contains: (cilj: object) => cilj === gumbUnutarMobilneForme };
+      },
+    } as unknown as HTMLInputElement;
+    expect(
+      jeTehnickiGubitakFokusa({
+        zatvaramBezPovijesti: false,
+        dijalogOtvoren: false,
+        input: mobilniInput,
+        relatedTarget: gumbUnutarMobilneForme as EventTarget,
       }),
     ).toBe(true);
   });

@@ -9,7 +9,7 @@ test('reload u aktivnoj partiji vraća isti stol i stanje igre', async ({ browse
     const igrac = igraci[0]!.stranica;
 
     const stolTekst = igrac
-      .getByText(/Nastavi riječ na|Traži se riječ na:|Igra počinje/)
+      .locator('.stol-trazena__rijec, .mobilna-trenutna-rijec__rijec, .pocetno-odbrojavanje')
       .filter({ visible: true })
       .first();
     await expect(stolTekst).toBeVisible();
@@ -17,7 +17,10 @@ test('reload u aktivnoj partiji vraća isti stol i stanje igre', async ({ browse
 
     await expect(igrac).toHaveURL(new RegExp(`/partija/${partijaId}$`));
     await expect(
-      igrac.getByText(/Nastavi riječ na|Traži se riječ na:|Igra počinje/).filter({ visible: true }).first(),
+      igrac
+        .locator('.stol-trazena__rijec, .mobilna-trenutna-rijec__rijec, .pocetno-odbrojavanje')
+        .filter({ visible: true })
+        .first(),
     ).toBeVisible();
     await expect(igrac.getByRole('list').first()).toBeVisible();
   } finally {

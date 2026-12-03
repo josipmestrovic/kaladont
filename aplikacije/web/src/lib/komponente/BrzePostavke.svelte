@@ -112,7 +112,7 @@
     border-color: transparent;
   }
 
-  .brze-postavke :global(.prekidac-postavke:focus-within) {
+  .brze-postavke :global(.prekidac-postavke:has(input:focus-visible)) {
     outline: 3px solid var(--boja-fokus);
     outline-offset: 3px;
     border-radius: var(--radijus-kontrola);
@@ -232,7 +232,7 @@
     }
 
     /* Fokus u borderu (1px), ne outline van kutije — inače red izgleda šire od kartica. */
-    .brze-postavke :global(.prekidac-postavke:focus-within) {
+    .brze-postavke :global(.prekidac-postavke:has(input:focus-visible)) {
       outline: none;
       border-color: var(--boja-fokus);
       border-radius: var(--radijus-kontrola);

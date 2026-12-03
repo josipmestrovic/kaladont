@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   imeKontekstVrijedi,
+  izdvojiNastavakIzVrijednostiUnosa,
   izracunajRestoreSelekciju,
   jeImePotvrdaEnter,
   jeLegitimniTipkovnickiZnak,
@@ -11,7 +12,9 @@ import {
   odlukaPouzdanogGestaZaImeReset,
   odlukaSlanjaNakonIme,
   odlukaUlazaNakonImeSesije,
+  odlukaZastitePrefiksaPriUnosu,
   prihvatiIzmjenuNastavka,
+  sastaviRijecUnosa,
   smijeZapocetiIme,
 } from './mobilni-unos-vrijednost.js';
 
@@ -31,6 +34,148 @@ describe('normalizirajNastavak / selekcija', () => {
       selectionEnd: 'abE\u0301'.length,
     });
     expect(nova.slice(0, mapped.start)).toBe('abé');
+  });
+});
+
+describe('zaštita prefiksa u jednoj vrijednosti inputa', () => {
+  it('sastavlja istu serverovu riječ iz odvojenog i spojenog prikaza', () => {
+    expect(sastaviRijecUnosa('ča', '')).toBe('ča');
+    expect(sastaviRijecUnosa('ČA', 'ŠA')).toBe('čaša');
+  });
+
+  it('uklanja prefiks iz cijele vrijednosti bez dupliranja', () => {
+    expect(
+      izdvojiNastavakIzVrijednostiUnosa({
+        prefiks: 'an',
+        prethodniNastavak: '',
+        prethodnaVrijednost: 'an',
+        kandidat: 'ananas',
+        selectionStart: 6,
+        selectionEnd: 6,
+        diraPrefiks: false,
+        zamjenjujeCijeluVrijednost: false,
+      }),
+    ).toEqual({ nastavak: 'anas', pomakSelekcije: 0 });
+  });
+
+  it('Playwright / select-all zamjena tretira kandidat kao nastavak i vraća prefiks jednom', () => {
+    expect(
+      izdvojiNastavakIzVrijednostiUnosa({
+        prefiks: 'an',
+        prethodniNastavak: '',
+        prethodnaVrijednost: 'an',
+        kandidat: 'ab',
+        selectionStart: 2,
+        selectionEnd: 2,
+        diraPrefiks: false,
+        zamjenjujeCijeluVrijednost: true,
+      }),
+    ).toEqual({ nastavak: 'ab', pomakSelekcije: 2 });
+    expect(
+      izdvojiNastavakIzVrijednostiUnosa({
+        prefiks: 'an',
+        prethodniNastavak: 'anas',
+        prethodnaVrijednost: 'ananas',
+        kandidat: 'nanas',
+        selectionStart: 5,
+        selectionEnd: 5,
+        diraPrefiks: true,
+        zamjenjujeCijeluVrijednost: true,
+      }),
+    ).toEqual({ nastavak: 'nanas', pomakSelekcije: 2 });
+  });
+
+  it('brisanje prvog znaka prefiksa vraća zadnju valjanu vrijednost', () => {
+    expect(
+      izdvojiNastavakIzVrijednostiUnosa({
+        prefiks: 'an',
+        prethodniNastavak: 'anas',
+        prethodnaVrijednost: 'ananas',
+        kandidat: 'nanas',
+        selectionStart: 0,
+        selectionEnd: 1,
+        diraPrefiks: true,
+        zamjenjujeCijeluVrijednost: false,
+      }),
+    ).toEqual({ nastavak: 'anas', pomakSelekcije: 1 });
+  });
+
+  it('parcijalna autocorrect zamjena preko prefiksa ne oštećuje nastavak', () => {
+    expect(
+      izdvojiNastavakIzVrijednostiUnosa({
+        prefiks: 'an',
+        prethodniNastavak: 'anas',
+        prethodnaVrijednost: 'ananas',
+        kandidat: 'xnanas',
+        selectionStart: 0,
+        selectionEnd: 1,
+        diraPrefiks: true,
+        zamjenjujeCijeluVrijednost: false,
+      }),
+    ).toEqual({ nastavak: 'anas', pomakSelekcije: 2 });
+    expect(
+      izdvojiNastavakIzVrijednostiUnosa({
+        prefiks: 'an',
+        prethodniNastavak: 'anas',
+        prethodnaVrijednost: 'ananas',
+        kandidat: 'xnanas',
+        selectionStart: 0,
+        selectionEnd: 1,
+        diraPrefiks: false,
+        zamjenjujeCijeluVrijednost: false,
+      }),
+    ).toEqual({ nastavak: 'anas', pomakSelekcije: 2 });
+  });
+
+  it('unos, paste i replacement iza prefiksa prihvaćaju nastavak', () => {
+    for (const inputType of ['insertText', 'insertFromPaste', 'insertReplacementText']) {
+      const odluka = odlukaZastitePrefiksaPriUnosu({
+        prefiks: 'an',
+        vrijednost: 'ananas',
+        selectionStart: 2,
+        selectionEnd: 2,
+        inputType,
+        cancelable: true,
+      });
+      expect(odluka).toEqual({
+        preventDefault: false,
+        diraPrefiks: false,
+        zamjenjujeCijeluVrijednost: false,
+      });
+    }
+  });
+
+  it('select-all je dopušten, a backspace i replacement unutar prefiksa nisu', () => {
+    expect(
+      odlukaZastitePrefiksaPriUnosu({
+        prefiks: 'an',
+        vrijednost: 'ananas',
+        selectionStart: 0,
+        selectionEnd: 6,
+        inputType: 'insertText',
+        cancelable: true,
+      }).preventDefault,
+    ).toBe(false);
+    expect(
+      odlukaZastitePrefiksaPriUnosu({
+        prefiks: 'an',
+        vrijednost: 'ananas',
+        selectionStart: 2,
+        selectionEnd: 2,
+        inputType: 'deleteContentBackward',
+        cancelable: true,
+      }).preventDefault,
+    ).toBe(true);
+    expect(
+      odlukaZastitePrefiksaPriUnosu({
+        prefiks: 'an',
+        vrijednost: 'ananas',
+        selectionStart: 1,
+        selectionEnd: 2,
+        inputType: 'insertReplacementText',
+        cancelable: true,
+      }).preventDefault,
+    ).toBe(true);
   });
 });
 

@@ -261,7 +261,7 @@ test('klasični trening bez botovi queryja ima jednog Iskusnog (2 sjedala)', asy
   await expect(page.locator('.igraci-red > li')).toHaveCount(2);
   await expect(page.locator('.igraci-red').getByText(/BOTaničar/i)).toHaveCount(1);
   await expect(page.getByTestId('trening-meta')).toContainText('Trening');
-  await expect(page.getByTestId('trening-meta')).toContainText('Klasični');
+  await expect(page.getByTestId('trening-meta')).not.toContainText('Klasični');
 });
 
 test('privatna soba: gost vidi domaćinov pravilnik', async ({ browser }) => {

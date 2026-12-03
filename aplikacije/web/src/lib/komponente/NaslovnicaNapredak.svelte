@@ -62,14 +62,14 @@
 
   {#if prikaziGostCta}
     <div class="naslovnica-gost-cta" data-testid="naslovnica-gost-cta">
-      <a
-        href="/registracija"
-        class="naslovnica-gost-registracija"
-        data-testid="naslovnica-gost-registracija"
-        onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' })}
-      >
+      <p class="naslovnica-gost-registracija">
         <span class="naslovnica-gost-registracija__tekst">{gostCtaTekst}</span>
-      </a>
+        <a
+          href="/registracija"
+          data-testid="naslovnica-gost-registracija"
+          onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' })}
+        >Registriraj se</a>
+      </p>
       <p class="naslovnica-gost-prijava">
         Već imaš račun?
         <a
@@ -321,12 +321,13 @@
   .naslovnica-gost-cta {
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
-    text-align: right;
+    text-align: center;
   }
 
   .naslovnica-gost-registracija {
@@ -334,34 +335,34 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: baseline;
-    justify-content: flex-end;
-    gap: 4px 8px;
+    justify-content: center;
+    gap: 4px 6px;
+    margin: 0;
     max-width: 100%;
-    padding: 2px 2px 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--boja-tekst-sekundarni);
-    text-decoration: none;
-    text-align: right;
-  }
-
-  .naslovnica-gost-registracija:hover .naslovnica-gost-registracija__tekst {
-    text-decoration: underline;
-  }
-
-  .naslovnica-gost-registracija:focus-visible {
-    outline: 3px solid var(--boja-fokus);
-    outline-offset: 3px;
-    border-radius: 8px;
+    color: var(--boja-crvena);
+    font-family: var(--font-tijelo);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: center;
   }
 
   .naslovnica-gost-registracija__tekst {
-    color: var(--boja-crvena);
-    font-family: var(--font-tijelo);
-    font-size: clamp(15px, 2.1dvh, 17px);
+    font: inherit;
+  }
+
+  .naslovnica-gost-registracija a {
+    color: inherit;
+    font: inherit;
     font-weight: 800;
-    line-height: 1.25;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .naslovnica-gost-registracija a:focus-visible {
+    outline: 3px solid var(--boja-fokus);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   .naslovnica-gost-prijava {
@@ -404,10 +405,10 @@
     .naslovnica-napredak-omotac--gost {
       flex-wrap: nowrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       width: 100%;
       max-width: 100%;
-      gap: 16px 24px;
+      gap: 0;
     }
 
     .naslovnica-napredak-omotac--registriran {
@@ -437,9 +438,12 @@
     }
 
     .naslovnica-napredak-omotac--gost .naslovnica-napredak {
-      flex: 1 1 auto;
-      width: auto;
-      max-width: none;
+      flex: 0 0 30%;
+      width: 30%;
+      max-width: 30%;
+      box-sizing: border-box;
+      padding-right: 16px;
+      justify-content: flex-start;
     }
 
     .naslovnica-napredak__nadimak {
@@ -478,8 +482,17 @@
     }
 
     .naslovnica-gost-cta {
-      flex: 0 0 auto;
-      margin-left: auto;
+      flex: 0 0 70%;
+      width: 70%;
+      max-width: 70%;
+      min-height: 88px;
+      box-sizing: border-box;
+      padding-left: 20px;
+      border-left: 1px solid color-mix(in srgb, #fff 16%, transparent);
+    }
+
+    :global(html[data-tema='svijetla']) .naslovnica-gost-cta {
+      border-left-color: color-mix(in srgb, var(--boja-mint) 28%, transparent);
     }
   }
 
@@ -502,6 +515,7 @@
 
     .naslovnica-gost-cta {
       align-items: center;
+      gap: 8px;
       width: 100%;
       text-align: center;
     }
@@ -524,11 +538,11 @@
     color: color-mix(in srgb, var(--boja-akcent-tekst) 90%, #8a6a00);
   }
 
-  :global(html[data-tema='svijetla']) .naslovnica-gost-registracija__tekst {
+  :global(html[data-tema='svijetla']) .naslovnica-gost-registracija {
     color: color-mix(in srgb, var(--boja-crvena) 88%, #5a1a08);
   }
 
-  :global(html:not([data-tema='svijetla'])) .naslovnica-gost-registracija__tekst {
+  :global(html:not([data-tema='svijetla'])) .naslovnica-gost-registracija {
     color: color-mix(in srgb, var(--boja-crvena) 72%, #fff);
   }
 </style>
