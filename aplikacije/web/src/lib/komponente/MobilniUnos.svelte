@@ -15,6 +15,7 @@
     type ImeKontekst,
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
+  import IkonaPosalji from './IkonaPosalji.svelte';
 
   /** Stalni mobilni unos riječi (#222 C02/C03). */
   let {
@@ -28,6 +29,7 @@
     xVidljiv,
     mozePredati,
     slanjeUTijeku,
+    nizBezGreske,
     ariaInvalid,
     ariaDescribedBy,
     partijaId,
@@ -46,6 +48,7 @@
     xVidljiv: boolean;
     mozePredati: boolean;
     slanjeUTijeku: boolean;
+    nizBezGreske: number;
     ariaInvalid: boolean;
     ariaDescribedBy?: string | undefined;
     partijaId: string | null;
@@ -315,14 +318,7 @@
       onpointerdown={zadrziFokus}
       onclick={naKlikEnter}
     >
-      <img
-        class="mobilni-unos-ikona"
-        src="/ikone/enter-mobile.webp"
-        alt=""
-        width="44"
-        height="44"
-        draggable="false"
-      />
+      <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
     </button>
   </div>
 </form>

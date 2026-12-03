@@ -23,7 +23,17 @@ Ilustracije nemaju natpise, imena igrača ili broj plasmana. Sve dinamičke info
 | `predaja-x.webp` | Predaja poteza (X) — desktop i mobilni |
 | `enter-desktop.webp` | Pošalji (Enter) — desktop |
 | `enter-mobile.webp` | Pošalji (Enter) — mobilni |
+| `enter-desktop-streak-3.webp` | Pošalji — desktop, niz 3 |
+| `enter-desktop-streak-6.webp` | Pošalji — desktop, niz 6 |
+| `enter-desktop-streak-9.webp` | Pošalji — desktop, niz 9 |
+| `enter-desktop-streak-12.webp` | Pošalji — desktop, niz 12 |
+| `enter-mobile-streak-3.webp` | Pošalji — mobilni, niz 3 |
+| `enter-mobile-streak-6.webp` | Pošalji — mobilni, niz 6 |
+| `enter-mobile-streak-9.webp` | Pošalji — mobilni, niz 9 |
+| `enter-mobile-streak-12.webp` | Pošalji — mobilni, niz 12 |
 
 `asset-map.json` povezuje semantičke ID-eve i datoteke. `postolja.json` sadrži položaje i veličine avatara na postoljima. `UGRADNJA.md` opisuje konkretna stanja i komponente u pregledanom repozitoriju.
+
+Streak varijante se ne učitavaju na početnoj stranici. Tijekom gameplaya sljedeći prag učitava se u `requestIdleCallback`, a izmjena se prikazuje crossfade prijelazom između dva sloja.
 
 Postolja namjerno imaju velik proziran prostor iznad platformi. Nemoj ih automatski obrezivati ili centrirati prema neprozirnom sadržaju: taj je prostor namijenjen avatarima.

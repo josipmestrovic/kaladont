@@ -27,6 +27,7 @@
     potrosiUlazPartijePopstate,
   } from '$lib/ulaz-partije-povijest.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
+  import IkonaPosalji from '$lib/komponente/IkonaPosalji.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
   import MobilniStol from '$lib/komponente/MobilniStol.svelte';
@@ -418,7 +419,11 @@
         kod: odluka.popupKod,
         tekst: odluka.popupTekst,
       });
-    } else if (odluka.mobilniTehnickaPoruka && zahtjev) {
+    } else if (
+      potvrda.ishod === 'odbijen' &&
+      odluka.mobilniTehnickaPoruka &&
+      zahtjev
+    ) {
       prikaziMobilnuGresku({
         requestId: potvrda.requestId,
         partijaId: zahtjev.partijaId,
@@ -4655,6 +4660,7 @@
             ariaDescribedBy={mobilnaGreska ? 'mobilna-greska-poteza-tekst' : undefined}
             partijaId={stanje.partijaId}
             turnToken={stanje.turnToken}
+            nizBezGreske={stanje.trenutniStreak}
             onNastavak={(v) => {
               postaviNastavakRijeci(v);
             }}
@@ -4848,14 +4854,7 @@
                   {porukaCekanjaPotvrde ? 'Provjera…' : 'Šaljemo…'}
                 {:else}
                   <span class="posalji-sadrzaj">
-                    <img
-                      class="potez-gumb-ikona potez-gumb-ikona--enter"
-                      src="/ikone/enter-desktop.webp"
-                      alt=""
-                      width="72"
-                      height="48"
-                      draggable="false"
-                    />
+                    <IkonaPosalji varijanta="desktop" nizBezGreske={stanje.trenutniStreak} />
                     {#if stanje.trenutniStreak > 0}
                       <span class="posalji-streak" aria-hidden="true">
                         <span class="posalji-vatre">
@@ -6519,11 +6518,6 @@
     object-fit: contain;
     pointer-events: none;
     user-select: none;
-  }
-  .potez-gumb-ikona--enter {
-    width: auto;
-    max-width: 7.5rem;
-    height: 48px;
   }
   .posalji-sadrzaj {
     display: inline-flex;
