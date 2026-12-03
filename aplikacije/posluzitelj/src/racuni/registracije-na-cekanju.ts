@@ -1,10 +1,14 @@
-import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { registracijeNaCekanju } from '../baza/shema.js';
 import { zakljucajAuthEmail, KLASA_ZAKLJUCAVANJA_AUTH_EMAILA } from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
+import { hashirajEmailZaAuthZastitu } from './auth-email-zastita.js';
 import { zakljucajAuthPreglednik, opozoviAktivneAuthTokovePreglednika } from './auth-tok-preglednika.js';
-import { SCRUB_REGISTRACIJE_NA_CEKANJU } from './auth-scrub.js';
+import {
+  SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
+  SCRUB_REGISTRACIJE_NA_CEKANJU,
+} from './auth-scrub.js';
 import {
   COOLDOWN_PENDING_RESEND_MS,
   MAKS_PENDING_RESEND_BROJ,
@@ -91,10 +95,28 @@ async function opozoviIScrubajAktivne(
   tx: Izvrsitelj,
   uvjeti: ReturnType<typeof and>,
 ): Promise<void> {
-  await tx
-    .update(registracijeNaCekanju)
-    .set({ status: 'opozvana', ...SCRUB_REGISTRACIJE_NA_CEKANJU })
+  const aktivni = await tx
+    .select({
+      id: registracijeNaCekanju.id,
+      email: registracijeNaCekanju.email,
+      ponovnoSlanjeAt: registracijeNaCekanju.ponovnoSlanjeAt,
+    })
+    .from(registracijeNaCekanju)
     .where(uvjeti);
+  for (const pending of aktivni) {
+    const emailLimitHash =
+      pending.email && pending.ponovnoSlanjeAt
+        ? hashirajEmailZaAuthZastitu(pending.email)
+        : null;
+    await tx
+      .update(registracijeNaCekanju)
+      .set({
+        status: 'opozvana',
+        ...SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
+        emailLimitHash,
+      })
+      .where(eq(registracijeNaCekanju.id, pending.id));
+  }
 }
 
 export interface KontrolneTockeRegistracijeNaCekanju {
@@ -116,6 +138,7 @@ async function stvoriUnutarTx(
   let istice: Date;
 
   if (ulaz.email) {
+    const emailLimitHash = hashirajEmailZaAuthZastitu(ulaz.email);
     await zakljucajAuthEmail(ulaz.email, tx);
     await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
     if (!(await zakljucajInicijalnuSesiju(ulaz, tx))) {
@@ -132,6 +155,7 @@ async function stvoriUnutarTx(
       .select({
         id: registracijeNaCekanju.id,
         preglednikHash: registracijeNaCekanju.preglednikHash,
+        status: registracijeNaCekanju.status,
         emailPotvrdjen: registracijeNaCekanju.emailPotvrdjen,
         ponovnoSlanjeAt: registracijeNaCekanju.ponovnoSlanjeAt,
         ponovnoSlanjeBroj: registracijeNaCekanju.ponovnoSlanjeBroj,
@@ -139,15 +163,22 @@ async function stvoriUnutarTx(
       .from(registracijeNaCekanju)
       .where(
         and(
-          eq(registracijeNaCekanju.email, ulaz.email),
-          eq(registracijeNaCekanju.status, 'aktivna'),
+          or(
+            eq(registracijeNaCekanju.email, ulaz.email),
+            eq(registracijeNaCekanju.emailLimitHash, emailLimitHash),
+          ),
+          inArray(registracijeNaCekanju.status, ['aktivna', 'opozvana']),
           gt(registracijeNaCekanju.istice, sada),
           isNull(registracijeNaCekanju.potrosenoAt),
         ),
       );
 
     for (const postojeci of aktivni) {
-      if (postojeci.emailPotvrdjen && postojeci.preglednikHash !== preglednikHash) {
+      if (
+        postojeci.status === 'aktivna'
+        && postojeci.emailPotvrdjen
+        && postojeci.preglednikHash !== preglednikHash
+      ) {
         throw new KonfliktVerificiranogPendinga(postojeci.id);
       }
       // Globalni cooldown sprječava spam na inbox, neovisno o pregledniku.
@@ -198,6 +229,9 @@ async function stvoriUnutarTx(
       preglednikHash,
       metoda: ulaz.metoda,
       email: ulaz.email ?? null,
+      emailLimitHash: saljePotvrdu && ulaz.email
+        ? hashirajEmailZaAuthZastitu(ulaz.email)
+        : null,
       emailPotvrdjen: ulaz.emailPotvrdjen ?? false,
       lozinkaHash: ulaz.lozinkaHash ?? null,
       providerSubject: ulaz.providerSubject ?? null,
@@ -498,21 +532,53 @@ export async function potrosiZakljucanuRegistracijuNaCekanju(id: string, tx: Tx)
 }
 
 export async function opozoviRegistracijuNaCekanju(id: string, izvrsitelj: Izvrsitelj = baza) {
+  const [pending] = await izvrsitelj
+    .select({
+      id: registracijeNaCekanju.id,
+      email: registracijeNaCekanju.email,
+      ponovnoSlanjeAt: registracijeNaCekanju.ponovnoSlanjeAt,
+    })
+    .from(registracijeNaCekanju)
+    .where(and(eq(registracijeNaCekanju.id, id), eq(registracijeNaCekanju.status, 'aktivna')))
+    .limit(1);
+  if (!pending) return null;
+  const emailLimitHash =
+    pending.email && pending.ponovnoSlanjeAt
+      ? hashirajEmailZaAuthZastitu(pending.email)
+      : null;
   const [red] = await izvrsitelj
     .update(registracijeNaCekanju)
-    .set({ status: 'opozvana', ...SCRUB_REGISTRACIJE_NA_CEKANJU })
-    .where(and(eq(registracijeNaCekanju.id, id), eq(registracijeNaCekanju.status, 'aktivna')))
+    .set({
+      status: 'opozvana',
+      ...SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
+      emailLimitHash,
+    })
+    .where(and(eq(registracijeNaCekanju.id, pending.id), eq(registracijeNaCekanju.status, 'aktivna')))
     .returning();
   return red ?? null;
 }
 
 export async function oznaciIstekleRegistracijeNaCekanju(izvrsitelj: Izvrsitelj = baza): Promise<number> {
-  const rezultat = await izvrsitelj
+  const aktivni = await izvrsitelj
     .update(registracijeNaCekanju)
     .set({ status: 'istekla', ...SCRUB_REGISTRACIJE_NA_CEKANJU })
     .where(and(eq(registracijeNaCekanju.status, 'aktivna'), sql`${registracijeNaCekanju.istice} <= now()`))
     .returning({ id: registracijeNaCekanju.id });
-  return rezultat.length;
+  const povijesni = await izvrsitelj
+    .update(registracijeNaCekanju)
+    .set(SCRUB_REGISTRACIJE_NA_CEKANJU)
+    .where(
+      and(
+        ne(registracijeNaCekanju.status, 'aktivna'),
+        sql`${registracijeNaCekanju.istice} <= now()`,
+        or(
+          isNotNull(registracijeNaCekanju.email),
+          isNotNull(registracijeNaCekanju.emailLimitHash),
+        ),
+      ),
+    )
+    .returning({ id: registracijeNaCekanju.id });
+  return aktivni.length + povijesni.length;
 }
 
 export async function revalidirajBindingRegistracije(

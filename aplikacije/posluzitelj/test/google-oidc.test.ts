@@ -5,6 +5,7 @@ import {
   jeGoogleCallbackPutanja,
   stvoriGoogleOidcKlijent,
 } from '../src/racuni/google-oidc.js';
+import { jeSiguranPovratniPut } from '../src/racuni/oauth-transakcije.js';
 import { stvoriMockGoogleOidc, type MockGoogleOidc } from './pomocnici/mock-google-oidc.js';
 
 let mock: MockGoogleOidc | null = null;
@@ -39,6 +40,39 @@ function callbackZa(
 }
 
 describe('Google OIDC transport', () => {
+  it('koristi allowlistu poznatih lokalnih povratnih ruta', () => {
+    const uuid = '123e4567-e89b-42d3-a456-426614174000';
+    for (const put of [
+      '/',
+      '/postavke',
+      '/postavke?iz=google',
+      '/partija/123e4567-e89b-42d3-a456-426614174000?iz=google#unos',
+      `/partija/arhiva/${uuid}`,
+      `/profil/javni/${uuid}`,
+      '/pravila-kaladonta/klasicno',
+      '/soba/ABC123',
+    ]) {
+      expect(jeSiguranPovratniPut(put), put).toBe(true);
+    }
+
+    for (const put of [
+      'https://napadac.example',
+      '//napadac.example',
+      '/nepoznata-ruta',
+      '/partija/ne-uuid',
+      '/soba/ABC',
+      '/%2f%2fnapadac.example',
+      '/%252f%252fnapadac.example',
+      '/%2e%2e/postavke',
+      '/postavke/..',
+      '/postavke//',
+      '/postavke%0aLocation:%20https://napadac.example',
+      '/postavke\\\\napadac.example',
+    ]) {
+      expect(jeSiguranPovratniPut(put), put).toBe(false);
+    }
+  });
+
   it('isključuje callback query iz standardnog request loggera', () => {
     expect(jeGoogleCallbackPutanja('/api/racuni/google/callback?code=tajna&state=tajna')).toBe(true);
     expect(jeGoogleCallbackPutanja('/api/racuni/google/pocetak')).toBe(false);

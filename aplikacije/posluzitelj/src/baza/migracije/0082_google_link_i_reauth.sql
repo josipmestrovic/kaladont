@@ -1,6 +1,12 @@
--- Aditivni C04 temelji za atomarni Google link i provider-dokazan recent reauth.
+-- Aditivni C04 temelji za auth kontinuitet, atomarni Google link i recent reauth.
 -- Postojeće 0080/0081 nisu izmijenjene.
 
+ALTER TABLE "registracije_na_cekanju"
+  ADD COLUMN "email_limit_hash" text;
+--> statement-breakpoint
+CREATE INDEX "idx_registracije_na_cekanju_email_limit_hash"
+  ON "registracije_na_cekanju" USING btree ("email_limit_hash");
+--> statement-breakpoint
 ALTER TABLE "sesije"
   ADD COLUMN "google_reauth_at" timestamptz;
 --> statement-breakpoint

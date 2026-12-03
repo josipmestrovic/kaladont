@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import {
   autentikacijskiHandoff,
@@ -7,8 +7,9 @@ import {
 } from '../baza/shema.js';
 import {
   SCRUB_GOOGLE_LINK_PROOFA,
-  SCRUB_REGISTRACIJE_NA_CEKANJU,
+  SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
 } from './auth-scrub.js';
+import { hashirajEmailZaAuthZastitu } from './auth-email-zastita.js';
 import { hashirajOpaqueToken } from './opaque-tokeni.js';
 
 type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
@@ -32,23 +33,41 @@ export async function opozoviAktivneAuthTokovePreglednika(
 ): Promise<void> {
   const preglednikHash = hashirajOpaqueToken(preglednikToken);
 
-  await tx
-    .update(registracijeNaCekanju)
-    .set({ status: 'opozvana', ...SCRUB_REGISTRACIJE_NA_CEKANJU })
+  const aktivniPending = await tx
+    .select({
+      id: registracijeNaCekanju.id,
+      email: registracijeNaCekanju.email,
+      ponovnoSlanjeAt: registracijeNaCekanju.ponovnoSlanjeAt,
+    })
+    .from(registracijeNaCekanju)
     .where(
       and(
         eq(registracijeNaCekanju.preglednikHash, preglednikHash),
         eq(registracijeNaCekanju.status, 'aktivna'),
       ),
     );
+  for (const pending of aktivniPending) {
+    const emailLimitHash =
+      pending.email && pending.ponovnoSlanjeAt
+        ? hashirajEmailZaAuthZastitu(pending.email)
+        : null;
+    await tx
+      .update(registracijeNaCekanju)
+      .set({
+        status: 'opozvana',
+        ...SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
+        emailLimitHash,
+      })
+      .where(eq(registracijeNaCekanju.id, pending.id));
+  }
 
   await tx
     .update(oauthTransakcije)
-    .set({ potrosenoAt: sada })
+    .set({ potrosenoAt: sada, istice: sada })
     .where(
       and(
         eq(oauthTransakcije.preglednikHash, preglednikHash),
-        isNull(oauthTransakcije.potrosenoAt),
+        gt(oauthTransakcije.istice, sada),
       ),
     );
 

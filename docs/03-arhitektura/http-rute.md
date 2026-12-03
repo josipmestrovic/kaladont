@@ -34,10 +34,12 @@ Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) blokira samo novi `/poce
 | Ruta | Uloga |
 | --- | --- |
 | `POST /api/racuni/google/pocetak` | Same-origin JSON; state + nonce + PKCE S256; samo `openid email`; jedan aktivni auth tok po browseru |
-| `GET /api/racuni/google/callback` | Browser-bound callback, `no-store`/`no-referrer`, bez standardnog request loga queryja; Kaladont bearer se ne stavlja u URL |
+| `GET /api/racuni/google/callback` | Browser-bound callback, `no-store`/`no-referrer`, bez standardnog request loga queryja; state se conditional-claimira prije exchangea, a novi start poništava stari u tijeku; Kaladont bearer se ne stavlja u URL |
 | `POST /api/racuni/auth/handoff` | Jednokratni HttpOnly handoff; session token se vraća samo u same-origin JSON odgovoru |
 
 `GOOGLE_AUTH_OMOGUCEN`, `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` i `EMAIL_ONBOARDING_OMOGUCEN` kontroliraju stvaranje novog toka. Zajedničke status/confirm/resend/finish rute mogu dovršiti već stvoren pending do njegovog apsolutnog isteka.
+
+`povratniPut` je dopušten samo ako odgovara eksplicitnoj allowlisti poznatih SvelteKit odredišta; lokalni `/...` path nije dovoljan sam za sebe. Apsolutni URL-ovi, `//`, backslash, kontrolni znakovi, path traversal i encoded separator varijante vraćaju `400`.
 
 ## Računi — nadimak
 

@@ -24,6 +24,11 @@ describe('migracija 0082 Google link i reauth', () => {
         limit 0
       `);
       await baza.execute(sql`
+        select email_limit_hash
+        from registracije_na_cekanju
+        limit 0
+      `);
+      await baza.execute(sql`
         select google_provider_subject, google_email, google_email_potvrdjen, google_auth_time_at
         from autentikacijski_handoff
         limit 0

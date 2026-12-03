@@ -197,6 +197,7 @@ export const registracijeNaCekanju = pgTable(
     preglednikHash: text('preglednik_hash').notNull(),
     metoda: text('metoda').notNull(),
     email: text('email'),
+    emailLimitHash: text('email_limit_hash'),
     emailPotvrdjen: boolean('email_potvrdjen').notNull().default(false),
     lozinkaHash: text('lozinka_hash'),
     providerSubject: text('provider_subject'),
@@ -214,6 +215,7 @@ export const registracijeNaCekanju = pgTable(
   (tablica) => [
     index('idx_registracije_na_cekanju_istice').on(tablica.istice),
     index('idx_registracije_na_cekanju_email').on(tablica.email),
+    index('idx_registracije_na_cekanju_email_limit_hash').on(tablica.emailLimitHash),
     check('chk_registracije_na_cekanju_metoda', sql`${tablica.metoda} in ('email', 'google')`),
     check('chk_registracije_na_cekanju_sesija_vrsta', sql`${tablica.inicijalnaSesijaVrsta} in ('gost', 'registriran')`),
     check('chk_registracije_na_cekanju_status', sql`${tablica.status} in ('aktivna', 'potrosena', 'opozvana', 'istekla')`),

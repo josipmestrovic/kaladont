@@ -271,7 +271,7 @@ describe('Google OIDC HTTP i handoff', () => {
     expect(replay.status).toBe(409);
   });
 
-  it('paralelni callbacki mogu stvoriti najviše jedan handoff', async ({ skip }) => {
+  it('paralelni callbacki izvode najviše jedan token exchange i stvaraju jedan handoff', async ({ skip }) => {
     if (!tabliceDostupne) skip();
     const poznati = await stvoriPoznatiRacun();
     const gost = await gostSesija();
@@ -279,6 +279,7 @@ describe('Google OIDC HTTP i handoff', () => {
     if (!poznati.subject) throw new Error('Poznati račun nema Google subject.');
     mock.postaviClaimsZaSljedeciKod({ sub: poznati.subject });
     const code = mock.dodajKod(pokrenuto.autorizacija);
+    const tokenPrije = mock.brojTokenZahtjeva();
     const callback = new URL(
       `/api/racuni/google/callback?${new URLSearchParams({
         state: pokrenuto.autorizacija.searchParams.get('state') ?? '',
@@ -297,6 +298,86 @@ describe('Google OIDC HTTP i handoff', () => {
     expect(
       odgovori.filter((odgovor) => cookieMapa(odgovor).has('kaladont_auth_handoff')),
     ).toHaveLength(1);
+    expect(mock.brojTokenZahtjeva() - tokenPrije).toBe(1);
+  });
+
+  it('novi start poništava stari callback dok je token exchange u tijeku', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await gostSesija();
+    const prvi = await pokreniGoogle(gost);
+    const code = mock.dodajKod(prvi.autorizacija);
+    const tokenPrije = mock.brojTokenZahtjeva();
+    const pauza = mock.zadrziSljedeciTokenZahtjev();
+    const callback = new URL(
+      `/api/racuni/google/callback?${new URLSearchParams({
+        state: prvi.autorizacija.searchParams.get('state') ?? '',
+        code,
+      })}`,
+      adresa,
+    );
+    const stariCallbackPromise = fetch(callback, {
+      redirect: 'manual',
+      headers: {
+        cookie: cookieHeader(prvi.kolacici, 'kaladont_auth_preglednik'),
+      },
+    });
+    await pauza.zapocet;
+
+    const drugi = await pokreniGoogle(gost, prvi.kolacici)
+      .finally(() => pauza.otpusti());
+    const stariCallback = await stariCallbackPromise;
+
+    expect(stariCallback.status).toBe(303);
+    expect(cookieMapa(stariCallback).has('kaladont_auth_handoff')).toBe(false);
+    expect(mock.brojTokenZahtjeva() - tokenPrije).toBe(1);
+    const [stariState] = await baza
+      .select({
+        istice: oauthTransakcije.istice,
+        potrosenoAt: oauthTransakcije.potrosenoAt,
+      })
+      .from(oauthTransakcije)
+      .where(
+        eq(
+          oauthTransakcije.stateHash,
+          hashirajOpaqueToken(prvi.autorizacija.searchParams.get('state') ?? ''),
+        ),
+      );
+    expect(stariState?.potrosenoAt).toBeInstanceOf(Date);
+    expect(stariState?.istice.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(drugi.autorizacija.searchParams.get('state')).not.toBe(
+      prvi.autorizacija.searchParams.get('state'),
+    );
+  });
+
+  it('neuspjeli exchange ne reaktivira state niti dopušta drugi poziv token endpointu', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await gostSesija();
+    const pokrenuto = await pokreniGoogle(gost);
+    const state = pokrenuto.autorizacija.searchParams.get('state') ?? '';
+    const callback = new URL(
+      `/api/racuni/google/callback?${new URLSearchParams({
+        state,
+        code: `nepoznat-${randomUUID()}`,
+      })}`,
+      adresa,
+    );
+    const zaglavlja = {
+      cookie: cookieHeader(pokrenuto.kolacici, 'kaladont_auth_preglednik'),
+    };
+    const tokenPrije = mock.brojTokenZahtjeva();
+    const prvi = await fetch(callback, { redirect: 'manual', headers: zaglavlja });
+    const replay = await fetch(callback, { redirect: 'manual', headers: zaglavlja });
+
+    expect(prvi.status).toBe(303);
+    expect(replay.status).toBe(303);
+    expect(cookieMapa(prvi).has('kaladont_auth_handoff')).toBe(true);
+    expect(cookieMapa(replay).has('kaladont_auth_handoff')).toBe(false);
+    expect(mock.brojTokenZahtjeva() - tokenPrije).toBe(1);
+    const [stateRed] = await baza
+      .select({ potrosenoAt: oauthTransakcije.potrosenoAt })
+      .from(oauthTransakcije)
+      .where(eq(oauthTransakcije.stateHash, hashirajOpaqueToken(state)));
+    expect(stateRed?.potrosenoAt).toBeInstanceOf(Date);
   });
 
   it('opozvana početna sesija zaustavlja callback prije handoffa', async ({ skip }) => {
@@ -332,6 +413,7 @@ describe('Google OIDC HTTP i handoff', () => {
     const prvi = await pokreniGoogle(gost);
     const drugi = await pokreniGoogle(gost, prvi.kolacici);
     const stariCode = mock.dodajKod(prvi.autorizacija);
+    const tokenPrije = mock.brojTokenZahtjeva();
 
     const stariCallback = await fetch(
       new URL(
@@ -350,6 +432,7 @@ describe('Google OIDC HTTP i handoff', () => {
     );
     expect(stariCallback.status).toBe(303);
     expect(cookieMapa(stariCallback).has('kaladont_auth_handoff')).toBe(false);
+    expect(mock.brojTokenZahtjeva() - tokenPrije).toBe(0);
 
     const [aktivanStari] = await baza
       .select({ id: oauthTransakcije.id })

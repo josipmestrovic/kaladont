@@ -47,10 +47,7 @@ type KodGoogleOidcGreske =
 
 /** Provider/network/claim detalji nikad se ne prenose u poruku ni log. */
 export class GoogleOidcGreska extends Error {
-  constructor(
-    readonly kod: KodGoogleOidcGreske,
-    readonly potrosiState: boolean = false,
-  ) {
+  constructor(readonly kod: KodGoogleOidcGreske) {
     super('Google autentikacija nije uspjela.');
     this.name = 'GoogleOidcGreska';
   }
@@ -129,7 +126,7 @@ export async function stvoriGoogleOidcKlijent(
       }
 
       const claims = tokeni.claims();
-      if (!claims) throw new GoogleOidcGreska('GOOGLE_CLAIMS', true);
+      if (!claims) throw new GoogleOidcGreska('GOOGLE_CLAIMS');
 
       const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
       if (
@@ -141,7 +138,7 @@ export async function stvoriGoogleOidcKlijent(
         || claims.sub.length === 0
         || claims.sub.length > 255
       ) {
-        throw new GoogleOidcGreska('GOOGLE_CLAIMS', true);
+        throw new GoogleOidcGreska('GOOGLE_CLAIMS');
       }
 
       const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
@@ -151,7 +148,7 @@ export async function stvoriGoogleOidcKlijent(
         || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
         || claims.email_verified !== true
       ) {
-        throw new GoogleOidcGreska('GOOGLE_CLAIMS', true);
+        throw new GoogleOidcGreska('GOOGLE_CLAIMS');
       }
 
       const authTime =
@@ -166,7 +163,7 @@ export async function stvoriGoogleOidcKlijent(
           || authTime.getTime() > sada + 30_000
           || authTime.getTime() < sada - TRAJANJE_GOOGLE_REAUTH_MS
         ) {
-          throw new GoogleOidcGreska('GOOGLE_REAUTH', true);
+          throw new GoogleOidcGreska('GOOGLE_REAUTH');
         }
       }
 

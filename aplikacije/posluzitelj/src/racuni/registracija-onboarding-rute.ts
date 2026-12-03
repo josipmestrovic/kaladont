@@ -4,7 +4,6 @@
  * zajedničke pending rute i dalje dovršavaju već započet email/Google tok do isteka.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createHmac } from 'node:crypto';
 import { hash as argonHash } from '@node-rs/argon2';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -26,6 +25,7 @@ import {
   dohvatiSveSesijskeTokene,
 } from './autentikacija.js';
 import { normalizirajEmail } from './email.js';
+import { hashirajEmailZaAuthZastitu } from './auth-email-zastita.js';
 import {
   dohvatiPendingToken,
   dohvatiPreglednikToken,
@@ -133,13 +133,11 @@ export async function registrirajOnboardingRegistracijeRute(
   const ogranicenje = (postavke: typeof limitPokusaja & { keyGenerator?: (zahtjev: FastifyRequest) => string }) =>
     opcijeRateLimita.omogucen ? { config: { rateLimit: postavke } } : {};
 
-  const hashEmailaZaLimit = (email: string) =>
-    createHmac('sha256', konfiguracija.SESIJA_TAJNA).update(normalizirajEmail(email)).digest('hex');
   const emailZaLimit = (zahtjev: ZahtjevSaEmailLimitom): string | undefined => {
     if (zahtjev[OVAJ_EMAIL_LIMIT]) return zahtjev[OVAJ_EMAIL_LIMIT];
     const tijelo = zahtjev.body as { email?: unknown } | undefined;
     return typeof tijelo?.email === 'string' && tijelo.email.trim()
-      ? hashEmailaZaLimit(tijelo.email)
+      ? hashirajEmailZaAuthZastitu(tijelo.email)
       : undefined;
   };
   const ucitajEmailZaResendLimit = async (zahtjev: FastifyRequest) => {
@@ -148,7 +146,8 @@ export async function registrirajOnboardingRegistracijeRute(
     if (!pendingToken || !preglednikToken) return;
     const pending = await dohvatiAktivnuRegistracijuPoTokenu(pendingToken, preglednikToken);
     if (pending?.email) {
-      (zahtjev as ZahtjevSaEmailLimitom)[OVAJ_EMAIL_LIMIT] = hashEmailaZaLimit(pending.email);
+      (zahtjev as ZahtjevSaEmailLimitom)[OVAJ_EMAIL_LIMIT] =
+        hashirajEmailZaAuthZastitu(pending.email);
     }
   };
   const zahtijevajEmailOnboardingFlag = async (

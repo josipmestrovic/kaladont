@@ -18,9 +18,9 @@ function jeNedostajucaRelacija(greska: unknown): boolean {
  * Idempotentni cleanup privremenih auth zapisa.
  * Ne dira igrače ni autentikacijske identitete; sesije čisti u ograničenim skupinama.
  *
- * Pending: osjetljiva polja (email, lozinka_hash, potvrda token, provider_subject)
- * scrubaju se već pri prijelazu u potrosena/opozvana/istekla. Ovdje brišemo
- * neaktivne ljuske nakon kratkog retencijskog prozora (1 dan), ne 7 dana s tajnama.
+ * Pending opoziv odmah scrub-a sirovi email, lozinku/token/subject, ali do izvornog
+ * isteka čuva HMAC email hash i resend metadata radi cooldowna. HMAC se scrub-a na
+ * apsolutnom isteku; neaktivne ljuske se brišu nakon kratkog retencijskog prozora.
  */
 export async function ocistiIstekleAuthZapise(): Promise<{
   pendingOznaceno: number;

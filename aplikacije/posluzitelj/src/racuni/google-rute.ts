@@ -26,11 +26,10 @@ import {
   postaviSesijskiKolacic,
 } from './kolacici.js';
 import {
-  dohvatiOAuthTransakciju,
   jeSiguranPovratniPut,
-  potrosiOAuthTransakciju,
-  revalidirajBindingOAuth,
+  preuzmiOAuthTransakciju,
   stvoriOAuthTransakciju,
+  zakljucajPreuzetuOAuthTransakciju,
 } from './oauth-transakcije.js';
 import {
   zakljucajInicijalnuSesiju,
@@ -110,24 +109,18 @@ function preusmjeriNaPovrat(
 }
 
 async function stvoriFailureHandoff(
-  oauth: NonNullable<Awaited<ReturnType<typeof dohvatiOAuthTransakciju>>>,
+  oauth: NonNullable<Awaited<ReturnType<typeof preuzmiOAuthTransakciju>>>,
   preglednikToken: string,
-  stateToken: string,
 ): Promise<{ token: string; povratniPut: string } | null> {
   return baza.transaction(async (tx) => {
     await zakljucajAuthPreglednik(preglednikToken, tx);
     const binding = await zakljucajInicijalnuSesiju(oauth, tx);
     if (!binding) return null;
 
+    if (!(await zakljucajPreuzetuOAuthTransakciju(oauth, preglednikToken, tx))) {
+      return null;
+    }
     const sada = new Date();
-    const potroseno = await potrosiOAuthTransakciju({
-      stateToken,
-      preglednikToken,
-      namjera: oauth.namjera as GoogleNamjera,
-      izvrsitelj: tx,
-      sada,
-    });
-    if (!potroseno || potroseno.id !== oauth.id) return null;
 
     const handoff = await stvoriAuthHandoff(
       {
@@ -283,14 +276,14 @@ export async function registrirajGoogleRute(
       }
 
       const { state, code } = parsed.data;
-      const oauth = await dohvatiOAuthTransakciju(state, preglednikToken);
+      const oauth = await preuzmiOAuthTransakciju({
+        stateToken: state,
+        preglednikToken,
+      });
       if (!oauth) return preusmjeriNaPovrat(odgovor, '/', true);
-      if (!(await revalidirajBindingOAuth(oauth))) {
-        return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
-      }
 
       if (!code) {
-        const neuspjeh = await stvoriFailureHandoff(oauth, preglednikToken, state);
+        const neuspjeh = await stvoriFailureHandoff(oauth, preglednikToken);
         if (neuspjeh) postaviHandoffKolacic(odgovor, neuspjeh.token);
         return preusmjeriNaPovrat(odgovor, neuspjeh?.povratniPut ?? oauth.povratniPut, true);
       }
@@ -310,10 +303,8 @@ export async function registrirajGoogleRute(
           callbackUrl,
         });
       } catch (greska) {
-        if (greska instanceof GoogleOidcGreska && greska.potrosiState) {
-          const neuspjeh = await stvoriFailureHandoff(oauth, preglednikToken, state);
-          if (neuspjeh) postaviHandoffKolacic(odgovor, neuspjeh.token);
-        }
+        const neuspjeh = await stvoriFailureHandoff(oauth, preglednikToken);
+        if (neuspjeh) postaviHandoffKolacic(odgovor, neuspjeh.token);
         zahtjev.log.warn(
           { kod: greska instanceof GoogleOidcGreska ? greska.kod : 'GOOGLE_NEPOZNATO' },
           'Google OIDC callback nije potvrđen',
@@ -333,15 +324,10 @@ export async function registrirajGoogleRute(
         const binding = await zakljucajInicijalnuSesijuIIgrace(oauth, tx, dodatniIgrac);
         if (!binding) return null;
 
+        if (!(await zakljucajPreuzetuOAuthTransakciju(oauth, preglednikToken, tx))) {
+          return null;
+        }
         const sada = new Date();
-        const potroseno = await potrosiOAuthTransakciju({
-          stateToken: state,
-          preglednikToken,
-          namjera: oauth.namjera as GoogleNamjera,
-          izvrsitelj: tx,
-          sada,
-        });
-        if (!potroseno || potroseno.id !== oauth.id) return null;
 
         const namjera = oauth.namjera as GoogleNamjera;
         let tipIshoda: AuthIshodTip = 'istekao_ili_neuspjesan';

@@ -23,6 +23,7 @@ import {
   stvoriAuthHandoff,
 } from '../src/racuni/auth-handoff.js';
 import { normalizirajEmail } from '../src/racuni/email.js';
+import { MAKS_PENDING_RESEND_BROJ } from '../src/racuni/auth-ishodi.js';
 import { razrijesiInicijalnuSesiju, revalidirajInicijalnuSesiju } from '../src/racuni/inicijalna-sesija.js';
 import {
   generirajOpaqueToken,
@@ -42,6 +43,8 @@ import {
   EmailZauzetError,
   KonfliktVerificiranogPendinga,
   potrosiRegistracijuNaCekanju,
+  ResendCooldownError,
+  ResendLimitError,
   potvrdiEmailRegistracijeNaCekanju,
   pripremiPonovnoSlanjeEmailPotvrde,
   rotirajPotvrduEmaila,
@@ -124,12 +127,13 @@ describe('auth temelj (DB)', () => {
     try {
       await baza.execute(sql`select 1 from autentikacijski_identiteti limit 0`);
       await baza.execute(sql`select inicijalna_sesija_vrsta from autentikacijski_handoff limit 0`);
+      await baza.execute(sql`select email_limit_hash from registracije_na_cekanju limit 0`);
       tabliceDostupne = true;
     } catch (greska) {
       tabliceDostupne = false;
       if (CI_OBAVEZNE_TABLICE) {
         throw new Error(
-          `Auth tablice 0081 obvezne u CI, a nisu dostupne: ${greska instanceof Error ? greska.message : String(greska)}`,
+          `Auth tablice 0081/0082 obvezne u CI, a nisu dostupne: ${greska instanceof Error ? greska.message : String(greska)}`,
         );
       }
     }
@@ -444,6 +448,172 @@ describe('auth temelj (DB)', () => {
       inicijalnaSesijaId: gostC.sesijaId,
       inicijalniIgracId: gostC.igracId,
     })).rejects.toBeInstanceOf(EmailZauzetError);
+  });
+
+  it('email → Google → isti email zadržava cooldown bez sirovog emaila na opozvanom redu', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await stvoriGostaZaBinding();
+    const preglednik = generirajOpaqueToken(PREFIKS_PREGLEDNIK);
+    const email = normalizirajEmail(
+      `${PREFIKS_EMAILA}-cross-method-${randomUUID().slice(0, 6)}@example.com`,
+    );
+    const prvi = await stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+    });
+    cistaci.push(async () => {
+      await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, prvi.red.id));
+    });
+    const google = await stvoriOAuthTransakciju({
+      preglednikToken: preglednik,
+      namjera: 'prijava',
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+      povratniPut: '/',
+    });
+    cistaci.push(async () => {
+      await baza.delete(oauthTransakcije).where(eq(oauthTransakcije.id, google.red.id));
+    });
+
+    const [opozvan] = await baza
+      .select({
+        status: registracijeNaCekanju.status,
+        email: registracijeNaCekanju.email,
+        emailLimitHash: registracijeNaCekanju.emailLimitHash,
+        lozinkaHash: registracijeNaCekanju.lozinkaHash,
+        potvrdaEmailTokenHash: registracijeNaCekanju.potvrdaEmailTokenHash,
+      })
+      .from(registracijeNaCekanju)
+      .where(eq(registracijeNaCekanju.id, prvi.red.id));
+    expect(opozvan).toMatchObject({
+      status: 'opozvana',
+      email: null,
+      lozinkaHash: null,
+      potvrdaEmailTokenHash: null,
+    });
+    expect(opozvan?.emailLimitHash).toMatch(/^[a-f0-9]{64}$/);
+
+    await expect(stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+    })).rejects.toBeInstanceOf(ResendCooldownError);
+
+    await baza
+      .update(registracijeNaCekanju)
+      .set({
+        ponovnoSlanjeAt: new Date(Date.now() - 61_000),
+        ponovnoSlanjeBroj: MAKS_PENDING_RESEND_BROJ,
+      })
+      .where(eq(registracijeNaCekanju.id, prvi.red.id));
+    await expect(stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+    })).rejects.toBeInstanceOf(ResendLimitError);
+  });
+
+  it('email A → email B → email A ne može zaobići globalni cooldown', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await stvoriGostaZaBinding();
+    const preglednik = generirajOpaqueToken(PREFIKS_PREGLEDNIK);
+    const emailA = normalizirajEmail(
+      `${PREFIKS_EMAILA}-restart-a-${randomUUID().slice(0, 6)}@example.com`,
+    );
+    const emailB = normalizirajEmail(
+      `${PREFIKS_EMAILA}-restart-b-${randomUUID().slice(0, 6)}@example.com`,
+    );
+    const prvi = await stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email: emailA,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+    });
+    cistaci.push(async () => {
+      await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, prvi.red.id));
+    });
+    const drugi = await stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email: emailB,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+    });
+    cistaci.push(async () => {
+      await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, drugi.red.id));
+    });
+
+    await expect(stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email: emailA,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+    })).rejects.toBeInstanceOf(ResendCooldownError);
+  });
+
+  it('cleanup briše HMAC email metapodatak opozvanog toka na apsolutnom isteku', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await stvoriGostaZaBinding();
+    const preglednik = generirajOpaqueToken(PREFIKS_PREGLEDNIK);
+    const pending = await stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email: normalizirajEmail(
+        `${PREFIKS_EMAILA}-cleanup-limit-${randomUUID().slice(0, 6)}@example.com`,
+      ),
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+    });
+    cistaci.push(async () => {
+      await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, pending.red.id));
+    });
+    const oauth = await stvoriOAuthTransakciju({
+      preglednikToken: preglednik,
+      namjera: 'prijava',
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+      povratniPut: '/',
+    });
+    cistaci.push(async () => {
+      await baza.delete(oauthTransakcije).where(eq(oauthTransakcije.id, oauth.red.id));
+    });
+    await baza
+      .update(registracijeNaCekanju)
+      .set({ istice: new Date(Date.now() - 1000) })
+      .where(eq(registracijeNaCekanju.id, pending.red.id));
+
+    const ocisceno = await ocistiIstekleAuthZapise();
+    expect(ocisceno.pendingOznaceno).toBeGreaterThanOrEqual(1);
+    const [red] = await baza
+      .select({ emailLimitHash: registracijeNaCekanju.emailLimitHash })
+      .from(registracijeNaCekanju)
+      .where(eq(registracijeNaCekanju.id, pending.red.id));
+    expect(red?.emailLimitHash).toBeNull();
   });
 
   it('rotirajPotvrduEmaila je atomski i ne produžuje expiry', async ({ skip }) => {

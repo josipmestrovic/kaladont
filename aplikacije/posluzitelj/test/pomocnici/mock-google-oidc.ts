@@ -59,6 +59,11 @@ export interface MockGoogleOidc {
   potpisujSljedeciKodDrugimKljucem(): void;
   postaviKidZaSljedeciKod(kid: string): void;
   rotirajJwk(): void;
+  brojTokenZahtjeva(): number;
+  zadrziSljedeciTokenZahtjev(): {
+    zapocet: Promise<void>;
+    otpusti(): void;
+  };
   zatvori(): Promise<void>;
 }
 
@@ -73,6 +78,10 @@ export async function stvoriMockGoogleOidc(): Promise<MockGoogleOidc> {
   let potpisniOverride: KeyObject | null = null;
   let kidOverride: string | null = null;
   let sljedeciClaims: Partial<Record<string, unknown>> = {};
+  let brojZahtjeva = 0;
+  let sljedecaPauza:
+    | { oznaciPocetak(): void; nastavak: Promise<void> }
+    | null = null;
 
   const generirajPar = () => {
     const par = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -115,6 +124,13 @@ export async function stvoriMockGoogleOidc(): Promise<MockGoogleOidc> {
     }));
 
     instanca.post('/token', async (zahtjev, odgovor) => {
+      brojZahtjeva += 1;
+      const pauza = sljedecaPauza;
+      sljedecaPauza = null;
+      if (pauza) {
+        pauza.oznaciPocetak();
+        await pauza.nastavak;
+      }
       const tijelo = zahtjev.body as Record<string, string>;
       const zapis = kodovi.get(tijelo.code ?? '');
       if (!zapis) return odgovor.code(400).send({ error: 'invalid_grant' });
@@ -188,6 +204,21 @@ export async function stvoriMockGoogleOidc(): Promise<MockGoogleOidc> {
     rotirajJwk() {
       kid = `${kid}-novo`;
       generirajPar();
+    },
+    brojTokenZahtjeva() {
+      return brojZahtjeva;
+    },
+    zadrziSljedeciTokenZahtjev() {
+      let oznaciPocetak!: () => void;
+      let otpusti!: () => void;
+      const zapocet = new Promise<void>((resolve) => {
+        oznaciPocetak = resolve;
+      });
+      const nastavak = new Promise<void>((resolve) => {
+        otpusti = resolve;
+      });
+      sljedecaPauza = { oznaciPocetak, nastavak };
+      return { zapocet, otpusti };
     },
     async zatvori() {
       await app.close();
