@@ -182,12 +182,17 @@
 
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? start;
+    const zamjenjujeCijeluVrijednost =
+      start === 0 &&
+      end === el.value.length &&
+      event.inputType.startsWith('insert');
     const brisePrefiksNaGranici =
       event.inputType === 'deleteContentBackward' &&
       start === end &&
       start === prefiksUnosa.length;
 
     if (event.inputType === 'insertReplacementText') return;
+    if (zamjenjujeCijeluVrijednost) return;
     if (start >= prefiksUnosa.length && !brisePrefiksNaGranici) return;
 
     event.preventDefault();

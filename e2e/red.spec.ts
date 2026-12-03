@@ -8,6 +8,11 @@ import {
   zatvoriIgrace,
 } from './pomocnici/igraci.js';
 
+async function neZnamJeOmogucen(stranica: Page): Promise<boolean> {
+  const gumb = stranica.getByRole('button', { name: 'Ne znam' });
+  return (await gumb.count()) > 0 && (await gumb.isEnabled());
+}
+
 for (const sirina of [320, 390, 1440]) {
   test(`zanimljivosti se listaju bez pomicanja čekaonice ${sirina}px`, async ({ page }, podaciTesta) => {
     await page.setViewportSize({ width: sirina, height: 900 });
@@ -865,9 +870,7 @@ test('svaki igrač vidi sebe prvog, a sjedala se ne mijenjaju nakon eliminacije'
     await expect
       .poll(async () => {
         const aktivniGumbi = await Promise.all(
-          igraci.map(({ stranica }) =>
-            stranica.getByRole('button', { name: 'Ne znam' }).isEnabled(),
-          ),
+          igraci.map(({ stranica }) => neZnamJeOmogucen(stranica)),
         );
         indeksNaPotezu = aktivniGumbi.findIndex(Boolean);
         return indeksNaPotezu;
@@ -914,7 +917,7 @@ test('dijalog Ne znam nestaje nakon eliminacije i prikazuje promatranje', async 
     await expect
       .poll(async () => {
         const aktivniGumbi = await Promise.all(
-          igraci.map(({ stranica }) => stranica.locator('.ne-znam-gumb').isEnabled()),
+          igraci.map(({ stranica }) => neZnamJeOmogucen(stranica)),
         );
         indeksNaPotezu = aktivniGumbi.findIndex(Boolean);
         return indeksNaPotezu;
@@ -977,7 +980,7 @@ test('eliminator nakon kaladonta ostaje interaktivan i dobiva formu u novoj rund
     await expect
       .poll(async () => {
         const aktivniGumbi = await Promise.all(
-          igraci.map(({ stranica }) => stranica.locator('.ne-znam-gumb').isEnabled()),
+          igraci.map(({ stranica }) => neZnamJeOmogucen(stranica)),
         );
         indeksNaPotezu = aktivniGumbi.findIndex(Boolean);
         return indeksNaPotezu;
@@ -1125,12 +1128,9 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
     });
     expect(prolazno.naPotezuId).toBeNull();
     expect(prolazno.zadnjaRijec).toBe('kaladont');
-    // #222: čekanje reda — MobilniUnos ostaje bez fokusiranog inputa i akcija,
-    // ali Pošalji je onemogućen i labela je „Pričekaj”.
+    // Bez naPotezuId nema aktivnog poteza ni unosne zone; eliminacija sljedeća.
     const mobilni = stranica.getByTestId('mobilni-unos');
-    await expect(mobilni).toBeVisible();
-    await expect(mobilni.getByRole('textbox', { name: 'Čekaš red' })).toBeVisible();
-    await expect(mobilni.getByRole('button', { name: 'Pošalji' })).toBeDisabled();
+    await expect(mobilni).toHaveCount(0);
 
     await stranica.evaluate(async (zrtvaId) => {
       const putanja = '/src/lib/socket.ts';
@@ -1172,7 +1172,7 @@ test('eliminator nakon zadnje eliminacije vidi sažetak bez Nove runde/Spremanja
     await expect
       .poll(async () => {
         const aktivniGumbi = await Promise.all(
-          igraci.map(({ stranica }) => stranica.locator('.ne-znam-gumb').isEnabled()),
+          igraci.map(({ stranica }) => neZnamJeOmogucen(stranica)),
         );
         indeksNaPotezu = aktivniGumbi.findIndex(Boolean);
         return indeksNaPotezu;
