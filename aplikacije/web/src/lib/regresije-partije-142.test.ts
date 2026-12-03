@@ -10,7 +10,14 @@ import { timerAktivanIzSnimke } from './timer-poteza.js';
 describe('#142 regresije aktivnih partija', () => {
   it('A02: snimka istog reda ne otključava aktivni zahtjev', () => {
     const k = stvoriKontrolerSlanjaPoteza({ trajanjeCekanjaMs: 0 });
-    k.pokreniZahtjev({ partijaId: 'p1', turnToken: 't1', vrsta: 'rijec', rijec: 'auto' });
+    k.pokreniZahtjev({
+      partijaId: 'p1',
+      turnToken: 't1',
+      vrsta: 'rijec',
+      rijec: 'auto',
+      putanja: 'desktop',
+      igracId: 'i1',
+    });
     k.snimkaIstogReda('p1', 't1');
     expect(k.slanjeUTijeku()).toBe(true);
     expect(k.dohvatiAktivni()?.status).toBe('slanje');

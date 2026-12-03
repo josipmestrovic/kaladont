@@ -91,7 +91,7 @@ Napredak se potvrđuje nakon konačnog serverskog završetka i uspješnog sprema
 | D03 | Uhvati niz | U jednoj partiji ostvari niz 3 prihvaćene riječi bez pogreške. | Javna | niz | Ne |
 | D04 | Pet u jednoj | U jednoj partiji odigraj 5 prihvaćenih riječi. | Javna | ucinak_partije | Ne |
 | D05 | Duge riječi | Odigraj 2 riječi s najmanje 10 grafema. | Javna | duljina | Ne |
-| D06 | Rijetko otkriće | Odigraj 1 riječ bilo kojeg postojećeg tiera rijetkosti. | Javna | rijetkost | Ne |
+| D06 | Rijetko otkriće | Odigraj 1 rijetku riječ. | Javna | rijetkost | Ne |
 | D07 | Za stolom četvorice | Završi 1 Četveroboj. | Javni Četveroboj | aktivnost | Ne |
 | D08 | Pobjednik Četveroboja | Pobijedi u 1 Četveroboju. | Javni Četveroboj | plasman | Ne |
 | D09 | Tri dvobojske pobjede | Pobijedi u 3 Dvoboja. | Javni Dvoboj | plasman | Ne |
@@ -102,7 +102,7 @@ Napredak se potvrđuje nakon konačnog serverskog završetka i uspješnog sprema
 | D14 | Kaladont potez | Izvedi 1 uspješan Kaladont prema pravilima motora. | Javna | taktika | Da |
 | D15 | Baš duga riječ | Odigraj 1 riječ s najmanje 15 grafema. | Javna | duljina | Da |
 | D16 | Skriveno blago | Odigraj 1 riječ označenu kao „jako rijetka”. | Javna | rijetkost | Da |
-| D17 | Dvostruki pogodak | Odigraj 1 riječ koja je istodobno duga (≥10 grafema) i rijetka (bilo koji tier). | Javna | spoj_rijeci | Da |
+| D17 | Dvostruki pogodak | Odigraj 1 riječ koja je istodobno duga (≥10 grafema) i rijetka. | Javna | spoj_rijeci | Da |
 | D18 | Pet početaka | Odigraj riječi s 5 različitih početaka od dva hrvatska grafema. | Javna | raznolikost | Ne |
 | D19 | Među najboljima | Završi 1 Četveroboj na 1. ili 2. mjestu. | Javni Četveroboj | plasman | Ne |
 | D20 | Dvije dobre partije | U 2 različite partije odigraj barem 3 prihvaćene riječi po partiji. | Javna | ucinak_partije | Ne |
@@ -119,7 +119,7 @@ Napredak se potvrđuje nakon konačnog serverskog završetka i uspješnog sprema
 | W02 | Sto riječi | Odigraj ukupno 100 prihvaćenih riječi. | Javna | kolicina_rijeci | Ne |
 | W03 | Tri dobra niza | U 3 različite partije ostvari niz od barem 5 prihvaćenih riječi bez pogreške. | Javna | niz | Ne |
 | W04 | Čuvar dugih riječi | Odigraj 15 riječi s najmanje 10 grafema. | Javna | duljina | Ne |
-| W05 | Lovac na rijetke | Odigraj 10 rijetkih riječi, bilo kojeg postojećeg tiera. | Javna | rijetkost | Ne |
+| W05 | Lovac na rijetke | Odigraj 10 rijetkih riječi. | Javna | rijetkost | Ne |
 | W06 | Tri dana igre | Završi barem 1 javnu partiju u 3 različita zagrebačka dana ovog tjedna. | Javna | razliciti_dani | Ne |
 | W07 | Osam dobrih partija | U 8 različitih partija odigraj barem 5 prihvaćenih riječi po partiji. | Javna | ucinak_partije | Ne |
 | W08 | Pet četverobojnih pobjeda | Pobijedi u 5 Četveroboja. | Javni Četveroboj | plasman | Da |

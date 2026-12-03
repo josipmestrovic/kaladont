@@ -23,6 +23,7 @@ import {
 import { stvoriPorukeZvjezdica } from '../sanducic/okidaci.js';
 import { osigurajStanjeMisija } from './stanje.js';
 import { primijeniMetrikuNaDodjelu, smijePrimitiMisijskiNapredak } from './metrika.js';
+import { prikazniOpisMisije } from './opis-prikaz.js';
 import type { MisijeSatRng, MisijeTx, PodstanjeMisije, SnapshotMisije } from './tipovi.js';
 import { zadaniSatRng } from './tipovi.js';
 
@@ -180,7 +181,7 @@ export async function obracunajMisijeZaIgraca(
       predlozakId: dodjela.predlozakId,
       vrsta: dodjela.vrsta,
       naziv: snapshot.naziv,
-      opis: snapshot.opis,
+      opis: prikazniOpisMisije(snapshot.opis),
       opisNapretka: opisNapretka(snapshot.naziv, prijeNapretka, rezultat.noviNapredak, dodjela.cilj),
       prije: prijeNapretka,
       poslije: rezultat.noviNapredak,

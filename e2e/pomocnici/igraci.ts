@@ -110,9 +110,30 @@ export async function zatvoriIgrace(igraci: readonly E2EIgrac[]): Promise<void> 
 }
 
 export async function mojIgracId(stranica: Page): Promise<string> {
+  const kompaktni = stranica.locator('[data-testid="mobilno-sjedalo"]:has(.mobilno-sjedalo__ti)');
+  if ((await kompaktni.count()) > 0) {
+    const idKompaktni = await kompaktni.first().getAttribute('data-igrac-id');
+    if (idKompaktni) return idKompaktni;
+  }
   const id = await stranica.locator('.igraci-red > li:has(.oznaka-ti)').getAttribute('data-igrac-id');
   if (!id) throw new Error('Nema data-igrac-id za lokalno sjedalo.');
   return id;
+}
+
+/** Lokalna sjedala: kompaktni MobilniStol (2–4) ili legacy .igraci-red (desktop / 5+). */
+export function lokatorSjedalaPrikaza(stranica: Page) {
+  const stol = stranica.getByTestId('mobilni-stol');
+  const kompaktna = stranica.getByTestId('mobilno-sjedalo');
+  const legacy = stranica.locator('.igraci-red > li');
+  return {
+    stol,
+    kompaktna,
+    legacy,
+    async broj(): Promise<number> {
+      if ((await stol.count()) > 0) return kompaktna.count();
+      return legacy.count();
+    },
+  };
 }
 
 /** Serverski redoslijed sjedala (ne lokalno rotiran prikaz). */

@@ -210,17 +210,36 @@ test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browse
 
     // Forsiraj lokalni potez — jeNaPotezu gleda naPotezuId (ne sljedeciNaPotezuId).
     await stranica.evaluate(async () => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
-      if (!stanje.mojIgracId) return;
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          mojIgracId: string | null;
+          naPotezuId: string | null;
+          sljedeciNaPotezuId: string | null;
+          sustavBiraRijec: boolean;
+          kraj: unknown;
+          statusSpremanja: string;
+          runda: number;
+          pocetakPartijeIso: string | null;
+          verzijaStanja: number;
+          partijaZavrsava: boolean;
+          zavrsniPrijelaz: unknown;
+        };
+      }).__KALADONT_E2E_STANJE__;
+      if (!stanje?.mojIgracId) throw new Error('Nema E2E stanja ili lokalnog igrača');
       stanje.naPotezuId = stanje.mojIgracId;
       stanje.sljedeciNaPotezuId = stanje.mojIgracId;
       stanje.sustavBiraRijec = false;
       stanje.kraj = null;
+      stanje.partijaZavrsava = false;
+      stanje.zavrsniPrijelaz = null;
       stanje.statusSpremanja = 'nije_zavrsena';
+      stanje.runda = Math.max(1, stanje.runda);
+      stanje.pocetakPartijeIso = null;
+      stanje.verzijaStanja = Math.max(stanje.verzijaStanja ?? 0, 90_000) + 1;
     });
 
-    const unos = stranica.locator('.unos-rijeci input[type="text"]').first();
+    // #222: MobilniUnos — blur ne radi history.back(); zaštita je zaseban pushState.
+    const unos = stranica.getByTestId('mobilni-unos').getByRole('textbox');
     await expect(unos).toBeVisible({ timeout: 15_000 });
     await expect
       .poll(async () => unos.getAttribute('aria-label'), { timeout: 10_000 })
@@ -234,10 +253,10 @@ test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browse
       await expect(unos).not.toBeFocused();
     }
     const duljinaPoslije = await stranica.evaluate(() => history.length);
-    // Blur radi history.back() — net rast ne smije biti linearan s brojem ciklusa.
+    // Fokus/blur ciklusi ne smiju rasti history više od jednog zaštitnog entryja.
     expect(duljinaPoslije - duljinaPrije).toBeLessThanOrEqual(1);
 
-    // Back zatvara fokus / ostaje na partiji (ne petlja na naslovnicu).
+    // Back ostaje na partiji (leave dijalog smije biti otvoren).
     await unos.focus();
     await stranica.goBack();
     await expect(stranica).toHaveURL(new RegExp(`/partija/${partijaId}`), { timeout: 5_000 });

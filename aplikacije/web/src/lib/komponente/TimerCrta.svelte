@@ -11,7 +11,10 @@
     osigurajSidroSesije,
   } from '$lib/klijentski-sat.js';
   import { smijePustitiPredIstek } from '$lib/odbrojavanje-prikaz.js';
-  import { preostaloMsPoteza } from '$lib/timer-poteza.js';
+  import {
+    jeValjaniIstekIsoZaMobilniPrikaz,
+    preostaloMsPoteza,
+  } from '$lib/timer-poteza.js';
 
   interface Props {
     istekIso: string;
@@ -63,15 +66,33 @@
   const jeZaglavlje = $derived(raspored === 'zaglavlje');
 
   $effect(() => {
-    if (!pulsira || !partijaId || !turnToken) return;
-    const tokenPriOkidanju = turnToken;
-    const partijaPriOkidanju = partijaId;
-    if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
-      pustiAudio('pred-istek-vremena', {
-        partijaId: partijaPriOkidanju,
-        stale: () => turnToken === tokenPriOkidanju && partijaId === partijaPriOkidanju && pulsira,
-      });
+    let ziv = true;
+    // Isti unmount stale guard kao TimerPrsten; mobilni deadline mora ostati valjan.
+    if (
+      pulsira &&
+      partijaId &&
+      turnToken &&
+      jeValjaniIstekIsoZaMobilniPrikaz(istekIso)
+    ) {
+      const tokenPriOkidanju = turnToken;
+      const partijaPriOkidanju = partijaId;
+      const istekPriOkidanju = istekIso;
+      if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
+        pustiAudio('pred-istek-vremena', {
+          partijaId: partijaPriOkidanju,
+          stale: () =>
+            ziv &&
+            turnToken === tokenPriOkidanju &&
+            partijaId === partijaPriOkidanju &&
+            istekIso === istekPriOkidanju &&
+            jeValjaniIstekIsoZaMobilniPrikaz(istekIso) &&
+            pulsira,
+        });
+      }
     }
+    return () => {
+      ziv = false;
+    };
   });
 </script>
 

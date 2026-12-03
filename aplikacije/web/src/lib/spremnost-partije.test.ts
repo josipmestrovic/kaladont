@@ -56,6 +56,25 @@ describe('odlukaNakonSyncSnimke', () => {
     ).toBe('prihvati_snimku');
   });
 
+  it('C04 FIX: nedostajući snimka.turnToken nije dokaz novog poteza', () => {
+    expect(
+      odlukaNakonSyncSnimke({
+        aktivniRequestId: 'r1',
+        aktivniTurnToken: 't1',
+        snimkaTurnToken: null,
+        potvrdaZaRequestId: false,
+      }),
+    ).toBe('zadrzi_nepoznat');
+    expect(
+      odlukaNakonSyncSnimke({
+        aktivniRequestId: 'r1',
+        aktivniTurnToken: 't1',
+        snimkaTurnToken: '',
+        potvrdaZaRequestId: true,
+      }),
+    ).toBe('zadrzi_nepoznat');
+  });
+
   it('D04: nema aktivne naredbe → prihvati snimku (terminalni status sa snimke)', () => {
     expect(
       odlukaNakonSyncSnimke({

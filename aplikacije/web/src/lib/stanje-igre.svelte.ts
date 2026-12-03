@@ -48,6 +48,7 @@ import {
   trebamJednokratniEfekt,
   trebaPrimijenitiSnimku,
 } from './verzija-stanja-partije.js';
+import { jePotiskivanjeProlaznihEfekata } from './prolazni-efekti-gameplay.js';
 import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 
 interface StanjeIgre {
@@ -230,6 +231,8 @@ function zatvoriDokazNakonHold(zatvori: () => void): void {
 }
 
 function pokreniKonfete(intenzitet: 'mali' | 'srednji' | 'veliki', trajanjeMs = 3_200): void {
+  // C07: mobilni gameplay — bez konfeta odigranih riječi (uključujući Kaladont); zvuk ostaje.
+  if (jePotiskivanjeProlaznihEfekata()) return;
   stanje.intenzitetKonfetaIskustva = intenzitet;
   stanje.oznakaKonfetaIskustva += 1;
   if (timerKonfetaIskustva) clearTimeout(timerKonfetaIskustva);
@@ -237,6 +240,13 @@ function pokreniKonfete(intenzitet: 'mali' | 'srednji' | 'veliki', trajanjeMs = 
     stanje.intenzitetKonfetaIskustva = null;
     timerKonfetaIskustva = null;
   }, trajanjeMs);
+}
+
+/** C07: očisti aktivne gameplay konfete i timeout pri ulasku u potiskivanje (bez replaya). */
+export function ocistiGameplayKonfete(): void {
+  if (timerKonfetaIskustva) clearTimeout(timerKonfetaIskustva);
+  timerKonfetaIskustva = null;
+  stanje.intenzitetKonfetaIskustva = null;
 }
 
 function prikaziStavkeIskustva(stavke: readonly StavkaIskustva[]): void {
@@ -587,6 +597,36 @@ function nadimakIgraca(igracId: string | null | undefined): string {
   return stanje.sjedala.find((s) => s.igracId === igracId)?.nadimak ?? 'Igrač';
 }
 
+/** Playwright: isti primijenitelj koji drži store stranice (ne drugi chunk). */
+export function primijeniE2EDogadaj(event: string, data: unknown): void {
+  if (event === 'dokaz:zatrazen') primijeniDokazZatrazen(data as DokazZatrazen);
+  if (event === 'partija:stanje') primijeniStanjePartije(data as StanjePartije);
+  if (event === 'partija:kraj') {
+    const p = data as import('zajednicko').KrajPartije;
+    stanje.partijaId = p.partijaId;
+    stanje.kraj = p;
+    stanje.kontekst = p.kontekst ?? stanje.kontekst;
+    stanje.partijaZavrsava = true;
+    stanje.statusSpremanja = 'rezultati_spremljeni';
+    stanje.zakljucaniPrikazRezultataOdIso = zakljucajPrikazRezultataDeadline(
+      stanje.zakljucaniPrikazRezultataOdIso,
+      p.prikazRezultataOdIso,
+    );
+    if (!stanje.zavrsniPrijelaz && p.prikazRezultataOdIso && p.plasmani?.length) {
+      stanje.zavrsniPrijelaz = {
+        partijaId: p.partijaId,
+        prikazRezultataOdIso: p.prikazRezultataOdIso,
+        plasmani: p.plasmani,
+      };
+    }
+    stanje.rezultatiPrikazaniPartijaId = p.partijaId;
+    oznaciPartijuZavrsenom(p.partijaId);
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('kaladont:e2e-dogadaj', { detail: { event, data } }));
+  }
+}
+
 export function pokreniSlusateljeIgre(): void {
   if (pokrenuto) return;
   pokrenuto = true;
@@ -733,37 +773,19 @@ export function pokreniSlusateljeIgre(): void {
   socket.on('dokaz:zatrazen', primijeniDokazZatrazen);
 
   // HINT PR14/PR05 e2e: Playwright može injektirati dokaz / stanje / kraj bez pravog server eventa.
+  // Stranica partije prepisuje kuku svojim proxyjem kad se montira.
   if (typeof window !== 'undefined') {
-    const e2eEmit = (event: string, data: unknown) => {
-      if (event === 'dokaz:zatrazen') primijeniDokazZatrazen(data as DokazZatrazen);
-      if (event === 'partija:stanje') primijeniStanjePartije(data as StanjePartije);
-      if (event === 'partija:kraj') {
-        const p = data as import('zajednicko').KrajPartije;
-        stanje.partijaId = p.partijaId;
-        stanje.kraj = p;
-        stanje.kontekst = p.kontekst ?? stanje.kontekst;
-        stanje.partijaZavrsava = true;
-        stanje.statusSpremanja = 'rezultati_spremljeni';
-        stanje.zakljucaniPrikazRezultataOdIso = zakljucajPrikazRezultataDeadline(
-          stanje.zakljucaniPrikazRezultataOdIso,
-          p.prikazRezultataOdIso,
-        );
-        if (!stanje.zavrsniPrijelaz && p.prikazRezultataOdIso && p.plasmani?.length) {
-          stanje.zavrsniPrijelaz = {
-            partijaId: p.partijaId,
-            prikazRezultataOdIso: p.prikazRezultataOdIso,
-            plasmani: p.plasmani,
-          };
-        }
-        // E2E: odmah otkrij konačni ekran (nema čekanja na interval ako rok nije u payloadu).
-        stanje.rezultatiPrikazaniPartijaId = p.partijaId;
-        oznaciPartijuZavrsenom(p.partijaId);
-        if (p.kontekst === 'izazov' && p.izazovSettlement) {
-          /* terminal može doći posebnim partija:stanje emitom */
-        }
-      }
+    const e2eProzor = window as unknown as {
+      __KALADONT_E2E_EMIT__?: typeof primijeniE2EDogadaj;
+      __KALADONT_E2E_STANJE__?: typeof stanje;
     };
-    (window as unknown as { __KALADONT_E2E_EMIT__?: typeof e2eEmit }).__KALADONT_E2E_EMIT__ = e2eEmit;
+    // Ne prepisuj kuku koju je stranica već vezala na svoj proxy.
+    if (e2eProzor.__KALADONT_E2E_EMIT__ == null) {
+      e2eProzor.__KALADONT_E2E_EMIT__ = primijeniE2EDogadaj;
+    }
+    if (e2eProzor.__KALADONT_E2E_STANJE__ == null) {
+      e2eProzor.__KALADONT_E2E_STANJE__ = stanje;
+    }
     window.addEventListener('kaladont:dokaz-zatrazen', ((ev: CustomEvent<DokazZatrazen>) => {
       primijeniDokazZatrazen(ev.detail);
     }) as EventListener);
@@ -894,6 +916,10 @@ export function pokreniSlusateljeIgre(): void {
   socket.on('partija:eliminacija', (p) => {
     if (napustioPartiju) return;
     if (!dogadajPripadaAktivnojPartiji(stanje.partijaId, p.partijaId)) return;
+    // Ista pravila kao potez:prihvacen: starija verzija ne smije vratiti riječ ni timer.
+    if (p.verzijaStanja != null && p.verzijaStanja > 0 && p.verzijaStanja < stanje.verzijaStanja) {
+      return;
+    }
     if (p.verzijaStanja != null && p.verzijaStanja > stanje.verzijaStanja) {
       stanje.verzijaStanja = p.verzijaStanja;
     }
@@ -1224,11 +1250,14 @@ export function pokreniSlusateljeIgre(): void {
   }
 }
 
-/** Javni ulaz za sync nakon nepoznatog ishoda poteza (#142 D). */
+/** Javni ulaz za sync nakon nepoznatog ishoda poteza (#142 D / #222 C04). */
 export function zatraziSinkronizacijuPartije(opcije?: {
   requestId?: string;
+  /** Originalni token naredbe; default aktualni store token (reconnect/cold-open). */
+  aktivniTurnToken?: string | null;
   naPotvrdu?: (potvrda: import('zajednicko').PotvrdaNaredbePoteza) => void;
   naOcistiNaredbu?: () => void;
+  josTrebaRequest?: () => boolean;
 }): void {
   const socket = dohvatiSocket();
   if (!stanje.partijaId || napustioPartiju) return;
@@ -1236,10 +1265,12 @@ export function zatraziSinkronizacijuPartije(opcije?: {
     socket,
     partijaId: stanje.partijaId,
     requestId: opcije?.requestId,
-    aktivniTurnToken: stanje.turnToken,
+    aktivniTurnToken:
+      opcije?.aktivniTurnToken !== undefined ? opcije.aktivniTurnToken : stanje.turnToken,
     naSnimku: (snimka) => primijeniStanjePartije(snimka),
     naPotvrdu: opcije?.naPotvrdu,
     naOcistiNaredbu: opcije?.naOcistiNaredbu,
+    josTrebaRequest: opcije?.josTrebaRequest,
   });
 }
 

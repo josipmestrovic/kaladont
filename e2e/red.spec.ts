@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { RazlogEliminacije, StanjePartije } from 'zajednicko';
 import {
   cekajIstuPartiju,
+  lokatorSjedalaPrikaza,
   stvoriIgrace,
   udjiUJavniRed,
   zatvoriIgrace,
@@ -48,8 +49,19 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
         prikazRezultataOdIso: new Date(Date.now() - 1_000).toISOString(),
@@ -115,6 +127,9 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
           bonusOcjenaIgre: 0,
         },
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
 
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
@@ -171,8 +186,19 @@ test('PR02-13: minimalni završni DTO skriva opcionalne blokove; akcije i prijav
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
         prikazRezultataOdIso: new Date(Date.now() - 1_000).toISOString(),
@@ -191,6 +217,9 @@ test('PR02-13: minimalni završni DTO skriva opcionalne blokove; akcije i prijav
         kontekst: 'javna',
         mojeIskustvo: null,
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
 
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
@@ -217,8 +246,19 @@ test('P01-15/16: pohvale igre vidljive na završnom ekranu; prijave ostaju na dn
       return dohvatiStanjeIgre().runda;
     })).toBeGreaterThanOrEqual(1);
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       stanje.kraj = {
         partijaId: id,
         prikazRezultataOdIso: new Date(Date.now() - 1_000).toISOString(),
@@ -242,6 +282,9 @@ test('P01-15/16: pohvale igre vidljive na završnom ekranu; prijave ostaju na dn
         kontekst: 'javna',
         mojeIskustvo: null,
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
     const pohvale = stranica.getByRole('region', { name: 'Pohvale ove igre' });
@@ -272,8 +315,19 @@ test('P01-regresija: kasni kraj s obje pohvale otvara Završni poredak', async (
 
     // Kasni partija:kraj: rok je već istekao (kao nakon sporog upisa s pohvalama).
     await stranica.evaluate(async (id) => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       const mojId = stanje.mojIgracId ?? stanje.sjedala[0]?.igracId;
       stanje.kraj = {
         partijaId: id,
@@ -310,6 +364,9 @@ test('P01-regresija: kasni kraj s obje pohvale otvara Završni poredak', async (
           bonusOcjenaIgre: 20,
         },
       };
+      stanje.statusSpremanja = 'rezultati_spremljeni';
+      stanje.rezultatiPrikazaniPartijaId = id;
+      stanje.partijaZavrsava = true;
     }, partijaId);
 
     await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({ timeout: 5_000 });
@@ -332,7 +389,7 @@ for (const svijetla of [false, true]) {
       await udjiUJavniRed(igraci);
       const partijaId = await cekajIstuPartiju(igraci);
       const stranica = igraci[0]!.stranica;
-      await expect(stranica.locator('.igraci-red > li')).toHaveCount(3);
+      await expect.poll(async () => lokatorSjedalaPrikaza(stranica).broj()).toBe(3);
       await expect.poll(() => stranica.evaluate(async () => {
         const putanja = '/src/lib/stanje-igre.svelte.ts';
         const { dohvatiStanjeIgre } = await import(putanja);
@@ -351,6 +408,9 @@ for (const svijetla of [false, true]) {
           mojeIskustvo: { prije: { razina: 1, ukupno: 90, uRazini: 90, doIduce: 100 }, poslije: { razina: 2, ukupno: 150, uRazini: 50, doIduce: 150 }, stavke: [{ vrsta: 'potezi', naziv: 'Prihvaćene riječi', kolicina: 12, poStavci: 5, iskustvo: 60 }], osvojenoIskustvo: 60, brutoIskustvo: 60, najboljiStreak: 12, mnoziteljStreaka: 1, bonusOcjenaIgre: 0 },
           mojDnk: { odigrano: 11, otkljucan: true, upravoOtkljucan: false, preostaloDoOtkljucavanja: 0, prije: osi.map((os) => ({ ...os, vrijednost: 70 })), poslije: osi },
         };
+        stanje.statusSpremanja = 'rezultati_spremljeni';
+        stanje.rezultatiPrikazaniPartijaId = id;
+        stanje.partijaZavrsava = true;
       }, { id: partijaId, tema: svijetla ? 'svijetla' : 'tamna' });
       await expect(stranica.getByRole('heading', { name: 'Završni poredak' })).toBeVisible();
       const provjeriKontrast = async () => {
@@ -536,7 +596,12 @@ test('odbrojavanje zadržava lobby red i ne prikazuje shuffle u Brzoj igri', asy
 });
 
 async function polozajiAvatara(stranica: Page) {
-  return stranica.locator('.igraci-red .avatar-omot').evaluateAll((avatari) => avatari.map((avatar) => {
+  // C05: kompaktni stol koristi .mobilno-sjedalo__avatar-omot; desktop/5+ .igraci-red .avatar-omot.
+  const selektor =
+    (await stranica.getByTestId('mobilni-stol').count()) > 0
+      ? '.mobilno-sjedalo__avatar-omot'
+      : '.igraci-red .avatar-omot';
+  return stranica.locator(selektor).evaluateAll((avatari) => avatari.map((avatar) => {
     const { x, y, width, height } = avatar.getBoundingClientRect();
     return { x, y, width, height };
   }));
@@ -544,17 +609,19 @@ async function polozajiAvatara(stranica: Page) {
 
 async function emitiranjeStanja(stranica: Page, stanje: StanjePartije) {
   await stranica.evaluate(async (poruka) => {
-    const putanjaSocketa = '/src/lib/socket.ts';
-    const putanjaStanja = '/src/lib/stanje-igre.svelte.ts';
-    const { dohvatiSocket } = await import(putanjaSocketa);
-    const { dohvatiStanjeIgre } = await import(putanjaStanja);
-    // #142: ista verzija snimke ne primjenjuje turn/unos — bump iznad lokalne.
-    const lokalna = dohvatiStanjeIgre().verzijaStanja ?? 0;
+    const prozor = window as Window & {
+      __KALADONT_E2E_STANJE__?: { verzijaStanja?: number };
+      __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+    };
+    const lokalna = prozor.__KALADONT_E2E_STANJE__?.verzijaStanja ?? 0;
     const snimka = poruka.verzijaStanja ?? 0;
-    dohvatiSocket().emitEvent(['partija:stanje', {
+    const emitiraj = prozor.__KALADONT_E2E_EMIT__;
+    if (typeof emitiraj !== 'function') throw new Error('Nema E2E kuke stanja');
+    emitiraj('partija:stanje', {
       ...poruka,
-      verzijaStanja: Math.max(lokalna, snimka) + 1,
-    }]);
+      // Visoka verzija sprječava da živi server pregazi E2E snimku.
+      verzijaStanja: Math.max(lokalna, snimka, 90_000) + 1,
+    });
   }, stanje);
 }
 
@@ -571,7 +638,7 @@ for (const zaslon of [
         const partijaId = await cekajIstuPartiju(igraci);
         const stanja: StanjePartije[] = [];
         for (const { stranica } of igraci) {
-          await expect(stranica.locator('.igraci-red > li')).toHaveCount(igraci.length);
+          await expect.poll(async () => lokatorSjedalaPrikaza(stranica).broj()).toBe(igraci.length);
           await stranica.evaluate(() => document.fonts.ready);
           stanja.push(await stranica.evaluate(async () => {
             const putanja = '/src/lib/stanje-igre.svelte.ts';
@@ -593,7 +660,10 @@ for (const zaslon of [
         const prije = await Promise.all(igraci.map(({ stranica }) => polozajiAvatara(stranica)));
         for (const { stranica } of igraci) {
           const unos = stranica.getByRole('textbox', { name: /Dovrši riječ na/ });
-          if (await unos.count()) await expect(unos).toHaveCSS('font-size', zaslon.width >= 1000 ? '22px' : '18px');
+          // Desktop .unos-rijeci = 22px; MobilniUnos nasljeđuje 16px (bez legacy 18px overlaya).
+          if (await unos.count()) {
+            await expect(unos).toHaveCSS('font-size', zaslon.width >= 1000 ? '22px' : '16px');
+          }
         }
         const provjeri = async () => {
           for (let indeks = 0; indeks < igraci.length; indeks += 1) {
@@ -613,7 +683,9 @@ for (const zaslon of [
               }
             }
             // Uski Troboj (320px): labeli smiju prelijevati; granice avatara + scrollWidth i dalje vrijede.
-            if (zaslon.width >= 380) {
+            // C05 kompaktni stol: status je .mobilni-stol__status (ne .red-label).
+            const imaKompaktni = (await stranica.getByTestId('mobilni-stol').count()) > 0;
+            if (zaslon.width >= 380 && !imaKompaktni) {
               const statusi = await stranica.locator('.red-label').evaluateAll((elementi) => elementi.map((element) => ({
                 prelijeva: element.scrollWidth > element.clientWidth,
                 visina: element.getBoundingClientRect().height,
@@ -623,15 +695,20 @@ for (const zaslon of [
             }
             // Na niskom landscapeu fiksni mobilni unos / obavijesti smiju prekriti avatare.
             if (zaslon.height > 500) {
-              expect(await stranica.locator('.avatar-omot').evaluateAll((avatari) => avatari.every((avatar) => {
+              const omotSelektor = imaKompaktni
+                ? '.mobilno-sjedalo__avatar-omot'
+                : '.igraci-red .avatar-omot';
+              expect(await stranica.locator(omotSelektor).evaluateAll((avatari) => avatari.every((avatar) => {
                 const pravokutnik = avatar.getBoundingClientRect();
                 const element = document.elementFromPoint(pravokutnik.x + pravokutnik.width / 2, pravokutnik.y + pravokutnik.height / 2);
-                const sjedalo = avatar.closest('li');
+                const sjedalo = avatar.closest('li, [data-testid="mobilno-sjedalo"]');
                 return element !== null && (
                   avatar.contains(element)
                   || Boolean(sjedalo?.contains(element))
                   || Boolean(element.closest('.sustav-dodijelio'))
                   || Boolean(element.closest('.zona-poteza'))
+                  || Boolean(element.closest('[data-testid="mobilni-unos"]'))
+                  || Boolean(element.closest('.mobilni-unos'))
                   || Boolean(element.closest('.preglednik-obavijesti'))
                 );
               }))).toBe(true);
@@ -658,11 +735,18 @@ for (const zaslon of [
           await expect(igraci[0]!.stranica.getByText(/Nova runda za:/)).toBeVisible();
           await provjeri();
           for (const { stranica } of igraci) {
-            await expect(stranica.locator('.rijec-oblak')).toHaveText(rijec);
-            const oblak = await stranica.locator('.rijec-oblak').boundingBox();
-            expect(oblak!.y).toBeGreaterThanOrEqual(0);
-            expect(oblak!.x).toBeGreaterThanOrEqual(0);
-            expect(oblak!.x + oblak!.width).toBeLessThanOrEqual(zaslon.width);
+            // C05: mobilni kompaktni stol — riječ u MobilnaTrenutnaRijec; desktop zadržava .rijec-oblak.
+            const imaKompaktni = (await stranica.getByTestId('mobilni-stol').count()) > 0;
+            if (imaKompaktni) {
+              await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText(rijec);
+              await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
+            } else {
+              await expect(stranica.locator('.rijec-oblak')).toHaveText(rijec);
+              const oblak = await stranica.locator('.rijec-oblak').boundingBox();
+              expect(oblak!.y).toBeGreaterThanOrEqual(0);
+              expect(oblak!.x).toBeGreaterThanOrEqual(0);
+              expect(oblak!.x + oblak!.width).toBeLessThanOrEqual(zaslon.width);
+            }
           }
         }
         for (let indeks = 0; indeks < igraci.length; indeks += 1) {
@@ -753,9 +837,13 @@ test('svaki igrač vidi sebe prvog, a sjedala se ne mijenjaju nakon eliminacije'
     await cekajIstuPartiju(igraci);
 
     for (const { stranica } of igraci) {
-      const sjedala = stranica.locator('.igraci-red > li');
-      await expect(sjedala).toHaveCount(3);
-      const mojRed = stranica.locator('.igraci-red > li:has(.oznaka-ti)');
+      const prikaz = lokatorSjedalaPrikaza(stranica);
+      await expect.poll(async () => prikaz.broj()).toBe(3);
+      const kompaktni = (await prikaz.stol.count()) > 0;
+      const sjedala = kompaktni ? prikaz.kompaktna : prikaz.legacy;
+      const mojRed = kompaktni
+        ? stranica.locator('[data-testid="mobilno-sjedalo"]:has(.mobilno-sjedalo__ti)')
+        : stranica.locator('.igraci-red > li:has(.oznaka-ti)');
       await expect(mojRed).toHaveAttribute(
         'data-igrac-id',
         (await sjedala.first().getAttribute('data-igrac-id')) ?? '',
@@ -763,20 +851,23 @@ test('svaki igrač vidi sebe prvog, a sjedala se ne mijenjaju nakon eliminacije'
     }
 
     const redoslijediPrije = await Promise.all(
-      igraci.map(({ stranica }) =>
-        stranica
-          .locator('.igraci-red > li')
-          .evaluateAll((sjedala) =>
-            sjedala.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
-          ),
-      ),
+      igraci.map(async ({ stranica }) => {
+        const prikaz = lokatorSjedalaPrikaza(stranica);
+        const kompaktni = (await prikaz.stol.count()) > 0;
+        const sjedala = kompaktni ? prikaz.kompaktna : prikaz.legacy;
+        return sjedala.evaluateAll((el) =>
+          el.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
+        );
+      }),
     );
 
     let indeksNaPotezu = -1;
     await expect
       .poll(async () => {
         const aktivniGumbi = await Promise.all(
-          igraci.map(({ stranica }) => stranica.locator('.ne-znam-gumb').isEnabled()),
+          igraci.map(({ stranica }) =>
+            stranica.getByRole('button', { name: 'Ne znam' }).isEnabled(),
+          ),
         );
         indeksNaPotezu = aktivniGumbi.findIndex(Boolean);
         return indeksNaPotezu;
@@ -784,20 +875,27 @@ test('svaki igrač vidi sebe prvog, a sjedala se ne mijenjaju nakon eliminacije'
       .toBeGreaterThanOrEqual(0);
 
     const stranicaNaPotezu = igraci[indeksNaPotezu]!.stranica;
-    await stranicaNaPotezu.locator('.ne-znam-gumb').click();
+    await stranicaNaPotezu.getByRole('button', { name: 'Ne znam' }).click();
     await stranicaNaPotezu.getByRole('dialog').getByRole('button', { name: 'Da' }).click();
 
     for (const { stranica } of igraci) {
-      await expect(stranica.locator('.igraci-red li.eliminiran')).toHaveCount(1);
+      const prikaz = lokatorSjedalaPrikaza(stranica);
+      const kompaktni = (await prikaz.stol.count()) > 0;
+      if (kompaktni) {
+        await expect(stranica.locator('.mobilno-sjedalo__avatar-omot.eliminiran')).toHaveCount(1);
+      } else {
+        await expect(stranica.locator('.igraci-red li.eliminiran')).toHaveCount(1);
+      }
     }
     const redoslijediPoslije = await Promise.all(
-      igraci.map(({ stranica }) =>
-        stranica
-          .locator('.igraci-red > li')
-          .evaluateAll((sjedala) =>
-            sjedala.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
-          ),
-      ),
+      igraci.map(async ({ stranica }) => {
+        const prikaz = lokatorSjedalaPrikaza(stranica);
+        const kompaktni = (await prikaz.stol.count()) > 0;
+        const sjedala = kompaktni ? prikaz.kompaktna : prikaz.legacy;
+        return sjedala.evaluateAll((el) =>
+          el.map((sjedalo) => sjedalo.getAttribute('data-igrac-id')),
+        );
+      }),
     );
 
     expect(redoslijediPoslije).toEqual(redoslijediPrije);
@@ -1027,11 +1125,12 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
     });
     expect(prolazno.naPotezuId).toBeNull();
     expect(prolazno.zadnjaRijec).toBe('kaladont');
-    await expect(stranica.locator('.zona-poteza')).not.toHaveClass(/mobilni-potez/);
-    const unos = stranica.getByRole('textbox', { name: /Dovrši riječ|Pričekaj svoj red|Ispao si/ });
-    if (await unos.count()) {
-      await expect(unos.first()).not.toBeFocused();
-    }
+    // #222: čekanje reda — MobilniUnos ostaje (C03 jedan početni fokus po partiji je OK),
+    // ali Pošalji je onemogućen i labela je „Pričekaj”.
+    const mobilni = stranica.getByTestId('mobilni-unos');
+    await expect(mobilni).toBeVisible();
+    await expect(mobilni.getByRole('textbox', { name: 'Pričekaj svoj red' })).toBeVisible();
+    await expect(mobilni.getByRole('button', { name: 'Pošalji' })).toBeDisabled();
 
     await stranica.evaluate(async (zrtvaId) => {
       const putanja = '/src/lib/socket.ts';
@@ -1204,8 +1303,19 @@ test('Spremanje rezultata samo kao recovery bez kraja', async ({ browser }) => {
 
     await stranica.evaluate(async () => {
       const { dohvatiSocket } = await import('/src/lib/socket.ts');
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
+      const stanje = (window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string; nadimak: string }>;
+          mojIgracId: string | null;
+          kraj: object | null;
+          zavrsniPrijelaz: unknown;
+          statusSpremanja: string;
+          rezultatiPrikazaniPartijaId: string | null;
+          partijaZavrsava: boolean;
+        };
+      }).__KALADONT_E2E_STANJE__;
+      if (!stanje) throw new Error('Nema E2E stanja');
       const partijaId = stanje.partijaId;
       if (!partijaId) return;
       // Recovery UI samo bez terminalnog sažetka — očisti rani prijelaz ako je race već stigao.

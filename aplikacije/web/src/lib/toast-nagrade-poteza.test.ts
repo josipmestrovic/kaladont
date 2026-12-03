@@ -8,6 +8,7 @@ import {
   praznoStanjeToastaNagrade,
   prijaviFeedbackToastaNagrade,
   toastNagradeJeVidljiv,
+  zabiljeziDogadajToastaBezPrikaza,
 } from './toast-nagrade-poteza.js';
 
 const feedback = (dogadajId: string, tekst: string): FeedbackPrihvacenogPoteza => ({
@@ -187,5 +188,34 @@ describe('kontroler toast-a nagrade', () => {
     expect(toastNagradeJeVidljiv(stanje)).toBe(false);
     stanje = nastaviToastNagradeNakonFokusa(stanje, t0 + 3_000);
     expect(stanje.istekMs).toBe(t0 + 3_000 + (TRAJANJE_TOASTA_NAGRADE_MS - 2_000));
+  });
+
+  it('C07 potiskivanje bilježi dogadajId bez sadržaja; izlazak ne briše novi desktop toast', () => {
+    const vidjeni = new Set<string>();
+    expect(zabiljeziDogadajToastaBezPrikaza(feedback('mob-1', 'Sakrij'), vidjeni)).toBe(true);
+    expect(vidjeni.has('mob-1')).toBe(true);
+    expect(zabiljeziDogadajToastaBezPrikaza(feedback('mob-1', 'Sakrij'), vidjeni)).toBe(false);
+
+    const prazno = praznoStanjeToastaNagrade();
+    // Ponovni isti ID nakon potiskivanja ne enqueuea.
+    const nakonDuplikata = prijaviFeedbackToastaNagrade(
+      prazno,
+      feedback('mob-1', 'Ne smije'),
+      false,
+      10_000,
+      vidjeni,
+    );
+    expect(nakonDuplikata.sadrzaj).toBeNull();
+
+    // Novi desktop događaj nakon izlaska prolazi normalno.
+    const desktop = prijaviFeedbackToastaNagrade(
+      prazno,
+      feedback('desk-1', 'Bravo!'),
+      false,
+      11_000,
+      vidjeni,
+    );
+    expect(toastNagradeJeVidljiv(desktop)).toBe(true);
+    expect(desktop.sadrzaj?.retci[0]?.tekst).toBe('Bravo!');
   });
 });

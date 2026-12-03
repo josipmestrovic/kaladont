@@ -26,6 +26,7 @@ export type DogadajMobilnogFokusa =
   | 'autofokus_okusaj'
   | 'autofokus_uspjeh'
   | 'autofokus_neuspjeh'
+  | 'pocetni_fokus'
   | 'namjerni_blur'
   | 'focusin'
   | 'focusout'

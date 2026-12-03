@@ -11,6 +11,7 @@ import {
 import { dnevneGranice, sljedecaPonocNakon, tjedneGranice, lokalniDatumIso } from './kalendar.js';
 import { izracunajNovosti, osigurajStanjeMisija } from './stanje.js';
 import { sistemskiZamijeniNeostvariveMisije } from './sistemska-zamjena.js';
+import { prikazniOpisMisije } from './opis-prikaz.js';
 import type { MisijeSatRng, MisijeTx, PodstanjeMisije, SnapshotMisije } from './tipovi.js';
 import { zadaniSatRng } from './tipovi.js';
 
@@ -30,7 +31,7 @@ function mapirajMisiju(
     verzijaDefinicije: red.verzijaDefinicije,
     status,
     naziv: snapshot.naziv,
-    opis: snapshot.opis,
+    opis: prikazniOpisMisije(snapshot.opis),
     metrika: snapshot.metrika as MisijaDto['metrika'],
     kontekst: snapshot.kontekst,
     mod: snapshot.mod,
