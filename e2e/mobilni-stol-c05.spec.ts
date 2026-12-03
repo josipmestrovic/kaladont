@@ -210,7 +210,7 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
     await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('omega');
     await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
 
-    // Sustavska riječ prikazuje samo riječ, uvijek sa zadnja dva istaknuta grafema.
+    // Sustavska riječ prikazuje samo riječ; ističe samo tražena slova sa servera.
     await injektirajKompaktniStol(stranica, {
       broj: 3,
       zadnjaRijec: 'konj',
@@ -222,8 +222,21 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
     await expect(stol.locator('.mobilni-stol__bubble-tekst')).toHaveCount(0);
     const mobilnaRijec = stranica.getByTestId('mobilna-trenutna-rijec');
     await expect(mobilnaRijec).toContainText('konj');
-    await expect(mobilnaRijec.locator('.mobilna-trenutna-rijec__zavrsetak')).toHaveText('onj');
+    await expect(mobilnaRijec.locator('.mobilna-trenutna-rijec__zavrsetak')).toHaveCount(0);
     await expect(stranica.getByText('Nastavi na')).toHaveCount(0);
+    await stranica.evaluate(() => {
+      document.documentElement.dataset.tema = 'svijetla';
+    });
+    const bojeKartice = await mobilnaRijec.locator('.mobilna-trenutna-rijec__rijec').evaluate(
+      (element) => {
+        const stil = getComputedStyle(element);
+        return { tekst: stil.color, pozadina: stil.backgroundColor };
+      },
+    );
+    expect(bojeKartice).toEqual({
+      tekst: 'rgb(255, 255, 255)',
+      pozadina: 'rgb(26, 24, 21)',
+    });
 
     // Zadnja dva grafema ostaju istaknuta i kad su jednaka traženom nastavku.
     await injektirajKompaktniStol(stranica, {

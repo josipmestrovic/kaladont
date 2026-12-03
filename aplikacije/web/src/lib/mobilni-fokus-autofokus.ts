@@ -53,7 +53,10 @@ export function jeTehnickiGubitakFokusa(opcije: {
   if (!input || (typeof input.isConnected === 'boolean' && !input.isConnected)) return true;
   const next = opcije.relatedTarget;
   if (next && typeof next === 'object') {
-    const zona = typeof input.closest === 'function' ? input.closest('.zona-poteza') : null;
+    const zona =
+      typeof input.closest === 'function'
+        ? input.closest('.zona-poteza, .mobilni-unos')
+        : null;
     if (zona && typeof zona.contains === 'function' && zona.contains(next as Node)) return true;
     const el = next as { closest?: (s: string) => Element | null };
     if (typeof el.closest === 'function' && el.closest('[role="dialog"], dialog, .dijalog-overlay')) {
@@ -69,7 +72,8 @@ export type AutofokusPoteza = {
   istiPotez: (kljuc: string) => void;
   obiljeziNamjerniBlur: () => void;
   otkazi: () => void;
-  biljeziUspjeh: () => void;
+  /** DOM je fokusirao input; softverska tipkovnica ostaje odluka OS-a. */
+  biljeziDomFokus: () => void;
   trebaPokusaj: () => boolean;
   namjernoZatvoren: () => boolean;
   kljuc: () => string | null;
@@ -82,7 +86,7 @@ const MAX_RECOVERY = 2;
 export function stvoriAutofokusPoteza(): AutofokusPoteza {
   let kljuc: string | null = null;
   let namjernoZatvoren = false;
-  let fokusUspio = false;
+  let domFokusiran = false;
   let pending = false;
   let recoveryPreostalo = MAX_RECOVERY;
 
@@ -90,13 +94,13 @@ export function stvoriAutofokusPoteza(): AutofokusPoteza {
     noviPotez(noviKljuc) {
       kljuc = noviKljuc;
       namjernoZatvoren = false;
-      fokusUspio = false;
+      domFokusiran = false;
       pending = true;
       recoveryPreostalo = MAX_RECOVERY;
     },
     istiPotez(istiKljuc) {
       kljuc = istiKljuc;
-      if (!namjernoZatvoren && !fokusUspio) pending = true;
+      if (!namjernoZatvoren && !domFokusiran) pending = true;
     },
     obiljeziNamjerniBlur() {
       namjernoZatvoren = true;
@@ -105,12 +109,12 @@ export function stvoriAutofokusPoteza(): AutofokusPoteza {
     otkazi() {
       pending = false;
     },
-    biljeziUspjeh() {
-      fokusUspio = true;
+    biljeziDomFokus() {
+      domFokusiran = true;
       pending = false;
     },
     trebaPokusaj() {
-      return Boolean(kljuc) && pending && !namjernoZatvoren && !fokusUspio;
+      return Boolean(kljuc) && pending && !namjernoZatvoren && !domFokusiran;
     },
     namjernoZatvoren: () => namjernoZatvoren,
     kljuc: () => kljuc,

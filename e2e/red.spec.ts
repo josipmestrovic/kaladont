@@ -467,8 +467,33 @@ for (const svijetla of [false, true]) {
     } finally {
       await zatvoriIgrace(igraci);
     }
+
   });
 }
+
+test('trenutna riječ zadržava fiksni kontrast u svijetloj temi', async ({ browser }) => {
+  const igraci = await stvoriIgrace(browser, 3);
+  try {
+    await udjiUJavniRed(igraci);
+    await cekajIstuPartiju(igraci);
+    const stranica = igraci[0]!.stranica;
+    await stranica.evaluate(() => {
+      document.documentElement.dataset.tema = 'svijetla';
+    });
+    const kartica = stranica.locator('.stol-trazena__rijec');
+    await expect(kartica).toBeVisible({ timeout: 15_000 });
+    const boje = await kartica.evaluate((element) => {
+      const stil = getComputedStyle(element);
+      return { tekst: stil.color, pozadina: stil.backgroundColor };
+    });
+    expect(boje).toEqual({
+      tekst: 'rgb(255, 255, 255)',
+      pozadina: 'rgb(26, 24, 21)',
+    });
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
 
 // Klijentski prikaz (injektirani pocetakIso) — NIJE stvarno serversko odbrojavanje
 // (CI webServer drži ODGODA_POCETKA_PARTIJE_MS=0). Serverski 3000 ms pokriva client-ready.test.ts.

@@ -1020,11 +1020,12 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
   }
 });
 
-test('prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser }) => {
+test('mobilni prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({ browser }) => {
   test.setTimeout(60_000);
   const igraci = await dodajIgrace(browser, 3);
   const stranica = igraci[0]!.stranica;
   try {
+    await stranica.setViewportSize({ width: 390, height: 844 });
     await udjiUJavniRed(igraci);
     await cekajIstuPartiju(igraci);
     await stranica.evaluate(async () => {

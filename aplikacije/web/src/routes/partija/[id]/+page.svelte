@@ -108,6 +108,8 @@
   } from '$lib/odaberi-zavrsne-chunkove.js';
   import type { Component } from 'svelte';
   import { profilIzNadimkaTreningBota, putanjaPonovneIgre } from '$lib/igraj-rute.js';
+  import { sastaviRijecUnosa } from '$lib/mobilni-unos-vrijednost.js';
+  import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
   import { stvoriKontrolerSlanjaPoteza, TRAJANJE_CEKANJA_POTVRDE_MS } from '$lib/kontroler-slanja-poteza.js';
@@ -562,7 +564,7 @@
   };
 
   function normalizirajRijecPoteza(nastavak: string): string {
-    return `${prefiksRijeci}${nastavak}`.normalize('NFC').toLocaleLowerCase('hr-HR').trim();
+    return sastaviRijecUnosa(prefiksRijeci, nastavak);
   }
 
   function posaljiPotez() {
@@ -1772,6 +1774,52 @@
   let korisnikJeFokusiraoUnos = false;
   let ocekivaniAutofokusPartijaId: string | null = null;
   let ocekivaniAutofokusTurnToken: string | null = null;
+  let programskiFokusUnosaUTijeku = false;
+
+  function naFokusMobilnogUnosa(event: FocusEvent) {
+    zabiljeziMobilniFokus('focusin', {
+      partijaId: stanje.partijaId ?? undefined,
+      turnToken: stanje.turnToken,
+      activeJeUnos: event.currentTarget === unosInput,
+      detalj: programskiFokusUnosaUTijeku ? 'programski-autofokus' : 'korisnicki-fokus',
+    });
+    if (programskiFokusUnosaUTijeku) return;
+    korisnikJeFokusiraoUnos = true;
+    if (autofokusPoteza.trebaPokusaj()) autofokusPoteza.biljeziDomFokus();
+  }
+
+  function naGubitakFokusaMobilnogUnosa(event: FocusEvent) {
+    zabiljeziMobilniFokus('focusout', {
+      partijaId: stanje.partijaId ?? undefined,
+      turnToken: stanje.turnToken,
+      jeNaPotezu,
+      gameplayZavrsen,
+    });
+    if (
+      programskiFokusUnosaUTijeku ||
+      !jeNaPotezu ||
+      gameplayZavrsen ||
+      slanjeUTijeku ||
+      mobilniDijalogOtvoren
+    ) {
+      return;
+    }
+    const tehnicki = jeTehnickiGubitakFokusa({
+      zatvaramBezPovijesti: false,
+      dijalogOtvoren: false,
+      input: unosInput,
+      relatedTarget: event.relatedTarget,
+    });
+    if (tehnicki) return;
+    korisnikJeFokusiraoUnos = false;
+    autofokusPoteza.obiljeziNamjerniBlur();
+    zabiljeziMobilniFokus('namjerni_blur', {
+      partijaId: stanje.partijaId ?? undefined,
+      turnToken: stanje.turnToken,
+      namjernoZatvoren: true,
+      detalj: 'mobilni-unos',
+    });
+  }
 
   function pokusajAutofokusSada(razlog: string) {
     if (!trebaAutofokusPoteza()) return;
@@ -1806,14 +1854,19 @@
       turnToken: stanje.turnToken,
       detalj: razlog,
     });
-    unosInput!.focus({ preventScroll: true });
+    programskiFokusUnosaUTijeku = true;
+    try {
+      unosInput!.focus({ preventScroll: true });
+    } finally {
+      programskiFokusUnosaUTijeku = false;
+    }
     if (document.activeElement === unosInput) {
-      autofokusPoteza.biljeziUspjeh();
+      autofokusPoteza.biljeziDomFokus();
       zabiljeziMobilniFokus('autofokus_uspjeh', {
         partijaId: stanje.partijaId ?? undefined,
         turnToken: stanje.turnToken,
         activeJeUnos: true,
-        detalj: razlog,
+        detalj: `${razlog};dom-fokus,tipkovnica-os`,
       });
     } else {
       autofokusPoteza.potrosiRecovery();
@@ -1861,12 +1914,8 @@
           gameplayZavrsen: true,
         });
       }
-      // Iznad aktivnog poteza nema tipkovnice; čekanje zadržava samo vizualni unos.
+      // Reconnect/flicker čuva draft; nova vlastita partija/potez ga briše na svom novom ključu.
       if (potvrdenMobilni) {
-        if (unosNastavkaRijeci !== '') {
-          postaviNastavakRijeci('');
-          bumpDraftRev();
-        }
         unosInput?.blur();
         if (!imaAktivnogIgracaNaPotezu) {
           sakrijMobilnuGresku();
@@ -3716,13 +3765,13 @@
 {#snippet karticaTrazenaSlovaDesktop()}
   {#if stanje.trazenaSlova}
     {@const posljednja = prikazanaRijec?.rijec ?? null}
-    {@const zavrsetak = posljednja ? zadnjaDva(posljednja) : ''}
+    {@const dijelovi = podijeliTrenutnuRijec(posljednja, stanje.trazenaSlova)}
     <div class="stol-trazena" aria-live="polite">
       {#key `${posljednja ?? ''}|${stanje.trazenaSlova}`}
         <div class="stol-trazena__sadrzaj">
           {#if posljednja}
             <p class="stol-trazena__rijec" aria-label={posljednja}>
-              <span class="stol-trazena__tijelo">{posljednja.slice(0, posljednja.length - zavrsetak.length)}</span><span class="stol-trazena__zavrsetak">{zavrsetak}</span>
+              <span class="stol-trazena__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="stol-trazena__zavrsetak">{dijelovi.zavrsetak}</span>{/if}
             </p>
           {/if}
         </div>
@@ -4268,6 +4317,7 @@
         : null
     }
     prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
+    trazenaSlova={stanje.trazenaSlova}
     timerKontekst={{
       istekIso: stanje.istekPotezaIso,
       serverVrijemeIso: stanje.serverVrijemeIso,
@@ -4605,6 +4655,7 @@
         {#if !koristiKompaktniMobilniStol}
           <MobilnaTrenutnaRijec
             rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
+            trazenaSlova={stanje.trazenaSlova}
           />
         {/if}
         <div class="mobilni-unos-host" data-testid="mobilni-unos">
@@ -4630,6 +4681,8 @@
             }}
             onPosalji={() => posaljiPotez()}
             onPredaj={() => posaljiNeZnam()}
+            onFokus={naFokusMobilnogUnosa}
+            onGubitakFokusa={naGubitakFokusaMobilnogUnosa}
           />
         </div>
       {/if}
@@ -5812,10 +5865,10 @@
     box-sizing: border-box;
     margin: 0;
     padding: 6px 14px;
-    border: 2px solid #11100e;
+    border: 2px solid var(--boja-kartica-rijeci-obrub);
     border-radius: var(--radijus-kontrola);
-    background: #1a1815;
-    color: var(--boja-tekst-osnovni);
+    background: var(--boja-kartica-rijeci-pozadina);
+    color: var(--boja-kartica-rijeci-tekst);
     font-family: var(--font-naslov);
     font-size: 27px;
     font-weight: 700;
@@ -5826,9 +5879,9 @@
     color: inherit;
   }
   .stol-trazena__zavrsetak {
-    color: var(--boja-isticanje-slova);
+    color: var(--boja-kartica-rijeci-isticanje);
     text-decoration: underline;
-    text-decoration-color: var(--boja-isticanje-slova);
+    text-decoration-color: var(--boja-kartica-rijeci-isticanje);
     text-decoration-thickness: from-font;
     text-underline-offset: 0.08em;
   }

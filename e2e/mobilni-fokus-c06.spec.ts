@@ -251,6 +251,7 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
     await expect(stranica.locator('.igraci-red > li.eliminiran')).toHaveCount(2);
     await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
+    await expect(unos).toHaveValue('anab');
 
     // Ponovno fokus, zatim lokalna eliminacija → fokus se gasi odmah
     await postaviVv(stranica, 320);

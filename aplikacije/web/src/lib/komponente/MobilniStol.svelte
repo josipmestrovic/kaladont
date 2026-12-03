@@ -22,6 +22,7 @@
     fazaAktivnogPrikaza: boolean;
     eliminiranIds: ReadonlySet<string> | readonly string[];
     prikazanaRijecTekst: string | null;
+    trazenaSlova: string | null;
     timerKontekst: {
       istekIso: string | null;
       serverVrijemeIso: string;
@@ -48,6 +49,7 @@
     fazaAktivnogPrikaza,
     eliminiranIds,
     prikazanaRijecTekst,
+    trazenaSlova,
     timerKontekst,
     izbornikPrijaveIgracaId,
     prijavljeniIgraci,
@@ -264,7 +266,7 @@
     {/each}
   </div>
 
-  <MobilnaTrenutnaRijec rijec={prikazanaRijecTekst} />
+  <MobilnaTrenutnaRijec rijec={prikazanaRijecTekst} {trazenaSlova} />
 </div>
 
 <style>

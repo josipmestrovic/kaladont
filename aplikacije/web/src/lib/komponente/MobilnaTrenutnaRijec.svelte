@@ -1,22 +1,16 @@
 <script lang="ts">
-  import { zadnjaDva } from 'zajednicko';
+  import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
 
-  /** Kompaktni prikaz trenutne riječi s istaknutim zadnjim dvama grafemima. */
-  let { rijec = null }: { rijec: string | null } = $props();
+  /** Kompaktni prikaz trenutne riječi s autoritativnim nastavkom sa servera. */
+  let {
+    rijec = null,
+    trazenaSlova = null,
+  }: {
+    rijec: string | null;
+    trazenaSlova: string | null;
+  } = $props();
 
-  const dijelovi = $derived.by(() => {
-    const rijecNfc = rijec?.normalize('NFC') ?? null;
-
-    if (!rijecNfc || rijecNfc.length === 0) {
-      return { tijelo: null as string | null, zavrsetak: null as string | null };
-    }
-
-    const zavrsetak = zadnjaDva(rijecNfc);
-    return {
-      tijelo: rijecNfc.slice(0, rijecNfc.length - zavrsetak.length),
-      zavrsetak,
-    };
-  });
+  const dijelovi = $derived(podijeliTrenutnuRijec(rijec, trazenaSlova));
 </script>
 
 <div class="mobilna-trenutna-rijec" data-testid="mobilna-trenutna-rijec" aria-live="polite">
@@ -44,15 +38,15 @@
     max-width: 100%;
     margin: 0;
     padding: 6px 14px;
-    border: 2px solid #11100e;
+    border: 2px solid var(--boja-kartica-rijeci-obrub);
     border-radius: var(--radijus-kontrola);
-    background: #1a1815;
+    background: var(--boja-kartica-rijeci-pozadina);
     font-family: var(--font-naslov);
     font-size: 25px;
     font-weight: 800;
     line-height: 1.1;
     letter-spacing: 0.12em;
-    color: var(--boja-tekst-naslov);
+    color: var(--boja-kartica-rijeci-tekst);
     overflow-wrap: anywhere;
   }
 
@@ -61,9 +55,9 @@
   }
 
   .mobilna-trenutna-rijec__zavrsetak {
-    color: var(--boja-isticanje-slova);
+    color: var(--boja-kartica-rijeci-isticanje);
     text-decoration: underline;
-    text-decoration-color: var(--boja-isticanje-slova);
+    text-decoration-color: var(--boja-kartica-rijeci-isticanje);
     text-decoration-thickness: from-font;
     text-underline-offset: 1px;
   }

@@ -27,6 +27,89 @@ export function normalizirajNastavak(tekst: string): string {
   return tekst.normalize('NFC').toLocaleLowerCase('hr-HR');
 }
 
+export function sastaviRijecUnosa(prefiks: string, nastavak: string): string {
+  return `${normalizirajNastavak(prefiks)}${normalizirajNastavak(nastavak)}`.trim();
+}
+
+export function odlukaZastitePrefiksaPriUnosu(ulaz: {
+  prefiks: string;
+  vrijednost: string;
+  selectionStart: number | null;
+  selectionEnd: number | null;
+  inputType: string;
+  cancelable: boolean;
+}): {
+  preventDefault: boolean;
+  diraPrefiks: boolean;
+  zamjenjujeCijeluVrijednost: boolean;
+} {
+  const start = ulaz.selectionStart ?? 0;
+  const end = ulaz.selectionEnd ?? start;
+  const zamjenjujeCijeluVrijednost =
+    start === 0 && end === ulaz.vrijednost.length && ulaz.inputType.startsWith('insert');
+  const brisePrefiksNaGranici =
+    ulaz.inputType === 'deleteContentBackward' &&
+    start === end &&
+    start <= ulaz.prefiks.length;
+  const diraPrefiks = start < ulaz.prefiks.length || brisePrefiksNaGranici;
+
+  return {
+    preventDefault: ulaz.cancelable && diraPrefiks && !zamjenjujeCijeluVrijednost,
+    diraPrefiks,
+    zamjenjujeCijeluVrijednost,
+  };
+}
+
+export function izdvojiNastavakIzVrijednostiUnosa(ulaz: {
+  prefiks: string;
+  prethodniNastavak: string;
+  kandidat: string;
+  prethodnaVrijednost: string;
+  selectionStart: number | null;
+  selectionEnd: number | null;
+  diraPrefiks: boolean;
+  zamjenjujeCijeluVrijednost: boolean;
+}): { nastavak: string; pomakSelekcije: number } {
+  const prefiks = normalizirajNastavak(ulaz.prefiks);
+  if (!prefiks) {
+    return { nastavak: normalizirajNastavak(ulaz.kandidat), pomakSelekcije: 0 };
+  }
+
+  const kandidat = normalizirajNastavak(ulaz.kandidat);
+  if (kandidat.startsWith(prefiks)) {
+    return {
+      nastavak: kandidat.slice(prefiks.length),
+      pomakSelekcije: 0,
+    };
+  }
+
+  const prethodnaVrijednost = normalizirajNastavak(ulaz.prethodnaVrijednost);
+  const prethodniNastavak = normalizirajNastavak(ulaz.prethodniNastavak);
+  const zamjenaDiraPrefiks =
+    ulaz.diraPrefiks && !ulaz.zamjenjujeCijeluVrijednost;
+
+  if (!ulaz.zamjenjujeCijeluVrijednost) {
+    for (let brojZnakova = 1; brojZnakova <= prefiks.length; brojZnakova += 1) {
+      if (prethodnaVrijednost.slice(brojZnakova) === kandidat) {
+        return { nastavak: prethodniNastavak, pomakSelekcije: brojZnakova };
+      }
+    }
+  }
+  if (
+    !ulaz.zamjenjujeCijeluVrijednost &&
+    prethodniNastavak &&
+    kandidat.endsWith(prethodniNastavak)
+  ) {
+    return { nastavak: prethodniNastavak, pomakSelekcije: prefiks.length };
+  }
+
+  if (zamjenaDiraPrefiks) {
+    return { nastavak: prethodniNastavak, pomakSelekcije: prefiks.length };
+  }
+
+  return { nastavak: kandidat, pomakSelekcije: prefiks.length };
+}
+
 /**
  * Prihvati kandidat nastavka ili vrati null (odbijeno).
  * maxlength broji Unicode code pointove (kao maxlength atribut uz Array.from).
