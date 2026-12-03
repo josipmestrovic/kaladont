@@ -17,7 +17,7 @@ Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez
 
 ## Računi — email onboarding (C03)
 
-Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`). Kad je off, rute ispod vraćaju `404`. Legacy `POST /api/racuni/registracija` i HMAC `potvrdi-email` ostaju. Zajednički advisory email lock dijele onboarding, legacy registracija i `PUT /profil/email`.
+Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) blokira samo novi `/pocetak`. Status/confirm/resend/finish zadržavaju već stvoreni pending do njegova apsolutnog isteka i koriste se i Google pendingom. Legacy `POST /api/racuni/registracija` i HMAC `potvrdi-email` ostaju. Zajednički advisory email lock dijele onboarding, legacy registracija i `PUT /profil/email`.
 
 | Ruta | Uloga |
 | --- | --- |
@@ -26,6 +26,18 @@ Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`). Kad je off, rute ispod 
 | `POST /api/racuni/registracija/potvrda` | Confirmation token + browser/pending veza; GET nikad ne potvrđuje |
 | `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL; zaključani svježi snapshot + neovisni IP/email hash limiti |
 | `POST /api/racuni/registracija/dovrsi` | Nadimak + 16+ + uvjeti; upgrade gosta + RS-20; sesija nakon commit |
+
+## Računi — Google OIDC (C04, feature-gated)
+
+`GOOGLE_AUTH_OMOGUCEN=false` sakriva sve nove Google rute i ne pokreće discovery. `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` samo upravlja stvaranjem novog Google pendinga; poznati subject, linking/reauth i već započeti pending ostaju odvojeni.
+
+| Ruta | Uloga |
+| --- | --- |
+| `POST /api/racuni/google/pocetak` | Same-origin JSON; state + nonce + PKCE S256; samo `openid email`; jedan aktivni auth tok po browseru |
+| `GET /api/racuni/google/callback` | Browser-bound callback, `no-store`/`no-referrer`, bez standardnog request loga queryja; Kaladont bearer se ne stavlja u URL |
+| `POST /api/racuni/auth/handoff` | Jednokratni HttpOnly handoff; session token se vraća samo u same-origin JSON odgovoru |
+
+`GOOGLE_AUTH_OMOGUCEN`, `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` i `EMAIL_ONBOARDING_OMOGUCEN` kontroliraju stvaranje novog toka. Zajedničke status/confirm/resend/finish rute mogu dovršiti već stvoren pending do njegovog apsolutnog isteka.
 
 ## Računi — nadimak
 

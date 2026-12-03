@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { igraci, sesije } from '../baza/shema.js';
 import type { InicijalnaSesijaVrsta } from './auth-ishodi.js';
@@ -91,10 +91,24 @@ export async function zakljucajInicijalnuSesiju(
   tx: Tx,
   opcije?: { prijeZakljucavanjaSesije?: () => void | Promise<void> },
 ): Promise<ZakljucaniSnimakInicijalneSesije | null> {
+  return zakljucajInicijalnuSesijuIIgrace(snimak, tx, [], opcije);
+}
+
+export async function zakljucajInicijalnuSesijuIIgrace(
+  snimak: {
+    inicijalnaSesijaVrsta: string;
+    inicijalnaSesijaId: string | null;
+    inicijalniIgracId: string | null;
+  },
+  tx: Tx,
+  dodatniIgracId: readonly string[] = [],
+  opcije?: { prijeZakljucavanjaSesije?: () => void | Promise<void> },
+): Promise<ZakljucaniSnimakInicijalneSesije | null> {
   if (!snimak.inicijalnaSesijaId || !snimak.inicijalniIgracId) return null;
   if (snimak.inicijalnaSesijaVrsta !== 'gost' && snimak.inicijalnaSesijaVrsta !== 'registriran') return null;
 
-  const [igrac] = await tx
+  const igracId = [...new Set([snimak.inicijalniIgracId, ...dodatniIgracId])].sort();
+  const igraciZakljucani = await tx
     .select({
       id: igraci.id,
       vrsta: igraci.vrsta,
@@ -102,9 +116,10 @@ export async function zakljucajInicijalnuSesiju(
       obrisanAt: igraci.obrisanAt,
     })
     .from(igraci)
-    .where(eq(igraci.id, snimak.inicijalniIgracId))
-    .for('update')
-    .limit(1);
+    .where(inArray(igraci.id, igracId))
+    .orderBy(igraci.id)
+    .for('update');
+  const igrac = igraciZakljucani.find((red) => red.id === snimak.inicijalniIgracId);
   if (
     !igrac
     || igrac.obrisanAt

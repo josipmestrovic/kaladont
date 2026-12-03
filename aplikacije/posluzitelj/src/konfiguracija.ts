@@ -62,6 +62,8 @@ const shemaKonfiguracije = z.object({
   BOTOVI_CETVEROBOJ: z.enum(['true', 'false']).default('false'),
   /** Google OIDC; default off. Credentials smiju biti prazni dok je flag false. */
   GOOGLE_AUTH_OMOGUCEN: z.enum(['true', 'false']).default('false'),
+  /** Novi Google identiteti mogu se stvoriti samo kad su dostupni OIDC prijava i ova zastavica. */
+  GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA: z.enum(['true', 'false']).default('false'),
   GOOGLE_CLIENT_ID: z.string().default(''),
   GOOGLE_CLIENT_SECRET: z.string().default(''),
   /** Novi email onboarding (pending → potvrda → finish); default off. Legacy registracija ostaje. */
@@ -113,4 +115,24 @@ if (konfiguracija.NODE_ENV === 'production' && konfiguracija.DIJAGNOSTIKA_ODBROJ
 
 if (konfiguracija.NODE_ENV === 'production' && !process.env.LJESTVICE_POCETAK) {
   throw new Error('LJESTVICE_POCETAK mora biti izričito postavljen u produkciji (početak javnog praćenja).');
+}
+
+if (
+  konfiguracija.GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA === 'true'
+  && konfiguracija.GOOGLE_AUTH_OMOGUCEN !== 'true'
+) {
+  throw new Error('GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA zahtijeva GOOGLE_AUTH_OMOGUCEN=true.');
+}
+
+if (konfiguracija.GOOGLE_AUTH_OMOGUCEN === 'true') {
+  if (!konfiguracija.GOOGLE_CLIENT_ID || !konfiguracija.GOOGLE_CLIENT_SECRET) {
+    throw new Error('Google autentikacija zahtijeva GOOGLE_CLIENT_ID i GOOGLE_CLIENT_SECRET.');
+  }
+  const javnaAdresa = new URL(konfiguracija.JAVNA_ADRESA);
+  if (
+    (konfiguracija.NODE_ENV === 'staging' || konfiguracija.NODE_ENV === 'production')
+    && javnaAdresa.protocol !== 'https:'
+  ) {
+    throw new Error('Google autentikacija izvan development/test okruženja zahtijeva HTTPS JAVNA_ADRESA.');
+  }
 }

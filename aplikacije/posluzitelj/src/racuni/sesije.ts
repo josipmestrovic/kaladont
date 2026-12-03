@@ -38,7 +38,7 @@ async function izdajSesijuSvrhe(
   igracId: string,
   svrha: 'sesija' | 'gost',
   izvrsitelj: Izvrsitelj = baza,
-  opcije?: { opozoviSesijuId?: string },
+  opcije?: { opozoviSesijuId?: string; googleReauthAt?: Date | null },
 ): Promise<IzdanaSesija> {
   // ADR-017: bot identitet nikad ne dobiva sesiju, neovisno o putu (prijava, reset, preuzimanje).
   const [igrac] = await izvrsitelj
@@ -65,7 +65,12 @@ async function izdajSesijuSvrhe(
     .where(and(eq(sesije.igracId, igracId), lt(sesije.istek, new Date())));
   const [nova] = await izvrsitelj
     .insert(sesije)
-    .values({ igracId, tokenHash: hashirajToken(token), istek })
+    .values({
+      igracId,
+      tokenHash: hashirajToken(token),
+      istek,
+      googleReauthAt: opcije?.googleReauthAt ?? null,
+    })
     .returning({ id: sesije.id });
 
   if (!nova) throw new Error('Stvaranje sesije nije uspjelo');
@@ -90,10 +95,11 @@ export async function opozoviSesiju(sesijaId: string): Promise<boolean> {
 
 export async function izdajSesiju(
   igracId: string,
-  opcije?: { tx?: Tx; opozoviSesijuId?: string },
+  opcije?: { tx?: Tx; opozoviSesijuId?: string; googleReauthAt?: Date | null },
 ): Promise<IzdanaSesija> {
   return izdajSesijuSvrhe(igracId, 'sesija', opcije?.tx ?? baza, {
     opozoviSesijuId: opcije?.opozoviSesijuId,
+    googleReauthAt: opcije?.googleReauthAt,
   });
 }
 

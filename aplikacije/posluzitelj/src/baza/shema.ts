@@ -161,6 +161,7 @@ export const sesije = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     stvorena: timestamp('stvorena', { withTimezone: true }).notNull().defaultNow(),
     istek: timestamp('istek', { withTimezone: true }).notNull(),
+    googleReauthAt: timestamp('google_reauth_at', { withTimezone: true }),
   },
   (tablica) => [index('idx_sesije_igrac_id').on(tablica.igracId), index('idx_sesije_istek').on(tablica.istek)],
 );
@@ -276,6 +277,10 @@ export const autentikacijskiHandoff = pgTable(
     stvoren: timestamp('stvoren', { withTimezone: true }).notNull().defaultNow(),
     istice: timestamp('istice', { withTimezone: true }).notNull(),
     potrosenoAt: timestamp('potroseno_at', { withTimezone: true }),
+    googleProviderSubject: text('google_provider_subject'),
+    googleEmail: text('google_email'),
+    googleEmailPotvrdjen: boolean('google_email_potvrdjen'),
+    googleAuthTimeAt: timestamp('google_auth_time_at', { withTimezone: true }),
   },
   (tablica) => [
     index('idx_autentikacijski_handoff_istice').on(tablica.istice),
@@ -301,6 +306,24 @@ export const autentikacijskiHandoff = pgTable(
           ${tablica.inicijalnaSesijaVrsta} in ('gost', 'registriran')
           and ${tablica.inicijalnaSesijaId} is not null
           and ${tablica.inicijalniIgracId} is not null
+        )
+      )`,
+    ),
+    check(
+      'chk_autentikacijski_handoff_google_link',
+      sql`(
+        (
+          ${tablica.googleProviderSubject} is null
+          and ${tablica.googleEmail} is null
+          and ${tablica.googleEmailPotvrdjen} is null
+          and ${tablica.googleAuthTimeAt} is null
+        )
+        or (
+          ${tablica.tipIshoda} = 'potrebno_povezivanje'
+          and ${tablica.googleProviderSubject} is not null
+          and ${tablica.googleEmail} is not null
+          and ${tablica.googleEmailPotvrdjen} = true
+          and ${tablica.googleAuthTimeAt} is not null
         )
       )`,
     ),

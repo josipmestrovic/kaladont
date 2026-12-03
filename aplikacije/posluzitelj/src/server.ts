@@ -33,6 +33,12 @@ import {
   type OpcijeAuthRateLimita,
 } from './racuni/rute.js';
 import { registrirajOnboardingRegistracijeRute } from './racuni/registracija-onboarding-rute.js';
+import { registrirajGoogleRute } from './racuni/google-rute.js';
+import {
+  stvoriGoogleOidcKlijent,
+  jeGoogleCallbackPutanja,
+  type GoogleOidcKlijent,
+} from './racuni/google-oidc.js';
 import { registrirajProfilRute } from './profil/rute.js';
 import { registrirajNaslovnicaRute } from './naslovnica/rute.js';
 import { registrirajLjestviceRute } from './ljestvice/rute.js';
@@ -164,6 +170,12 @@ export interface OpcijePosluzitelja {
   postavkeMotora?: PostavkeMotoraPartije;
   okruzenjeSigurnosti?: Okruzenje;
   authRateLimit?: Partial<OpcijeAuthRateLimita>;
+  /** Samo za testove: override OIDC factoryja; produkcija koristi config i stvarni discovery. */
+  googleOidc?: {
+    omogucen?: boolean;
+    novaRegistracijaOmogucena?: boolean;
+    stvoriKlijent?: () => Promise<GoogleOidcKlijent>;
+  };
   socketOgranicenja?: Partial<PostavkeSocketOgranicenja>;
   /** Samo testovi: prisilno uključi ili isključi staging cookie gate. */
   stagingPristup?: { aktivan?: boolean; sifra?: string };
@@ -202,7 +214,11 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   let stagingLease: LeaseStaginga | null = null;
   const provjeriDogadaj = (igracId: string, dogadaj: string): boolean =>
     ogranicivacDogadaja.dopusti(`${igracId}:${dogadaj}`, socketOgranicenja.dogadajiPoProzoru);
-  const app = Fastify({ logger: true, trustProxy: jePouzdaniProxy(okruzenjeSigurnosti) });
+  const app = Fastify({
+    logger: true,
+    trustProxy: jePouzdaniProxy(okruzenjeSigurnosti),
+    disableRequestLogging: (zahtjev) => jeGoogleCallbackPutanja(zahtjev.url),
+  });
   let zatvoreno = false;
   let zatvoriNadzor = () => {};
   app.addHook('onClose', async () => { zatvoreno = true; zatvoriNadzor(); });
@@ -252,6 +268,33 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         naSesijeIgracaOpozvane: (igracId) => opozoviSocketSesijeIgraca(igracId),
       });
       await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
+      let googleOidcPromise: Promise<GoogleOidcKlijent> | null = null;
+      const dohvatiGoogleOidc = () => {
+        if (googleOidcPromise) return googleOidcPromise;
+        googleOidcPromise = opcije.googleOidc?.stvoriKlijent
+          ? opcije.googleOidc.stvoriKlijent()
+          : stvoriGoogleOidcKlijent({
+              javnaAdresa: new URL(konfiguracija.JAVNA_ADRESA),
+              clientId: konfiguracija.GOOGLE_CLIENT_ID,
+              clientSecret: konfiguracija.GOOGLE_CLIENT_SECRET,
+            });
+        void googleOidcPromise.catch(() => {
+          googleOidcPromise = null;
+        });
+        return googleOidcPromise;
+      };
+      await registrirajGoogleRute(apiApp, {
+        omogucen:
+          opcije.googleOidc?.omogucen
+          ?? konfiguracija.GOOGLE_AUTH_OMOGUCEN === 'true',
+        novaRegistracijaOmogucena:
+          opcije.googleOidc?.novaRegistracijaOmogucena
+          ?? konfiguracija.GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA === 'true',
+        javnaAdresa: new URL(konfiguracija.JAVNA_ADRESA),
+        okruzenje: okruzenjeSigurnosti,
+        authRateLimit,
+        dohvatiOidcKlijent: dohvatiGoogleOidc,
+      });
       await registrirajProfilRute(apiApp, rjecnik);
       await registrirajNaslovnicaRute(apiApp);
       await registrirajLjestviceRute(apiApp);

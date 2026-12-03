@@ -290,6 +290,9 @@ Obvezni testovi i njihovi rizici:
 | `test/email-provider.test.ts` | Neuspjeli Resend odgovor ne ulazi s response bodyjem, emailom, tokenom ni sadržajem poruke u Error/log. |
 | `test/auth-rate-limit.test.ts` | Prijava se neovisno ograničava po stvarnom klijentskom IP-u. |
 | `test/auth-onboarding-rate-limit.test.ts` | Onboarding start ima odvojene IP i HMAC-email bazene nakon parsiranja tijela. |
+| `test/google-oidc.test.ts` | `openid-client` + lokalni mock Google: signature/JWKS, rotacija ključa, issuer/audience/azp/nonce/expiry, PKCE/state i provider-dokazan `auth_time`. |
+| `test/google-migracija-0082.test.ts` | 0082: C00 session proof + handoff CHECK dopušta samo potpuni Google linking proof ili sva-null varijantu. |
+| `test/google-rute.test.ts` | Same-origin start, poznati subject handoff, replay, browser cookie binding, one-active-flow i callback URL bez tajni. |
 | `test/uvjeti-gate.test.ts` | Registracija bez 16+/Uvjeta odbijena; `POST /racuni/prihvati-uvjete` idempotentan; red/soba/trening vraćaju `UVJETI_NISU_PRIHVACENI` bez prihvata. |
 | `test/raspored-popune.test.ts` | Lani sat: granice 19 999/20 000, 29 999/30 000, 39 999/40 000 ms; drugi čovjek prije praga oslobađa bota; izlazak najstarijeg ponovno računa; iscrpljen fond čeka; neuspjeli start oslobađa; isključena zastavica; nikad partija bez čovjeka. |
 | `test/popuna-reda.test.ts` | Integracija s kratkim pragovima (`popunaBotovima` opcija poslužitelja): bot ulazi nakon praga, `partije.broj_botova = 1`, čekanje bota 0, isti javni obračun ljudima, fond oslobođen nakon spremanja; troboj i četveroboj prikazuju rezervirane botove u čekaonici; dva čovjeka prije praga igraju bez bota. |

@@ -136,6 +136,7 @@ Serverska sesija registriranog igrača. Sirovi token se ne sprema u bazu; `token
 | token_hash | text, unique | Hash nasumičnog tokena sesije |
 | stvorena | timestamptz | Vrijeme izdavanja |
 | istek | timestamptz | Fiksni istek 30 dana nakon izdavanja |
+| google_reauth_at | timestamptz, nullable | Potpisani Google `auth_time` samo za uspješan recent reauth/linking; nije isto što i `stvorena` |
 
 Logout briše samo odgovarajući red. Uspješan reset lozinke briše sve sesije tog igrača. Promjene lozinke ili emaila (kad postoje kao zasebne rute) zasad ne brišu sesije. Pri brisanju računa sesije se brišu, privatni podaci se uklanjaju, a red igrača ostaje anonimiziran radi zajedničke povijesti.
 
@@ -163,7 +164,9 @@ Kratkotrajna OAuth transakcija (TTL 15 min). `state_hash` unique; **`pkce_verifi
 
 Jednokratni browser-bound handoff (TTL 5 min) nakon OIDC/email toka — bez Kaladont bearera. `tip_ishoda` + `referenca_vrsta`/`referenca_id` uz CHECK konzistentnosti (npr. `prijavljen` ⇒ `igrac`). Snimak inicijalne sesije (`inicijalna_sesija_vrsta` + id-ovi **bez FK**) razlikuje tok bez bindinga (`vrsta IS NULL` → `nije_trazeno`) od nestale/opozvane sesije (`nedostaje_ili_opozvano`). Živi `sesija_id` FK je opcionalan (SET NULL). Revalidacija odbija soft-delete i botove.
 
-Konfiguracija: `GOOGLE_AUTH_OMOGUCEN` default `false`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` smiju biti prazni dok je flag off. **`EMAIL_ONBOARDING_OMOGUCEN` default `false`** — novi email tok (pocetak→potvrda→dovrsi) iza zastavice; legacy registracija ostaje. Cookie `kaladont_auth_pending` nosi opaque pending token (≤ 24 h). Finish zaključava igrača → inicijalnu sesiju → pending red, čita email/lozinkaHash **prije** scrub-a u istoj TX, zatim `izdajSesiju({ tx })`. Cleanup (`auth-ciscenje`) ne dira igrače ni provider identitete; istekle sesije briše u malim globalnim batchovima s `SKIP LOCKED`.
+Migracija `0082` aditivno dodaje kratkotrajni `google_provider_subject`, `google_email`, `google_email_potvrdjen` i `google_auth_time_at` samo na handoff za explicitni linking. CHECK dopušta ili sva četiri null polja, ili potpuni Google proof uz `potrebno_povezivanje`. Proof se scrub-a pri consumeu i briše s 5-minutnim handoff retencijskim redom. Trajni provider identitet nastaje tek u finalnoj linking transakciji, ne u callbacku.
+
+Konfiguracija: `GOOGLE_AUTH_OMOGUCEN` i `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` default `false`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` smiju biti prazni dok je flag off. **`EMAIL_ONBOARDING_OMOGUCEN` default `false`** — novi email tok (pocetak→potvrda→dovrsi) iza zastavice; legacy registracija ostaje. Cookie `kaladont_auth_pending` nosi opaque pending token (≤ 24 h), a `kaladont_auth_handoff` je zaseban HttpOnly token od najviše 5 min. Finish zaključava igrača → inicijalnu sesiju → pending red, čita email/lozinkaHash **prije** scrub-a u istoj TX, zatim `izdajSesiju({ tx })`. Cleanup (`auth-ciscenje`) ne dira igrače ni provider identitete; istekle sesije briše u malim globalnim batchovima s `SKIP LOCKED`.
 
 ### Gamifikacijski agregati igrača
 

@@ -1,6 +1,7 @@
 /**
  * C03: feature-gated email onboarding (pending → potvrda → finish).
- * Legacy POST /racuni/registracija ostaje; ove rute su 404 dok je EMAIL_ONBOARDING_OMOGUCEN=false.
+ * Legacy POST /racuni/registracija ostaje. Novi email start je 404 dok je flag false;
+ * zajedničke pending rute i dalje dovršavaju već započet email/Google tok do isteka.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHmac } from 'node:crypto';
@@ -19,17 +20,21 @@ import { igraci } from '../baza/shema.js';
 import { porukaPotvrdeEmaila, pokusajPoslatiEmail } from '../email.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { COOLDOWN_PENDING_RESEND_MS, MAKS_PENDING_RESEND_BROJ } from './auth-ishodi.js';
-import { dohvatiSesijuZahtjeva } from './autentikacija.js';
+import {
+  dohvatiSesijuZahtjeva,
+  dohvatiSiroviSesijskiToken,
+  dohvatiSveSesijskeTokene,
+} from './autentikacija.js';
 import { normalizirajEmail } from './email.js';
 import {
   dohvatiPendingToken,
   dohvatiPreglednikToken,
   obrisiPendingKolacic,
+  osigurajPreglednikToken,
   postaviPendingKolacic,
   postaviPreglednikKolacic,
   postaviSesijskiKolacic,
 } from './kolacici.js';
-import { generirajOpaqueToken, PREFIKS_PREGLEDNIK } from './opaque-tokeni.js';
 import {
   GreskaDovrsavanjaRegistracije,
   dovrsiEmailRegistraciju,
@@ -83,29 +88,9 @@ function javnaPoveznica(putanja: string): string {
   return new URL(putanja, konfiguracija.JAVNA_ADRESA).toString();
 }
 
-function osigurajPreglednikToken(zahtjev: FastifyRequest): string {
-  return dohvatiPreglednikToken(zahtjev) ?? generirajOpaqueToken(PREFIKS_PREGLEDNIK);
-}
-
 function zaglavljaBezSpremanja(odgovor: import('fastify').FastifyReply): void {
   odgovor.header('Cache-Control', 'no-store');
   odgovor.header('Referrer-Policy', 'no-referrer');
-}
-
-function dohvatiSiroviSesijskiToken(zahtjev: FastifyRequest): string | null {
-  const header = zahtjev.headers.authorization;
-  if (header?.startsWith('Bearer ')) return header.slice('Bearer '.length);
-  return zahtjev.cookies?.kaladont_sesija ?? null;
-}
-
-/** Svi kandidati (Bearer + cookie) — gost bearer ne smije sakriti registrirani cookie. */
-function dohvatiSveSesijskeTokene(zahtjev: FastifyRequest): string[] {
-  const tokeni: string[] = [];
-  const header = zahtjev.headers.authorization;
-  if (header?.startsWith('Bearer ')) tokeni.push(header.slice('Bearer '.length));
-  const kolacic = zahtjev.cookies?.kaladont_sesija;
-  if (kolacic) tokeni.push(kolacic);
-  return [...new Set(tokeni)];
 }
 
 function imaRegistriranuSesijuUZahtjevu(zahtjev: FastifyRequest): boolean {
@@ -166,7 +151,7 @@ export async function registrirajOnboardingRegistracijeRute(
       (zahtjev as ZahtjevSaEmailLimitom)[OVAJ_EMAIL_LIMIT] = hashEmailaZaLimit(pending.email);
     }
   };
-  const zahtijevajFlag = async (
+  const zahtijevajEmailOnboardingFlag = async (
     _zahtjev: FastifyRequest,
     odgovor: import('fastify').FastifyReply,
   ) => {
@@ -174,8 +159,8 @@ export async function registrirajOnboardingRegistracijeRute(
       return odgovor.code(404).send({ ok: false, greska: 'Nije pronađeno.' });
     }
   };
-  const prethandleriSlanja: import('fastify').preHandlerHookHandler[] = [zahtijevajFlag];
-  const prethandleriResenda: import('fastify').preHandlerHookHandler[] = [zahtijevajFlag, ucitajEmailZaResendLimit];
+  const prethandleriSlanja: import('fastify').preHandlerHookHandler[] = [zahtijevajEmailOnboardingFlag];
+  const prethandleriResenda: import('fastify').preHandlerHookHandler[] = [ucitajEmailZaResendLimit];
   if (opcijeRateLimita.omogucen) {
     const provjeraLimitaIp = app.createRateLimit({
       max: limitPokusaja.max,
@@ -298,7 +283,7 @@ export async function registrirajOnboardingRegistracijeRute(
 
   app.get(
     '/racuni/registracija/status',
-    { preHandler: zahtijevajFlag },
+    {},
     async (zahtjev, odgovor) => {
       zaglavljaBezSpremanja(odgovor);
       const pendingToken = dohvatiPendingToken(zahtjev);
@@ -325,7 +310,7 @@ export async function registrirajOnboardingRegistracijeRute(
 
   app.post(
     '/racuni/registracija/potvrda',
-    { ...ogranicenje(limitPokusaja), preHandler: zahtijevajFlag },
+    { ...ogranicenje(limitPokusaja) },
     async (zahtjev, odgovor) => {
       zaglavljaBezSpremanja(odgovor);
       const parsed = ShemaPotvrde.safeParse(zahtjev.body);
@@ -407,7 +392,7 @@ export async function registrirajOnboardingRegistracijeRute(
 
   app.post(
     '/racuni/registracija/dovrsi',
-    { ...ogranicenje(limitPokusaja), preHandler: zahtijevajFlag },
+    { ...ogranicenje(limitPokusaja) },
     async (zahtjev, odgovor) => {
       zaglavljaBezSpremanja(odgovor);
       const parsed = ShemaDovrsavanja.safeParse(zahtjev.body);

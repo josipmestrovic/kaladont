@@ -111,6 +111,48 @@ describe('email onboarding C03', () => {
     process.env.EMAIL_ONBOARDING_OMOGUCEN = 'true';
   });
 
+  it('gašenje novih registracija ne uništava već započeti pending', async ({ skip }) => {
+    if (!tabliceOk) skip();
+    const gostOdg = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
+    const gost = (await gostOdg.json()) as { token: string; igracId: string };
+    const email = `${PREFIKS}-flag-pending-${randomUUID().slice(0, 6)}@example.com`;
+    const pocetak = await fetch(`${adresa}/api/racuni/registracija/pocetak`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+      },
+      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+    });
+    expect(pocetak.status).toBe(200);
+    const kolacici = cookieMapa(pocetak);
+    process.env.EMAIL_ONBOARDING_OMOGUCEN = 'false';
+    try {
+      const status = await fetch(`${adresa}/api/racuni/registracija/status`, {
+        headers: {
+          cookie: cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending'),
+        },
+      });
+      expect(status.status).toBe(200);
+      expect((await status.json()).aktivan).toBe(true);
+      const resend = await fetch(`${adresa}/api/racuni/registracija/ponovno-poslati`, {
+        method: 'POST',
+        headers: {
+          cookie: cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending'),
+        },
+      });
+      expect(resend.status).toBe(429);
+    } finally {
+      process.env.EMAIL_ONBOARDING_OMOGUCEN = 'true';
+    }
+
+    await baza
+      .delete(registracijeNaCekanju)
+      .where(eq(registracijeNaCekanju.inicijalniIgracId, gost.igracId));
+    await baza.delete(sesije).where(eq(sesije.igracId, gost.igracId));
+    await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
+  });
+
   it('pocetak → status → potvrda (stvarni token) → dovrsi; replay i proizvoljan token padaju', async ({
     skip,
   }) => {

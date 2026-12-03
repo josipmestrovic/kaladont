@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { baza } from '../baza/klijent.js';
 import { oauthTransakcije } from '../baza/shema.js';
 import { TTL_OAUTH_MS, type InicijalnaSesijaVrsta, type OAuthNamjera } from './auth-ishodi.js';
-import { revalidirajInicijalnuSesiju } from './inicijalna-sesija.js';
+import { revalidirajInicijalnuSesiju, zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
+import { opozoviAktivneAuthTokovePreglednika, zakljucajAuthPreglednik } from './auth-tok-preglednika.js';
 import { generirajOpaqueToken, hashirajOpaqueToken, PREFIKS_OAUTH } from './opaque-tokeni.js';
 
 type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
@@ -28,14 +29,43 @@ function generirajNonce(): string {
 
 /** Validira lokalni relativni put (allowlist potpun u C03). */
 export function jeSiguranPovratniPut(put: string): boolean {
-  return put.startsWith('/') && !put.startsWith('//') && !put.includes('\\') && !put.includes('\n');
+  if (
+    !put.startsWith('/')
+    || put.startsWith('//')
+    || /[\\\u0000-\u001f\u007f]/.test(put)
+  ) {
+    return false;
+  }
+  try {
+    const dekodirano = decodeURIComponent(put);
+    if (
+      dekodirano.startsWith('//')
+      || dekodirano.includes('\\')
+      || /[\u0000-\u001f\u007f]/.test(dekodirano)
+    ) {
+      return false;
+    }
+    const url = new URL(put, 'https://kaladont.local');
+    return url.origin === 'https://kaladont.local';
+  } catch {
+    return false;
+  }
 }
 
-export async function stvoriOAuthTransakciju(ulaz: UlazNoveOAuthTransakcije, izvrsitelj: Izvrsitelj = baza) {
+async function stvoriOAuthTransakcijuUTransakciji(
+  ulaz: UlazNoveOAuthTransakcije,
+  tx: Tx,
+) {
   if (!jeSiguranPovratniPut(ulaz.povratniPut)) throw new Error('Neispravan povratni put.');
   const stateToken = generirajOpaqueToken(PREFIKS_OAUTH);
+
+  await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
+  const binding = await zakljucajInicijalnuSesiju(ulaz, tx);
+  if (!binding) throw new Error('Inicijalna sesija više nije valjana.');
+
   const sada = new Date();
-  const [red] = await izvrsitelj
+  await opozoviAktivneAuthTokovePreglednika(ulaz.preglednikToken, tx, sada);
+  const [red] = await tx
     .insert(oauthTransakcije)
     .values({
       stateHash: hashirajOpaqueToken(stateToken),
@@ -51,7 +81,33 @@ export async function stvoriOAuthTransakciju(ulaz: UlazNoveOAuthTransakcije, izv
       istice: new Date(sada.getTime() + TTL_OAUTH_MS),
     })
     .returning();
+  if (!red) throw new Error('Stvaranje OAuth transakcije nije uspjelo.');
   return { red, stateToken };
+}
+
+export async function stvoriOAuthTransakciju(ulaz: UlazNoveOAuthTransakcije, tx?: Tx) {
+  if (tx) return stvoriOAuthTransakcijuUTransakciji(ulaz, tx);
+  return baza.transaction((novaTx) => stvoriOAuthTransakcijuUTransakciji(ulaz, novaTx));
+}
+
+export async function dohvatiOAuthTransakciju(
+  stateToken: string,
+  preglednikToken: string,
+  izvrsitelj: Izvrsitelj = baza,
+) {
+  const [red] = await izvrsitelj
+    .select()
+    .from(oauthTransakcije)
+    .where(
+      and(
+        eq(oauthTransakcije.stateHash, hashirajOpaqueToken(stateToken)),
+        eq(oauthTransakcije.preglednikHash, hashirajOpaqueToken(preglednikToken)),
+        gt(oauthTransakcije.istice, new Date()),
+        isNull(oauthTransakcije.potrosenoAt),
+      ),
+    )
+    .limit(1);
+  return red ?? null;
 }
 
 export async function potrosiOAuthTransakciju(opcije: {
@@ -59,19 +115,21 @@ export async function potrosiOAuthTransakciju(opcije: {
   preglednikToken: string;
   namjera?: OAuthNamjera;
   izvrsitelj?: Izvrsitelj;
+  sada?: Date;
 }) {
   const izvrsitelj = opcije.izvrsitelj ?? baza;
+  const sada = opcije.sada ?? new Date();
   const uvjeti = [
     eq(oauthTransakcije.stateHash, hashirajOpaqueToken(opcije.stateToken)),
     eq(oauthTransakcije.preglednikHash, hashirajOpaqueToken(opcije.preglednikToken)),
-    gt(oauthTransakcije.istice, new Date()),
+    gt(oauthTransakcije.istice, sada),
     isNull(oauthTransakcije.potrosenoAt),
   ];
   if (opcije.namjera) uvjeti.push(eq(oauthTransakcije.namjera, opcije.namjera));
 
   const [red] = await izvrsitelj
     .update(oauthTransakcije)
-    .set({ potrosenoAt: new Date() })
+    .set({ potrosenoAt: sada })
     .where(and(...uvjeti))
     .returning();
   return red ?? null;

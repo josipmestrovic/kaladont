@@ -1,0 +1,29 @@
+-- Aditivni C04 temelji za atomarni Google link i provider-dokazan recent reauth.
+-- Postojeće 0080/0081 nisu izmijenjene.
+
+ALTER TABLE "sesije"
+  ADD COLUMN "google_reauth_at" timestamptz;
+--> statement-breakpoint
+ALTER TABLE "autentikacijski_handoff"
+  ADD COLUMN "google_provider_subject" text,
+  ADD COLUMN "google_email" text,
+  ADD COLUMN "google_email_potvrdjen" boolean,
+  ADD COLUMN "google_auth_time_at" timestamptz;
+--> statement-breakpoint
+ALTER TABLE "autentikacijski_handoff"
+  ADD CONSTRAINT "chk_autentikacijski_handoff_google_link"
+  CHECK (
+    (
+      "google_provider_subject" IS NULL
+      AND "google_email" IS NULL
+      AND "google_email_potvrdjen" IS NULL
+      AND "google_auth_time_at" IS NULL
+    )
+    OR (
+      "tip_ishoda" = 'potrebno_povezivanje'
+      AND "google_provider_subject" IS NOT NULL
+      AND "google_email" IS NOT NULL
+      AND "google_email_potvrdjen" = TRUE
+      AND "google_auth_time_at" IS NOT NULL
+    )
+  );
