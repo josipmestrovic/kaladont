@@ -294,6 +294,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         okruzenje: okruzenjeSigurnosti,
         authRateLimit,
         dohvatiOidcKlijent: dohvatiGoogleOidc,
+        naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
       });
       await registrirajProfilRute(apiApp, rjecnik);
       await registrirajNaslovnicaRute(apiApp);

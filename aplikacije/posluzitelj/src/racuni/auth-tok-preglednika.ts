@@ -18,6 +18,13 @@ export const KLASA_ZAKLJUCAVANJA_AUTH_PREGLEDNIKA = 1_784_120_342;
 
 export async function zakljucajAuthPreglednik(preglednikToken: string, tx: Tx): Promise<void> {
   const preglednikHash = hashirajOpaqueToken(preglednikToken);
+  await zakljucajAuthPreglednikPoHashu(preglednikHash, tx);
+}
+
+export async function zakljucajAuthPreglednikPoHashu(
+  preglednikHash: string,
+  tx: Tx,
+): Promise<void> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_AUTH_PREGLEDNIKA}, hashtext(${preglednikHash}))`,
   );
@@ -44,8 +51,11 @@ export async function opozoviAktivneAuthTokovePreglednika(
       and(
         eq(registracijeNaCekanju.preglednikHash, preglednikHash),
         eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, sada),
+        isNull(registracijeNaCekanju.potrosenoAt),
       ),
-    );
+    )
+    .orderBy(registracijeNaCekanju.id);
   for (const pending of aktivniPending) {
     const emailLimitHash =
       pending.email && pending.ponovnoSlanjeAt
@@ -58,7 +68,16 @@ export async function opozoviAktivneAuthTokovePreglednika(
         ...SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
         emailLimitHash,
       })
-      .where(eq(registracijeNaCekanju.id, pending.id));
+      .where(
+        and(
+          eq(registracijeNaCekanju.id, pending.id),
+          eq(registracijeNaCekanju.preglednikHash, preglednikHash),
+          eq(registracijeNaCekanju.status, 'aktivna'),
+          gt(registracijeNaCekanju.istice, sada),
+          isNull(registracijeNaCekanju.potrosenoAt),
+        ),
+      )
+      .returning({ id: registracijeNaCekanju.id });
   }
 
   await tx
@@ -77,6 +96,7 @@ export async function opozoviAktivneAuthTokovePreglednika(
     .where(
       and(
         eq(autentikacijskiHandoff.preglednikHash, preglednikHash),
+        gt(autentikacijskiHandoff.istice, sada),
         isNull(autentikacijskiHandoff.potrosenoAt),
       ),
     );

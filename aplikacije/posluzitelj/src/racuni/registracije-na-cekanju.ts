@@ -1,10 +1,18 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { registracijeNaCekanju } from '../baza/shema.js';
-import { zakljucajAuthEmail, KLASA_ZAKLJUCAVANJA_AUTH_EMAILA } from './auth-email-lock.js';
+import {
+  zakljucajAuthEmail,
+  zakljucajAuthEmaile,
+  KLASA_ZAKLJUCAVANJA_AUTH_EMAILA,
+} from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { hashirajEmailZaAuthZastitu } from './auth-email-zastita.js';
-import { zakljucajAuthPreglednik, opozoviAktivneAuthTokovePreglednika } from './auth-tok-preglednika.js';
+import {
+  opozoviAktivneAuthTokovePreglednika,
+  zakljucajAuthPreglednik,
+  zakljucajAuthPreglednikPoHashu,
+} from './auth-tok-preglednika.js';
 import {
   SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
   SCRUB_REGISTRACIJE_NA_CEKANJU,
@@ -17,6 +25,7 @@ import {
   type MetodaRegistracijeNaCekanju,
   type StatusRegistracijeNaCekanju,
 } from './auth-ishodi.js';
+import { normalizirajEmail } from './email.js';
 import { revalidirajInicijalnuSesiju, zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 import { generirajOpaqueToken, hashirajOpaqueToken, PREFIKS_PENDING } from './opaque-tokeni.js';
 
@@ -64,7 +73,7 @@ export class ResendLimitError extends Error {
 export class EmailZauzetError extends Error {
   readonly kod = 'EMAIL_ZAUZET' as const;
 
-  constructor() {
+  constructor(readonly igracId?: string) {
     super('Registracija nije moguća s ovim podacima.');
     this.name = 'EmailZauzetError';
   }
@@ -93,54 +102,103 @@ export interface UlazNoveRegistracijeNaCekanju {
 
 async function opozoviIScrubajAktivne(
   tx: Izvrsitelj,
-  uvjeti: ReturnType<typeof and>,
+  email: string,
+  sada: Date,
 ): Promise<void> {
-  const aktivni = await tx
-    .select({
-      id: registracijeNaCekanju.id,
-      email: registracijeNaCekanju.email,
-      ponovnoSlanjeAt: registracijeNaCekanju.ponovnoSlanjeAt,
+  const normaliziraniEmail = normalizirajEmail(email);
+  const emailLimitHash = hashirajEmailZaAuthZastitu(normaliziraniEmail);
+  await tx
+    .update(registracijeNaCekanju)
+    .set({
+      status: 'opozvana',
+      ...SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
+      emailLimitHash: sql`case
+        when ${registracijeNaCekanju.ponovnoSlanjeAt} is not null
+        then ${emailLimitHash}
+        else null
+      end`,
     })
-    .from(registracijeNaCekanju)
-    .where(uvjeti);
-  for (const pending of aktivni) {
-    const emailLimitHash =
-      pending.email && pending.ponovnoSlanjeAt
-        ? hashirajEmailZaAuthZastitu(pending.email)
-        : null;
-    await tx
-      .update(registracijeNaCekanju)
-      .set({
-        status: 'opozvana',
-        ...SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
-        emailLimitHash,
-      })
-      .where(eq(registracijeNaCekanju.id, pending.id));
-  }
+    .where(
+      and(
+        eq(registracijeNaCekanju.email, normaliziraniEmail),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, sada),
+        isNull(registracijeNaCekanju.potrosenoAt),
+      ),
+    )
+    .returning({ id: registracijeNaCekanju.id });
 }
 
 export interface KontrolneTockeRegistracijeNaCekanju {
+  prijeZakljucavanjaEmailova?: () => void | Promise<void>;
   nakonZakljucavanja?: () => void | Promise<void>;
+}
+
+class ZastarjeliEmailLockoviError extends Error {
+  constructor(readonly emailoviPreglednika: readonly string[]) {
+    super('Aktivni auth email se promijenio tijekom zaključavanja.');
+    this.name = 'ZastarjeliEmailLockoviError';
+  }
+}
+
+async function dohvatiAktivneEmailovePreglednika(
+  preglednikHash: string,
+  izvrsitelj: Izvrsitelj,
+  sada = new Date(),
+): Promise<string[]> {
+  const redovi = await izvrsitelj
+    .select({ email: registracijeNaCekanju.email })
+    .from(registracijeNaCekanju)
+    .where(
+      and(
+        eq(registracijeNaCekanju.preglednikHash, preglednikHash),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, sada),
+        isNull(registracijeNaCekanju.potrosenoAt),
+        isNotNull(registracijeNaCekanju.email),
+      ),
+    )
+    .orderBy(registracijeNaCekanju.email);
+  return redovi.flatMap((red) => red.email ? [normalizirajEmail(red.email)] : []);
 }
 
 async function stvoriUnutarTx(
   ulaz: UlazNoveRegistracijeNaCekanju,
   tx: Tx,
   kontrolneTocke: KontrolneTockeRegistracijeNaCekanju = {},
+  emailoviPreglednikaPrijeLocka?: readonly string[],
 ) {
   const token = generirajOpaqueToken(PREFIKS_PENDING);
+  const email = ulaz.email ? normalizirajEmail(ulaz.email) : null;
   const potvrdaToken =
-    ulaz.email && !ulaz.emailPotvrdjen ? generirajOpaqueToken(PREFIKS_PENDING) : null;
+    email && !ulaz.emailPotvrdjen ? generirajOpaqueToken(PREFIKS_PENDING) : null;
   const preglednikHash = hashirajOpaqueToken(ulaz.preglednikToken);
 
   let naslijedeniResendBroj = 0;
   let sada: Date;
   let istice: Date;
 
-  if (ulaz.email) {
-    const emailLimitHash = hashirajEmailZaAuthZastitu(ulaz.email);
-    await zakljucajAuthEmail(ulaz.email, tx);
+  if (email) {
+    const emailLimitHash = hashirajEmailZaAuthZastitu(email);
+    const emailoviZaZakljucavanje = [
+      email,
+      ...(emailoviPreglednikaPrijeLocka
+        ?? await dohvatiAktivneEmailovePreglednika(preglednikHash, tx)),
+    ];
+    // Stari i novi email se zaključavaju zajedno kako zamjena A↔B ne bi stvorila ciklus redova.
+    await kontrolneTocke.prijeZakljucavanjaEmailova?.();
+    await zakljucajAuthEmaile(emailoviZaZakljucavanje, tx);
     await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
+    const emailoviNakonLocka = await dohvatiAktivneEmailovePreglednika(
+      preglednikHash,
+      tx,
+    );
+    const zakljucaniEmailovi = new Set(
+      emailoviZaZakljucavanje.map((vrijednost) => normalizirajEmail(vrijednost)),
+    );
+    if (emailoviNakonLocka.some((vrijednost) => !zakljucaniEmailovi.has(vrijednost))) {
+      throw new ZastarjeliEmailLockoviError(emailoviNakonLocka);
+    }
     if (!(await zakljucajInicijalnuSesiju(ulaz, tx))) {
       throw new InicijalnaSesijaNevaljanaError();
     }
@@ -148,8 +206,8 @@ async function stvoriUnutarTx(
     sada = new Date();
     istice = new Date(sada.getTime() + TTL_PENDING_EMAIL_MS);
 
-    const zauzet = await pronadiIgracaPoAuthEmailu(ulaz.email, tx);
-    if (zauzet) throw new EmailZauzetError();
+    const zauzet = await pronadiIgracaPoAuthEmailu(email, tx);
+    if (zauzet) throw new EmailZauzetError(zauzet.id);
 
     const aktivni = await tx
       .select({
@@ -164,7 +222,7 @@ async function stvoriUnutarTx(
       .where(
         and(
           or(
-            eq(registracijeNaCekanju.email, ulaz.email),
+            eq(registracijeNaCekanju.email, email),
             eq(registracijeNaCekanju.emailLimitHash, emailLimitHash),
           ),
           inArray(registracijeNaCekanju.status, ['aktivna', 'opozvana']),
@@ -193,15 +251,7 @@ async function stvoriUnutarTx(
     }
 
     await opozoviAktivneAuthTokovePreglednika(ulaz.preglednikToken, tx, sada);
-    await opozoviIScrubajAktivne(
-      tx,
-      and(
-        eq(registracijeNaCekanju.email, ulaz.email),
-        eq(registracijeNaCekanju.status, 'aktivna'),
-        gt(registracijeNaCekanju.istice, sada),
-        isNull(registracijeNaCekanju.potrosenoAt),
-      ),
-    );
+    await opozoviIScrubajAktivne(tx, email, sada);
   } else {
     await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
     if (!(await zakljucajInicijalnuSesiju(ulaz, tx))) {
@@ -228,9 +278,9 @@ async function stvoriUnutarTx(
       tokenHash: hashirajOpaqueToken(token),
       preglednikHash,
       metoda: ulaz.metoda,
-      email: ulaz.email ?? null,
-      emailLimitHash: saljePotvrdu && ulaz.email
-        ? hashirajEmailZaAuthZastitu(ulaz.email)
+      email,
+      emailLimitHash: saljePotvrdu && email
+        ? hashirajEmailZaAuthZastitu(email)
         : null,
       emailPotvrdjen: ulaz.emailPotvrdjen ?? false,
       lozinkaHash: ulaz.lozinkaHash ?? null,
@@ -256,7 +306,27 @@ export async function stvoriRegistracijuNaCekanju(
   kontrolneTocke: KontrolneTockeRegistracijeNaCekanju = {},
 ) {
   if (tx) return stvoriUnutarTx(ulaz, tx, kontrolneTocke);
-  return baza.transaction((novaTx) => stvoriUnutarTx(ulaz, novaTx, kontrolneTocke));
+  const preglednikHash = hashirajOpaqueToken(ulaz.preglednikToken);
+  let emailoviPreglednika = await dohvatiAktivneEmailovePreglednika(
+    preglednikHash,
+    baza,
+  );
+  for (let pokusaj = 0; pokusaj < 5; pokusaj += 1) {
+    try {
+      return await baza.transaction((novaTx) =>
+        stvoriUnutarTx(
+          ulaz,
+          novaTx,
+          kontrolneTocke,
+          emailoviPreglednika,
+        ),
+      );
+    } catch (greska) {
+      if (!(greska instanceof ZastarjeliEmailLockoviError)) throw greska;
+      emailoviPreglednika = [...greska.emailoviPreglednika];
+    }
+  }
+  throw new InicijalnaSesijaNevaljanaError();
 }
 
 export async function dohvatiAktivnuRegistracijuPoTokenu(
@@ -276,6 +346,31 @@ export async function dohvatiAktivnuRegistracijuPoTokenu(
         isNull(registracijeNaCekanju.potrosenoAt),
       ),
     )
+    .limit(1);
+  return red ?? null;
+}
+
+export async function pronadiAktivnuRegistracijuPoEmailu(
+  email: string,
+  izvrsitelj: Izvrsitelj = baza,
+  sada = new Date(),
+) {
+  const [red] = await izvrsitelj
+    .select({
+      id: registracijeNaCekanju.id,
+      preglednikHash: registracijeNaCekanju.preglednikHash,
+      emailPotvrdjen: registracijeNaCekanju.emailPotvrdjen,
+    })
+    .from(registracijeNaCekanju)
+    .where(
+      and(
+        eq(registracijeNaCekanju.email, normalizirajEmail(email)),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, sada),
+        isNull(registracijeNaCekanju.potrosenoAt),
+      ),
+    )
+    .orderBy(registracijeNaCekanju.stvoren, registracijeNaCekanju.id)
     .limit(1);
   return red ?? null;
 }
@@ -373,6 +468,7 @@ export async function pripremiPonovnoSlanjeEmailPotvrde(opcije: {
     }
 
     await zakljucajAuthEmail(pregled.email, tx);
+    await zakljucajAuthPreglednik(opcije.preglednikToken, tx);
     const binding = await zakljucajInicijalnuSesiju(pregled, tx);
     if (!binding || binding.vrsta !== 'gost') return { stanje: 'sesija_nevaljana' };
 
@@ -438,6 +534,7 @@ export async function potvrdiEmailRegistracijeNaCekanju(opcije: {
     );
     if (!pregled || !pregled.email) return null;
     await zakljucajAuthEmail(pregled.email, tx);
+    await zakljucajAuthPreglednik(opcije.preglednikToken, tx);
 
     const pending = await zakljucajAktivnuRegistracijuPoTokenu(
       opcije.pendingToken,
@@ -531,31 +628,76 @@ export async function potrosiZakljucanuRegistracijuNaCekanju(id: string, tx: Tx)
   return red ?? null;
 }
 
-export async function opozoviRegistracijuNaCekanju(id: string, izvrsitelj: Izvrsitelj = baza) {
-  const [pending] = await izvrsitelj
+interface KontrolneTockeOpozivaRegistracije {
+  nakonPregleda?: () => void | Promise<void>;
+}
+
+async function opozoviRegistracijuNaCekanjuUTransakciji(
+  id: string,
+  tx: Tx,
+  kontrolneTocke: KontrolneTockeOpozivaRegistracije,
+) {
+  const vrijemePregleda = new Date();
+  const [pending] = await tx
     .select({
       id: registracijeNaCekanju.id,
+      preglednikHash: registracijeNaCekanju.preglednikHash,
       email: registracijeNaCekanju.email,
       ponovnoSlanjeAt: registracijeNaCekanju.ponovnoSlanjeAt,
     })
     .from(registracijeNaCekanju)
-    .where(and(eq(registracijeNaCekanju.id, id), eq(registracijeNaCekanju.status, 'aktivna')))
+    .where(
+      and(
+        eq(registracijeNaCekanju.id, id),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, vrijemePregleda),
+        isNull(registracijeNaCekanju.potrosenoAt),
+      ),
+    )
     .limit(1);
   if (!pending) return null;
-  const emailLimitHash =
-    pending.email && pending.ponovnoSlanjeAt
-      ? hashirajEmailZaAuthZastitu(pending.email)
-      : null;
-  const [red] = await izvrsitelj
+  await kontrolneTocke.nakonPregleda?.();
+  if (pending.email) await zakljucajAuthEmail(pending.email, tx);
+  await zakljucajAuthPreglednikPoHashu(pending.preglednikHash, tx);
+  const sada = new Date();
+  const [red] = await tx
     .update(registracijeNaCekanju)
     .set({
       status: 'opozvana',
       ...SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU,
-      emailLimitHash,
+      emailLimitHash:
+        pending.email && pending.ponovnoSlanjeAt
+          ? hashirajEmailZaAuthZastitu(pending.email)
+          : null,
     })
-    .where(and(eq(registracijeNaCekanju.id, pending.id), eq(registracijeNaCekanju.status, 'aktivna')))
+    .where(
+      and(
+        eq(registracijeNaCekanju.id, pending.id),
+        eq(registracijeNaCekanju.preglednikHash, pending.preglednikHash),
+        eq(registracijeNaCekanju.status, 'aktivna'),
+        gt(registracijeNaCekanju.istice, sada),
+        isNull(registracijeNaCekanju.potrosenoAt),
+      ),
+    )
     .returning();
   return red ?? null;
+}
+
+export async function opozoviRegistracijuNaCekanju(
+  id: string,
+  tx?: Tx,
+  kontrolneTocke: KontrolneTockeOpozivaRegistracije = {},
+) {
+  if (tx) {
+    return opozoviRegistracijuNaCekanjuUTransakciji(id, tx, kontrolneTocke);
+  }
+  return baza.transaction((novaTx) =>
+    opozoviRegistracijuNaCekanjuUTransakciji(
+      id,
+      novaTx,
+      kontrolneTocke,
+    ),
+  );
 }
 
 export async function oznaciIstekleRegistracijeNaCekanju(izvrsitelj: Izvrsitelj = baza): Promise<number> {

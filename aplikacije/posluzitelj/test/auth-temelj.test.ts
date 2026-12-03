@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { hash as argonHash } from '@node-rs/argon2';
 import type { FastifyInstance } from 'fastify';
 import { baza } from '../src/baza/klijent.js';
@@ -42,6 +42,7 @@ import {
 import {
   EmailZauzetError,
   KonfliktVerificiranogPendinga,
+  opozoviRegistracijuNaCekanju,
   potrosiRegistracijuNaCekanju,
   ResendCooldownError,
   ResendLimitError,
@@ -69,6 +70,14 @@ function barijera(broj: number) {
     if (stigli >= broj) pusti();
     await vrata;
   };
+}
+
+function stvoriKontrolnaVrata() {
+  let otvori!: () => void;
+  const spremnost = new Promise<void>((resolve) => {
+    otvori = resolve;
+  });
+  return { spremnost, otvori };
 }
 
 async function stvoriGostaZaBinding() {
@@ -859,6 +868,158 @@ describe('auth temelj (DB)', () => {
       .where(eq(autentikacijskiHandoff.id, handoff.red.id));
     expect(handoffOpozvan?.potrosenoAt).toBeInstanceOf(Date);
     expect(handoffOpozvan?.googleProviderSubject).toBeNull();
+  });
+
+  it('dva preglednika mogu zamijeniti aktivne emailove A↔B bez deadlocka', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gostA = await stvoriGostaZaBinding();
+    const gostB = await stvoriGostaZaBinding();
+    const preglednikA = generirajOpaqueToken(PREFIKS_PREGLEDNIK);
+    const preglednikB = generirajOpaqueToken(PREFIKS_PREGLEDNIK);
+    const emailA = normalizirajEmail(
+      `${PREFIKS_EMAILA}-swap-a-${randomUUID().slice(0, 6)}@example.com`,
+    );
+    const emailB = normalizirajEmail(
+      `${PREFIKS_EMAILA}-swap-b-${randomUUID().slice(0, 6)}@example.com`,
+    );
+    const prviA = await stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednikA,
+      metoda: 'email',
+      email: emailA,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gostA.sesijaId,
+      inicijalniIgracId: gostA.igracId,
+    });
+    const prviB = await stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednikB,
+      metoda: 'email',
+      email: emailB,
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gostB.sesijaId,
+      inicijalniIgracId: gostB.igracId,
+    });
+    cistaci.push(async () => {
+      await baza
+        .delete(registracijeNaCekanju)
+        .where(inArray(registracijeNaCekanju.id, [prviA.red.id, prviB.red.id]));
+    });
+    await baza
+      .update(registracijeNaCekanju)
+      .set({ ponovnoSlanjeAt: new Date(Date.now() - 61_000) })
+      .where(inArray(registracijeNaCekanju.id, [prviA.red.id, prviB.red.id]));
+
+    const kreni = barijera(2);
+    const ishodi = await Promise.allSettled([
+      stvoriRegistracijuNaCekanju({
+        preglednikToken: preglednikA,
+        metoda: 'email',
+        email: emailB,
+        lozinkaHash: await argonHash('lozinka456'),
+        inicijalnaSesijaVrsta: 'gost',
+        inicijalnaSesijaId: gostA.sesijaId,
+        inicijalniIgracId: gostA.igracId,
+      }, undefined, {
+        prijeZakljucavanjaEmailova: kreni,
+      }),
+      stvoriRegistracijuNaCekanju({
+        preglednikToken: preglednikB,
+        metoda: 'email',
+        email: emailA,
+        lozinkaHash: await argonHash('lozinka789'),
+        inicijalnaSesijaVrsta: 'gost',
+        inicijalnaSesijaId: gostB.sesijaId,
+        inicijalniIgracId: gostB.igracId,
+      }, undefined, {
+        prijeZakljucavanjaEmailova: kreni,
+      }),
+    ]);
+    expect(ishodi.every((ishod) => ishod.status === 'fulfilled')).toBe(true);
+    const noviA = ishodi[0].status === 'fulfilled' ? ishodi[0].value.red.id : null;
+    const noviB = ishodi[1].status === 'fulfilled' ? ishodi[1].value.red.id : null;
+    if (!noviA || !noviB) throw new Error('Zamjena pending emailova nije završila.');
+    cistaci.push(async () => {
+      await baza
+        .delete(registracijeNaCekanju)
+        .where(inArray(registracijeNaCekanju.id, [noviA, noviB]));
+    });
+
+    const aktivni = await baza
+      .select({
+        preglednikHash: registracijeNaCekanju.preglednikHash,
+        email: registracijeNaCekanju.email,
+      })
+      .from(registracijeNaCekanju)
+      .where(
+        and(
+          eq(registracijeNaCekanju.status, 'aktivna'),
+          inArray(registracijeNaCekanju.email, [emailA, emailB]),
+        ),
+      );
+    expect(aktivni).toHaveLength(2);
+    expect(new Set(aktivni.map((red) => red.email))).toEqual(new Set([emailA, emailB]));
+    expect(new Set(aktivni.map((red) => red.preglednikHash))).toEqual(
+      new Set([
+        hashirajOpaqueToken(preglednikA),
+        hashirajOpaqueToken(preglednikB),
+      ]),
+    );
+  });
+
+  it('zastarjeli SELECT opoziva ne reaktivira pending koji je istodobno potrošen', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await stvoriGostaZaBinding();
+    const preglednik = generirajOpaqueToken(PREFIKS_PREGLEDNIK);
+    const pending = await stvoriRegistracijuNaCekanju({
+      preglednikToken: preglednik,
+      metoda: 'email',
+      email: normalizirajEmail(
+        `${PREFIKS_EMAILA}-stale-revoke-${randomUUID().slice(0, 6)}@example.com`,
+      ),
+      lozinkaHash: await argonHash('lozinka123'),
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: gost.sesijaId,
+      inicijalniIgracId: gost.igracId,
+      emailPotvrdjen: true,
+    });
+    cistaci.push(async () => {
+      await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, pending.red.id));
+    });
+    const procitao = stvoriKontrolnaVrata();
+    const nastavi = stvoriKontrolnaVrata();
+    const opoziv = opozoviRegistracijuNaCekanju(
+      pending.red.id,
+      undefined,
+      {
+        nakonPregleda: async () => {
+          procitao.otvori();
+          await nastavi.spremnost;
+        },
+      },
+    );
+    await procitao.spremnost;
+    const potroseno = await potrosiRegistracijuNaCekanju({
+      token: pending.token,
+      preglednikToken: preglednik,
+    });
+    expect(potroseno?.status).toBe('potrosena');
+    nastavi.otvori();
+    expect(await opoziv).toBeNull();
+
+    const [konacni] = await baza
+      .select({
+        status: registracijeNaCekanju.status,
+        email: registracijeNaCekanju.email,
+        providerSubject: registracijeNaCekanju.providerSubject,
+      })
+      .from(registracijeNaCekanju)
+      .where(eq(registracijeNaCekanju.id, pending.red.id));
+    expect(konacni).toEqual({
+      status: 'potrosena',
+      email: null,
+      providerSubject: null,
+    });
   });
 
   it('pending timestamp se računa nakon stjecanja svih lockova', async ({ skip }) => {

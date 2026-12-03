@@ -3,6 +3,8 @@ import {
   GoogleOidcGreska,
   PUTANJA_GOOGLE_CALLBACK,
   jeGoogleCallbackPutanja,
+  jePouzdanGoogleEmail,
+  jeSvjezGoogleAuthTime,
   stvoriGoogleOidcKlijent,
 } from '../src/racuni/google-oidc.js';
 import { jeSiguranPovratniPut } from '../src/racuni/oauth-transakcije.js';
@@ -40,6 +42,25 @@ function callbackZa(
 }
 
 describe('Google OIDC transport', () => {
+  it('klasificira Gmail/Workspace i vanjski Google email bez auto-link dokaza', () => {
+    expect(jePouzdanGoogleEmail('Igrac@Gmail.com ', null)).toBe(true);
+    expect(jePouzdanGoogleEmail('igrac@googlemail.com', null)).toBe(true);
+    expect(jePouzdanGoogleEmail('igrac@Firma.Hr', 'firma.hr')).toBe(true);
+    expect(jePouzdanGoogleEmail('igrac@firma.hr', 'druga.hr')).toBe(false);
+    expect(jePouzdanGoogleEmail('igrac@vanjski.example', null)).toBe(false);
+    expect(jePouzdanGoogleEmail('bez-at-znaka', 'bez-at-znaka')).toBe(false);
+  });
+
+  it('ponovno provjerava svježinu auth_time samo unutar 10 minuta i clock skewa', () => {
+    const sada = new Date('2026-12-03T20:00:00.000Z');
+    expect(jeSvjezGoogleAuthTime(new Date(sada.getTime()), sada)).toBe(true);
+    expect(jeSvjezGoogleAuthTime(new Date(sada.getTime() - 600_000), sada)).toBe(true);
+    expect(jeSvjezGoogleAuthTime(new Date(sada.getTime() - 600_001), sada)).toBe(false);
+    expect(jeSvjezGoogleAuthTime(new Date(sada.getTime() + 30_000), sada)).toBe(true);
+    expect(jeSvjezGoogleAuthTime(new Date(sada.getTime() + 30_001), sada)).toBe(false);
+    expect(jeSvjezGoogleAuthTime(null, sada)).toBe(false);
+  });
+
   it('koristi allowlistu poznatih lokalnih povratnih ruta', () => {
     const uuid = '123e4567-e89b-42d3-a456-426614174000';
     for (const put of [

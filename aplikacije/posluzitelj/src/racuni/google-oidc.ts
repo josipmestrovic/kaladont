@@ -3,6 +3,7 @@ import * as oidc from 'openid-client';
 export const GOOGLE_ISSUER = 'https://accounts.google.com';
 export const PUTANJA_GOOGLE_CALLBACK = '/api/racuni/google/callback';
 export const TRAJANJE_GOOGLE_REAUTH_MS = 10 * 60 * 1000;
+export const TOLERANCIJA_GOOGLE_VREMENA_MS = 30 * 1000;
 
 export type GoogleNamjera = 'prijava' | 'registracija' | 'povezivanje';
 
@@ -12,6 +13,33 @@ export interface GoogleIdTokenClaims {
   emailPotvrdjen: true;
   hostedDomain: string | null;
   authTimeAt: Date | null;
+}
+
+export function jePouzdanGoogleEmail(
+  email: string,
+  hostedDomain: string | null,
+): boolean {
+  const normaliziraniEmail = email.trim().toLowerCase();
+  const at = normaliziraniEmail.lastIndexOf('@');
+  if (at <= 0 || at === normaliziraniEmail.length - 1) return false;
+  const domena = normaliziraniEmail.slice(at + 1);
+  if (domena === 'gmail.com' || domena === 'googlemail.com') return true;
+  return Boolean(
+    hostedDomain
+    && hostedDomain.trim().toLowerCase() === domena,
+  );
+}
+
+export function jeSvjezGoogleAuthTime(
+  authTimeAt: Date | null,
+  sada = new Date(),
+): authTimeAt is Date {
+  return Boolean(
+    authTimeAt
+    && !Number.isNaN(authTimeAt.getTime())
+    && authTimeAt.getTime() <= sada.getTime() + TOLERANCIJA_GOOGLE_VREMENA_MS
+    && authTimeAt.getTime() >= sada.getTime() - TRAJANJE_GOOGLE_REAUTH_MS,
+  );
 }
 
 export interface UlazGoogleAutorizacije {
@@ -156,13 +184,7 @@ export async function stvoriGoogleOidcKlijent(
           ? new Date(claims.auth_time * 1000)
           : null;
       if (ulaz.namjera === 'povezivanje') {
-        const sada = Date.now();
-        if (
-          !authTime
-          || Number.isNaN(authTime.getTime())
-          || authTime.getTime() > sada + 30_000
-          || authTime.getTime() < sada - TRAJANJE_GOOGLE_REAUTH_MS
-        ) {
+        if (!jeSvjezGoogleAuthTime(authTime)) {
           throw new GoogleOidcGreska('GOOGLE_REAUTH');
         }
       }

@@ -6,6 +6,7 @@ import { preuzmiGostovskeRangDoprinose } from '../igra/univerzalni-rang.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { stvoriDobrodoslicu, stvoriPorukuPotvrdeEmaila } from '../sanducic/okidaci.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
+import { zakljucajAuthPreglednik } from './auth-tok-preglednika.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 import {
@@ -17,6 +18,13 @@ import {
   potrosiZakljucanuRegistracijuNaCekanju,
   zakljucajAktivnuRegistracijuPoTokenu,
 } from './registracije-na-cekanju.js';
+import {
+  jeUniqueViolacijaProviderIdentiteta,
+  poveziProviderIdentitet,
+  pronadiPoIgracuIProvideru,
+  pronadiPoProviderSubject,
+  zakljucajProviderSubject,
+} from './provider-identiteti.js';
 import {
   izdajSesiju,
   jeGostSesijskiToken,
@@ -34,6 +42,7 @@ export type KodGreskeDovrsavanja =
   | 'NEVALJAN_NADIMAK'
   | 'NADIMAK_ZAUZET'
   | 'UVJETI'
+  | 'PROVIDER_ZAUZET'
   | 'KONFLIKT';
 
 export class GreskaDovrsavanjaRegistracije extends Error {
@@ -52,6 +61,8 @@ export interface UlazDovrsavanjaRegistracije {
   preglednikToken: string;
   /** Trenutačni Bearer / kaladont_sesija — mora odgovarati inicijalnom bindingu. */
   trenutniSesijskiToken: string | null;
+  /** Svi prisutni kandidati; kad je zadano, Bearer ne smije sakriti drugi cookie token. */
+  trenutniSesijskiTokeni?: readonly string[];
   nadimak: string;
   potvrdaDob16: true;
   prihvacamUvjete: true;
@@ -70,18 +81,12 @@ export interface KontrolneTockeDovrsavanjaRegistracije {
 
 /**
  * Atomski finish: čita tajne pendinga prije scrub-a, upgrade gosta + RS-20 + sesija u istoj TX.
- * Lock: email → nick → igrač FOR UPDATE → sesija FOR UPDATE → pending FOR UPDATE → update → scrub → sesija.
+ * Lock: email → provider subject → nick → browser → igrač → sesija → pending.
  */
-export async function dovrsiEmailRegistraciju(
+export async function dovrsiRegistracijuNaCekanju(
   ulaz: UlazDovrsavanjaRegistracije,
   kontrolneTocke: KontrolneTockeDovrsavanjaRegistracije = {},
 ): Promise<RezultatDovrsavanjaRegistracije> {
-  const prihvatUvjeta = {
-    potvrdaDob16: true as const,
-    uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
-    uvjetiPrihvaceniAt: new Date(),
-  };
-
   let rezultat: RezultatDovrsavanjaRegistracije | undefined;
 
   try {
@@ -91,10 +96,20 @@ export async function dovrsiEmailRegistraciju(
         ulaz.preglednikToken,
         tx,
       );
-      if (!pregled || pregled.metoda !== 'email' || !pregled.email) {
+      if (
+        !pregled
+        || !pregled.email
+        || (pregled.metoda !== 'email' && pregled.metoda !== 'google')
+      ) {
         throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
       }
       await zakljucajAuthEmail(pregled.email, tx);
+      if (pregled.metoda === 'google') {
+        if (!pregled.providerSubject) {
+          throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
+        }
+        await zakljucajProviderSubject('google', pregled.providerSubject, tx);
+      }
 
       const pregledNakonLocka = await dohvatiAktivnuRegistracijuPoTokenu(
         ulaz.pendingToken,
@@ -103,8 +118,9 @@ export async function dovrsiEmailRegistraciju(
       );
       if (
         !pregledNakonLocka
-        || pregledNakonLocka.metoda !== 'email'
+        || pregledNakonLocka.metoda !== pregled.metoda
         || pregledNakonLocka.email !== pregled.email
+        || pregledNakonLocka.providerSubject !== pregled.providerSubject
       ) {
         throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
       }
@@ -114,6 +130,7 @@ export async function dovrsiEmailRegistraciju(
       }
 
       await zatraziNadimak(ulaz.nadimak, tx);
+      await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
 
       const binding = await zakljucajInicijalnuSesiju(pregledNakonLocka, tx, {
         prijeZakljucavanjaSesije: kontrolneTocke.prijeZakljucavanjaSesije,
@@ -126,7 +143,11 @@ export async function dovrsiEmailRegistraciju(
         );
       }
 
-      osmijeriTrenutniIdentitet(ulaz.trenutniSesijskiToken, binding);
+      osmijeriTrenutniIdentitet(
+        ulaz.trenutniSesijskiTokeni
+          ?? (ulaz.trenutniSesijskiToken ? [ulaz.trenutniSesijskiToken] : []),
+        binding,
+      );
 
       const pending = await zakljucajAktivnuRegistracijuPoTokenu(
         ulaz.pendingToken,
@@ -135,9 +156,10 @@ export async function dovrsiEmailRegistraciju(
       );
       if (
         !pending
-        || pending.metoda !== 'email'
+        || pending.metoda !== pregled.metoda
         || pending.id !== pregledNakonLocka.id
         || pending.email !== pregled.email
+        || pending.providerSubject !== pregled.providerSubject
         || pending.inicijalnaSesijaId !== binding.sesijaId
         || pending.inicijalniIgracId !== binding.igracId
       ) {
@@ -146,12 +168,37 @@ export async function dovrsiEmailRegistraciju(
       if (!pending.emailPotvrdjen) {
         throw new GreskaDovrsavanjaRegistracije('PENDING_NIJE_POTVRDJEN', 'Prvo potvrdi email adresu.', 400);
       }
-      if (!pending.email || !pending.lozinkaHash) {
+      if (
+        !pending.email
+        || (pending.metoda === 'email'
+          && (!pending.lozinkaHash || pending.providerSubject))
+        || (pending.metoda === 'google'
+          && (!pending.providerSubject || pending.lozinkaHash))
+      ) {
         throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
       }
 
       const email = pending.email;
       const lozinkaHash = pending.lozinkaHash;
+      const providerSubject = pending.providerSubject;
+      if (pending.metoda === 'google' && providerSubject) {
+        const providerPostoji =
+          await pronadiPoProviderSubject('google', providerSubject, tx);
+        const igracVecPovezan =
+          await pronadiPoIgracuIProvideru(binding.igracId, 'google', tx);
+        if (providerPostoji || igracVecPovezan) {
+          throw new GreskaDovrsavanjaRegistracije(
+            'PROVIDER_ZAUZET',
+            'Google račun nije moguće povezati s ovom registracijom.',
+            409,
+          );
+        }
+      }
+      const prihvatUvjeta = {
+        potvrdaDob16: true as const,
+        uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
+        uvjetiPrihvaceniAt: new Date(),
+      };
 
       const [azurirani] = await tx
         .update(igraci)
@@ -180,6 +227,17 @@ export async function dovrsiEmailRegistraciju(
       }
 
       await preuzmiGostovskeRangDoprinose(tx, binding.igracId);
+      if (pending.metoda === 'google') {
+        if (!providerSubject) {
+          throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
+        }
+        await poveziProviderIdentitet(
+          binding.igracId,
+          'google',
+          providerSubject,
+          tx,
+        );
+      }
 
       const potroseno = await potrosiZakljucanuRegistracijuNaCekanju(pending.id, tx);
       if (!potroseno) {
@@ -197,6 +255,13 @@ export async function dovrsiEmailRegistraciju(
     if (greska instanceof GreskaDovrsavanjaRegistracije) throw greska;
     if (jeUniqueViolacijaNadimka(greska)) {
       throw new GreskaDovrsavanjaRegistracije('NADIMAK_ZAUZET', 'Ovaj nadimak je već zauzet.', 409);
+    }
+    if (jeUniqueViolacijaProviderIdentiteta(greska)) {
+      throw new GreskaDovrsavanjaRegistracije(
+        'PROVIDER_ZAUZET',
+        'Google račun nije moguće povezati s ovom registracijom.',
+        409,
+      );
     }
     throw greska;
   }
@@ -220,38 +285,46 @@ export async function dovrsiEmailRegistraciju(
   return rezultat;
 }
 
+export async function dovrsiEmailRegistraciju(
+  ulaz: UlazDovrsavanjaRegistracije,
+  kontrolneTocke: KontrolneTockeDovrsavanjaRegistracije = {},
+): Promise<RezultatDovrsavanjaRegistracije> {
+  return dovrsiRegistracijuNaCekanju(ulaz, kontrolneTocke);
+}
+
 function osmijeriTrenutniIdentitet(
-  trenutniSesijskiToken: string | null,
+  trenutniSesijskiTokeni: readonly string[],
   binding: { sesijaId: string; igracId: string; tokenHash: string },
 ): void {
-  if (!trenutniSesijskiToken) {
+  if (trenutniSesijskiTokeni.length === 0) {
     throw new GreskaDovrsavanjaRegistracije(
       'IDENTITET_NEODGOVARA',
       'Dovršavanje zahtijeva istu gostujuću sesiju kojom je registracija započeta.',
       409,
     );
   }
-  if (!jeSesijskiToken(trenutniSesijskiToken)) {
-    throw new GreskaDovrsavanjaRegistracije(
-      'IDENTITET_NEODGOVARA',
-      'Dovršavanje zahtijeva istu gostujuću sesiju kojom je registracija započeta.',
-      409,
-    );
-  }
-  if (!jeGostSesijskiToken(trenutniSesijskiToken)) {
-    // Registrirani / drugi račun — ne prepisuj aktivnu sesiju.
-    throw new GreskaDovrsavanjaRegistracije(
-      'IDENTITET_NEODGOVARA',
-      'Odjavi se s drugog računa prije dovršetka registracije.',
-      409,
-    );
-  }
-  if (!podudaraSeHashSesijskogTokena(trenutniSesijskiToken, binding.tokenHash)) {
-    throw new GreskaDovrsavanjaRegistracije(
-      'IDENTITET_NEODGOVARA',
-      'Trenutačna sesija ne odgovara registraciji na čekanju.',
-      409,
-    );
+  for (const token of trenutniSesijskiTokeni) {
+    if (!jeSesijskiToken(token)) {
+      throw new GreskaDovrsavanjaRegistracije(
+        'IDENTITET_NEODGOVARA',
+        'Dovršavanje zahtijeva istu gostujuću sesiju kojom je registracija započeta.',
+        409,
+      );
+    }
+    if (!jeGostSesijskiToken(token)) {
+      throw new GreskaDovrsavanjaRegistracije(
+        'IDENTITET_NEODGOVARA',
+        'Odjavi se s drugog računa prije dovršetka registracije.',
+        409,
+      );
+    }
+    if (!podudaraSeHashSesijskogTokena(token, binding.tokenHash)) {
+      throw new GreskaDovrsavanjaRegistracije(
+        'IDENTITET_NEODGOVARA',
+        'Trenutačna sesija ne odgovara registraciji na čekanju.',
+        409,
+      );
+    }
   }
 }
 

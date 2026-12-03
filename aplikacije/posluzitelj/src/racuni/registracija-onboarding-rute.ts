@@ -16,8 +16,6 @@ import {
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { igraci } from '../baza/shema.js';
-import { porukaPotvrdeEmaila, pokusajPoslatiEmail } from '../email.js';
-import { konfiguracija } from '../konfiguracija.js';
 import { COOLDOWN_PENDING_RESEND_MS, MAKS_PENDING_RESEND_BROJ } from './auth-ishodi.js';
 import {
   dohvatiSesijuZahtjeva,
@@ -37,7 +35,7 @@ import {
 } from './kolacici.js';
 import {
   GreskaDovrsavanjaRegistracije,
-  dovrsiEmailRegistraciju,
+  dovrsiRegistracijuNaCekanju,
 } from './registracija-dovrsi.js';
 import {
   EmailZauzetError,
@@ -54,6 +52,7 @@ import {
 } from './registracije-na-cekanju.js';
 import { jeGostSesijskiToken, jeSesijskiToken } from './sesije.js';
 import type { OpcijeAuthRateLimita } from './rute.js';
+import { posaljiPotvrduRegistracijeNaCekanju } from './registracija-potvrda-emaila.js';
 
 const ShemaPocetka = z.object({
   email: z.string().email(),
@@ -84,10 +83,6 @@ function onboardingOmogucen(): boolean {
   return process.env.EMAIL_ONBOARDING_OMOGUCEN === 'true';
 }
 
-function javnaPoveznica(putanja: string): string {
-  return new URL(putanja, konfiguracija.JAVNA_ADRESA).toString();
-}
-
 function zaglavljaBezSpremanja(odgovor: import('fastify').FastifyReply): void {
   odgovor.header('Cache-Control', 'no-store');
   odgovor.header('Referrer-Policy', 'no-referrer');
@@ -97,16 +92,6 @@ function imaRegistriranuSesijuUZahtjevu(zahtjev: FastifyRequest): boolean {
   return dohvatiSveSesijskeTokene(zahtjev).some(
     (token) => jeSesijskiToken(token) && !jeGostSesijskiToken(token),
   );
-}
-
-async function posaljiPotvrduPending(
-  app: FastifyInstance,
-  email: string,
-  potvrdaEmailToken: string,
-): Promise<void> {
-  const poveznica = javnaPoveznica(`/potvrda-registracije?token=${encodeURIComponent(potvrdaEmailToken)}`);
-  // Kontekst bez email adrese / tokena — logovi ne smiju nositi tajne.
-  await pokusajPoslatiEmail(app.log, email, porukaPotvrdeEmaila(poveznica), 'pending-potvrda');
 }
 
 function odgovorResendCooldown(
@@ -268,7 +253,11 @@ export async function registrirajOnboardingRegistracijeRute(
       postaviPendingKolacic(odgovor, stvoreno.token);
 
       if (stvoreno.potvrdaEmailToken) {
-        await posaljiPotvrduPending(app, normaliziraniEmail, stvoreno.potvrdaEmailToken);
+        await posaljiPotvrduRegistracijeNaCekanju(
+          app,
+          normaliziraniEmail,
+          stvoreno.potvrdaEmailToken,
+        );
       }
 
       return {
@@ -376,7 +365,7 @@ export async function registrirajOnboardingRegistracijeRute(
         return odgovor.code(400).send({ ok: false, greska: 'Ponovno slanje nije moguće.' });
       }
 
-      await posaljiPotvrduPending(
+      await posaljiPotvrduRegistracijeNaCekanju(
         app,
         pripremljeno.email,
         pripremljeno.potvrdaEmailToken,
@@ -415,10 +404,11 @@ export async function registrirajOnboardingRegistracijeRute(
       const trenutniSesijskiToken = dohvatiSiroviSesijskiToken(zahtjev);
 
       try {
-        const rezultat = await dovrsiEmailRegistraciju({
+        const rezultat = await dovrsiRegistracijuNaCekanju({
           pendingToken,
           preglednikToken,
           trenutniSesijskiToken,
+          trenutniSesijskiTokeni: dohvatiSveSesijskeTokene(zahtjev),
           nadimak: parsed.data.nadimak,
           potvrdaDob16: true,
           prihvacamUvjete: true,

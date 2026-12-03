@@ -1,8 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { baza } from '../baza/klijent.js';
-import { autentikacijskiHandoff, igraci } from '../baza/shema.js';
 import { jeDopustenOrigin, type Okruzenje } from '../sigurnost/origin.js';
 import {
   dohvatiSveSesijskeTokene,
@@ -10,18 +8,22 @@ import {
   razrijesiSveSesijeZahtjeva,
 } from './autentikacija.js';
 import {
-  potrosiZakljucaniAuthHandoff,
   stvoriAuthHandoff,
-  zakljucajAuthHandoffPoTokenu,
 } from './auth-handoff.js';
-import type { AuthIshodTip } from './auth-ishodi.js';
 import { zakljucajAuthPreglednik } from './auth-tok-preglednika.js';
+import {
+  dovrsiGoogleHandoff,
+  GreskaGoogleHandoffa,
+  obradiGoogleCallback,
+} from './google-auth.js';
 import {
   dohvatiHandoffToken,
   dohvatiPreglednikToken,
   obrisiHandoffKolacic,
+  obrisiPendingKolacic,
   osigurajPreglednikToken,
   postaviHandoffKolacic,
+  postaviPendingKolacic,
   postaviPreglednikKolacic,
   postaviSesijskiKolacic,
 } from './kolacici.js';
@@ -33,17 +35,7 @@ import {
 } from './oauth-transakcije.js';
 import {
   zakljucajInicijalnuSesiju,
-  zakljucajInicijalnuSesijuIIgrace,
 } from './inicijalna-sesija.js';
-import {
-  pronadiPoIgracuIProvideru,
-  pronadiPoProviderSubject,
-  zakljucajProviderSubject,
-} from './provider-identiteti.js';
-import {
-  izdajSesiju,
-  podudaraSeHashSesijskogTokena,
-} from './sesije.js';
 import {
   GoogleOidcGreska,
   izgradiGoogleCallbackUrl,
@@ -51,7 +43,7 @@ import {
   type GoogleNamjera,
 } from './google-oidc.js';
 import type { OpcijeAuthRateLimita } from './rute.js';
-import { hashirajOpaqueToken } from './opaque-tokeni.js';
+import { posaljiPotvrduRegistracijeNaCekanju } from './registracija-potvrda-emaila.js';
 
 const ShemaPocetka = z.object({
   namjera: z.enum(['prijava', 'registracija', 'povezivanje']),
@@ -74,7 +66,7 @@ const ShemaCallbacka = z
   });
 
 const ShemaHandoffa = z.object({
-  lozinka: z.string().min(1).optional(),
+  lozinka: z.string().min(1).max(1024).optional(),
 });
 
 export interface OpcijeGoogleRute {
@@ -84,6 +76,7 @@ export interface OpcijeGoogleRute {
   okruzenje: Okruzenje;
   authRateLimit: OpcijeAuthRateLimita;
   dohvatiOidcKlijent: () => Promise<GoogleOidcKlijent>;
+  naSesijaOpozvana?: (sesijaId: string) => void | Promise<void>;
 }
 
 function jeIstiOrigin(zahtjev: FastifyRequest, opcije: OpcijeGoogleRute): boolean {
@@ -135,26 +128,6 @@ async function stvoriFailureHandoff(
     );
     return { token: handoff.token, povratniPut: oauth.povratniPut };
   });
-}
-
-async function aktivanIgracZaHandoff(
-  igracId: string,
-  tx: Parameters<Parameters<typeof baza.transaction>[0]>[0],
-) {
-  const [igrac] = await tx
-    .select({ id: igraci.id, vrsta: igraci.vrsta, upravljac: igraci.upravljac, obrisanAt: igraci.obrisanAt })
-    .from(igraci)
-    .where(eq(igraci.id, igracId))
-    .limit(1);
-  if (
-    !igrac
-    || igrac.obrisanAt
-    || igrac.upravljac !== 'covjek'
-    || (igrac.vrsta !== 'registriran' && igrac.vrsta !== 'admin')
-  ) {
-    return null;
-  }
-  return igrac;
 }
 
 export async function registrirajGoogleRute(
@@ -271,7 +244,10 @@ export async function registrirajGoogleRute(
       const preglednikToken = dohvatiPreglednikToken(zahtjev);
       odgovor.header('Cache-Control', 'no-store');
       odgovor.header('Referrer-Policy', 'no-referrer');
-      if (!opcije.omogucen || !parsed.success || !preglednikToken) {
+      if (!opcije.omogucen) {
+        return odgovor.code(404).send({ ok: false, greska: 'Nije pronađeno.' });
+      }
+      if (!parsed.success || !preglednikToken) {
         return preusmjeriNaPovrat(odgovor, '/', true);
       }
 
@@ -285,6 +261,7 @@ export async function registrirajGoogleRute(
       if (!code) {
         const neuspjeh = await stvoriFailureHandoff(oauth, preglednikToken);
         if (neuspjeh) postaviHandoffKolacic(odgovor, neuspjeh.token);
+        if (neuspjeh) obrisiPendingKolacic(odgovor);
         return preusmjeriNaPovrat(odgovor, neuspjeh?.povratniPut ?? oauth.povratniPut, true);
       }
 
@@ -305,6 +282,7 @@ export async function registrirajGoogleRute(
       } catch (greska) {
         const neuspjeh = await stvoriFailureHandoff(oauth, preglednikToken);
         if (neuspjeh) postaviHandoffKolacic(odgovor, neuspjeh.token);
+        if (neuspjeh) obrisiPendingKolacic(odgovor);
         zahtjev.log.warn(
           { kod: greska instanceof GoogleOidcGreska ? greska.kod : 'GOOGLE_NEPOZNATO' },
           'Google OIDC callback nije potvrđen',
@@ -312,91 +290,39 @@ export async function registrirajGoogleRute(
         return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
       }
 
-      const ishod = await baza.transaction(async (tx) => {
-        await zakljucajProviderSubject('google', claims.providerSubject, tx);
-        await zakljucajAuthPreglednik(preglednikToken, tx);
-        const providerIdentitet = await pronadiPoProviderSubject(
-          'google',
-          claims.providerSubject,
-          tx,
-        );
-        const dodatniIgrac = providerIdentitet ? [providerIdentitet.igracId] : [];
-        const binding = await zakljucajInicijalnuSesijuIIgrace(oauth, tx, dodatniIgrac);
-        if (!binding) return null;
-
-        if (!(await zakljucajPreuzetuOAuthTransakciju(oauth, preglednikToken, tx))) {
-          return null;
-        }
-        const sada = new Date();
-
-        const namjera = oauth.namjera as GoogleNamjera;
-        let tipIshoda: AuthIshodTip = 'istekao_ili_neuspjesan';
-        let referencaId = binding.igracId;
-
-        if (namjera === 'povezivanje') {
-          if (
-            providerIdentitet
-            && providerIdentitet.igracId !== binding.igracId
-          ) {
-            tipIshoda = 'istekao_ili_neuspjesan';
-          } else {
-            const postojeciGoogle = await pronadiPoIgracuIProvideru(binding.igracId, 'google', tx);
-            if (!postojeciGoogle || postojeciGoogle.providerSubject === claims.providerSubject) {
-              tipIshoda = 'potrebno_povezivanje';
-              referencaId = binding.igracId;
-            }
-          }
-        } else if (providerIdentitet) {
-          const cilj = await tx
-            .select({ id: igraci.id, vrsta: igraci.vrsta, upravljac: igraci.upravljac, obrisanAt: igraci.obrisanAt })
-            .from(igraci)
-            .where(eq(igraci.id, providerIdentitet.igracId))
-            .limit(1);
-          const igrac = cilj[0];
-          if (
-            igrac
-            && !igrac.obrisanAt
-            && igrac.upravljac === 'covjek'
-            && (igrac.vrsta === 'registriran' || igrac.vrsta === 'admin')
-          ) {
-            tipIshoda = 'prijavljen';
-            referencaId = igrac.id;
-          }
-        }
-
-        const handoff = await stvoriAuthHandoff(
-          {
-            preglednikToken,
-            tipIshoda,
-            referencaVrsta: 'igrac',
-            referencaId,
-            inicijalnaSesija: binding,
-            googleLink:
-              tipIshoda === 'potrebno_povezivanje'
-                && claims.authTimeAt
-                ? {
-                    providerSubject: claims.providerSubject,
-                    email: claims.email,
-                    authTimeAt: claims.authTimeAt,
-                  }
-                : null,
-          },
-          tx,
-          sada,
-        );
-        return { token: handoff.token, povratniPut: oauth.povratniPut };
+      const ishod = await obradiGoogleCallback({
+        oauth,
+        preglednikToken,
+        claims,
+        novaRegistracijaOmogucena: opcije.novaRegistracijaOmogucena,
       });
-
       if (!ishod) return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
-      postaviHandoffKolacic(odgovor, ishod.token);
-      return preusmjeriNaPovrat(odgovor, ishod.povratniPut);
+
+      postaviHandoffKolacic(odgovor, ishod.handoffToken);
+      if (ishod.pendingToken) {
+        postaviPendingKolacic(odgovor, ishod.pendingToken);
+      } else {
+        obrisiPendingKolacic(odgovor);
+      }
+      if (ishod.emailZaPotvrdu && ishod.potvrdaEmailToken) {
+        await posaljiPotvrduRegistracijeNaCekanju(
+          app,
+          ishod.emailZaPotvrdu,
+          ishod.potvrdaEmailToken,
+        );
+      }
+      return preusmjeriNaPovrat(
+        odgovor,
+        oauth.povratniPut,
+        ishod.tip === 'istekao_ili_neuspjesan',
+      );
     },
   );
 
   app.post(
     '/racuni/auth/handoff',
     {
-      preHandler: zahtijevajIstiOrigin,
+      preHandler: [zahtijevajGoogleFlag, zahtijevajIstiOrigin],
       ...(opcije.authRateLimit.omogucen ? { config: { rateLimit: ogranicenje } } : {}),
     },
     async (zahtjev, odgovor) => {
@@ -412,87 +338,44 @@ export async function registrirajGoogleRute(
         return odgovor.code(400).send({ ok: false, greska: 'Handoff više nije valjan.' });
       }
 
-      const pregled = await baza
-        .select()
-        .from(autentikacijskiHandoff)
-        .where(
-          and(
-            eq(autentikacijskiHandoff.tokenHash, hashirajOpaqueToken(handoffToken)),
-            eq(autentikacijskiHandoff.preglednikHash, hashirajOpaqueToken(preglednikToken)),
-            gt(autentikacijskiHandoff.istice, new Date()),
-            isNull(autentikacijskiHandoff.potrosenoAt),
-          ),
-        )
-        .limit(1);
-      const handoff = pregled[0];
-      if (!handoff) {
-        obrisiHandoffKolacic(odgovor);
-        return odgovor.code(400).send({ ok: false, greska: 'Handoff više nije valjan.' });
-      }
-      if (
-        !handoff.inicijalnaSesijaVrsta
-        || !handoff.inicijalnaSesijaId
-        || !handoff.inicijalniIgracId
-      ) {
-        obrisiHandoffKolacic(odgovor);
-        return odgovor.code(400).send({ ok: false, greska: 'Handoff nije vezan uz valjanu sesiju.' });
-      }
-      const snimakHandoffa = {
-        inicijalnaSesijaVrsta: handoff.inicijalnaSesijaVrsta,
-        inicijalnaSesijaId: handoff.inicijalnaSesijaId,
-        inicijalniIgracId: handoff.inicijalniIgracId,
-      };
-
-      const rezultat = await baza.transaction(async (tx) => {
-        await zakljucajAuthPreglednik(preglednikToken, tx);
-        const dodatniIgrac =
-          handoff.tipIshoda === 'prijavljen' && handoff.referencaId
-            ? [handoff.referencaId]
-            : [];
-        const binding = await zakljucajInicijalnuSesijuIIgrace(snimakHandoffa, tx, dodatniIgrac);
-        if (!binding) return null;
-
-        const trenutniTokeni = dohvatiSveSesijskeTokene(zahtjev);
-        if (
-          trenutniTokeni.length === 0
-          || trenutniTokeni.some((token) => !podudaraSeHashSesijskogTokena(token, binding.tokenHash))
-        ) {
-          return null;
-        }
-
-        const sada = new Date();
-        const zakljucani = await zakljucajAuthHandoffPoTokenu(
+      let rezultat: Awaited<ReturnType<typeof dovrsiGoogleHandoff>>;
+      try {
+        rezultat = await dovrsiGoogleHandoff({
           handoffToken,
           preglednikToken,
-          tx,
-          sada,
-        );
-        if (!zakljucani || zakljucani.id !== handoff.id) return null;
-
-        if (handoff.tipIshoda === 'prijavljen') {
-          const cilj = await aktivanIgracZaHandoff(handoff.referencaId, tx);
-          if (!cilj) return null;
-          const potroseno = await potrosiZakljucaniAuthHandoff(handoff.id, tx, sada);
-          if (!potroseno) return null;
-          const sesija = await izdajSesiju(cilj.id, {
-            tx,
-            opozoviSesijuId: binding.igracId === cilj.id ? binding.sesijaId : undefined,
+          trenutniSesijskiTokeni: dohvatiSveSesijskeTokene(zahtjev),
+          lozinka: parsed.data.lozinka,
+        });
+      } catch (greska) {
+        if (greska instanceof GreskaGoogleHandoffa) {
+          if (
+            greska.kod !== 'LOZINKA_POTREBNA'
+            && greska.kod !== 'LOZINKA_NEISPRAVNA'
+          ) {
+            obrisiHandoffKolacic(odgovor);
+          }
+          return odgovor.code(greska.httpStatus).send({
+            ok: false,
+            kod: greska.kod,
+            greska: greska.message,
           });
-          return { tip: handoff.tipIshoda, sesija };
         }
-
-        const potroseno = await potrosiZakljucaniAuthHandoff(handoff.id, tx, sada);
-        if (!potroseno) return null;
-        return { tip: handoff.tipIshoda, sesija: null };
-      });
+        throw greska;
+      }
 
       obrisiHandoffKolacic(odgovor);
-      if (!rezultat) {
-        return odgovor.code(409).send({
-          ok: false,
-          kod: 'HANDOFF_NIJE_VALJAN',
-          greska: 'Auth završetak više nije valjan. Pokreni postupak ponovno.',
-        });
+      if (rezultat.opozvanaSesijaId) {
+        try {
+          await opcije.naSesijaOpozvana?.(rezultat.opozvanaSesijaId);
+        } catch {
+          zahtjev.log.error(
+            {
+              kod: 'GOOGLE_SESSION_SOCKET_OPPOZIV',
+              sesijaId: rezultat.opozvanaSesijaId,
+            },
+            'Google auth je uspješan, ali opoziv stare Socket.IO sesije nije uspio',
+          );
+        }
       }
       if (rezultat.sesija) {
         postaviSesijskiKolacic(odgovor, rezultat.sesija.token);
