@@ -348,6 +348,24 @@
     .header-sadrzaj {
       max-width: 980px;
     }
+
+    /* Isti horizontalni okvir kao landing (.landing padding 16px + izbornik 980px). */
+    .header--naslovnica {
+      padding-inline: 16px;
+      box-sizing: border-box;
+    }
+
+    .header--naslovnica .header-sadrzaj {
+      width: min(100%, 980px);
+      max-width: 100%;
+      margin-inline: auto;
+      padding-inline: 0;
+    }
+
+    .header--naslovnica .logo-naslovnica {
+      align-items: baseline;
+      min-height: 0;
+    }
   }
 
   .header-ikona {

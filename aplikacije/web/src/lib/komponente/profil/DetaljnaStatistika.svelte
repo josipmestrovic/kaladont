@@ -78,7 +78,8 @@
     list-style: none;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0;
+    column-gap: 0;
+    row-gap: 0;
   }
   li {
     display: flex;
@@ -87,9 +88,27 @@
     gap: 12px;
     padding: 10px 0;
     border-bottom: 1px solid var(--boja-obrub);
+    min-width: 0;
   }
-  li span { color: var(--boja-tekst-sekundarni); font-size: var(--tekst-mali); }
-  li strong { font-variant-numeric: tabular-nums; }
+  li span {
+    min-width: 0;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-mali);
+  }
+  li strong {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (min-width: 1000px) {
+    ul {
+      column-gap: 24px;
+    }
+
+    li strong {
+      text-align: right;
+    }
+  }
 
   @media (max-width: 999px) {
     ul { grid-template-columns: 1fr; }
