@@ -226,7 +226,8 @@ test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', asy
     await expect(stranica.getByTestId('mobilni-fokus5plus').locator('.timer-crta')).toHaveCount(
       1,
     );
-    await expect(posalji).toBeDisabled();
+    await expect(posalji).toHaveCount(0);
+    await expect(unos).toHaveAttribute('aria-label', 'Čekaš red');
 
     // Izlaz iz fokusa (usable ≥ 520) — isti DOM input; ne očekujemo auto-blur
     await postaviVv(stranica, 640);
