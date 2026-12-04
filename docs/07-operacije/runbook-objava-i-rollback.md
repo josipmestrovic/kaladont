@@ -25,6 +25,7 @@ Postupci za svakodnevne objave. Release identitet, statusi i checkliste opisani 
    - ciljano provjeri svako područje koje je promjena dirala;
    - za email promjenu potvrdi stvarnu isporuku na testnim adresama i različitim uređajima;
    - za baznu promjenu pregledaj migracijski korak i potvrdi da stara aplikacija može raditi nad novom shemom barem jedan ciklus.
+   - za Google/email auth promjene izvedi [posebnu C06 staging matricu](auth-google-rollout.md); ova kontrola uključuje stvarni provider, sva tri tipa računa, parallelne kartice, password recovery i self-delete.
 5. **Zabilježi staging rezultat** kao `staging-provjereno` ili `odbačeno`. Ne promoviraj i ne dijeli closed testerima poznatu grešku uz obećanje da će se popraviti poslije.
 6. **Za closed test release** pošalji testerima samo staging link, kratku napomenu što se testira i način prijave greške. Popis testera i privatni kontakt podaci ne ulaze u git.
 7. **Odaberi vrijeme slabog prometa.** Workflow ne blokira aktivne partije; zamjena procesa može ih prekinuti.

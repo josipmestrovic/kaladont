@@ -48,6 +48,33 @@ Google callback za nepoznati subject stvara samo `registracije_na_cekanju` (Gmai
 
 `povratniPut` je dopušten samo ako odgovara eksplicitnoj allowlisti poznatih SvelteKit odredišta; lokalni `/...` path nije dovoljan sam za sebe. Apsolutni URL-ovi, `//`, backslash, kontrolni znakovi, path traversal i encoded separator varijante vraćaju `400`.
 
+## Računi — postavke i životni ciklus (C06)
+
+Privatni `GET /api/profil` uz postojeća profilna polja vraća samo capabilityje:
+
+```json
+{
+  "autentikacija": {
+    "imaLozinku": true,
+    "googlePovezan": false,
+    "nedavnaGoogleProvjera": false
+  }
+}
+```
+
+DTO ne vraća password hash, Google subject, provider tokene, handoff tokene, session token ni Google `auth_time`.
+
+| Ruta | Uloga i dokaz |
+| --- | --- |
+| `PUT /api/profil/lozinka` | Promjena lokalne lozinke traži trenutnu lozinku; prvo dodavanje lokalne lozinke Google-only računu traži recent Google reauth; čuva trenutnu sesiju i opoziva druge |
+| `PUT /api/profil/email` | Novi email + password ili recent Google proof; upisuje pending potvrdu, revalidira konflikte i ne mijenja provider subject |
+| `DELETE /api/profil/racun` | Tijelo `{ potvrdi: true }` + isti sigurnosni dokaz; atomski uklanja auth zapise/sesije i soft-briše račun |
+| `POST /api/racuni/sesija/opozovi-zastarjelu` | Idempotentni opoziv samo točnog Bearer session tokena; nikad ne postavlja ni briše HttpOnly cookie |
+
+Za new linking lokalnog računa handoff može vratiti `401 LOZINKA_POTREBNA`, nakon čega isti browser-bound handoff smije pokušati završetak s trenutnom lozinkom. Ponovna provjera već povezanog istog Google subjecta koristi recent `auth_time` bez nove lokalne lozinke. Pogrešan token, zastarjeli session, provider conflict, izmijenjeni reset snapshot i soft-delete račun završavaju kontroliranom 401/409 greškom bez provider upisa ili mutacije identiteta.
+
+Uspješan reset lozinke i self-delete brišu sve sesije. Promjena emaila tek nakon potvrde povećava reset verziju. Google-only reset se generira samo za aktivan, neobrisan čovjekov račun s potvrđenim emailom; legacy password račun zadržava postojeći recovery tok.
+
 ## Računi — nadimak
 
 - `GET /api/racuni/nadimak-dostupnost?nadimak=...`: validacija formata (3–12, dopušteni znakovi), rate limit (auth prozor kad je uključen), `Cache-Control: no-store`. Odgovor `200 { ok, dostupno: true }` ili `400/409` s `kod: NEVALJAN_NADIMAK | NADIMAK_ZAUZET` (bez ID-a/emaila/vrste vlasnika). Autenticirani registrirani/admin isključuje vlastiti ID. Dostupnost nije rezervacija.

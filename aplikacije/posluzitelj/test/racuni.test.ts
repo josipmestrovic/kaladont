@@ -800,6 +800,9 @@ describe('postavke i životni ciklus računa', () => {
         email: null,
         emailNaCekanju: null,
         lozinkaHash: null,
+        avatarConfig: null,
+        potvrdaDob16: false,
+        uvjetiVerzija: null,
       });
       expect(
         (await fetch(`${adresa}/api/profil`, {
