@@ -4,11 +4,16 @@ import { ADRESA_POSLUZITELJA } from './konfiguracija.js';
 import {
   dohvatiAuthToken,
   jeAuthPrijelazAktivan,
+  jeAuthKljucPohrane,
   osigurajAuthToken,
   pricekajZavrsetakAuthPrijelaza,
   prijediNaGostujucuSesiju,
 } from './identitet.js';
-import { smijeOporavitiSocketSesiju } from './socket-auth.js';
+import {
+  pripremiSocketAutorizaciju,
+  smijeOporavitiSocketSesiju,
+  type AutorizacijaSocketa,
+} from './socket-auth.js';
 export { dohvatiStanjeVeze } from './stanje-veze.svelte.js';
 export { oznaciPartijuDostupnom } from './stanje-veze.svelte.js';
 export type { StanjeSocketVeze, StanjeVeze } from './stanje-veze.svelte.js';
@@ -22,7 +27,12 @@ export type KaladontSocket = Socket<DogadajiPosluziteljKlijent, DogadajiKlijentP
 let socket: KaladontSocket | null = null;
 let slusateljiPostavljeni = false;
 let oporavakSesijeUTijeku = false;
-let authVeze: { token: string; authGeneracija: string } | null = null;
+let authVeze: AutorizacijaSocketa | null = null;
+let revizijaSocketAutorizacije = 0;
+let socketPovezivanjeUTijeku: Promise<AutorizacijaSocketa | null> | null = null;
+let storageSlusateljPostavljen = false;
+let promjenaAuthaZahtijevaReload = false;
+let tokenPriStvaranjuSocketa = '';
 
 function kodIzGreske(greska: Error & { data?: { kod?: string } }): string | null {
   return greska.data?.kod ?? (greska.message.includes('sesija') || greska.message.includes('istekao') ? 'SESIJA_ISTEKLA' : null);
@@ -32,13 +42,6 @@ function authGeneracijaIzGreske(
   greska: Error & { data?: { authGeneracija?: string } },
 ): string | undefined {
   return greska.data?.authGeneracija;
-}
-
-function stvoriAuthVeze(token: string): { token: string; authGeneracija: string } {
-  return {
-    token,
-    authGeneracija: crypto.randomUUID(),
-  };
 }
 
 async function pokreniOporavakNakonIstekaSesije(
@@ -144,7 +147,12 @@ function postaviSlusatelje(aktivniSocket: KaladontSocket): void {
   });
   aktivniSocket.on('disconnect', (razlog) => {
     if (razlog === 'io client disconnect') {
-      postaviStanjeVeze('rucno_iskljuceno');
+      if (
+        stanjeVeze.stanje !== 'druga_kartica'
+        || stanjeVeze.kod !== 'AUTH_IDENTITET_PROMIJENJEN'
+      ) {
+        postaviStanjeVeze('rucno_iskljuceno');
+      }
     } else if (stanjeVeze.stanje !== 'sesija_istekla' && stanjeVeze.stanje !== 'druga_kartica') {
       postaviStanjeVeze('prekid', razlog);
     }
@@ -170,29 +178,23 @@ function postaviSlusatelje(aktivniSocket: KaladontSocket): void {
 /** Jedinstvena Socket.IO veza prema poslužitelju (jedna aktivna veza po identitetu). */
 export function dohvatiSocket(): KaladontSocket {
   if (!socket) {
-    authVeze = stvoriAuthVeze(dohvatiAuthToken());
+    tokenPriStvaranjuSocketa = dohvatiAuthToken();
     socket = io(ADRESA_POSLUZITELJA, {
-      auth: authVeze,
+      autoConnect: false,
       transports: ['polling', 'websocket'],
     });
     postaviSlusatelje(socket);
+    postaviSlusateljPromjeneAuthPohrane();
+  }
+  if (!promjenaAuthaZahtijevaReload && !socket.connected) {
+    void osigurajPocetnoSocketSpajanje(socket);
   }
   return socket;
 }
 
-/** Ponovno spaja postojeću vezu kako bi poslužitelj učitao svježi token i profilne podatke. */
-export async function osvjeziSocketIdentitet(): Promise<void> {
-  await osigurajAuthToken();
-  const token = dohvatiAuthToken();
-  const aktivniSocket = dohvatiSocket();
-  aktivniSocket.io.reconnection(true);
-  postaviStanjeVeze('ponovno_spajanje');
-  authVeze = stvoriAuthVeze(token);
-  aktivniSocket.auth = authVeze;
-
-  if (aktivniSocket.connected) aktivniSocket.disconnect();
-
-  await new Promise<void>((resolve, reject) => {
+function pricekajSpajanjeSocket(aktivniSocket: KaladontSocket): Promise<void> {
+  if (aktivniSocket.connected) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
     const priSpajanju = () => {
       ocisti();
       resolve();
@@ -201,14 +203,138 @@ export async function osvjeziSocketIdentitet(): Promise<void> {
       ocisti();
       reject(greska);
     };
+    const priPrekidu = (razlog: string) => {
+      ocisti();
+      reject(new Error(`Socket spajanje je opozvano: ${razlog}`));
+    };
     const ocisti = () => {
       aktivniSocket.off('connect', priSpajanju);
       aktivniSocket.off('connect_error', priGresci);
+      aktivniSocket.off('disconnect', priPrekidu);
     };
 
     aktivniSocket.once('connect', priSpajanju);
     aktivniSocket.once('connect_error', priGresci);
+    aktivniSocket.once('disconnect', priPrekidu);
     aktivniSocket.connect();
+  });
+}
+
+async function pokreniSocketSAutorizacijom(
+  aktivniSocket: KaladontSocket,
+  mojaRevizija: number,
+): Promise<AutorizacijaSocketa | null> {
+  return pripremiSocketAutorizaciju({
+    osigurajToken: osigurajAuthToken,
+    dohvatiTrenutniToken: dohvatiAuthToken,
+    jeJosAktivno: () =>
+      aktivniSocket === socket
+      && !promjenaAuthaZahtijevaReload
+      && mojaRevizija === revizijaSocketAutorizacije,
+    spoji: async (auth) => {
+      if (aktivniSocket.connected) aktivniSocket.disconnect();
+      aktivniSocket.io.reconnection(true);
+      const prethodniToken = authVeze?.token ?? tokenPriStvaranjuSocketa;
+      if (prethodniToken && prethodniToken !== auth.token) {
+        aktivniSocket.sendBuffer.length = 0;
+        aktivniSocket.receiveBuffer.length = 0;
+      }
+      aktivniSocket.auth = auth;
+      authVeze = auth;
+      tokenPriStvaranjuSocketa = auth.token;
+      postaviStanjeVeze('ponovno_spajanje');
+      await pricekajSpajanjeSocket(aktivniSocket);
+    },
+  });
+}
+
+async function zapocniSocketSpajanje(
+  aktivniSocket: KaladontSocket,
+): Promise<AutorizacijaSocketa | null> {
+  if (promjenaAuthaZahtijevaReload) return null;
+  const mojaRevizija = ++revizijaSocketAutorizacije;
+  const prethodno = socketPovezivanjeUTijeku;
+  if (prethodno) {
+    aktivniSocket.io.reconnection(false);
+    aktivniSocket.disconnect();
+    await prethodno.catch(() => null);
+    if (mojaRevizija !== revizijaSocketAutorizacije) return null;
+  }
+
+  const pokusaj = pokreniSocketSAutorizacijom(aktivniSocket, mojaRevizija);
+  socketPovezivanjeUTijeku = pokusaj;
+  try {
+    const auth = await pokusaj;
+    if (!auth && mojaRevizija !== revizijaSocketAutorizacije) {
+      aktivniSocket.disconnect();
+    }
+    return auth;
+  } finally {
+    if (socketPovezivanjeUTijeku === pokusaj) {
+      socketPovezivanjeUTijeku = null;
+    }
+  }
+}
+
+async function osigurajPocetnoSocketSpajanje(
+  aktivniSocket: KaladontSocket,
+): Promise<void> {
+  if (socketPovezivanjeUTijeku || aktivniSocket.connected) return;
+  try {
+    const auth = await zapocniSocketSpajanje(aktivniSocket);
+    if (!auth && aktivniSocket === socket && !dohvatiAuthToken()) {
+      postaviStanjeVeze('prekid', 'AUTH_BOOTSTRAP_NEUSPJEH');
+    }
+  } catch (greska) {
+    if (stanjeVeze.kod === 'AUTH_IDENTITET_PROMIJENJEN') return;
+    const kod = greska instanceof Error ? kodIzGreske(greska as Error & { data?: { kod?: string } }) : null;
+    if (kod !== 'SESIJA_ISTEKLA' && kod !== 'NEVALJAN_TOKEN') {
+      postaviStanjeVeze('prekid', kod ?? 'SERVIS_NEDOSTUPAN');
+    }
+  }
+}
+
+/** Ponovno spaja postojeću vezu kako bi poslužitelj učitao svježi token i profilne podatke. */
+export async function osvjeziSocketIdentitet(): Promise<void> {
+  const aktivniSocket = dohvatiSocket();
+  const auth = await zapocniSocketSpajanje(aktivniSocket);
+  if (!auth && socketPovezivanjeUTijeku) return;
+  if (!auth) {
+    throw new Error('Socket.IO identitet nije uspio pripremiti valjan auth token.');
+  }
+}
+
+function postaviSlusateljPromjeneAuthPohrane(): void {
+  if (storageSlusateljPostavljen || typeof window === 'undefined') return;
+  storageSlusateljPostavljen = true;
+  window.addEventListener('storage', (dogadaj) => {
+    const trenutniToken = dohvatiAuthToken();
+    if (
+      !jeAuthKljucPohrane(dogadaj.key)
+      || !socket
+    ) {
+      return;
+    }
+    if (!authVeze) {
+      if (trenutniToken === tokenPriStvaranjuSocketa) return;
+      const dijeliPrviGostToken =
+        !tokenPriStvaranjuSocketa && /^gost\./.test(trenutniToken);
+      if (dijeliPrviGostToken) return;
+    } else if (trenutniToken === authVeze.token) {
+      return;
+    }
+    promjenaAuthaZahtijevaReload = true;
+    revizijaSocketAutorizacije += 1;
+    socket.io.reconnection(false);
+    socket.sendBuffer.length = 0;
+    socket.receiveBuffer.length = 0;
+    socket.disconnect();
+    authVeze = null;
+    postaviStanjeVeze(
+      'druga_kartica',
+      'AUTH_IDENTITET_PROMIJENJEN',
+      'Identitet je promijenjen u drugoj kartici.',
+    );
   });
 }
 

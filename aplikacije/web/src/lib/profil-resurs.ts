@@ -22,12 +22,22 @@ export type ProfilSnapshot = {
 
 export type StatusProfila = 'prazno' | 'ucitavanje' | 'spreman' | 'greska';
 
-export type ProfilApi = (putanja: string, opcije?: RequestInit) => Promise<ProfilSnapshot>;
+export type ProfilApiOdgovor = {
+  tijelo: ProfilSnapshot;
+  authToken: string;
+};
+
+export type ProfilApi = (
+  putanja: string,
+  opcije?: RequestInit,
+) => Promise<ProfilApiOdgovor>;
 
 export type ProfilResursOvisnosti = {
   api: ProfilApi;
-  oporavi401: () => Promise<void>;
+  oporavi401: (ocekivaniToken: string) => Promise<string | null>;
   jeApiGreska401: (greska: unknown) => boolean;
+  dohvatiAuthTokenZa401: (greska: unknown) => string | null;
+  dohvatiTrenutniAuthToken: () => string;
 };
 
 export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
@@ -58,15 +68,33 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
     while (pokusaj < pokusaji) {
       if (mojaGeneracija !== generacija) return;
       try {
-        const odgovor = await ovisnosti.api('/profil');
+        const { tijelo: odgovor, authToken } = await ovisnosti.api('/profil');
         if (mojaGeneracija !== generacija) return;
+        if (ovisnosti.dohvatiTrenutniAuthToken() !== authToken) {
+          if (!snapshot) postavi(null, 'greska');
+          return;
+        }
         postavi(odgovor, 'spreman');
         return;
       } catch (greska) {
         if (mojaGeneracija !== generacija) return;
         if (!oporavakOdrađen && ovisnosti.jeApiGreska401(greska)) {
           oporavakOdrađen = true;
-          await ovisnosti.oporavi401().catch(() => {});
+          const ocekivaniToken = ovisnosti.dohvatiAuthTokenZa401(greska);
+          if (!ocekivaniToken) {
+            if (!snapshot) postavi(null, 'greska');
+            return;
+          }
+          const noviToken = await ovisnosti
+            .oporavi401(ocekivaniToken)
+            .catch(() => null);
+          if (
+            !noviToken
+            || ovisnosti.dohvatiTrenutniAuthToken() !== noviToken
+          ) {
+            if (!snapshot) postavi(null, 'greska');
+            return;
+          }
           if (mojaGeneracija !== generacija) return;
           continue;
         }

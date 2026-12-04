@@ -4,6 +4,7 @@ import {
   jeAuthPrijelazAktivan,
   pricekajZavrsetakAuthPrijelaza,
   prijediNaGostujucuSesiju,
+  osvjeziGostSesijuNakon401,
   spremiSesijskiToken,
   zapocniAuthPrijelaz,
 } from './identitet.js';
@@ -63,6 +64,59 @@ describe('kontinuitet tokena identiteta', () => {
     await prijelaz;
 
     expect(dohvatiAuthToken()).toBe('sesija.nova');
+    expect(pohrana.has(KLJUC_GOST_TOKEN)).toBe(false);
+  });
+
+  it('401 starog zahtjeva ne briše noviji registrirani identitet', async () => {
+    pohrana.set(KLJUC_GOST_TOKEN, 'gost.stari');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const oporavak = osvjeziGostSesijuNakon401({
+      ocekivaniToken: 'gost.stari',
+    });
+    spremiSesijskiToken('sesija.nova');
+
+    await expect(oporavak).resolves.toBeNull();
+    expect(dohvatiAuthToken()).toBe('sesija.nova');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('401 istog registriranog tokena i dalje smije završiti prijelaz u gosta', async () => {
+    pohrana.set(KLJUC_SESIJSKI_TOKEN, 'sesija.istekla');
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ token: 'gost.novi' }),
+    })));
+
+    await expect(osvjeziGostSesijuNakon401({
+      ocekivaniToken: 'sesija.istekla',
+      emitirajIdentitet: false,
+    })).resolves.toBe('gost.novi');
+    expect(dohvatiAuthToken()).toBe('gost.novi');
+  });
+
+  it('recovery vraća null kada druga kartica preuzme identitet tijekom mintanja', async () => {
+    pohrana.set(KLJUC_SESIJSKI_TOKEN, 'sesija.istekla');
+    const pozvan = kontrolnaVrata();
+    const nastavi = kontrolnaVrata();
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      pozvan.otvori();
+      await nastavi.spremnost;
+      return {
+        ok: true,
+        json: async () => ({ token: 'gost.kasni' }),
+      };
+    }));
+
+    const oporavak = osvjeziGostSesijuNakon401({
+      ocekivaniToken: 'sesija.istekla',
+    });
+    await pozvan.spremnost;
+    spremiSesijskiToken('sesija.druga-kartica');
+    nastavi.otvori();
+
+    await expect(oporavak).resolves.toBeNull();
+    expect(dohvatiAuthToken()).toBe('sesija.druga-kartica');
     expect(pohrana.has(KLJUC_GOST_TOKEN)).toBe(false);
   });
 

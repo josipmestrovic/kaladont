@@ -9,8 +9,11 @@ import type {
   OdgovorNaslovnicaSazetka,
   SanducicPorukaDetalj,
 } from 'zajednicko';
-import { api, ApiGreska } from '$lib/api.js';
-import { osvjeziGostSesijuNakon401 } from '$lib/identitet.js';
+import { apiSAuthTokenom, ApiGreska } from '$lib/api.js';
+import {
+  dohvatiAuthToken,
+  osvjeziGostSesijuNakon401,
+} from '$lib/identitet.js';
 import {
   stvoriNaslovnicaResurs,
   type NaslovnicaResurs,
@@ -73,11 +76,16 @@ function osigurajResurs(): NaslovnicaResurs | null {
   if (!browser) return null;
   if (!resurs) {
     resurs = stvoriNaslovnicaResurs({
-      api,
-      oporavi401: async () => {
-        await osvjeziGostSesijuNakon401({ emitirajIdentitet: false });
-      },
+      api: apiSAuthTokenom,
+      oporavi401: (ocekivaniToken) =>
+        osvjeziGostSesijuNakon401({
+          ocekivaniToken,
+          emitirajIdentitet: false,
+        }),
       jeApiGreska401: (greska) => greska instanceof ApiGreska && greska.status === 401,
+      dohvatiAuthTokenZa401: (greska) =>
+        greska instanceof ApiGreska ? greska.dohvatiAuthTokenZaZahtjev() : null,
+      dohvatiTrenutniAuthToken: dohvatiAuthToken,
       naPrimjenu: (odgovor) => {
         postaviProfilIzSazetka(uProfilSnapshot(odgovor));
         if (odgovor.obavijesti) {
