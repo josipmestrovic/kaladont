@@ -183,6 +183,8 @@ export interface Posluzitelj {
 }
 
 export interface OpcijePosluzitelja {
+  /** Samo testovi: dodatne rute moraju se registrirati prije app.ready(). */
+  prijeReady?: (app: FastifyInstance) => void | Promise<void>;
   postavkeMotora?: PostavkeMotoraPartije;
   okruzenjeSigurnosti?: Okruzenje;
   authRateLimit?: Partial<OpcijeAuthRateLimita>;
@@ -821,6 +823,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     });
   }
 
+  await opcije.prijeReady?.(app);
   await app.ready();
 
   await osvjeziProsjekCekanja();
