@@ -12,6 +12,7 @@
     type AuthKonfiguracija,
   } from '$lib/auth-klijent.js';
   import { primijeniAutentificiranuSesiju } from '$lib/auth-sesija.js';
+  import { zapocniAuthPrijelaz } from '$lib/identitet.js';
   import AuthRazdjelnik from '$lib/komponente/AuthRazdjelnik.svelte';
   import GoogleAuthGumb from '$lib/komponente/GoogleAuthGumb.svelte';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
@@ -100,6 +101,7 @@
     if (slanjeUTijeku || !email || lozinka.length < 8 || !potvrdaDob16 || !prihvacamUvjete) return;
     slanjeUTijeku = true;
     poruka = null;
+    const zavrsiPrijelaz = zapocniAuthPrijelaz();
     try {
       const odgovor = await apiSAuthTokenom<{ sesijskiToken: string }>('/racuni/registracija', {
         method: 'POST',
@@ -129,6 +131,7 @@
         poruka = greska instanceof Error ? greska.message : 'Registracija nije uspjela.';
       }
     } finally {
+      zavrsiPrijelaz();
       slanjeUTijeku = false;
     }
   }

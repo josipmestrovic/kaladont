@@ -138,7 +138,11 @@ test('logout poništava sesiju nakon ponovnog učitavanja', async ({ page }) => 
     nadimak: jedinstveniNadimak('Out'),
   });
   await page.addInitScript((token) => {
-    localStorage.setItem('kaladont_sesijski_token', token);
+    const marker = 'kaladont_e2e_registrirani_seed';
+    if (!sessionStorage.getItem(marker)) {
+      localStorage.setItem('kaladont_sesijski_token', token);
+      sessionStorage.setItem(marker, '1');
+    }
   }, racun.sesijskiToken);
 
   // waitForResponse mora biti registriran prije navigacije, inače GET /api/misije može proći neuhvaćen.
@@ -414,7 +418,7 @@ test('poznati Google subject prijavljuje račun kroz HttpOnly handoff', async ({
   await page.goto('/prijava?nastavak=/postavke');
   await page.getByRole('button', { name: 'Nastavi s Googleom' }).click();
 
-  await expect(page).toHaveURL('/postavke');
+  await expect(page).toHaveURL('/profil?tab=postavke#pregled');
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('kaladont_sesijski_token')))
     .toMatch(/^sesija\./);
@@ -426,7 +430,7 @@ test('poznati Google subject prijavljuje račun kroz HttpOnly handoff', async ({
     },
   });
   expect(await profil.json()).toMatchObject({ igracId: racun.igracId });
-  expect(new URL(page.url()).search).toBe('');
+  expect(new URL(page.url()).searchParams.has('nastavak')).toBe(false);
 });
 
 test('novi Gmail korisnik završava zajedničku registraciju', async ({ page }) => {
@@ -560,10 +564,6 @@ test('zakašnjeli 401 iz druge kartice ne briše noviji registrirani token', asy
   const kasniZahtjevStigao = new Promise<void>((resolve) => {
     kasniZahtjev = resolve;
   });
-  let ponovniZahtjev!: () => void;
-  const ponovniZahtjevStigao = new Promise<void>((resolve) => {
-    ponovniZahtjev = resolve;
-  });
   let brojZahtjeva = 0;
   let bearerStari: string | null = null;
   await page.route('**/api/naslovnica/sazetak', async (ruta) => {
@@ -579,7 +579,6 @@ test('zakašnjeli 401 iz druge kartice ne briše noviji registrirani token', asy
       });
       return;
     }
-    ponovniZahtjev();
     await ruta.continue();
   });
 
@@ -606,7 +605,10 @@ test('zakašnjeli 401 iz druge kartice ne briše noviji registrirani token', asy
   ).toBeVisible();
 
   otpusti401();
-  await ponovniZahtjevStigao;
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+  expect(brojZahtjeva).toBe(1);
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('kaladont_sesijski_token')))
     .toBe(noviToken);

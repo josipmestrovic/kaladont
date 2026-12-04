@@ -7,7 +7,10 @@
     dovrsiRegistraciju,
   } from '$lib/auth-klijent.js';
   import { primijeniAutentificiranuSesiju } from '$lib/auth-sesija.js';
-  import { dohvatiAuthToken } from '$lib/identitet.js';
+  import {
+    dohvatiAuthToken,
+    zapocniAuthPrijelaz,
+  } from '$lib/identitet.js';
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
   import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
 
@@ -73,6 +76,7 @@
     slanjeUTijeku = true;
     greska = null;
     kodGreske = null;
+    const zavrsiPrijelaz = zapocniAuthPrijelaz();
     try {
       const odgovor = await dovrsiRegistraciju({
         nadimak: nadimak.trim(),
@@ -108,6 +112,7 @@
         ? razlog.message
         : 'Dovršavanje registracije nije uspjelo.';
     } finally {
+      zavrsiPrijelaz();
       slanjeUTijeku = false;
     }
   }

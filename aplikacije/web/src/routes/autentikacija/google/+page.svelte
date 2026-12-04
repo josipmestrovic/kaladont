@@ -9,7 +9,10 @@
     siguranPovratniPut,
   } from '$lib/auth-klijent.js';
   import { primijeniAutentificiranuSesiju } from '$lib/auth-sesija.js';
-  import { dohvatiAuthToken } from '$lib/identitet.js';
+  import {
+    dohvatiAuthToken,
+    zapocniAuthPrijelaz,
+  } from '$lib/identitet.js';
 
   let naslov = $state('Dovršavam Google prijavu…');
   let opis = $state('Provjeravam siguran povratak u Kaladont. Ne zatvaraj ovu karticu.');
@@ -34,6 +37,7 @@
     let aktivno = true;
 
     void (async () => {
+      const zavrsiPrijelaz = zapocniAuthPrijelaz();
       try {
         const odgovor = await dovrsiGoogleAutentikaciju();
         if (!aktivno) return;
@@ -110,6 +114,8 @@
             : 'Google prijava nije uspješna.';
         }
         mozePonovno = true;
+      } finally {
+        zavrsiPrijelaz();
       }
     })();
 

@@ -1343,7 +1343,7 @@ test('mobilni tok registracije čuva fokus, tipkovničku navigaciju i raspored',
   await expect(lozinka).toBeFocused();
   await lozinka.fill('lozinka123');
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Prikaži lozinku')).toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Prikaži lozinku' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(
     page.getByRole('button', { name: 'Nastavi', exact: true }),
