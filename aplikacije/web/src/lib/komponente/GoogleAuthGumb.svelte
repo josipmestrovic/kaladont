@@ -2,12 +2,16 @@
   interface Props {
     ucitavanje?: boolean;
     disabled?: boolean;
+    tekst?: string;
+    tekstUcitavanja?: string;
     onKlik: () => void;
   }
 
   let {
     ucitavanje = false,
     disabled = false,
+    tekst = 'Nastavi s Googleom',
+    tekstUcitavanja = 'Otvaram Google…',
     onKlik,
   }: Props = $props();
 </script>
@@ -20,7 +24,7 @@
   onclick={onKlik}
 >
   <span class="google-oznaka" aria-hidden="true">G</span>
-  <span>{ucitavanje ? 'Otvaram Google…' : 'Nastavi s Googleom'}</span>
+  <span>{ucitavanje ? tekstUcitavanja : tekst}</span>
 </button>
 
 <style>

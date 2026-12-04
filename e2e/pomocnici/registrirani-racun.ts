@@ -15,6 +15,8 @@ export async function stvoriE2ERegistriraniRacun(
     nadimak?: string;
     googleSubject?: string;
     emailPotvrdjen?: boolean;
+    googleOnly?: boolean;
+    nedavnaGoogleProvjera?: boolean;
   } = {},
 ): Promise<E2ERegistriraniRacun> {
   const lozinka = opcije.lozinka ?? 'lozinka123';
@@ -27,6 +29,8 @@ export async function stvoriE2ERegistriraniRacun(
       nadimak: opcije.nadimak ?? jedinstveniNadimak('E2E'),
       googleSubject: opcije.googleSubject,
       emailPotvrdjen: opcije.emailPotvrdjen,
+      googleOnly: opcije.googleOnly,
+      nedavnaGoogleProvjera: opcije.nedavnaGoogleProvjera,
     },
   });
   if (!odgovor.ok()) {

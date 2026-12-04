@@ -27,7 +27,7 @@ export type StatusRegistracijeNaCekanju =
       aktivan: false;
     };
 
-export type GoogleNamjera = 'prijava' | 'registracija';
+export type GoogleNamjera = 'prijava' | 'registracija' | 'povezivanje';
 
 export type GoogleHandoffIshod =
   | 'prijavljen'
@@ -161,14 +161,14 @@ export async function zapocniGoogleAutentikaciju(ulaz: {
   return odgovor.preusmjeriNa;
 }
 
-export async function dovrsiGoogleAutentikaciju(): Promise<
+export async function dovrsiGoogleAutentikaciju(lozinka?: string): Promise<
   ApiOdgovorSAuthTokenom<GoogleHandoffOdgovor>
 > {
   const rezultat = await apiSOdgovoromSPostojecimTokenom<GoogleHandoffOdgovor>(
     '/racuni/auth/handoff',
     {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(lozinka ? { lozinka } : {}),
     },
   );
   const odgovor = rezultat.tijelo;

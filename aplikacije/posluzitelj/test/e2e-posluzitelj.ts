@@ -1,9 +1,10 @@
 import { hash as argonHash } from '@node-rs/argon2';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
+import { eq } from 'drizzle-orm';
 import { AKTUALNA_VERZIJA_UVJETA } from 'zajednicko';
 import { baza } from '../src/baza/klijent.js';
-import { igraci } from '../src/baza/shema.js';
+import { igraci, sesije } from '../src/baza/shema.js';
 import { dohvatiTestneEmaile, postaviTestniEmailUmasnik } from '../src/email.js';
 import { poveziProviderIdentitet } from '../src/racuni/provider-identiteti.js';
 import { izdajSesiju } from '../src/racuni/sesije.js';
@@ -86,13 +87,20 @@ function registrirajE2ERute(app: FastifyInstance): void {
       nadimak?: string;
       googleSubject?: string;
       emailPotvrdjen?: boolean;
+      googleOnly?: boolean;
+      nedavnaGoogleProvjera?: boolean;
     };
   }>('/api/__e2e/registrirani-racun', async (zahtjev, odgovor) => {
     odgovor.header('Cache-Control', 'no-store');
     const email = zahtjev.body?.email?.trim().toLowerCase();
     const lozinka = zahtjev.body?.lozinka;
     const nadimak = zahtjev.body?.nadimak?.trim();
-    if (!email || !lozinka || !nadimak) {
+    if (
+      !email
+      || !lozinka
+      || !nadimak
+      || (zahtjev.body.googleOnly && !zahtjev.body.googleSubject)
+    ) {
       return odgovor.code(400).send({
         ok: false,
         greska: 'Nedostaju podaci testnog računa.',
@@ -105,7 +113,7 @@ function registrirajE2ERute(app: FastifyInstance): void {
         vrsta: 'registriran',
         upravljac: 'covjek',
         email,
-        lozinkaHash: await argonHash(lozinka),
+        lozinkaHash: zahtjev.body.googleOnly ? null : await argonHash(lozinka),
         emailPotvrdjen: zahtjev.body.emailPotvrdjen !== false,
         potvrdaDob16: true,
         uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
@@ -118,6 +126,12 @@ function registrirajE2ERute(app: FastifyInstance): void {
       await poveziProviderIdentitet(igrac.id, 'google', zahtjev.body.googleSubject);
     }
     const sesija = await izdajSesiju(igrac.id);
+    if (zahtjev.body.nedavnaGoogleProvjera) {
+      await baza
+        .update(sesije)
+        .set({ googleReauthAt: new Date() })
+        .where(eq(sesije.id, sesija.sesijaId));
+    }
     return {
       ok: true,
       igracId: igrac.id,

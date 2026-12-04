@@ -453,6 +453,98 @@ test('poznati Google subject prijavljuje račun kroz HttpOnly handoff', async ({
   expect(new URL(page.url()).searchParams.has('nastavak')).toBe(false);
 });
 
+test('postavke eksplicitno povezuju Google uz trenutnu lozinku', async ({ page }) => {
+  const email = `google-link-${Date.now()}@gmail.com`;
+  const racun = await stvoriE2ERegistriraniRacun(page, { email });
+  await presretniGooglePovratak(page, {
+    claims: {
+      sub: `google-link-${Date.now()}`,
+      email,
+      email_verified: true,
+      auth_time: Math.floor(Date.now() / 1000),
+    },
+  });
+  await page.goto('/');
+  await page.evaluate((token) => {
+    localStorage.setItem('kaladont_sesijski_token', token);
+    localStorage.removeItem('kaladont_gost_token');
+  }, racun.sesijskiToken);
+  await page.goto('/postavke');
+
+  await expect(
+    page.getByRole('heading', { name: 'Promjena lozinke' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Poveži Google račun' }).click();
+  await expect(
+    page.getByRole('heading', {
+      name: 'Potvrdi povezivanje Google računa',
+    }),
+  ).toBeVisible();
+  await page.getByLabel('Trenutna lozinka').fill('lozinka123');
+  await page
+    .getByRole('button', { name: 'Potvrdi i poveži Google račun' })
+    .click();
+
+  await expect(page).toHaveURL('/postavke');
+  await expect(
+    page.getByText('Google račun je povezan s ovim Kaladont profilom.'),
+  ).toBeVisible();
+  const noviToken = await page.evaluate(() =>
+    localStorage.getItem('kaladont_sesijski_token'),
+  );
+  expect(noviToken).toBeTruthy();
+  const profil = await page.request.get('/api/profil', {
+    headers: { authorization: `Bearer ${noviToken}` },
+  });
+  expect(await profil.json()).toMatchObject({
+    autentikacija: {
+      imaLozinku: true,
+      googlePovezan: true,
+      nedavnaGoogleProvjera: true,
+    },
+  });
+});
+
+test('Google-only postavke ne traže nepostojeću lozinku', async ({ page }) => {
+  const racun = await stvoriE2ERegistriraniRacun(page, {
+    googleSubject: `google-only-${Date.now()}`,
+    googleOnly: true,
+    nedavnaGoogleProvjera: true,
+  });
+  await page.goto('/');
+  await page.evaluate((token) => {
+    localStorage.setItem('kaladont_sesijski_token', token);
+    localStorage.removeItem('kaladont_gost_token');
+  }, racun.sesijskiToken);
+  await page.goto('/postavke');
+
+  await expect(
+    page.getByRole('heading', { name: 'Dodaj lokalnu lozinku' }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel('Trenutna lozinka (za potvrdu)'),
+  ).toHaveCount(0);
+  await page.getByLabel('Nova lozinka (min. 8 znakova)').fill('lokalna-lozinka123');
+  await page.getByRole('button', { name: 'Dodaj lozinku' }).click();
+  await expect(
+    page.getByText('Lokalna lozinka uspješno dodana.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Promjena lozinke' }),
+  ).toBeVisible();
+
+  const profil = await page.request.get('/api/profil', {
+    headers: { authorization: `Bearer ${racun.sesijskiToken}` },
+  });
+  expect(await profil.json()).toMatchObject({
+    autentikacija: {
+      imaLozinku: true,
+      googlePovezan: true,
+      nedavnaGoogleProvjera: true,
+    },
+  });
+});
+
 test('novi Gmail korisnik završava zajedničku registraciju', async ({ page }) => {
   const email = `google-new-${Date.now()}@gmail.com`;
   await presretniGooglePovratak(page, {
