@@ -111,6 +111,9 @@ function odgovorResendCooldown(
 export async function registrirajOnboardingRegistracijeRute(
   app: FastifyInstance,
   opcijeRateLimita: OpcijeAuthRateLimita,
+  opcije: {
+    naSesijaOpozvana?: (sesijaId: string) => void | Promise<void>;
+  } = {},
 ): Promise<void> {
   const limitPokusaja = {
     max: opcijeRateLimita.maxPokusaja ?? 10,
@@ -417,6 +420,17 @@ export async function registrirajOnboardingRegistracijeRute(
         });
         postaviSesijskiKolacic(odgovor, rezultat.sesija.token);
         obrisiPendingKolacic(odgovor);
+        try {
+          await opcije.naSesijaOpozvana?.(rezultat.opozvanaSesijaId);
+        } catch {
+          zahtjev.log.error(
+            {
+              kod: 'ONBOARDING_SOCKET_SESIJA_OPPOZIV',
+              sesijaId: rezultat.opozvanaSesijaId,
+            },
+            'Onboarding je uspješan, ali opoziv stare Socket.IO sesije nije uspio',
+          );
+        }
         return {
           ok: true,
           igracId: rezultat.igracId,

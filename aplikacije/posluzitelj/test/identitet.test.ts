@@ -96,6 +96,41 @@ describe('identitet preko Socket.IO handshakea', () => {
     drugaVeza.disconnect();
   });
 
+  it('gost token ne može ponovno razriješiti isti red nakon guest-to-registered promjene', async () => {
+    const token = `gost.${randomUUID().replaceAll('-', '')}`;
+    const socket = await spojiSe(token);
+    socket.disconnect();
+    const igracId = await igracIdZaToken(token);
+    await baza.update(igraci).set({ vrsta: 'registriran' }).where(eq(igraci.id, igracId));
+    try {
+      await expect(spojiSe(token)).rejects.toBeDefined();
+    } finally {
+      await baza.delete(sesije).where(eq(sesije.igracId, igracId));
+      await baza.delete(igraci).where(eq(igraci.id, igracId));
+    }
+  });
+
+  it('otvoreni Socket.IO se zatvara na prvi događaj nakon isteka/opoziva sessiona', async () => {
+    const token = `gost.${randomUUID().replaceAll('-', '')}`;
+    const socket = await spojiSe(token);
+    const igracId = await igracIdZaToken(token);
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    await baza
+      .delete(sesije)
+      .where(eq(sesije.tokenHash, tokenHash));
+    const zatvorena = new Promise<{ kod: string }>((resolve) => {
+      socket.once('veza:zatvorena', resolve);
+    });
+
+    socket.emit('red:stanje', {
+      mod: 'cetiri_igraca',
+      pravila: 'klasicni',
+    });
+    await expect(zatvorena).resolves.toMatchObject({ kod: 'SESIJA_ISTEKLA' });
+    expect(socket.connected).toBe(false);
+    await baza.delete(igraci).where(eq(igraci.id, igracId));
+  });
+
   it('zadnju aktivnost ne ažurira češće od svakih 15 minuta', async () => {
     const token = `gost.${randomUUID().replaceAll('-', '')}`;
     const prvaVeza = await spojiSe(token);

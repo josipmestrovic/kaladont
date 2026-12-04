@@ -22,7 +22,12 @@ import {
 import { registrirajRuteGeneriranihAvatara } from './avatar/rute.js';
 import { CACHE_NEVERZIONIRANIH_ASETA, razrijesiPutanjuUnutarKorijena } from './sigurnost/staticki-aseti.js';
 import { ucitajRjecnik } from './rjecnik/ucitaj.js';
-import { jeValjaniToken, razrijesiIdentitet, RegistarVeza } from './identitet/identitet.js';
+import {
+  jeValjanaSocketSesija,
+  jeValjaniToken,
+  razrijesiIdentitet,
+  RegistarVeza,
+} from './identitet/identitet.js';
 import { registrirajRedCekanja } from './red/servis-reda.js';
 import { registrirajPrivatneSobe } from './soba/servis-soba.js';
 import { osvjeziProsjekCekanja } from './red/prosjek-cekanja.js';
@@ -108,6 +113,7 @@ const ShemaAvatarAzuriraj = z.object({
 export interface PodaciSocketa {
   igracId: string;
   sesijaId?: string;
+  sesijaIsticeAt?: Date;
   vrsta: 'gost' | 'registriran' | 'admin';
   nadimak: string;
   avatarId: number;
@@ -270,7 +276,9 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
         naSesijeIgracaOpozvane: (igracId) => opozoviSocketSesijeIgraca(igracId),
       });
-      await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
+      await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit, {
+        naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
+      });
       let googleOidcPromise: Promise<GoogleOidcKlijent> | null = null;
       const dohvatiGoogleOidc = () => {
         if (googleOidcPromise) return googleOidcPromise;
@@ -809,6 +817,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       const identitet = await razrijesiIdentitet(token);
       socket.data.igracId = identitet.igracId;
       socket.data.sesijaId = identitet.sesijaId;
+      socket.data.sesijaIsticeAt = identitet.sesijaIsticeAt;
       socket.data.vrsta = identitet.vrsta;
       socket.data.nadimak = identitet.nadimak;
       socket.data.avatarId = identitet.avatarId;
@@ -849,6 +858,45 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
 
   io.on('connection', (socket) => {
     const { igracId, nadimak } = socket.data;
+    let tajmerIsteka: ReturnType<typeof setTimeout> | undefined;
+    const zakaziOpozivNaIstek = () => {
+      const isticeAt = socket.data.sesijaIsticeAt;
+      if (!isticeAt) return;
+      const preostalo = isticeAt.getTime() - Date.now();
+      if (preostalo <= 0) {
+        zatvoriSocketSesiju(socket);
+        return;
+      }
+      tajmerIsteka = setTimeout(
+        zakaziOpozivNaIstek,
+        Math.min(preostalo, 24 * 60 * 60 * 1000),
+      );
+      tajmerIsteka.unref();
+    };
+    zakaziOpozivNaIstek();
+    socket.use(async (_dogadaj, sljedeci) => {
+      if (!socket.data.sesijaId) {
+        zatvoriSocketSesiju(socket);
+        sljedeci(new Error('Sesija nije valjana.'));
+        return;
+      }
+      try {
+        const valjana = await jeValjanaSocketSesija({
+          igracId: socket.data.igracId,
+          sesijaId: socket.data.sesijaId,
+          vrsta: socket.data.vrsta,
+        });
+        if (!valjana) {
+          zatvoriSocketSesiju(socket);
+          sljedeci(new Error('Sesija je istekla ili je opozvana.'));
+          return;
+        }
+        sljedeci();
+      } catch {
+        zatvoriSocketSesiju(socket);
+        sljedeci(new Error('Sesiju nije moguće potvrditi.'));
+      }
+    });
 
     socket.on('igrac:avatar-azuriraj', omotajSocketHandler(socket, 'igrac:avatar-azuriraj', zapisSocketHandlerGreske, (payload: unknown, ...dodatniArgumenti: unknown[]) => {
       const rezultat = ShemaAvatarAzuriraj.safeParse(payload);
@@ -892,6 +940,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     }));
 
     socket.on('disconnect', omotajSocketHandler(socket, 'disconnect', zapisSocketHandlerGreske, () => {
+      if (tajmerIsteka) clearTimeout(tajmerIsteka);
       metrike.zabiljeziPrekid();
       botDebugPretplate.otkaziIgraca(igracId);
       registarVeza.ukloni(igracId, socket.id);

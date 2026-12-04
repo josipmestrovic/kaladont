@@ -4,6 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { io as ioClient } from 'socket.io-client';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { baza } from '../src/baza/klijent.js';
@@ -238,6 +239,18 @@ describe('email onboarding C03', () => {
     });
     expect(proizvoljanNakon.status).toBe(400);
 
+    const gostSocket = await new Promise<ReturnType<typeof ioClient>>((resolve, reject) => {
+      const socket = ioClient(adresa, {
+        auth: { token: gost.token },
+        forceNew: true,
+        reconnection: false,
+      });
+      socket.once('connect', () => resolve(socket));
+      socket.once('connect_error', reject);
+    });
+    const staraVezaZatvorena = new Promise<void>((resolve) => {
+      gostSocket.once('veza:zatvorena', () => resolve());
+    });
     const dovrsi = await fetch(`${adresa}/api/racuni/registracija/dovrsi`, {
       method: 'POST',
       headers: {
@@ -251,6 +264,8 @@ describe('email onboarding C03', () => {
     const dovrsiTijelo = (await dovrsi.json()) as { igracId: string; sesijskiToken: string };
     expect(dovrsiTijelo.igracId).toBe(gost.igracId);
     expect(dovrsiTijelo.sesijskiToken).toMatch(/^sesija\./);
+    await staraVezaZatvorena;
+    expect(gostSocket.connected).toBe(false);
 
     const [pending] = await baza
       .select()

@@ -210,14 +210,20 @@ export async function registrirajRacuneRute(
 
     let igracId: string;
     let konacniNadimak: string;
+    let izdanSesija: Awaited<ReturnType<typeof izdajSesiju>> | undefined;
+    let opozvanaGostSesijaId: string | undefined;
 
     if (postojeciGost) {
       // RS-20: gost → registriran + PR09 preuzimanje doprinosa u istoj transakciji.
       // Lock: email → nick → gost FOR UPDATE → update (usklađeno s onboarding finishom).
       const gostovAvatarConfig = postojeciGost.avatarConfig as AvatarConfigV1 | null;
       const avatarSeMijenja = !avatarKonfiguracijeJednake(gostovAvatarConfig, ZADANI_AVATAR_CONFIG);
+      const gostSesijaId = gostSesija?.id;
+      if (!gostSesijaId) {
+        return odgovor.code(409).send({ ok: false, greska: 'Inicijalna gostujuća sesija više nije valjana.' });
+      }
       try {
-        await baza.transaction(async (tx) => {
+        izdanSesija = await baza.transaction(async (tx) => {
           await zakljucajAuthEmail(normaliziraniEmail, tx);
           if (await pronadiIgracaPoAuthEmailu(normaliziraniEmail, tx)) {
             throw new Error('EMAIL_ZAUZET');
@@ -255,6 +261,10 @@ export async function registrirajRacuneRute(
             throw new Error('RS20_KONFLIKT');
           }
           await preuzmiGostovskeRangDoprinose(tx, postojeciGost.id);
+          return await izdajSesiju(postojeciGost.id, {
+            tx,
+            opozoviSesijuId: gostSesijaId,
+          });
         });
       } catch (greska) {
         if (greska instanceof Error && greska.message === 'EMAIL_ZAUZET') {
@@ -279,6 +289,7 @@ export async function registrirajRacuneRute(
       }
       igracId = postojeciGost.id;
       konacniNadimak = nadimak;
+      opozvanaGostSesijaId = gostSesijaId;
       // Nadimak/vrsta/avatar u poretku moraju biti svježi odmah, ne tek nakon 30 s TTL-a.
       ocistiMemorijuLjestvica();
     } else {
@@ -335,7 +346,20 @@ export async function registrirajRacuneRute(
       }
     }
 
-    const sesija = await izdajSesiju(igracId);
+    const sesija = izdanSesija ?? await izdajSesiju(igracId);
+    if (opozvanaGostSesijaId) {
+      try {
+        await opcijeRacuna.naSesijaOpozvana?.(opozvanaGostSesijaId);
+      } catch {
+        app.log.error(
+          {
+            kod: 'LEGACY_REGISTRACIJA_SOCKET_SESIJA_OPPOZIV',
+            sesijaId: opozvanaGostSesijaId,
+          },
+          'Legacy registracija je uspjela, ali opoziv stare Socket.IO sesije nije uspio',
+        );
+      }
+    }
     postaviSesijskiKolacic(odgovor, sesija.token);
 
     await stvoriDobrodoslicu(igracId, normaliziraniEmail);

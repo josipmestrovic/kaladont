@@ -8,6 +8,7 @@ import { izdajTokenPotvrdeEmaila, izdajTokenResetaLozinke } from '../src/racuni/
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
 import { igraci, sesije } from '../src/baza/shema.js';
+import { dohvatiSesiju } from '../src/racuni/sesije.js';
 
 let app: FastifyInstance;
 let adresa: string;
@@ -87,6 +88,18 @@ describe('POST /racuni/registracija', () => {
     const gost = (await gostOdgovor.json()) as { igracId: string; token: string };
     await baza.update(igraci).set({ odigrane: 7, pobjede: 3 }).where(eq(igraci.id, gost.igracId));
     const [prije] = await baza.select().from(igraci).where(eq(igraci.id, gost.igracId));
+    const gostSocket = await new Promise<ReturnType<typeof ioClient>>((resolve, reject) => {
+      const socket = ioClient(adresa, {
+        auth: { token: gost.token },
+        forceNew: true,
+        reconnection: false,
+      });
+      socket.once('connect', () => resolve(socket));
+      socket.once('connect_error', reject);
+    });
+    const staraVezaZatvorena = new Promise<void>((resolve) => {
+      gostSocket.once('veza:zatvorena', () => resolve());
+    });
 
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
@@ -96,6 +109,14 @@ describe('POST /racuni/registracija', () => {
     expect(registracija.status).toBe(200);
     const odgovor = (await registracija.json()) as { igracId: string };
     expect(odgovor.igracId).toBe(gost.igracId);
+    await staraVezaZatvorena;
+    expect(gostSocket.connected).toBe(false);
+    expect(await dohvatiSesiju(gost.token)).toBeNull();
+    const korisnickeSesije = await baza
+      .select({ id: sesije.id })
+      .from(sesije)
+      .where(eq(sesije.igracId, gost.igracId));
+    expect(korisnickeSesije).toHaveLength(1);
 
     const [nakon] = await baza.select().from(igraci).where(eq(igraci.id, gost.igracId));
     expect(nakon?.vrsta).toBe('registriran');

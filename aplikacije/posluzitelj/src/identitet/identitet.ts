@@ -3,9 +3,9 @@
  * serverska sesija nakon prijave - racuni/sesije.ts).
  * RS-18: dopuštena je samo jedna aktivna veza po identitetu.
  */
-import { and, eq, lt } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
-import { igraci, statistikeModaIgraca } from '../baza/shema.js';
+import { igraci, sesije, statistikeModaIgraca } from '../baza/shema.js';
 import { jePrihvacenaAktualnaVerzijaUvjeta, validirajAvatarConfig, type AvatarConfigV1 } from 'zajednicko';
 import { dohvatiSesiju, jeGostSesijskiToken, jeSesijskiToken, stvoriGostSesijuZaToken } from '../racuni/sesije.js';
 
@@ -41,6 +41,7 @@ export interface Identitet {
   emailPotvrdjen: boolean;
   uvjetiPrihvaceni: boolean;
   sesijaId?: string;
+  sesijaIsticeAt?: Date;
 }
 
 async function dohvatiTrobojBrojace(igracId: string): Promise<{ odigrane3p: number; pobjede3p: number; bodovi3p: number }> {
@@ -102,18 +103,55 @@ async function osvjeziZadnjuAktivnostAkoTreba(redak: typeof igraci.$inferSelect)
  */
 export async function razrijesiIdentitet(token: string): Promise<Identitet> {
   if (jeSesijskiToken(token)) {
-    const sesija = await dohvatiSesiju(token) ?? (jeGostSesijskiToken(token) ? await stvoriGostSesijuZaToken(token) : null);
+    let sesija = await dohvatiSesiju(token);
+    if (!sesija && jeGostSesijskiToken(token)) {
+      await stvoriGostSesijuZaToken(token);
+      sesija = await dohvatiSesiju(token);
+    }
     if (!sesija) throw new Error('Nevaljan ili istekao sesijski token');
     const igracId = sesija.igracId;
     const [postojeci] = await baza.select().from(igraci).where(eq(igraci.id, igracId)).limit(1);
-    if (!postojeci || postojeci.obrisanAt || postojeci.upravljac === 'bot') {
+    if (
+      !postojeci
+      || postojeci.obrisanAt
+      || postojeci.upravljac === 'bot'
+      || jeGostSesijskiToken(token) !== (postojeci.vrsta === 'gost')
+    ) {
       throw new Error('Sesijski token ne odgovara nijednom igraču');
     }
     await osvjeziZadnjuAktivnostAkoTreba(postojeci);
-    return { ...(await uIdentitet(postojeci)), sesijaId: 'sesijaId' in sesija ? sesija.sesijaId : sesija.id };
+    return {
+      ...(await uIdentitet(postojeci)),
+      sesijaId: sesija.id,
+      sesijaIsticeAt: sesija.istek,
+    };
   }
 
   throw new Error('Nevaljan ili istekao gostujući sesijski token');
+}
+
+/** Lagan DB guard za svaki Socket.IO događaj nakon handshakea. */
+export async function jeValjanaSocketSesija(opcije: {
+  igracId: string;
+  sesijaId: string;
+  vrsta: Identitet['vrsta'];
+}): Promise<boolean> {
+  const [red] = await baza
+    .select({ id: sesije.id })
+    .from(sesije)
+    .innerJoin(igraci, eq(igraci.id, sesije.igracId))
+    .where(
+      and(
+        eq(sesije.id, opcije.sesijaId),
+        eq(sesije.igracId, opcije.igracId),
+        gt(sesije.istek, new Date()),
+        eq(igraci.vrsta, opcije.vrsta),
+        eq(igraci.upravljac, 'covjek'),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(red);
 }
 
 /** Registar aktivnih socket veza po igracId - za RS-18 (jedna aktivna veza po identitetu). */

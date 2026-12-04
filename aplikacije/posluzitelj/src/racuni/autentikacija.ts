@@ -81,7 +81,7 @@ async function dohvatiIgraca(
     if (!sesija) return null;
     const [redak] = await baza.select().from(igraci).where(eq(igraci.id, sesija.igracId)).limit(1);
     if (!redak || redak.obrisanAt) return null;
-    if (jeGostSesijskiToken(token) && redak.vrsta !== 'gost') return null;
+    if (jeGostSesijskiToken(token) !== (redak.vrsta === 'gost')) return null;
     return { igrac: redak, sesijaId: sesija.id };
   }
   return null;

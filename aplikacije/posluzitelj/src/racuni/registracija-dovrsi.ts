@@ -72,6 +72,7 @@ export interface RezultatDovrsavanjaRegistracije {
   igracId: string;
   sesija: IzdanaSesija;
   email: string;
+  opozvanaSesijaId: string;
 }
 
 export interface KontrolneTockeDovrsavanjaRegistracije {
@@ -248,7 +249,12 @@ export async function dovrsiRegistracijuNaCekanju(
         tx,
         opozoviSesijuId: binding.sesijaId,
       });
-      rezultat = { igracId: azurirani.id, sesija, email };
+      rezultat = {
+        igracId: azurirani.id,
+        sesija,
+        email,
+        opozvanaSesijaId: binding.sesijaId,
+      };
       await kontrolneTocke.prijeCommit?.();
     });
   } catch (greska) {
