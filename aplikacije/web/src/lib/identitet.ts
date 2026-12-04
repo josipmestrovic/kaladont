@@ -18,6 +18,34 @@ export function dohvatiGostToken(): string {
 /** Gost token koji je u ovoj kartici prošao /profil (ili tek stigao iz gost-sesije). */
 let zadnjiValjaniGostToken: string | null = null;
 
+const aktivniAuthPrijelazi = new Set<Promise<void>>();
+
+/** Sprječava da zakašnjeli Socket.IO odgovor preuzme identitet tijekom HTTP auth prijelaza. */
+export function zapocniAuthPrijelaz(): () => void {
+  let zavrsi!: () => void;
+  const prijelaz = new Promise<void>((resolve) => {
+    zavrsi = resolve;
+  });
+  aktivniAuthPrijelazi.add(prijelaz);
+  let zavrsen = false;
+  return () => {
+    if (zavrsen) return;
+    zavrsen = true;
+    aktivniAuthPrijelazi.delete(prijelaz);
+    zavrsi();
+  };
+}
+
+export function jeAuthPrijelazAktivan(): boolean {
+  return aktivniAuthPrijelazi.size > 0;
+}
+
+export async function pricekajZavrsetakAuthPrijelaza(): Promise<void> {
+  while (aktivniAuthPrijelazi.size > 0) {
+    await Promise.all([...aktivniAuthPrijelazi]);
+  }
+}
+
 /** Vraća bearer token; nevaljani leftover gost.* se zamijeni prije HTTP/socket poziva. */
 export async function osigurajAuthToken(): Promise<string> {
   if (typeof localStorage === 'undefined') return dohvatiAuthToken();
@@ -42,21 +70,26 @@ export async function osvjeziGostSesijuNakon401(
 ): Promise<boolean> {
   const emitirajIdentitet = opcije.emitirajIdentitet !== false;
   const prije = dohvatiAuthToken();
-  zadnjiValjaniGostToken = null;
-  // Istekla/opozvana registrirana sesija blokira mintanje gosta dok sesijski token stoji.
-  if (typeof localStorage !== 'undefined' && localStorage.getItem(KLJUC_SESIJSKI_TOKEN)) {
-    await prijediNaGostujucuSesiju();
-  } else {
-    await inicijalizirajGostSesiju();
+  const zavrsiPrijelaz = zapocniAuthPrijelaz();
+  try {
+    zadnjiValjaniGostToken = null;
+    // Istekla/opozvana registrirana sesija blokira mintanje gosta dok sesijski token stoji.
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(KLJUC_SESIJSKI_TOKEN)) {
+      await prijediNaGostujucuSesiju(prije);
+    } else {
+      await inicijalizirajGostSesiju();
+    }
+    const poslije = dohvatiAuthToken();
+    if (!poslije || poslije === prije) return false;
+    if (typeof window === 'undefined') return true;
+    // Dinamički import — socket.ts već uvozi identitet (nema kružni graph na loadu).
+    const { osvjeziSocketIdentitet } = await import('./socket.js');
+    await osvjeziSocketIdentitet().catch(() => {});
+    if (emitirajIdentitet) window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+    return true;
+  } finally {
+    zavrsiPrijelaz();
   }
-  const poslije = dohvatiAuthToken();
-  if (!poslije || poslije === prije) return false;
-  if (typeof window === 'undefined') return true;
-  // Dinamički import — socket.ts već uvozi identitet (nema kružni graph na loadu).
-  const { osvjeziSocketIdentitet } = await import('./socket.js');
-  await osvjeziSocketIdentitet().catch(() => {});
-  if (emitirajIdentitet) window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
-  return true;
 }
 
 /** Jedan in-flight init — paralelni pozivi ne smiju oboje obrisati tuđi valjani token. */
@@ -74,7 +107,12 @@ export async function inicijalizirajGostSesiju(): Promise<void> {
           headers: { authorization: `Bearer ${postojeci}` },
         });
         if (provjera.ok) {
-          zadnjiValjaniGostToken = postojeci;
+          if (
+            !localStorage.getItem(KLJUC_SESIJSKI_TOKEN)
+            && localStorage.getItem(KLJUC_GOST_TOKEN) === postojeci
+          ) {
+            zadnjiValjaniGostToken = postojeci;
+          }
           return;
         }
         // 401 → lokalni/nevaljani token; ostale greške — ostavi token i kasnije retryaj profil.
@@ -93,6 +131,7 @@ export async function inicijalizirajGostSesiju(): Promise<void> {
       }
     }
 
+    const gostPrijeStvaranja = localStorage.getItem(KLJUC_GOST_TOKEN);
     for (let pokusaj = 0; pokusaj < 3; pokusaj += 1) {
       try {
         const odgovor = await fetch(apiUrl('/racuni/gost-sesija'), { method: 'POST' });
@@ -102,6 +141,12 @@ export async function inicijalizirajGostSesiju(): Promise<void> {
         }
         const tijelo = (await odgovor.json()) as { token?: string };
         if (tijelo.token) {
+          if (
+            localStorage.getItem(KLJUC_SESIJSKI_TOKEN)
+            || localStorage.getItem(KLJUC_GOST_TOKEN) !== gostPrijeStvaranja
+          ) {
+            return;
+          }
           localStorage.setItem(KLJUC_GOST_TOKEN, tijelo.token);
           zadnjiValjaniGostToken = tijelo.token;
           return;
@@ -129,12 +174,16 @@ export function obrisiSesijskiToken(): void {
 }
 
 /** Odjavljuje račun i stvara potpuno novi gostujući identitet za samostalnu igru. */
-export async function prijediNaGostujucuSesiju(): Promise<void> {
+export async function prijediNaGostujucuSesiju(ocekivaniToken?: string): Promise<boolean> {
+  if (typeof localStorage === 'undefined') return false;
+  const trenutniToken = dohvatiAuthToken();
+  if (ocekivaniToken !== undefined && trenutniToken !== ocekivaniToken) return false;
   localStorage.removeItem(KLJUC_SESIJSKI_TOKEN);
   localStorage.removeItem(KLJUC_GOST_TOKEN);
   localStorage.removeItem(KLJUC_ONBORDING_ZAVRSEN);
   zadnjiValjaniGostToken = null;
   await inicijalizirajGostSesiju();
+  return true;
 }
 
 /** Token koji se koristi za autentikaciju - sesijski (nakon prijave) ili gost UUID. */

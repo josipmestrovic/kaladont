@@ -1687,6 +1687,18 @@ describe('Google OIDC HTTP i handoff', () => {
       sesijskiToken: string;
     };
 
+    const reauthEmail = `reauth-${randomUUID().slice(0, 6)}@example.net`;
+    const pendingGost = await gostSesija();
+    const konfliktniPending = await stvoriRegistracijuNaCekanju({
+      preglednikToken: generirajOpaqueToken(PREFIKS_PREGLEDNIK),
+      metoda: 'google',
+      email: reauthEmail,
+      providerSubject: `pending-${randomUUID()}`,
+      emailPotvrdjen: true,
+      inicijalnaSesijaVrsta: 'gost',
+      inicijalnaSesijaId: pendingGost.sesijaId,
+      inicijalniIgracId: pendingGost.igracId,
+    });
     const drugi = await pokreniGoogle(
       { token: prviTijelo.sesijskiToken },
       new Map([['kaladont_sesija', prviTijelo.sesijskiToken]]),
@@ -1694,7 +1706,7 @@ describe('Google OIDC HTTP i handoff', () => {
     );
     mock.postaviClaimsZaSljedeciKod({
       sub: subject,
-      email: `link-${randomUUID().slice(0, 6)}@example.net`,
+      email: reauthEmail,
       auth_time: Math.floor(Date.now() / 1000),
     });
     const drugiCallback = await izvrsiCallback(
@@ -1708,12 +1720,56 @@ describe('Google OIDC HTTP i handoff', () => {
       'lozinka123',
     );
     expect(drugiHandoff.status).toBe(200);
+    const drugiTijelo = (await drugiHandoff.json()) as { sesijskiToken: string };
+
+    const konfliktniEmail = `reauth-racun-${randomUUID().slice(0, 6)}@example.com`;
+    const [konfliktniRacun] = await baza
+      .insert(igraci)
+      .values({
+        vrsta: 'registriran',
+        upravljac: 'covjek',
+        nadimak: `Ko${randomUUID().slice(0, 8)}`,
+        email: konfliktniEmail,
+        lozinkaHash: await argonHash('lozinka123'),
+        emailPotvrdjen: true,
+      })
+      .returning({ id: igraci.id });
+    if (!konfliktniRacun) throw new Error('Konfliktni testni račun nije stvoren.');
+    cistaci.push(async () => {
+      await baza.delete(igraci).where(eq(igraci.id, konfliktniRacun.id));
+    });
+    const treci = await pokreniGoogle(
+      { token: drugiTijelo.sesijskiToken },
+      new Map([['kaladont_sesija', drugiTijelo.sesijskiToken]]),
+      'povezivanje',
+    );
+    mock.postaviClaimsZaSljedeciKod({
+      sub: subject,
+      email: konfliktniEmail,
+      auth_time: Math.floor(Date.now() / 1000),
+    });
+    const treciCallback = await izvrsiCallback(
+      treci,
+      mock.dodajKod(treci.autorizacija),
+    );
+    const treciHandoff = await izvrsiHandoff(
+      drugiTijelo.sesijskiToken,
+      treci,
+      treciCallback.kolacici,
+      'lozinka123',
+    );
+    expect(treciHandoff.status).toBe(200);
 
     const identityji = await baza
       .select({ id: autentikacijskiIdentiteti.id })
       .from(autentikacijskiIdentiteti)
       .where(eq(autentikacijskiIdentiteti.igracId, racun.id));
     expect(identityji).toHaveLength(1);
+    const [pendingNakon] = await baza
+      .select({ status: registracijeNaCekanju.status })
+      .from(registracijeNaCekanju)
+      .where(eq(registracijeNaCekanju.id, konfliktniPending.red.id));
+    expect(pendingNakon?.status).toBe('aktivna');
   });
 
   it('Google-only račun ne traži nepostojeću lozinku za fresh idempotentni reauth', async ({ skip }) => {

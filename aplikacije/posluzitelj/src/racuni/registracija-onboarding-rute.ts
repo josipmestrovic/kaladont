@@ -254,10 +254,6 @@ export async function registrirajOnboardingRegistracijeRute(
         return odgovor.code(500).send({ ok: false, greska: 'Registracija nije uspjela.' });
       }
 
-      postaviPreglednikKolacic(odgovor, preglednikToken);
-      obrisiHandoffKolacic(odgovor);
-      postaviPendingKolacic(odgovor, stvoreno.token);
-
       if (stvoreno.potvrdaEmailToken) {
         await posaljiPotvrduRegistracijeNaCekanju(
           app,
@@ -265,6 +261,22 @@ export async function registrirajOnboardingRegistracijeRute(
           stvoreno.potvrdaEmailToken,
         );
       }
+
+      const aktivna = await dohvatiAktivnuRegistracijuPoTokenu(
+        stvoreno.token,
+        preglednikToken,
+      );
+      if (!aktivna || aktivna.id !== stvoreno.red.id) {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'AUTH_TOK_OPPOZVAN',
+          greska: 'Aktivni postupak registracije se promijenio. Pokreni ga ponovno.',
+        });
+      }
+
+      postaviPreglednikKolacic(odgovor, preglednikToken);
+      obrisiHandoffKolacic(odgovor);
+      postaviPendingKolacic(odgovor, stvoreno.token);
 
       return {
         ok: true,

@@ -5,7 +5,7 @@
   import { api } from '$lib/api.js';
   import { odlukaAplikacijskogPovratka } from '$lib/politika-povratka.js';
   import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
-  import { prijediNaGostujucuSesiju } from '$lib/identitet.js';
+  import { prijediNaGostujucuSesiju, zapocniAuthPrijelaz } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import {
     azurirajAvatarProfila,
@@ -60,14 +60,19 @@
   async function odjaviSe() {
     if (!confirm('Jeste li sigurni da se želite odjaviti?')) return;
     zatvoriIzbornik();
-    await api('/racuni/odjava', { method: 'POST' }).catch(() => {});
-    // Novi gost token prije socketa/profila — prazan Bearer ostavlja avatar/sandučic mrtvim.
-    await prijediNaGostujucuSesiju();
-    await osvjeziSocketIdentitet().catch(() => {});
-    invalidirajProfil();
-    invalidirajNaslovnicaSazetak();
-    window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
-    window.location.assign('/');
+    const zavrsiAuthPrijelaz = zapocniAuthPrijelaz();
+    try {
+      await api('/racuni/odjava', { method: 'POST' }).catch(() => {});
+      // Novi gost token prije socketa/profila — prazan Bearer ostavlja avatar/sandučic mrtvim.
+      await prijediNaGostujucuSesiju();
+      await osvjeziSocketIdentitet().catch(() => {});
+      invalidirajProfil();
+      invalidirajNaslovnicaSazetak();
+      window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+      window.location.assign('/');
+    } finally {
+      zavrsiAuthPrijelaz();
+    }
   }
 
   onMount(() => {

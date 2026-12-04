@@ -173,6 +173,7 @@ async function stvoriUnutarTx(
   const potvrdaToken =
     email && !ulaz.emailPotvrdjen ? generirajOpaqueToken(PREFIKS_PENDING) : null;
   const preglednikHash = hashirajOpaqueToken(ulaz.preglednikToken);
+  const saljePotvrdu = Boolean(potvrdaToken);
 
   let naslijedeniResendBroj = 0;
   let sada: Date;
@@ -239,14 +240,16 @@ async function stvoriUnutarTx(
       ) {
         throw new KonfliktVerificiranogPendinga(postojeci.id);
       }
-      // Globalni cooldown sprječava spam na inbox, neovisno o pregledniku.
-      const cooldownMs = preostaliResendCooldownMs(postojeci.ponovnoSlanjeAt, sada);
-      if (cooldownMs > 0) throw new ResendCooldownError(cooldownMs);
-      // Limit nasljeđujemo samo unutar istog preglednika — strani gost ne smije
-      // potrošiti budget i blokirati pravog vlasnika emaila do isteka (~24 h).
-      if (postojeci.preglednikHash === preglednikHash) {
-        if (postojeci.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) throw new ResendLimitError();
-        naslijedeniResendBroj = Math.max(naslijedeniResendBroj, postojeci.ponovnoSlanjeBroj);
+      if (saljePotvrdu) {
+        // Globalni cooldown sprječava spam na inbox, neovisno o pregledniku.
+        const cooldownMs = preostaliResendCooldownMs(postojeci.ponovnoSlanjeAt, sada);
+        if (cooldownMs > 0) throw new ResendCooldownError(cooldownMs);
+        // Limit nasljeđujemo samo unutar istog preglednika — strani gost ne smije
+        // potrošiti budget i blokirati pravog vlasnika emaila do isteka (~24 h).
+        if (postojeci.preglednikHash === preglednikHash) {
+          if (postojeci.ponovnoSlanjeBroj >= MAKS_PENDING_RESEND_BROJ) throw new ResendLimitError();
+          naslijedeniResendBroj = Math.max(naslijedeniResendBroj, postojeci.ponovnoSlanjeBroj);
+        }
       }
     }
 
@@ -263,7 +266,6 @@ async function stvoriUnutarTx(
     await opozoviAktivneAuthTokovePreglednika(ulaz.preglednikToken, tx, sada);
   }
 
-  const saljePotvrdu = Boolean(potvrdaToken);
   // Prvi start: broj=1. Restart nakon opoziva (isti email): naslijeđeni+1 — ne zaobilazi limit.
   const konacniResendBroj = saljePotvrdu
     ? naslijedeniResendBroj > 0

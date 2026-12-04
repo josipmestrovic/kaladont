@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { api } from '$lib/api.js';
-  import { spremiSesijskiToken } from '$lib/identitet.js';
+  import { spremiSesijskiToken, zapocniAuthPrijelaz } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -16,6 +16,7 @@
     if (slanjeUTijeku) return;
     slanjeUTijeku = true;
     poruka = null;
+    const zavrsiAuthPrijelaz = zapocniAuthPrijelaz();
     try {
       const odgovor = await api<{ sesijskiToken: string; emailPotvrdjen: boolean }>('/racuni/prijava', {
         method: 'POST',
@@ -29,6 +30,7 @@
       poruka = greska instanceof Error ? greska.message : 'Prijava nije uspjela.';
     } finally {
       slanjeUTijeku = false;
+      zavrsiAuthPrijelaz();
     }
   }
 </script>

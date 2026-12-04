@@ -599,14 +599,6 @@ export async function dovrsiGoogleHandoff(
       ) {
         throw new GreskaGoogleHandoffa('POVEZIVANJE_NEVALJANO', 409);
       }
-      const drugiEmail =
-        await pronadiIgracaPoAuthEmailu(proof.email, tx, binding.igracId);
-      const aktivniPending =
-        await pronadiAktivnuRegistracijuPoEmailu(proof.email, tx, sada);
-      if (drugiEmail || aktivniPending) {
-        throw new GreskaGoogleHandoffa('POVEZIVANJE_NEVALJANO', 409);
-      }
-
       const poSubjectu = await pronadiPoProviderSubject(
         'google',
         proof.providerSubject,
@@ -621,6 +613,13 @@ export async function dovrsiGoogleHandoff(
         throw new GreskaGoogleHandoffa('POVEZIVANJE_NEVALJANO', 409);
       }
       if (!poSubjectu) {
+        const drugiEmail =
+          await pronadiIgracaPoAuthEmailu(proof.email, tx, binding.igracId);
+        const aktivniPending =
+          await pronadiAktivnuRegistracijuPoEmailu(proof.email, tx, sada);
+        if (drugiEmail || aktivniPending) {
+          throw new GreskaGoogleHandoffa('POVEZIVANJE_NEVALJANO', 409);
+        }
         try {
           await poveziProviderIdentitet(
             binding.igracId,

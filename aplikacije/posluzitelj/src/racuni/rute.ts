@@ -55,6 +55,7 @@ import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { normalizirajEmail } from './email.js';
 import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
 import { objaviOpozivSesije, objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
+import { zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 
 export interface OpcijeAuthRateLimita {
   omogucen: boolean;
@@ -66,6 +67,9 @@ export interface OpcijeRacuna {
   naSesijaOpozvana?: (sesijaId: string) => void | Promise<void>;
   /** Nakon brisanja svih sesija igrača (npr. uspješan reset lozinke). */
   naSesijeIgracaOpozvane?: (igracId: string) => void | Promise<void>;
+  kontrolneTockeRegistracije?: {
+    prijeZakljucavanjaInicijalneSesije?: () => void | Promise<void>;
+  };
 }
 
 export function registrirajStariLinkPotvrdeEmaila(app: FastifyInstance): void {
@@ -254,14 +258,20 @@ export async function registrirajRacuneRute(
           if (!claim.ok) {
             throw Object.assign(new Error(claim.status), { claim });
           }
-          const [gostZakljucan] = await tx
-            .select({ id: igraci.id })
-            .from(igraci)
-            .where(and(eq(igraci.id, postojeciGost.id), eq(igraci.vrsta, 'gost')))
-            .for('update')
-            .limit(1);
-          if (!gostZakljucan) {
-            throw new Error('RS20_KONFLIKT');
+          const binding = await zakljucajInicijalnuSesiju(
+            {
+              inicijalnaSesijaVrsta: 'gost',
+              inicijalnaSesijaId: gostSesijaId,
+              inicijalniIgracId: postojeciGost.id,
+            },
+            tx,
+            {
+              prijeZakljucavanjaSesije:
+                opcijeRacuna.kontrolneTockeRegistracije?.prijeZakljucavanjaInicijalneSesije,
+            },
+          );
+          if (!binding || binding.vrsta !== 'gost') {
+            throw new Error('SESIJA_NEVALJANA');
           }
           const [azuriraniGost] = await tx
             .update(igraci)
@@ -277,15 +287,15 @@ export async function registrirajRacuneRute(
               avatarConfig: ZADANI_AVATAR_CONFIG,
               ...(avatarSeMijenja ? { avatarRevision: sql`${igraci.avatarRevision} + 1` } : {}),
             })
-            .where(and(eq(igraci.id, postojeciGost.id), eq(igraci.vrsta, 'gost')))
+            .where(and(eq(igraci.id, binding.igracId), eq(igraci.vrsta, 'gost')))
             .returning({ id: igraci.id });
           if (!azuriraniGost) {
             throw new Error('RS20_KONFLIKT');
           }
-          await preuzmiGostovskeRangDoprinose(tx, postojeciGost.id);
-          return await izdajSesiju(postojeciGost.id, {
+          await preuzmiGostovskeRangDoprinose(tx, binding.igracId);
+          return await izdajSesiju(binding.igracId, {
             tx,
-            opozoviSesijuId: gostSesijaId,
+            opozoviSesijuId: binding.sesijaId,
           });
         });
       } catch (greska) {
@@ -294,6 +304,13 @@ export async function registrirajRacuneRute(
         }
         if (greska instanceof Error && greska.message === 'RS20_KONFLIKT') {
           return odgovor.code(409).send({ ok: false, greska: 'Registracija nije uspjela jer se stanje računa promijenilo.' });
+        }
+        if (greska instanceof Error && greska.message === 'SESIJA_NEVALJANA') {
+          return odgovor.code(409).send({
+            ok: false,
+            kod: 'SESIJA_NEVALJANA',
+            greska: 'Registracija nije uspjela jer je početna sesija istekla ili je opozvana.',
+          });
         }
         const claim = (greska as { claim?: { status: string; greska: string } }).claim;
         if (claim?.status === 'NEVALJAN_NADIMAK') {

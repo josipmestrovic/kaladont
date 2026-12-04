@@ -114,6 +114,7 @@ const ShemaAvatarAzuriraj = z.object({
 
 export interface PodaciSocketa {
   igracId: string;
+  authGeneracija?: string;
   sesijaId?: string;
   sesijaIsticeAt?: Date;
   sesijaOpozvana?: boolean;
@@ -156,6 +157,12 @@ export type KaladontSocket = Socket<
   PodaciSocketa
 >;
 
+function authGeneracijaIzHandshaka(vrijednost: unknown): string | undefined {
+  return typeof vrijednost === 'string' && vrijednost.length > 0 && vrijednost.length <= 128
+    ? vrijednost
+    : undefined;
+}
+
 export interface Posluzitelj {
   app: FastifyInstance;
   io: KaladontIo;
@@ -197,6 +204,10 @@ export interface OpcijePosluzitelja {
       vrsta: 'gost' | 'registriran' | 'admin';
     }) => void | Promise<void>;
     intervalRevalidacijeMs?: number;
+  };
+  /** Samo testovi: deterministička kontrola legacy konverzije gosta. */
+  legacyRegistracija?: {
+    prijeZakljucavanjaInicijalneSesije?: () => void | Promise<void>;
   };
   /** Samo testovi: prisilno uključi ili isključi staging cookie gate. */
   stagingPristup?: { aktivan?: boolean; sifra?: string };
@@ -282,7 +293,9 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
 
   await app.register(
     async (apiApp) => {
-      await registrirajRacuneRute(apiApp, authRateLimit);
+      await registrirajRacuneRute(apiApp, authRateLimit, {
+        kontrolneTockeRegistracije: opcije.legacyRegistracija,
+      });
       await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
       let googleOidcPromise: Promise<GoogleOidcKlijent> | null = null;
       const dohvatiGoogleOidc = () => {
@@ -512,7 +525,11 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   };
 
   const zatvoriSocketSesiju = (socket: KaladontSocket) => {
-    socket.emit('veza:zatvorena', { kod: 'SESIJA_ISTEKLA', poruka: 'Sesija je istekla ili je opozvana.' });
+    socket.emit('veza:zatvorena', {
+      kod: 'SESIJA_ISTEKLA',
+      poruka: 'Sesija je istekla ili je opozvana.',
+      authGeneracija: socket.data.authGeneracija,
+    });
     socket.disconnect(true);
   };
 
@@ -865,10 +882,13 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       }
     }
     const token = socket.handshake.auth?.token;
+    const authGeneracija = authGeneracijaIzHandshaka(socket.handshake.auth?.authGeneracija);
     if (!jeValjaniToken(token)) {
       metrike.zabiljeziAutorizaciju(false, performance.now() - pocetakAutorizacije);
-      const pogreska = new Error('Nevaljan token') as Error & { data?: { kod: KodRazlogaVeze } };
-      pogreska.data = { kod: 'NEVALJAN_TOKEN' };
+      const pogreska = new Error('Nevaljan token') as Error & {
+        data?: { kod: KodRazlogaVeze; authGeneracija?: string };
+      };
+      pogreska.data = { kod: 'NEVALJAN_TOKEN', authGeneracija };
       next(pogreska);
       return;
     }
@@ -877,6 +897,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       if (!identitet.sesijaId || !identitet.sesijaIsticeAt) {
         throw new Error('Riješeni identitet nema valjanu sesiju');
       }
+      socket.data.authGeneracija = authGeneracija;
       socket.data.igracId = identitet.igracId;
       socket.data.sesijaId = identitet.sesijaId;
       socket.data.sesijaIsticeAt = identitet.sesijaIsticeAt;
@@ -928,8 +949,10 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       const kod: KodRazlogaVeze = poruka.includes('istekao') || poruka.includes('sesija')
         ? 'SESIJA_ISTEKLA'
         : 'NEVALJAN_TOKEN';
-      const pogreska = new Error(poruka) as Error & { data?: { kod: KodRazlogaVeze } };
-      pogreska.data = { kod };
+      const pogreska = new Error(poruka) as Error & {
+        data?: { kod: KodRazlogaVeze; authGeneracija?: string };
+      };
+      pogreska.data = { kod, authGeneracija };
       next(pogreska);
     }
   });
@@ -973,7 +996,11 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     const staraSocketId = registarVeza.zamijeni(igracId, socket.id);
     if (staraSocketId) {
       const staraVeza = io.sockets.sockets.get(staraSocketId);
-      staraVeza?.emit('veza:zatvorena', { kod: 'DRUGA_KARTICA', poruka: 'Ova je veza zatvorena jer je isti identitet otvorio drugu karticu.' });
+      staraVeza?.emit('veza:zatvorena', {
+        kod: 'DRUGA_KARTICA',
+        poruka: 'Ova je veza zatvorena jer je isti identitet otvorio drugu karticu.',
+        authGeneracija: staraVeza.data.authGeneracija,
+      });
       staraVeza?.disconnect(true);
     }
 
