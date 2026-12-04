@@ -46,6 +46,7 @@ import {
 } from './google-oidc.js';
 import type { OpcijeAuthRateLimita } from './rute.js';
 import { posaljiPotvrduRegistracijeNaCekanju } from './registracija-potvrda-emaila.js';
+import { objaviOpozivSesije } from './sesija-opozivi.js';
 
 const ShemaPocetka = z.object({
   namjera: z.enum(['prijava', 'registracija', 'povezivanje']),
@@ -401,6 +402,7 @@ export async function registrirajGoogleRute(
 
       obrisiHandoffKolacic(odgovor);
       if (rezultat.opozvanaSesijaId) {
+        objaviOpozivSesije(rezultat.opozvanaSesijaId);
         try {
           await opcije.naSesijaOpozvana?.(rezultat.opozvanaSesijaId);
         } catch {

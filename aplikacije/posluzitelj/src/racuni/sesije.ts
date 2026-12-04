@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, lt, lte } from 'drizzle-orm';
 import { ZADANI_AVATAR_CONFIG } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { igraci, sesije } from '../baza/shema.js';
+import { objaviOpozivSesije } from './sesija-opozivi.js';
 
 export const TRAJANJE_SESIJE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -90,7 +91,9 @@ export async function dohvatiSesiju(token: string) {
 
 export async function opozoviSesiju(sesijaId: string): Promise<boolean> {
   const [opozvana] = await baza.delete(sesije).where(eq(sesije.id, sesijaId)).returning({ id: sesije.id });
-  return Boolean(opozvana);
+  if (!opozvana) return false;
+  objaviOpozivSesije(sesijaId);
+  return true;
 }
 
 export async function izdajSesiju(

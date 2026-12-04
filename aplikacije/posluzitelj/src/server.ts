@@ -4,7 +4,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
@@ -22,7 +22,12 @@ import {
 import { registrirajRuteGeneriranihAvatara } from './avatar/rute.js';
 import { CACHE_NEVERZIONIRANIH_ASETA, razrijesiPutanjuUnutarKorijena } from './sigurnost/staticki-aseti.js';
 import { ucitajRjecnik } from './rjecnik/ucitaj.js';
-import { jeValjaniToken, razrijesiIdentitet, RegistarVeza } from './identitet/identitet.js';
+import {
+  jeValjaniToken,
+  razrijesiIdentitet,
+  revalidirajSocketSesiju,
+  RegistarVeza,
+} from './identitet/identitet.js';
 import { registrirajRedCekanja } from './red/servis-reda.js';
 import { registrirajPrivatneSobe } from './soba/servis-soba.js';
 import { osvjeziProsjekCekanja } from './red/prosjek-cekanja.js';
@@ -86,7 +91,8 @@ import type { ZapisSocketHandlerGreske } from './sigurnost/socket-handler.js';
 import { ponistiPartijeUTijekuUBazi } from './igra/upis-partije.js';
 import { ocistiIstekleNepotvrdjeneRacune } from './racuni/ciscenje-nepotvrdjenih.js';
 import { ocistiIstekleAuthZapise } from './racuni/auth-ciscenje.js';
-import { botovi, izmjeneBotova, nizoviPobjedaIgraca } from './baza/shema.js';
+import { botovi, igraci, izmjeneBotova, nizoviPobjedaIgraca, sesije } from './baza/shema.js';
+import { pretplatiSeNaOpozivSesije } from './racuni/sesija-opozivi.js';
 import { omotajSocketHandler } from './sigurnost/socket-handler.js';
 import { MetrikeNadzora } from './nadzor/metrike.js';
 import { AlarmiNadzora } from './nadzor/alarmi.js';
@@ -98,6 +104,7 @@ import {
 } from './sigurnost/staging-pristup.js';
 
 export const MAX_SOCKET_PORUKA_BAJTOVA = 16 * 1024;
+const INTERVAL_REVALIDACIJE_SESIJE_MS = 5_000;
 
 const ShemaAvatarAzuriraj = z.object({
   avatarConfig: z.custom<AvatarConfigV1>(validirajAvatarConfig),
@@ -109,6 +116,7 @@ export interface PodaciSocketa {
   igracId: string;
   sesijaId?: string;
   sesijaIsticeAt?: Date;
+  sesijaOpozvana?: boolean;
   vrsta: 'gost' | 'registriran' | 'admin';
   nadimak: string;
   avatarId: number;
@@ -181,6 +189,15 @@ export interface OpcijePosluzitelja {
     };
   };
   socketOgranicenja?: Partial<PostavkeSocketOgranicenja>;
+  /** Samo testovi: kontrola pojedinog koraka autorizacije Socket.IO-a. */
+  socketAutorizacija?: {
+    prijePrihvataHandshakea?: (identitet: {
+      igracId: string;
+      sesijaId: string;
+      vrsta: 'gost' | 'registriran' | 'admin';
+    }) => void | Promise<void>;
+    intervalRevalidacijeMs?: number;
+  };
   /** Samo testovi: prisilno uključi ili isključi staging cookie gate. */
   stagingPristup?: { aktivan?: boolean; sifra?: string };
   /** Samo testovi: prisilno uključi popunu botovima i skrati pragove. */
@@ -249,8 +266,6 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   });
   const stagingPristup = postavkeStagingPristupa(okruzenjeSigurnosti, opcije.stagingPristup);
   registrirajStagingPristup(app, stagingPristup);
-  let opozoviSocketSesije: (sesijaId: string) => void = () => {};
-  let opozoviSocketSesijeIgraca: (igracId: string) => void = () => {};
   let dohvatiZivoStanjeBotova: () => import('./admin/rute.js').ZivoStanjeBotova | null = () => null;
   let nadopuniPotroseneGrupe: () => number = () => 0;
   const rjecnik = await ucitajRjecnik({
@@ -267,13 +282,8 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
 
   await app.register(
     async (apiApp) => {
-      await registrirajRacuneRute(apiApp, authRateLimit, {
-        naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
-        naSesijeIgracaOpozvane: (igracId) => opozoviSocketSesijeIgraca(igracId),
-      });
-      await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit, {
-        naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
-      });
+      await registrirajRacuneRute(apiApp, authRateLimit);
+      await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
       let googleOidcPromise: Promise<GoogleOidcKlijent> | null = null;
       const dohvatiGoogleOidc = () => {
         if (googleOidcPromise) return googleOidcPromise;
@@ -300,7 +310,6 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         okruzenje: okruzenjeSigurnosti,
         authRateLimit,
         dohvatiOidcKlijent: dohvatiGoogleOidc,
-        naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
         kontrolneTocke: opcije.googleOidc?.kontrolneTocke,
       });
       await registrirajProfilRute(apiApp, rjecnik);
@@ -507,17 +516,72 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     socket.disconnect(true);
   };
 
-  opozoviSocketSesije = (sesijaId) => {
-    for (const socket of io.sockets.sockets.values()) {
-      if (socket.data.sesijaId === sesijaId) zatvoriSocketSesiju(socket);
+  const handshakeoviUTijeku = new Map<string, KaladontSocket>();
+  const odjaviSlusanjeOpozivaSesije = pretplatiSeNaOpozivSesije((dogadjaj) => {
+    const odgovara = (socket: KaladontSocket) => dogadjaj.vrsta === 'sesija'
+      ? socket.data.sesijaId === dogadjaj.sesijaId
+      : socket.data.igracId === dogadjaj.igracId;
+    for (const socket of handshakeoviUTijeku.values()) {
+      if (odgovara(socket)) socket.data.sesijaOpozvana = true;
     }
-  };
+    for (const socket of io.sockets.sockets.values()) {
+      if (odgovara(socket)) zatvoriSocketSesiju(socket);
+    }
+  });
 
-  opozoviSocketSesijeIgraca = (igracId) => {
-    for (const socket of io.sockets.sockets.values()) {
-      if (socket.data.igracId === igracId) zatvoriSocketSesiju(socket);
+  const intervalRevalidacijeMs = opcije.socketAutorizacija?.intervalRevalidacijeMs ?? INTERVAL_REVALIDACIJE_SESIJE_MS;
+  if (!Number.isFinite(intervalRevalidacijeMs) || intervalRevalidacijeMs <= 0) {
+    throw new Error('Interval revalidacije Socket.IO sesija mora biti pozitivan.');
+  }
+  let revalidacijaUTijeku = false;
+  const revalidirajOtvoreneSesije = async () => {
+    if (revalidacijaUTijeku) return;
+    const socketi = [...io.sockets.sockets.values()].filter((socket) => socket.data.sesijaId);
+    const sesijaIdjevi = [...new Set(socketi.map((socket) => socket.data.sesijaId!))];
+    if (sesijaIdjevi.length === 0) return;
+    revalidacijaUTijeku = true;
+    try {
+      const retci = await baza
+        .select({
+          sesijaId: sesije.id,
+          igracId: sesije.igracId,
+          istek: sesije.istek,
+          vrsta: igraci.vrsta,
+          upravljac: igraci.upravljac,
+          obrisanAt: igraci.obrisanAt,
+        })
+        .from(sesije)
+        .innerJoin(igraci, eq(sesije.igracId, igraci.id))
+        .where(inArray(sesije.id, sesijaIdjevi));
+      const aktivne = new Map(retci.map((redak) => [redak.sesijaId, redak]));
+      const sada = Date.now();
+      for (const socket of socketi) {
+        const sesija = aktivne.get(socket.data.sesijaId!);
+        if (
+          !sesija
+          || sesija.istek.getTime() <= sada
+          || sesija.igracId !== socket.data.igracId
+          || sesija.vrsta !== socket.data.vrsta
+          || sesija.upravljac === 'bot'
+          || sesija.obrisanAt
+        ) {
+          zatvoriSocketSesiju(socket);
+        }
+      }
+    } catch (greska) {
+      app.log.error({ greska }, 'Revalidacija otvorenih Socket.IO sesija nije uspjela');
+    } finally {
+      revalidacijaUTijeku = false;
     }
   };
+  const intervalRevalidacije = setInterval(() => {
+    void revalidirajOtvoreneSesije();
+  }, intervalRevalidacijeMs);
+  intervalRevalidacije.unref();
+  app.addHook('onClose', async () => {
+    clearInterval(intervalRevalidacije);
+    odjaviSlusanjeOpozivaSesije();
+  });
 
   let naJavnaPartijaZavrsila: (partijaId: string) => void = () => undefined;
   const timeriOsvjezavanjaBotova = new Set<ReturnType<typeof setTimeout>>();
@@ -810,6 +874,9 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     }
     try {
       const identitet = await razrijesiIdentitet(token);
+      if (!identitet.sesijaId || !identitet.sesijaIsticeAt) {
+        throw new Error('Riješeni identitet nema valjanu sesiju');
+      }
       socket.data.igracId = identitet.igracId;
       socket.data.sesijaId = identitet.sesijaId;
       socket.data.sesijaIsticeAt = identitet.sesijaIsticeAt;
@@ -832,14 +899,30 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       socket.data.iskustvoUkupno = identitet.iskustvoUkupno;
       socket.data.emailPotvrdjen = identitet.emailPotvrdjen;
       socket.data.uvjetiPrihvaceni = identitet.uvjetiPrihvaceni;
+      handshakeoviUTijeku.set(socket.id, socket);
       const nizovi = await baza.select({ mod: nizoviPobjedaIgraca.mod, trenutniNiz: nizoviPobjedaIgraca.trenutniNiz })
         .from(nizoviPobjedaIgraca).where(eq(nizoviPobjedaIgraca.igracId, identitet.igracId));
       socket.data.trenutniNiz4p = nizovi.find((niz) => niz.mod === 'cetiri_igraca')?.trenutniNiz ?? 0;
       socket.data.trenutniNiz1v1 = nizovi.find((niz) => niz.mod === 'dva_igraca')?.trenutniNiz ?? 0;
       socket.data.trenutniNiz3p = nizovi.find((niz) => niz.mod === 'tri_igraca')?.trenutniNiz ?? 0;
+      const revalidiranaSesija = await revalidirajSocketSesiju(token, {
+        sesijaId: identitet.sesijaId,
+        igracId: identitet.igracId,
+        vrsta: identitet.vrsta,
+      });
+      await opcije.socketAutorizacija?.prijePrihvataHandshakea?.({
+        igracId: identitet.igracId,
+        sesijaId: identitet.sesijaId,
+        vrsta: identitet.vrsta,
+      });
+      if (!revalidiranaSesija || socket.data.sesijaOpozvana) {
+        throw new Error('Sesija je opozvana tijekom Socket.IO autorizacije');
+      }
+      socket.data.sesijaIsticeAt = revalidiranaSesija.istek;
       metrike.zabiljeziAutorizaciju(true, performance.now() - pocetakAutorizacije);
       next();
     } catch (greska) {
+      handshakeoviUTijeku.delete(socket.id);
       metrike.zabiljeziAutorizaciju(false, performance.now() - pocetakAutorizacije);
       const poruka = greska instanceof Error ? greska.message : 'Interna greška';
       const kod: KodRazlogaVeze = poruka.includes('istekao') || poruka.includes('sesija')
@@ -852,6 +935,11 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   });
 
   io.on('connection', (socket) => {
+    handshakeoviUTijeku.delete(socket.id);
+    if (socket.data.sesijaOpozvana) {
+      zatvoriSocketSesiju(socket);
+      return;
+    }
     const { igracId, nadimak } = socket.data;
     let tajmerIsteka: ReturnType<typeof setTimeout> | undefined;
     const zakaziOpozivNaIstek = () => {

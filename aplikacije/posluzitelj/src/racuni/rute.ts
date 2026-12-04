@@ -54,6 +54,7 @@ import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { normalizirajEmail } from './email.js';
 import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
+import { objaviOpozivSesije, objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 
 export interface OpcijeAuthRateLimita {
   omogucen: boolean;
@@ -369,6 +370,7 @@ export async function registrirajRacuneRute(
 
     const sesija = izdanSesija ?? await izdajSesiju(igracId);
     if (opozvanaGostSesijaId) {
+      objaviOpozivSesije(opozvanaGostSesijaId);
       try {
         await opcijeRacuna.naSesijaOpozvana?.(opozvanaGostSesijaId);
       } catch {
@@ -578,6 +580,7 @@ export async function registrirajRacuneRute(
       return odgovor.code(400).send({ ok: false, greska: 'Nevaljan ili istekao link.' });
     }
 
+    objaviOpozivSesijaIgraca(potvrda.igracId);
     await opcijeRacuna.naSesijeIgracaOpozvane?.(potvrda.igracId);
     return { ok: true };
   });

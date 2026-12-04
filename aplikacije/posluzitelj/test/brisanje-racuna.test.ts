@@ -43,8 +43,23 @@ describe('ručno brisanje računa', () => {
   });
 
   it('uklanja privatne podatke, zadržava neutralni zapis i odbija auth', async () => {
+    const socket = await new Promise<ReturnType<typeof ioClient>>((resolve, reject) => {
+      const veza = ioClient(adresa, {
+        auth: { token: sesijskiToken },
+        forceNew: true,
+        reconnection: false,
+      });
+      veza.once('connect', () => resolve(veza));
+      veza.once('connect_error', reject);
+    });
+    const zatvorena = new Promise<{ kod: string }>((resolve) => {
+      socket.once('veza:zatvorena', resolve);
+    });
+
     const ishod = await obrisiRacun(EMAIL, true);
     expect(ishod).toBe('obrisan');
+    await expect(zatvorena).resolves.toMatchObject({ kod: 'SESIJA_ISTEKLA' });
+    expect(socket.connected).toBe(false);
 
     const [igrac] = await baza.select().from(igraci).where(eq(igraci.id, igracId));
     expect(igrac?.obrisanAt).toBeInstanceOf(Date);

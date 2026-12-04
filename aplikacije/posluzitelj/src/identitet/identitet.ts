@@ -44,6 +44,39 @@ export interface Identitet {
   sesijaIsticeAt?: Date;
 }
 
+export async function revalidirajSocketSesiju(
+  token: string,
+  ocekivano: {
+    sesijaId: string;
+    igracId: string;
+    vrsta: 'gost' | 'registriran' | 'admin';
+  },
+): Promise<{ istek: Date } | null> {
+  const sesija = await dohvatiSesiju(token);
+  if (!sesija || sesija.id !== ocekivano.sesijaId || sesija.igracId !== ocekivano.igracId) return null;
+
+  const [igrac] = await baza
+    .select({
+      vrsta: igraci.vrsta,
+      obrisanAt: igraci.obrisanAt,
+      upravljac: igraci.upravljac,
+    })
+    .from(igraci)
+    .where(eq(igraci.id, ocekivano.igracId))
+    .limit(1);
+  if (
+    !igrac
+    || igrac.obrisanAt
+    || igrac.upravljac === 'bot'
+    || igrac.vrsta !== ocekivano.vrsta
+    || jeGostSesijskiToken(token) !== (igrac.vrsta === 'gost')
+  ) {
+    return null;
+  }
+
+  return { istek: sesija.istek };
+}
+
 async function dohvatiTrobojBrojace(igracId: string): Promise<{ odigrane3p: number; pobjede3p: number; bodovi3p: number }> {
   const [red] = await baza
     .select({

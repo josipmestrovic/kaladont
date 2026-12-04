@@ -7,12 +7,21 @@ import { eq } from 'drizzle-orm';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
 import { igraci, sesije } from '../src/baza/shema.js';
+import { obrisiRacun } from '../src/racuni/brisanje.js';
 
 let app: FastifyInstance;
 let adresa: string;
+let prijePrihvataHandshakea:
+  | ((identitet: { igracId: string; sesijaId: string; vrsta: 'gost' | 'registriran' | 'admin' }) => void | Promise<void>)
+  | undefined;
 
 beforeAll(async () => {
-  ({ app } = await izgradiPosluzitelj());
+  ({ app } = await izgradiPosluzitelj({
+    socketAutorizacija: {
+      prijePrihvataHandshakea: async (identitet) => prijePrihvataHandshakea?.(identitet),
+      intervalRevalidacijeMs: 100,
+    },
+  }));
   await app.listen({ port: 0, host: '127.0.0.1' });
   const podaci = app.server.address();
   const port = typeof podaci === 'object' && podaci ? podaci.port : 0;
@@ -53,6 +62,14 @@ async function cekajBrojAktivnihVeza(veze: readonly ClientSocket[], broj: number
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error(`Očekivano aktivnih veza: ${broj}.`);
+}
+
+function stvoriKontrolnaVrata() {
+  let otvori!: () => void;
+  const spremnost = new Promise<void>((resolve) => {
+    otvori = resolve;
+  });
+  return { spremnost, otvori };
 }
 
 describe('identitet preko Socket.IO handshakea', () => {
@@ -108,6 +125,67 @@ describe('identitet preko Socket.IO handshakea', () => {
       await baza.delete(sesije).where(eq(sesije.igracId, igracId));
       await baza.delete(igraci).where(eq(igraci.id, igracId));
     }
+  });
+
+  it('opoziv tijekom guest handshakea sprječava povezivanje nakon konverzije', async () => {
+    const gostOdgovor = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
+    const gost = await gostOdgovor.json() as {
+      igracId: string;
+      token: string;
+      sesijaId: string;
+    };
+    const dosaoDoHandshakea = stvoriKontrolnaVrata();
+    const nastaviHandshake = stvoriKontrolnaVrata();
+    prijePrihvataHandshakea = async (identitet) => {
+      if (identitet.sesijaId !== gost.sesijaId) return;
+      dosaoDoHandshakea.otvori();
+      await nastaviHandshake.spremnost;
+    };
+    const email = `handshake-${randomUUID()}@example.com`;
+    const ishodHandshakea = spojiSe(gost.token).then(
+      () => 'spojeno',
+      () => 'odbijeno',
+    );
+
+    try {
+      await dosaoDoHandshakea.spremnost;
+      const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${gost.token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          lozinka: 'lozinka123',
+          nadimak: `Sock${randomUUID().replaceAll('-', '').slice(0, 8)}`,
+          potvrdaDob16: true,
+          prihvacamUvjete: true,
+        }),
+      });
+      expect(registracija.status).toBe(200);
+    } finally {
+      nastaviHandshake.otvori();
+      prijePrihvataHandshakea = undefined;
+    }
+
+    await expect(ishodHandshakea).resolves.toBe('odbijeno');
+    expect(await obrisiRacun(email, true)).toBe('obrisan');
+    await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
+  });
+
+  it('batch revalidacija zatvara socket nakon brisanja sessiona bez obavijesti', async () => {
+    const token = `gost.${randomUUID().replaceAll('-', '')}`;
+    const socket = await spojiSe(token);
+    const igracId = await igracIdZaToken(token);
+    const zatvorena = new Promise<{ kod: string }>((resolve) => {
+      socket.once('veza:zatvorena', resolve);
+    });
+
+    await baza.delete(sesije).where(eq(sesije.igracId, igracId));
+    await expect(zatvorena).resolves.toMatchObject({ kod: 'SESIJA_ISTEKLA' });
+    expect(socket.connected).toBe(false);
+    await baza.delete(igraci).where(eq(igraci.id, igracId));
   });
 
   it('otvoreni Socket.IO se sam zatvara na točan istek sessiona', async () => {

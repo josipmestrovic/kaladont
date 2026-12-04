@@ -54,6 +54,7 @@ import {
 import { jeGostSesijskiToken, jeSesijskiToken } from './sesije.js';
 import type { OpcijeAuthRateLimita } from './rute.js';
 import { posaljiPotvrduRegistracijeNaCekanju } from './registracija-potvrda-emaila.js';
+import { objaviOpozivSesije } from './sesija-opozivi.js';
 
 const ShemaPocetka = z.object({
   email: z.string().email(),
@@ -420,6 +421,7 @@ export async function registrirajOnboardingRegistracijeRute(
         });
         postaviSesijskiKolacic(odgovor, rezultat.sesija.token);
         obrisiPendingKolacic(odgovor);
+        objaviOpozivSesije(rezultat.opozvanaSesijaId);
         try {
           await opcije.naSesijaOpozvana?.(rezultat.opozvanaSesijaId);
         } catch {

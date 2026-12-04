@@ -3,6 +3,7 @@ import { baza } from '../baza/klijent.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
 import { imaJavnuIgruUOtvorenomMjesecu, obradiNeobradeneTop10Dokaze, zabiljeziTop10NakonPromjene } from '../dostignuca/top10.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
+import { objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import {
   aktivnostIgracaDani,
   ciklusiTjednihMisija,
@@ -184,6 +185,7 @@ export async function obrisiRacun(email: string, potvrdi: boolean): Promise<Isho
   if (!potvrdi) throw new Error('Brisanje nije potvrđeno. Dodaj --potvrdi.');
 
   let osvjezi = false;
+  let obrisaniIgracId: string | undefined;
   const ishod = await baza.transaction(async (transakcija) => {
     const [igrac] = await transakcija
       .select({
@@ -201,8 +203,10 @@ export async function obrisiRacun(email: string, potvrdi: boolean): Promise<Isho
     if (!igrac) return 'nije-pronaden';
     const rezultat = await obrisiZakljucanogIgraca(transakcija, igrac);
     osvjezi = rezultat.osvjeziLjestvicu;
+    if (rezultat.ishod === 'obrisan') obrisaniIgracId = igrac.id;
     return rezultat.ishod;
   });
+  if (obrisaniIgracId) objaviOpozivSesijaIgraca(obrisaniIgracId);
   if (osvjezi) await dovrsiTop10NakonBrisanja();
   return ishod;
 }
@@ -220,6 +224,7 @@ export async function obrisiRacunPoId(
     osvjezi = rezultat.osvjeziLjestvicu;
     return rezultat.ishod;
   });
+  if (ishod === 'obrisan' || ishod === 'vec-obrisan') objaviOpozivSesijaIgraca(igracId);
   if (osvjezi) await dovrsiTop10NakonBrisanja();
   return ishod;
 }
