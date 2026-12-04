@@ -229,6 +229,47 @@ test('logout poništava sesiju nakon ponovnog učitavanja', async ({ page }) => 
   ).toHaveCount(0);
 });
 
+test('neuspjela odjava zadržava valjanu sesiju i traži ponavljanje', async ({ page }) => {
+  const racun = await stvoriE2ERegistriraniRacun(page, {
+    nadimak: jedinstveniNadimak('Odf'),
+  });
+  await page.addInitScript((token) => {
+    localStorage.setItem('kaladont_sesijski_token', token);
+    localStorage.removeItem('kaladont_gost_token');
+  }, racun.sesijskiToken);
+  await page.route('**/api/racuni/odjava', async (ruta) => {
+    await ruta.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: false, greska: 'Odjava trenutačno nije dostupna.' }),
+    });
+  });
+
+  await page.goto('/');
+  const profilGumb = page
+    .getByRole('banner')
+    .getByRole('button', { name: /Izbornik profila/ });
+  await expect(profilGumb).toBeVisible({ timeout: 20_000 });
+  await profilGumb.click();
+  page.once('dialog', (dijalog) => dijalog.accept());
+  await page
+    .getByRole('menu', { name: 'Profil i račun' })
+    .getByRole('menuitem', { name: 'Odjavi se' })
+    .click();
+
+  await expect(
+    page.getByText(/^Odjava nije završena:/),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem('kaladont_sesijski_token')),
+  ).toBe(racun.sesijskiToken);
+  await expect(
+    page
+      .getByRole('menu', { name: 'Profil i račun' })
+      .getByRole('menuitem', { name: 'Odjavi se' }),
+  ).toBeVisible();
+});
+
 test('stranica privatnosti prikazuje GDPR kontakt i postupak brisanja', async ({ page }) => {
   await page.goto('/privatnost');
   await expect(page.getByRole('heading', { name: 'Pravila privatnosti' })).toBeVisible();

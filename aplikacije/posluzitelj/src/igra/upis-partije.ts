@@ -704,6 +704,10 @@ export function spremiRaniPorazUBazi(zapis: {
   nacinIspadanja: 'ne_znam' | 'istek' | 'mrtva_slova' | 'prekid' | 'kaladont';
 }): Promise<void> {
   return baza.transaction(async (tx) => {
+    const zakljucan = (
+      await zakljucajIgraceZaObracun(tx, [zapis.igracId])
+    ).get(zapis.igracId);
+    if (!zakljucan || zakljucan.obrisanAt) return;
     await tx.update(sudioniciPartije).set({
       plasman: zapis.plasman,
       bodovi: zapis.bodovi,

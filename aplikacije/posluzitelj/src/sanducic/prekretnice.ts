@@ -13,6 +13,11 @@ export async function pokusajOstvaritiPrekretnicu(
   kljuc: string,
   tx: DbZaPrekretnicu = baza,
 ): Promise<boolean> {
+  if (tx === baza) {
+    return baza.transaction((unutarnja) =>
+      pokusajOstvaritiPrekretnicu(igracId, kljuc, unutarnja)
+    );
+  }
   const [aktivan] = await tx
     .select({ id: igraci.id })
     .from(igraci)

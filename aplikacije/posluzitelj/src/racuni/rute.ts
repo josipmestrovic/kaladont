@@ -730,6 +730,16 @@ export async function registrirajRacuneRute(
     if (igrac.obrisanAt) {
       return odgovor.code(403).send({ ok: false, greska: 'Račun nije dostupan.' });
     }
-    return zabiljeziAktivniDan(igrac.id);
+    try {
+      return await zabiljeziAktivniDan(igrac.id);
+    } catch (greska) {
+      if (greska instanceof Error && greska.message === 'RACUN_NEAKTIVAN') {
+        return odgovor.code(409).send({
+          ok: false,
+          greska: 'Račun je u međuvremenu postao nedostupan.',
+        });
+      }
+      throw greska;
+    }
   });
 }

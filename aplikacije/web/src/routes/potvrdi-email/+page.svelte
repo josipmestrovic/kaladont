@@ -142,14 +142,25 @@
       return;
     }
     saljeSe = true;
+    greska = null;
     const zavrsiPrijelaz = zapocniAuthPrijelaz();
     try {
-      await api('/racuni/odjava', { method: 'POST' }).catch(() => {});
-      await prijediNaGostujucuSesiju();
-      await osvjeziSocketIdentitet();
+      await api('/racuni/odjava', { method: 'POST' });
+      const prebaceno = await prijediNaGostujucuSesiju();
+      if (!prebaceno) {
+        throw new Error('Identitet je promijenjen u drugoj kartici. Osvježi ovu stranicu.');
+      }
+      void osvjeziSocketIdentitet().catch((razlog) => {
+        console.error('Osvježavanje socketa nakon odjave nije uspjelo.', razlog);
+      });
       window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
       void goto('/');
+    } catch (razlog) {
+      greska = razlog instanceof Error
+        ? `Odjava nije završena: ${razlog.message}`
+        : 'Odjava nije završena. Pokušaj ponovno.';
     } finally {
+      saljeSe = false;
       zavrsiPrijelaz();
     }
   }

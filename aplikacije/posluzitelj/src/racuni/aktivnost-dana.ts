@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   ID_DOSTIGNUCA_STALNO_SI_TU,
   izracunajNizNakonNovogDana,
@@ -7,7 +7,7 @@ import {
   type StanjeNizaAktivnosti,
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
-import { aktivnostIgracaDani, dostignucaIgraca, nizAktivnostiIgraca } from '../baza/shema.js';
+import { aktivnostIgracaDani, dostignucaIgraca, igraci, nizAktivnostiIgraca } from '../baza/shema.js';
 import { sljedecaPonocNakon } from '../misije/kalendar.js';
 
 export interface SnapshotAktivnostiDana {
@@ -96,6 +96,19 @@ export async function zabiljeziAktivniDan(
   const danas = lokalniDatumIso(sada);
 
   return baza.transaction(async (tx) => {
+    const [aktivan] = await tx
+      .select({ id: igraci.id })
+      .from(igraci)
+      .where(
+        and(
+          eq(igraci.id, igracId),
+          eq(igraci.upravljac, 'covjek'),
+          isNull(igraci.obrisanAt),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    if (!aktivan) throw new Error('RACUN_NEAKTIVAN');
     const agregatZakljucan = await zakljucajAgregat(tx, igracId, danas, sada);
     const staraRazina = await dohvatiRazinuDostignuca(tx, igracId);
 

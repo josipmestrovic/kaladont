@@ -6,6 +6,8 @@ import { io as ioClient } from 'socket.io-client';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
 import {
+  analitikaIgre,
+  analitikaSudjelovanja,
   autentikacijskiHandoff,
   autentikacijskiIdentiteti,
   dokaziDostignucaTrecaSreca,
@@ -25,7 +27,11 @@ import {
 } from '../src/baza/shema.js';
 import { izdajSesiju } from '../src/racuni/sesije.js';
 import { obrisiRacun } from '../src/racuni/brisanje.js';
-import { zakljuciPartijuUBazi } from '../src/igra/upis-partije.js';
+import {
+  spremiRaniPorazUBazi,
+  zakljuciPartijuUBazi,
+} from '../src/igra/upis-partije.js';
+import { upsertPocetakIgre } from '../src/analitika/igre.js';
 
 const EMAIL = `brisanje-${Date.now()}@example.com`;
 const LOZINKA = 'lozinka123';
@@ -35,6 +41,7 @@ let igracId: string;
 let sesijskiToken: string;
 let providerSubject: string;
 let partijaId: string;
+let analyticsIgraId = randomUUID();
 
 beforeAll(async () => {
   ({ app } = await izgradiPosluzitelj());
@@ -160,6 +167,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await baza.delete(analitikaIgre).where(eq(analitikaIgre.igraId, analyticsIgraId));
   await baza.delete(sudioniciPartije).where(eq(sudioniciPartije.partijaId, partijaId));
   await baza.delete(partije).where(eq(partije.id, partijaId));
   await baza.delete(igraci).where(eq(igraci.id, igracId));
@@ -225,6 +233,27 @@ describe('ručno brisanje računa', () => {
       nadimak: 'Obrisani igrač',
       iskustvo: 0,
     });
+    await spremiRaniPorazUBazi({
+      partijaId,
+      igracId,
+      mod: 'cetiri_igraca',
+      plasman: 2,
+      bodovi: 0,
+      eliminacije: 0,
+      nacinIspadanja: 'prekid',
+    });
+    expect(
+      await baza
+        .select()
+        .from(rezultatiFormeIgraca)
+        .where(eq(rezultatiFormeIgraca.igracId, igracId)),
+    ).toHaveLength(0);
+    expect(
+      await baza
+        .select()
+        .from(nizoviPobjedaIgraca)
+        .where(eq(nizoviPobjedaIgraca.igracId, igracId)),
+    ).toHaveLength(0);
     await zakljuciPartijuUBazi(partijaId, igracId, [{
       igracId,
       plasman: 1,
@@ -299,6 +328,24 @@ describe('ručno brisanje računa', () => {
         });
       }),
     ).resolves.toBeDefined();
+    analyticsIgraId = randomUUID();
+    await upsertPocetakIgre({
+      igraId: analyticsIgraId,
+      kontekst: 'javna',
+      mod: 'cetiri_igraca',
+      pravila: 'klasicni',
+      pocetakU: new Date(),
+      sudionici: [{
+        igracId,
+        vrstaRacunaNaPocetku: 'registriran',
+      }],
+    });
+    expect(
+      await baza
+        .select()
+        .from(analitikaSudjelovanja)
+        .where(eq(analitikaSudjelovanja.igracId, igracId)),
+    ).toHaveLength(0);
   });
 
   it('ponovljeno brisanje je idempotentno', async () => {
