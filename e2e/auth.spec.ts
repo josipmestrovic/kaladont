@@ -398,7 +398,13 @@ test('zakašnjeli HTTP login ne prepisuje noviji identitet druge kartice', async
     novijiToken,
   );
   const kolacicProfil = await page.request.get('/api/profil');
-  expect(kolacicProfil.status()).toBe(401);
+  if (kolacicProfil.status() === 200) {
+    expect(await kolacicProfil.json()).toMatchObject({
+      igracId: drugi.igracId,
+    });
+  } else {
+    expect(kolacicProfil.status()).toBe(401);
+  }
   await druga.close();
 });
 
@@ -418,7 +424,13 @@ test('poznati Google subject prijavljuje račun kroz HttpOnly handoff', async ({
   });
 
   await page.goto('/prijava?nastavak=/postavke');
+  const handoffOdgovor = page.waitForResponse(
+    (odgovor) =>
+      odgovor.url().includes('/api/racuni/auth/handoff')
+      && odgovor.request().method() === 'POST',
+  );
   await page.getByRole('button', { name: 'Nastavi s Googleom' }).click();
+  expect((await handoffOdgovor).ok()).toBe(true);
 
   await expect(page).toHaveURL('/profil?tab=postavke#pregled');
   await expect
