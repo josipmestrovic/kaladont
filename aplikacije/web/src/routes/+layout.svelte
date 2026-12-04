@@ -20,7 +20,11 @@
     oznaciBlokaduProlaznePovijesti,
   } from '$lib/blokada-prolazne-povijesti.js';
   import { azurirajUlazPartijePriNavigaciji } from '$lib/ulaz-partije-povijest.js';
-  import { inicijalizirajGostSesiju } from '$lib/identitet.js';
+  import {
+    dohvatiAuthToken,
+    inicijalizirajGostSesiju,
+    jeAuthKljucPohrane,
+  } from '$lib/identitet.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
   import { pokreniObavijestiDostignuca } from '$lib/obavijesti-dostignuca.svelte.js';
   import { pokreniSanducic, postaviPutanjuSanducica } from '$lib/stanje-sanducica.svelte.js';
@@ -51,6 +55,7 @@
   import ObavijestNovihMisija from '$lib/komponente/ObavijestNovihMisija.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { jeIndeksabilnaPutanja } from '$lib/seo.js';
+  import { stanjeVeze } from '$lib/stanje-veze.svelte.js';
   import type { Component } from 'svelte';
 
   let { children, data } = $props();
@@ -66,6 +71,11 @@
   let CitanjeNaglasKomponenta = $state<Component | null>(null);
   /** Popstate na završenu partiju → afterNavigate zamjena naslovnicom. */
   let preusmjeriNaslovnicuNakonPopstate = false;
+  let privatniSadrzajTrebaOsvjeziti = $state(false);
+  const identitetPromijenjenUDrugojKartici = $derived(
+    privatniSadrzajTrebaOsvjeziti
+    || stanjeVeze.stanje === 'druga_kartica',
+  );
 
   function putanja(dogadaj: { url: URL }): string {
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
@@ -247,6 +257,18 @@
     let zaustaviSanducic = () => {};
     const naNaslovnici = $page.url.pathname === '/';
     const sesija = inicijalizirajGostSesiju();
+    let prethodniAuthToken = dohvatiAuthToken();
+    const naPromjenuAuthPohrane = (dogadaj: StorageEvent) => {
+      if (!jeAuthKljucPohrane(dogadaj.key)) return;
+      const noviAuthToken = dohvatiAuthToken();
+      if (noviAuthToken === prethodniAuthToken) return;
+      const prvoGostovanjeUDvijeKartice =
+        !prethodniAuthToken && /^gost\./.test(noviAuthToken);
+      prethodniAuthToken = noviAuthToken;
+      if (prvoGostovanjeUDvijeKartice) return;
+      privatniSadrzajTrebaOsvjeziti = true;
+    };
+    window.addEventListener('storage', naPromjenuAuthPohrane);
     postaviPutanjuSanducica($page.url.pathname);
 
     const odjavaAnimacije = animiranaPozadinaUkljucena.subscribe((v) => {
@@ -289,6 +311,7 @@
 
     return () => {
       odjavaAnimacije();
+      window.removeEventListener('storage', naPromjenuAuthPohrane);
       upitPadajucih.removeEventListener('change', osvjeziPadajuce);
       upitReduced.removeEventListener('change', osvjeziReduced);
       zaustaviEvidenciju();
@@ -316,35 +339,51 @@
 <div class:landing-shell={$page.url.pathname === '/'} class="aplikacija">
   <div class="status-obavijesti">
     <VezaObavijest />
-    <UspjehObavijest />
-    <SanducicToast />
-    <ObavijestNovihMisija />
-    <DostignuceObavijest />
-    {#if CitanjeNaglasKomponenta}
-      <CitanjeNaglasKomponenta />
+    {#if !identitetPromijenjenUDrugojKartici}
+      <UspjehObavijest />
+      <SanducicToast />
+      <ObavijestNovihMisija />
+      <DostignuceObavijest />
+      {#if CitanjeNaglasKomponenta}
+        <CitanjeNaglasKomponenta />
+      {/if}
     {/if}
   </div>
-  {#if prikaziPadajuceRijeci && PadajuceRijeciKomponenta}
-    <PadajuceRijeciKomponenta />
-  {/if}
-  <!-- Naslovnica: Header (s h1) i u SSR-u prije gost-sesije, radi indeksabilnog naslova. -->
-  {#if !bezHeadera && (sesijaSpreman || $page.url.pathname === '/')}
-    <Header {prethodnaPutanja} {mozeNaprijed} />
-  {/if}
-  <div
-    class:landing-stranica={$page.url.pathname === '/'}
-    class:stranica--partija={$page.url.pathname.startsWith('/partija/')}
-    class="stranica"
-  >
-    {#if prikaziKosturCekanja}
-      <RedCekanjaKostur ukupnoMjesta={brojMjestaKostura} />
-    {:else if prikaziChildren}
-      <!-- Indeksabilni SSR ostaje u DOM-u; inert sprječava klikove prije gost-sesije/hidracije. -->
-      <div class="stranica-sadrzaj" inert={!sesijaSpreman ? true : undefined}>
-        {@render children()}
-      </div>
+  {#if identitetPromijenjenUDrugojKartici}
+    <main class="kartica-promjena-identiteta">
+      <p class="nadnaslov">Sigurnost računa</p>
+      <h1>Identitet je promijenjen u drugoj kartici</h1>
+      <p>
+        Ova kartica više ne prikazuje privatne podatke starog identiteta.
+        Osvježi je prije nastavka.
+      </p>
+      <button type="button" onclick={() => window.location.reload()}>
+        Osvježi ovu karticu
+      </button>
+    </main>
+  {:else}
+    {#if prikaziPadajuceRijeci && PadajuceRijeciKomponenta}
+      <PadajuceRijeciKomponenta />
     {/if}
-  </div>
+    <!-- Naslovnica: Header (s h1) i u SSR-u prije gost-sesije, radi indeksabilnog naslova. -->
+    {#if !bezHeadera && (sesijaSpreman || $page.url.pathname === '/')}
+      <Header {prethodnaPutanja} {mozeNaprijed} />
+    {/if}
+    <div
+      class:landing-stranica={$page.url.pathname === '/'}
+      class:stranica--partija={$page.url.pathname.startsWith('/partija/')}
+      class="stranica"
+    >
+      {#if prikaziKosturCekanja}
+        <RedCekanjaKostur ukupnoMjesta={brojMjestaKostura} />
+      {:else if prikaziChildren}
+        <!-- Indeksabilni SSR ostaje u DOM-u; inert sprječava klikove prije gost-sesije/hidracije. -->
+        <div class="stranica-sadrzaj" inert={!sesijaSpreman ? true : undefined}>
+          {@render children()}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -413,6 +452,46 @@
 
   .stranica-sadrzaj {
     display: contents;
+  }
+
+  .kartica-promjena-identiteta {
+    width: min(440px, calc(100vw - 32px));
+    min-height: 70dvh;
+    display: flex;
+    margin: 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .kartica-promjena-identiteta .nadnaslov {
+    margin: 0;
+    color: var(--boja-akcent);
+    font-size: var(--tekst-sitni);
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .kartica-promjena-identiteta h1,
+  .kartica-promjena-identiteta p {
+    margin: 0;
+  }
+
+  .kartica-promjena-identiteta p {
+    color: var(--boja-tekst-sekundarni);
+    line-height: 1.5;
+  }
+
+  .kartica-promjena-identiteta button {
+    padding: 14px 24px;
+    border: none;
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-cta-pozadina);
+    color: var(--boja-cta-tekst);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
   }
 
   @media (min-width: 1000px) {

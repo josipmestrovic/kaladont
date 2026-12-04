@@ -33,6 +33,7 @@ describe('primjenjivanje autentificirane sesije', () => {
     stanje.spremi.mockReset();
     stanje.zapocni.mockReset();
     stanje.osvjezi.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200 })));
     vi.stubGlobal('window', { dispatchEvent: vi.fn() });
   });
 
@@ -61,6 +62,15 @@ describe('primjenjivanje autentificirane sesije', () => {
     expect(stanje.spremi).not.toHaveBeenCalled();
     expect(stanje.zapocni).not.toHaveBeenCalled();
     expect(window.dispatchEvent).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          authorization: 'Bearer sesija.zakasnjeli-odgovor',
+        }),
+      }),
+    );
   });
 
   it('ne objavljuje prijelaz ako druga kartica promijeni token tijekom socket osvježavanja', async () => {
@@ -78,6 +88,28 @@ describe('primjenjivanje autentificirane sesije', () => {
 
     await expect(primjena).resolves.toBe(false);
     expect(stanje.spremi).toHaveBeenCalledTimes(1);
+    expect(window.dispatchEvent).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          authorization: 'Bearer sesija.zakasnjeni',
+        }),
+      }),
+    );
+  });
+
+  it('ne proglašava odbijeni prijelaz sigurnim ako opoziv zakašnjele sesije pada', async () => {
+    stanje.token = 'sesija.druga-kartica';
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })));
+
+    await expect(
+      primijeniAutentificiranuSesiju(
+        'sesija.zakasnjeli-odgovor',
+        'gost.izvorni',
+      ),
+    ).rejects.toThrow('zastarjeli auth kolačić nije sigurno očišćen');
+    expect(stanje.token).toBe('sesija.druga-kartica');
     expect(window.dispatchEvent).not.toHaveBeenCalled();
   });
 });

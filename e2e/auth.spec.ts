@@ -390,13 +390,15 @@ test('zakašnjeli HTTP login ne prepisuje noviji identitet druge kartice', async
 
   otpustiOdgovor();
   await expect(
-    page.getByRole('alert').filter({
-      hasText: 'u drugoj kartici u međuvremenu promijenjen identitet',
+    page.getByRole('heading', {
+      name: 'Identitet je promijenjen u drugoj kartici',
     }),
   ).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('kaladont_sesijski_token'))).toBe(
     novijiToken,
   );
+  const kolacicProfil = await page.request.get('/api/profil');
+  expect(kolacicProfil.status()).toBe(401);
   await druga.close();
 });
 
@@ -603,6 +605,12 @@ test('zakašnjeli 401 iz druge kartice ne briše noviji registrirani token', asy
       'Prijava je promijenjena u drugoj kartici. Osvježi ovu stranicu prije nastavka.',
     ),
   ).toBeVisible();
+  await expect(
+    page.getByRole('heading', {
+      name: 'Identitet je promijenjen u drugoj kartici',
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole('banner')).toHaveCount(0);
 
   otpusti401();
   await page.evaluate(
