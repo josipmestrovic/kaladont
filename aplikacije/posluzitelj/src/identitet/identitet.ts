@@ -3,9 +3,9 @@
  * serverska sesija nakon prijave - racuni/sesije.ts).
  * RS-18: dopuštena je samo jedna aktivna veza po identitetu.
  */
-import { and, eq, gt, isNull, lt } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
-import { igraci, sesije, statistikeModaIgraca } from '../baza/shema.js';
+import { igraci, statistikeModaIgraca } from '../baza/shema.js';
 import { jePrihvacenaAktualnaVerzijaUvjeta, validirajAvatarConfig, type AvatarConfigV1 } from 'zajednicko';
 import { dohvatiSesiju, jeGostSesijskiToken, jeSesijskiToken, stvoriGostSesijuZaToken } from '../racuni/sesije.js';
 
@@ -128,30 +128,6 @@ export async function razrijesiIdentitet(token: string): Promise<Identitet> {
   }
 
   throw new Error('Nevaljan ili istekao gostujući sesijski token');
-}
-
-/** Lagan DB guard za svaki Socket.IO događaj nakon handshakea. */
-export async function jeValjanaSocketSesija(opcije: {
-  igracId: string;
-  sesijaId: string;
-  vrsta: Identitet['vrsta'];
-}): Promise<boolean> {
-  const [red] = await baza
-    .select({ id: sesije.id })
-    .from(sesije)
-    .innerJoin(igraci, eq(igraci.id, sesije.igracId))
-    .where(
-      and(
-        eq(sesije.id, opcije.sesijaId),
-        eq(sesije.igracId, opcije.igracId),
-        gt(sesije.istek, new Date()),
-        eq(igraci.vrsta, opcije.vrsta),
-        eq(igraci.upravljac, 'covjek'),
-        isNull(igraci.obrisanAt),
-      ),
-    )
-    .limit(1);
-  return Boolean(red);
 }
 
 /** Registar aktivnih socket veza po igracId - za RS-18 (jedna aktivna veza po identitetu). */

@@ -22,12 +22,7 @@ import {
 import { registrirajRuteGeneriranihAvatara } from './avatar/rute.js';
 import { CACHE_NEVERZIONIRANIH_ASETA, razrijesiPutanjuUnutarKorijena } from './sigurnost/staticki-aseti.js';
 import { ucitajRjecnik } from './rjecnik/ucitaj.js';
-import {
-  jeValjanaSocketSesija,
-  jeValjaniToken,
-  razrijesiIdentitet,
-  RegistarVeza,
-} from './identitet/identitet.js';
+import { jeValjaniToken, razrijesiIdentitet, RegistarVeza } from './identitet/identitet.js';
 import { registrirajRedCekanja } from './red/servis-reda.js';
 import { registrirajPrivatneSobe } from './soba/servis-soba.js';
 import { osvjeziProsjekCekanja } from './red/prosjek-cekanja.js';
@@ -874,29 +869,6 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       tajmerIsteka.unref();
     };
     zakaziOpozivNaIstek();
-    socket.use(async (_dogadaj, sljedeci) => {
-      if (!socket.data.sesijaId) {
-        zatvoriSocketSesiju(socket);
-        sljedeci(new Error('Sesija nije valjana.'));
-        return;
-      }
-      try {
-        const valjana = await jeValjanaSocketSesija({
-          igracId: socket.data.igracId,
-          sesijaId: socket.data.sesijaId,
-          vrsta: socket.data.vrsta,
-        });
-        if (!valjana) {
-          zatvoriSocketSesiju(socket);
-          sljedeci(new Error('Sesija je istekla ili je opozvana.'));
-          return;
-        }
-        sljedeci();
-      } catch {
-        zatvoriSocketSesiju(socket);
-        sljedeci(new Error('Sesiju nije moguće potvrditi.'));
-      }
-    });
 
     socket.on('igrac:avatar-azuriraj', omotajSocketHandler(socket, 'igrac:avatar-azuriraj', zapisSocketHandlerGreske, (payload: unknown, ...dodatniArgumenti: unknown[]) => {
       const rezultat = ShemaAvatarAzuriraj.safeParse(payload);

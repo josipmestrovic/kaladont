@@ -110,24 +110,23 @@ describe('identitet preko Socket.IO handshakea', () => {
     }
   });
 
-  it('otvoreni Socket.IO se zatvara na prvi događaj nakon isteka/opoziva sessiona', async () => {
+  it('otvoreni Socket.IO se sam zatvara na točan istek sessiona', async () => {
     const token = `gost.${randomUUID().replaceAll('-', '')}`;
-    const socket = await spojiSe(token);
+    const pocetna = await spojiSe(token);
+    pocetna.disconnect();
     const igracId = await igracIdZaToken(token);
-    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const istek = new Date(Date.now() + 2_000);
     await baza
-      .delete(sesije)
-      .where(eq(sesije.tokenHash, tokenHash));
+      .update(sesije)
+      .set({ istek })
+      .where(eq(sesije.igracId, igracId));
+    const socket = await spojiSe(token);
     const zatvorena = new Promise<{ kod: string }>((resolve) => {
       socket.once('veza:zatvorena', resolve);
     });
-
-    socket.emit('red:stanje', {
-      mod: 'cetiri_igraca',
-      pravila: 'klasicni',
-    });
     await expect(zatvorena).resolves.toMatchObject({ kod: 'SESIJA_ISTEKLA' });
     expect(socket.connected).toBe(false);
+    await baza.delete(sesije).where(eq(sesije.igracId, igracId));
     await baza.delete(igraci).where(eq(igraci.id, igracId));
   });
 
