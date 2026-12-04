@@ -388,7 +388,13 @@ test('zakašnjeli HTTP login ne prepisuje noviji identitet druge kartice', async
   const novijiToken = await druga.evaluate(() => localStorage.getItem('kaladont_sesijski_token'));
   expect(novijiToken).toMatch(/^sesija\./);
 
+  const opozivZakasnjeleSesije = page.waitForResponse(
+    (odgovor) =>
+      odgovor.url().includes('/api/racuni/odjava')
+      && odgovor.request().method() === 'POST',
+  );
   otpustiOdgovor();
+  expect((await opozivZakasnjeleSesije).ok()).toBe(true);
   await expect(
     page.getByRole('heading', {
       name: 'Identitet je promijenjen u drugoj kartici',

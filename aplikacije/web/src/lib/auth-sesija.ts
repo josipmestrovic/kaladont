@@ -43,14 +43,17 @@ export async function primijeniAutentificiranuSesiju(
   const zavrsiPrijelaz = zapocniAuthPrijelaz();
   try {
     spremiSesijskiToken(sesijskiToken);
-    await osvjeziSocketIdentitet().catch(() => {});
+    const osvjezavanjeSocketa = osvjeziSocketIdentitet().catch(() => {});
     if (dohvatiAuthToken() !== sesijskiToken) {
       await opozoviZakasnjeniSesijskiToken(sesijskiToken);
+      zavrsiPrijelaz();
       return false;
     }
     window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+    void osvjezavanjeSocketa.finally(zavrsiPrijelaz);
     return true;
-  } finally {
+  } catch (greska) {
     zavrsiPrijelaz();
+    throw greska;
   }
 }

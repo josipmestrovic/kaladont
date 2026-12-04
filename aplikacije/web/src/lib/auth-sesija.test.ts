@@ -73,7 +73,7 @@ describe('primjenjivanje autentificirane sesije', () => {
     );
   });
 
-  it('ne objavljuje prijelaz ako druga kartica promijeni token tijekom socket osvježavanja', async () => {
+  it('ne čeka spor socket za primjenu sesije, ali zadržava auth lock', async () => {
     let otpustiSocket!: () => void;
     stanje.osvjezi.mockImplementation(
       () =>
@@ -83,20 +83,13 @@ describe('primjenjivanje autentificirane sesije', () => {
     );
 
     const primjena = primijeniAutentificiranuSesiju('sesija.zakasnjeni', 'gost.izvorni');
-    stanje.token = 'sesija.druga-kartica';
+    await expect(primjena).resolves.toBe(true);
+    expect(stanje.zavrsi).not.toHaveBeenCalled();
+    expect(window.dispatchEvent).toHaveBeenCalledTimes(1);
     otpustiSocket();
-
-    await expect(primjena).resolves.toBe(false);
-    expect(stanje.spremi).toHaveBeenCalledTimes(1);
-    expect(window.dispatchEvent).not.toHaveBeenCalled();
-    expect(fetch).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          authorization: 'Bearer sesija.zakasnjeni',
-        }),
-      }),
-    );
+    await vi.waitFor(() => {
+      expect(stanje.zavrsi).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('ne proglašava odbijeni prijelaz sigurnim ako opoziv zakašnjele sesije pada', async () => {
