@@ -11,9 +11,19 @@ import { igraci, sesije } from '../baza/shema.js';
 import { porukaPotvrdeEmaila, porukaResetaLozinke, pokusajPoslatiEmail } from '../email.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { BROJ_AVATARA } from '../identitet/identitet.js';
-import { dohvatiSesijuZahtjeva, zahtijevajPrijavu, type ZahtjevSIgracem } from './autentikacija.js';
+import {
+  dohvatiSesijuZahtjeva,
+  dohvatiSiroviSesijskiToken,
+  zahtijevajPrijavu,
+  type ZahtjevSIgracem,
+} from './autentikacija.js';
 import { zabiljeziAktivniDan } from './aktivnost-dana.js';
-import { izdajSesiju, opozoviSesiju, stvoriGostSesiju } from './sesije.js';
+import {
+  izdajSesiju,
+  jeSesijskiToken,
+  opozoviSesiju,
+  stvoriGostSesiju,
+} from './sesije.js';
 import {
   AKTUALNA_VERZIJA_UVJETA,
   MAKSIMALNA_DULJINA_NADIMKA,
@@ -201,6 +211,17 @@ export async function registrirajRacuneRute(
 
     const lozinkaHash = await argonHash(lozinka);
     const gostSesija = await dohvatiSesijuZahtjeva(zahtjev);
+    const siroviSesijskiToken = dohvatiSiroviSesijskiToken(zahtjev);
+    if (
+      siroviSesijskiToken
+      && jeSesijskiToken(siroviSesijskiToken)
+      && !gostSesija
+    ) {
+      return odgovor.code(409).send({
+        ok: false,
+        greska: 'Registracija nije uspjela jer je početna sesija isteka ili je opozvana.',
+      });
+    }
     const [postojeciGost] = gostSesija
       ? await baza.select().from(igraci).where(and(eq(igraci.id, gostSesija.igracId), eq(igraci.vrsta, 'gost'))).limit(1)
       : [undefined];
