@@ -22,6 +22,7 @@ describe('HTTP API namespace', () => {
       { method: 'POST', url: '/api/racuni/gost-sesija' },
       { method: 'POST', url: '/api/racuni/prijava' },
       { method: 'POST', url: '/api/racuni/odjava' },
+      { method: 'POST', url: '/api/racuni/sesija/opozovi-zastarjelu' },
       { method: 'GET', url: '/api/racuni/potvrdi-email' },
       { method: 'POST', url: '/api/racuni/potvrdi-email' },
       { method: 'POST', url: '/api/racuni/zaboravljena-lozinka' },

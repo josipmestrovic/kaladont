@@ -63,10 +63,10 @@ describe('primjenjivanje autentificirane sesije', () => {
     expect(stanje.zapocni).not.toHaveBeenCalled();
     expect(window.dispatchEvent).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledWith(
-      expect.any(String),
+      expect.stringContaining('/racuni/sesija/opozovi-zastarjelu'),
       expect.objectContaining({
         method: 'POST',
-        body: '{}',
+        keepalive: true,
         headers: expect.objectContaining({
           authorization: 'Bearer sesija.zakasnjeli-odgovor',
         }),
@@ -93,6 +93,25 @@ describe('primjenjivanje autentificirane sesije', () => {
     });
   });
 
+  it('primjenjuje izdanu sesiju i nakon odlaska vlasnika callback prikaza', async () => {
+    let otpustiOdgovor!: (token: string) => void;
+    const odgovor = new Promise<string>((resolve) => {
+      otpustiOdgovor = resolve;
+    });
+    let prikazAktivan = true;
+    const obrada = odgovor.then((token) =>
+      primijeniAutentificiranuSesiju(token, 'gost.izvorni'),
+    );
+
+    prikazAktivan = false;
+    otpustiOdgovor('sesija.nakon-unmounta');
+    await expect(obrada).resolves.toBe(true);
+
+    expect(prikazAktivan).toBe(false);
+    expect(stanje.spremi).toHaveBeenCalledWith('sesija.nakon-unmounta');
+    expect(window.dispatchEvent).toHaveBeenCalledTimes(1);
+  });
+
   it('ne proglašava odbijeni prijelaz sigurnim ako opoziv zakašnjele sesije pada', async () => {
     stanje.token = 'sesija.druga-kartica';
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })));
@@ -102,7 +121,7 @@ describe('primjenjivanje autentificirane sesije', () => {
         'sesija.zakasnjeli-odgovor',
         'gost.izvorni',
       ),
-    ).rejects.toThrow('zastarjeli auth kolačić nije sigurno očišćen');
+    ).rejects.toThrow('zastarjela sesija nije sigurno opozvana');
     expect(stanje.token).toBe('sesija.druga-kartica');
     expect(window.dispatchEvent).not.toHaveBeenCalled();
   });

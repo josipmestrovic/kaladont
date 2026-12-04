@@ -40,9 +40,23 @@
       const zavrsiPrijelaz = zapocniAuthPrijelaz();
       try {
         const odgovor = await dovrsiGoogleAutentikaciju();
+        const izdanaSesija = odgovor.tijelo.sesijskiToken;
+        const primijenjeno =
+          izdanaSesija
+            ? await primijeniAutentificiranuSesiju(
+                izdanaSesija,
+                odgovor.authToken,
+              )
+            : null;
         if (!aktivno) return;
         ocistiCallbackParametre();
-        if (dohvatiAuthToken() !== odgovor.authToken) {
+        if (
+          primijenjeno === false
+          || (
+            primijenjeno === null
+            && dohvatiAuthToken() !== odgovor.authToken
+          )
+        ) {
           naslov = 'Prijava je dovršena u drugoj kartici';
           opis =
             'Noviji identitet nije promijenjen. Osvježi ovu karticu prije nastavka.';
@@ -54,11 +68,7 @@
             if (!odgovor.tijelo.sesijskiToken) {
               throw new Error('Google prijava nije vratila valjanu sesiju.');
             }
-            const primijenjeno = await primijeniAutentificiranuSesiju(
-              odgovor.tijelo.sesijskiToken,
-              odgovor.authToken,
-            );
-            if (!primijenjeno) {
+            if (primijenjeno !== true) {
               naslov = 'Prijava je dovršena u drugoj kartici';
               opis =
                 'Noviji identitet nije promijenjen. Osvježi ovu karticu prije nastavka.';

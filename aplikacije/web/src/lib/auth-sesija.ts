@@ -8,13 +8,12 @@ async function opozoviZakasnjeniSesijskiToken(
   let zadnjaGreska: unknown;
   for (let pokusaj = 0; pokusaj < 2; pokusaj += 1) {
     try {
-      const odgovor = await fetch(apiUrl('/racuni/odjava'), {
+      const odgovor = await fetch(apiUrl('/racuni/sesija/opozovi-zastarjelu'), {
         method: 'POST',
         credentials: 'include',
+        keepalive: true,
         signal: AbortSignal.timeout(5_000),
-        body: JSON.stringify({}),
         headers: {
-          'content-type': 'application/json',
           authorization: `Bearer ${sesijskiToken}`,
         },
       });
@@ -27,7 +26,7 @@ async function opozoviZakasnjeniSesijskiToken(
     }
   }
   throw new Error(
-    'Identitet se promijenio, ali zastarjeli auth kolačić nije sigurno očišćen. Osvježi karticu.',
+    'Identitet se promijenio, ali zastarjela sesija nije sigurno opozvana. Osvježi karticu.',
     { cause: zadnjaGreska },
   );
 }

@@ -12,6 +12,7 @@ import { porukaPotvrdeEmaila, porukaResetaLozinke, pokusajPoslatiEmail } from '.
 import { konfiguracija } from '../konfiguracija.js';
 import { BROJ_AVATARA } from '../identitet/identitet.js';
 import {
+  dohvatiBearerSesijskiToken,
   dohvatiSesijuZahtjeva,
   dohvatiSiroviSesijskiToken,
   zahtijevajPrijavu,
@@ -473,6 +474,24 @@ export async function registrirajRacuneRute(
       await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
     }
     obrisiSesijskiKolacic(odgovor);
+    return { ok: true };
+  });
+
+  app.post('/racuni/sesija/opozovi-zastarjelu', async (zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'no-store');
+    const bearer = dohvatiBearerSesijskiToken(zahtjev);
+    if (!bearer || !jeSesijskiToken(bearer)) {
+      return odgovor
+        .code(400)
+        .send({ ok: false, greska: 'Nedostaje točna zastarjela sesija.' });
+    }
+
+    const sesija = await dohvatiSesijuZahtjeva(zahtjev);
+    if (sesija) {
+      await opozoviSesiju(sesija.id);
+      await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
+    }
+
     return { ok: true };
   });
 

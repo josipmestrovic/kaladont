@@ -559,6 +559,51 @@ describe('POST /racuni/odjava', () => {
       (await fetch(`${adresa}/api/profil`, { headers: { authorization: `Bearer ${drugiToken}` } })).status,
     ).toBe(200);
   });
+
+  it('cleanup zastarjele sesije ne briše noviji cookie druge sesije', async () => {
+    await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'N019Cln',
+      }),
+    });
+    const prijava = async () => {
+      const odgovor = await fetch(`${adresa}/api/racuni/prijava`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA }),
+      });
+      return ((await odgovor.json()) as { sesijskiToken: string }).sesijskiToken;
+    };
+    const zastarjeli = await prijava();
+    const noviji = await prijava();
+
+    const cleanup = await fetch(`${adresa}/api/racuni/sesija/opozovi-zastarjelu`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${zastarjeli}`,
+        cookie: `kaladont_sesija=${noviji}`,
+      },
+    });
+
+    expect(cleanup.status).toBe(200);
+    expect(cleanup.headers.get('set-cookie')).toBeNull();
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${zastarjeli}` },
+      })).status,
+    ).toBe(401);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${noviji}` },
+      })).status,
+    ).toBe(200);
+  });
 });
 
 describe('potvrda emaila i reset lozinke', () => {

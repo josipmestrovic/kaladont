@@ -10,8 +10,10 @@ import {
   prijediNaGostujucuSesiju,
 } from './identitet.js';
 import {
+  pricekajSocketSpajanje,
   pripremiSocketAutorizaciju,
   smijeOporavitiSocketSesiju,
+  SocketSpajanjeOtkazanoError,
   type AutorizacijaSocketa,
 } from './socket-auth.js';
 export { dohvatiStanjeVeze } from './stanje-veze.svelte.js';
@@ -30,6 +32,7 @@ let oporavakSesijeUTijeku = false;
 let authVeze: AutorizacijaSocketa | null = null;
 let revizijaSocketAutorizacije = 0;
 let socketPovezivanjeUTijeku: Promise<AutorizacijaSocketa | null> | null = null;
+let otkaziSocketPovezivanjeUTijeku: (() => void) | null = null;
 let storageSlusateljPostavljen = false;
 let promjenaAuthaZahtijevaReload = false;
 let tokenPriStvaranjuSocketa = '';
@@ -192,37 +195,10 @@ export function dohvatiSocket(): KaladontSocket {
   return socket;
 }
 
-function pricekajSpajanjeSocket(aktivniSocket: KaladontSocket): Promise<void> {
-  if (aktivniSocket.connected) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const priSpajanju = () => {
-      ocisti();
-      resolve();
-    };
-    const priGresci = (greska: Error) => {
-      ocisti();
-      reject(greska);
-    };
-    const priPrekidu = (razlog: string) => {
-      ocisti();
-      reject(new Error(`Socket spajanje je opozvano: ${razlog}`));
-    };
-    const ocisti = () => {
-      aktivniSocket.off('connect', priSpajanju);
-      aktivniSocket.off('connect_error', priGresci);
-      aktivniSocket.off('disconnect', priPrekidu);
-    };
-
-    aktivniSocket.once('connect', priSpajanju);
-    aktivniSocket.once('connect_error', priGresci);
-    aktivniSocket.once('disconnect', priPrekidu);
-    aktivniSocket.connect();
-  });
-}
-
 async function pokreniSocketSAutorizacijom(
   aktivniSocket: KaladontSocket,
   mojaRevizija: number,
+  signal: AbortSignal,
 ): Promise<AutorizacijaSocketa | null> {
   return pripremiSocketAutorizaciju({
     osigurajToken: osigurajAuthToken,
@@ -243,8 +219,29 @@ async function pokreniSocketSAutorizacijom(
       authVeze = auth;
       tokenPriStvaranjuSocketa = auth.token;
       postaviStanjeVeze('ponovno_spajanje');
-      await pricekajSpajanjeSocket(aktivniSocket);
+      await pricekajSocketSpajanje({
+        get connected() {
+          return aktivniSocket.connected;
+        },
+        connect: () => aktivniSocket.connect(),
+        disconnect: () => aktivniSocket.disconnect(),
+        registrirajSlusatelje: ({
+          priSpajanju,
+          priGresci,
+          priPrekidu,
+        }) => {
+          aktivniSocket.once('connect', priSpajanju);
+          aktivniSocket.once('connect_error', priGresci);
+          aktivniSocket.once('disconnect', priPrekidu);
+          return () => {
+            aktivniSocket.off('connect', priSpajanju);
+            aktivniSocket.off('connect_error', priGresci);
+            aktivniSocket.off('disconnect', priPrekidu);
+          };
+        },
+      }, signal);
     },
+    signal,
   });
 }
 
@@ -255,23 +252,37 @@ async function zapocniSocketSpajanje(
   const mojaRevizija = ++revizijaSocketAutorizacije;
   const prethodno = socketPovezivanjeUTijeku;
   if (prethodno) {
+    otkaziSocketPovezivanjeUTijeku?.();
     aktivniSocket.io.reconnection(false);
     aktivniSocket.disconnect();
-    await prethodno.catch(() => null);
-    if (mojaRevizija !== revizijaSocketAutorizacije) return null;
   }
 
-  const pokusaj = pokreniSocketSAutorizacijom(aktivniSocket, mojaRevizija);
+  const kontroler = new AbortController();
+  const pokusaj = pokreniSocketSAutorizacijom(
+    aktivniSocket,
+    mojaRevizija,
+    kontroler.signal,
+  );
   socketPovezivanjeUTijeku = pokusaj;
+  otkaziSocketPovezivanjeUTijeku = () => kontroler.abort();
   try {
     const auth = await pokusaj;
     if (!auth && mojaRevizija !== revizijaSocketAutorizacije) {
       aktivniSocket.disconnect();
     }
     return auth;
+  } catch (greska) {
+    if (
+      greska instanceof SocketSpajanjeOtkazanoError
+      && mojaRevizija !== revizijaSocketAutorizacije
+    ) {
+      return null;
+    }
+    throw greska;
   } finally {
     if (socketPovezivanjeUTijeku === pokusaj) {
       socketPovezivanjeUTijeku = null;
+      otkaziSocketPovezivanjeUTijeku = null;
     }
   }
 }
@@ -287,6 +298,7 @@ async function osigurajPocetnoSocketSpajanje(
     }
   } catch (greska) {
     if (stanjeVeze.kod === 'AUTH_IDENTITET_PROMIJENJEN') return;
+    if (greska instanceof SocketSpajanjeOtkazanoError) return;
     const kod = greska instanceof Error ? kodIzGreske(greska as Error & { data?: { kod?: string } }) : null;
     if (kod !== 'SESIJA_ISTEKLA' && kod !== 'NEVALJAN_TOKEN') {
       postaviStanjeVeze('prekid', kod ?? 'SERVIS_NEDOSTUPAN');
