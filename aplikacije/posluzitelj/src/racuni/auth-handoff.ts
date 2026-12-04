@@ -9,6 +9,7 @@ import {
 } from './auth-ishodi.js';
 import { razrijesiInicijalnuSesiju } from './inicijalna-sesija.js';
 import { generirajOpaqueToken, hashirajOpaqueToken, PREFIKS_HANDOFF } from './opaque-tokeni.js';
+import { SCRUB_GOOGLE_LINK_PROOFA } from './auth-scrub.js';
 
 type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
 type Izvrsitelj = Pick<Tx, 'insert' | 'select' | 'update'>;
@@ -29,12 +30,21 @@ export interface UlazNovogHandoffa {
     sesijaId: string;
     igracId: string;
   } | null;
+  googleLink?: {
+    providerSubject: string;
+    email: string;
+    authTimeAt: Date;
+  } | null;
 }
 
-export async function stvoriAuthHandoff(ulaz: UlazNovogHandoffa, izvrsitelj: Izvrsitelj = baza) {
+export async function stvoriAuthHandoff(
+  ulaz: UlazNovogHandoffa,
+  izvrsitelj: Izvrsitelj = baza,
+  sada = new Date(),
+) {
   const token = generirajOpaqueToken(PREFIKS_HANDOFF);
-  const sada = new Date();
   const binding = ulaz.inicijalnaSesija ?? null;
+  const googleLink = ulaz.googleLink ?? null;
   const [red] = await izvrsitelj
     .insert(autentikacijskiHandoff)
     .values({
@@ -47,6 +57,10 @@ export async function stvoriAuthHandoff(ulaz: UlazNovogHandoffa, izvrsitelj: Izv
       inicijalnaSesijaVrsta: binding?.vrsta ?? null,
       inicijalnaSesijaId: binding?.sesijaId ?? null,
       inicijalniIgracId: binding?.igracId ?? null,
+      googleProviderSubject: googleLink?.providerSubject ?? null,
+      googleEmail: googleLink?.email ?? null,
+      googleEmailPotvrdjen: googleLink ? true : null,
+      googleAuthTimeAt: googleLink?.authTimeAt ?? null,
       stvoren: sada,
       istice: new Date(sada.getTime() + TTL_HANDOFF_MS),
     })
@@ -71,8 +85,49 @@ export async function potrosiAuthHandoff(opcije: {
 
   const [red] = await izvrsitelj
     .update(autentikacijskiHandoff)
-    .set({ potrosenoAt: new Date() })
+    .set({ potrosenoAt: new Date(), ...SCRUB_GOOGLE_LINK_PROOFA })
     .where(and(...uvjeti))
+    .returning();
+  return red ?? null;
+}
+
+export async function zakljucajAuthHandoffPoTokenu(
+  token: string,
+  preglednikToken: string,
+  tx: Tx,
+  sada = new Date(),
+) {
+  const [red] = await tx
+    .select()
+    .from(autentikacijskiHandoff)
+    .where(
+      and(
+        eq(autentikacijskiHandoff.tokenHash, hashirajOpaqueToken(token)),
+        eq(autentikacijskiHandoff.preglednikHash, hashirajOpaqueToken(preglednikToken)),
+        gt(autentikacijskiHandoff.istice, sada),
+        isNull(autentikacijskiHandoff.potrosenoAt),
+      ),
+    )
+    .for('update')
+    .limit(1);
+  return red ?? null;
+}
+
+export async function potrosiZakljucaniAuthHandoff(
+  id: string,
+  tx: Tx,
+  sada = new Date(),
+) {
+  const [red] = await tx
+    .update(autentikacijskiHandoff)
+    .set({ potrosenoAt: sada, ...SCRUB_GOOGLE_LINK_PROOFA })
+    .where(
+      and(
+        eq(autentikacijskiHandoff.id, id),
+        gt(autentikacijskiHandoff.istice, sada),
+        isNull(autentikacijskiHandoff.potrosenoAt),
+      ),
+    )
     .returning();
   return red ?? null;
 }

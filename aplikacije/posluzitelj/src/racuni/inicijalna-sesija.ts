@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { igraci, sesije } from '../baza/shema.js';
 import type { InicijalnaSesijaVrsta } from './auth-ishodi.js';
@@ -13,11 +13,23 @@ export interface SnimakInicijalneSesije {
   igracId: string;
 }
 
+export interface ZakljucaniSnimakInicijalneSesije extends SnimakInicijalneSesije {
+  tokenHash: string;
+}
+
 /** Rezultat revalidacije: razlikuje tok bez bindinga od nestale/opozvane sesije. */
 export type IshodRevalidacijeInicijalneSesije =
   | { stanje: 'nije_trazeno' }
   | ({ stanje: 'valjan' } & SnimakInicijalneSesije)
   | { stanje: 'nedostaje_ili_opozvano' };
+
+function jeValjanaVrsta(
+  snimakVrsta: string,
+  vrstaIgraca: typeof igraci.$inferSelect['vrsta'],
+): boolean {
+  if (snimakVrsta === 'gost') return vrstaIgraca === 'gost';
+  return snimakVrsta === 'registriran' && (vrstaIgraca === 'registriran' || vrstaIgraca === 'admin');
+}
 
 /**
  * Revalidira snimljeni dokaz gost/registrirane sesije.
@@ -58,16 +70,85 @@ export async function revalidirajInicijalnuSesiju(
   if (!sesija) return null;
   if (sesija.igracId !== snimak.inicijalniIgracId) return null;
 
-  if (snimak.inicijalnaSesijaVrsta === 'gost') {
-    if (sesija.vrsta !== 'gost') return null;
-  } else if (sesija.vrsta !== 'registriran' && sesija.vrsta !== 'admin') {
-    return null;
-  }
+  if (!jeValjanaVrsta(snimak.inicijalnaSesijaVrsta, sesija.vrsta)) return null;
 
   return {
     vrsta: snimak.inicijalnaSesijaVrsta,
     sesijaId: sesija.id,
     igracId: sesija.igracId,
+  };
+}
+
+/**
+ * Zaključava igrača prije sesije kako bi account-delete, finish i FK opoziv koristili isti redoslijed.
+ */
+export async function zakljucajInicijalnuSesiju(
+  snimak: {
+    inicijalnaSesijaVrsta: string;
+    inicijalnaSesijaId: string | null;
+    inicijalniIgracId: string | null;
+  },
+  tx: Tx,
+  opcije?: { prijeZakljucavanjaSesije?: () => void | Promise<void> },
+): Promise<ZakljucaniSnimakInicijalneSesije | null> {
+  return zakljucajInicijalnuSesijuIIgrace(snimak, tx, [], opcije);
+}
+
+export async function zakljucajInicijalnuSesijuIIgrace(
+  snimak: {
+    inicijalnaSesijaVrsta: string;
+    inicijalnaSesijaId: string | null;
+    inicijalniIgracId: string | null;
+  },
+  tx: Tx,
+  dodatniIgracId: readonly string[] = [],
+  opcije?: { prijeZakljucavanjaSesije?: () => void | Promise<void> },
+): Promise<ZakljucaniSnimakInicijalneSesije | null> {
+  if (!snimak.inicijalnaSesijaId || !snimak.inicijalniIgracId) return null;
+  if (snimak.inicijalnaSesijaVrsta !== 'gost' && snimak.inicijalnaSesijaVrsta !== 'registriran') return null;
+
+  const igracId = [...new Set([snimak.inicijalniIgracId, ...dodatniIgracId])].sort();
+  const igraciZakljucani = await tx
+    .select({
+      id: igraci.id,
+      vrsta: igraci.vrsta,
+      upravljac: igraci.upravljac,
+      obrisanAt: igraci.obrisanAt,
+    })
+    .from(igraci)
+    .where(inArray(igraci.id, igracId))
+    .orderBy(igraci.id)
+    .for('update');
+  const igrac = igraciZakljucani.find((red) => red.id === snimak.inicijalniIgracId);
+  if (
+    !igrac
+    || igrac.obrisanAt
+    || igrac.upravljac !== 'covjek'
+    || !jeValjanaVrsta(snimak.inicijalnaSesijaVrsta, igrac.vrsta)
+  ) {
+    return null;
+  }
+
+  await opcije?.prijeZakljucavanjaSesije?.();
+
+  const [sesija] = await tx
+    .select({
+      id: sesije.id,
+      igracId: sesije.igracId,
+      tokenHash: sesije.tokenHash,
+      istek: sesije.istek,
+    })
+    .from(sesije)
+    .where(eq(sesije.id, snimak.inicijalnaSesijaId))
+    .for('update')
+    .limit(1);
+  if (!sesija || sesija.igracId !== igrac.id || sesija.istek <= new Date()) return null;
+
+  return {
+    vrsta: snimak.inicijalnaSesijaVrsta,
+    sesijaId: sesija.id,
+    igracId: igrac.id,
+    tokenHash: sesija.tokenHash,
   };
 }
 

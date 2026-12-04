@@ -19,13 +19,30 @@ export interface PoslaniTestniEmail {
 
 type TestniUmasnik = {
   poruke: PoslaniTestniEmail[];
+  prijeZapisa?: () => void | Promise<void>;
 };
+
+type KodEmailProvidera = 'mreza' | 'zahtjev' | 'ovlast' | 'rate_limit' | 'usluga' | 'nepoznato';
+
+export class EmailProviderGreska extends Error {
+  constructor(
+    readonly status: number | null,
+    readonly kod: KodEmailProvidera,
+  ) {
+    super(status == null
+      ? 'Slanje emaila nije uspjelo zbog mrežne greške.'
+      : `Resend slanje nije uspjelo (HTTP ${status}).`);
+    this.name = 'EmailProviderGreska';
+  }
+}
 
 let testniUmasnik: TestniUmasnik | null = null;
 
 /** Test-only: uhvati stvarne poruke bez logiranja tajni. */
-export function postaviTestniEmailUmasnik(): PoslaniTestniEmail[] {
-  testniUmasnik = { poruke: [] };
+export function postaviTestniEmailUmasnik(
+  opcije: { prijeZapisa?: () => void | Promise<void> } = {},
+): PoslaniTestniEmail[] {
+  testniUmasnik = { poruke: [], prijeZapisa: opcije.prijeZapisa };
   return testniUmasnik.poruke;
 }
 
@@ -104,6 +121,7 @@ export async function posaljiEmail(
   const primatelj = prima.trim().toLowerCase();
 
   if (testniUmasnik) {
+    await testniUmasnik.prijeZapisa?.();
     testniUmasnik.poruke.push({
       prima: primatelj,
       predmet: email.predmet,
@@ -123,27 +141,40 @@ export async function posaljiEmail(
     return;
   }
 
-  const odgovor = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    signal: AbortSignal.timeout(10_000),
-    headers: {
-      Authorization: `Bearer ${konfiguracija.EMAIL_API_KLJUC}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: konfiguracija.EMAIL_POSILJATELJ,
-      to: [primatelj],
-      subject: email.predmet,
-      text: email.tekst,
-      ...(email.html ? { html: email.html } : {}),
-    }),
-  });
+  let odgovor: Response;
+  try {
+    odgovor = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        Authorization: `Bearer ${konfiguracija.EMAIL_API_KLJUC}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: konfiguracija.EMAIL_POSILJATELJ,
+        to: [primatelj],
+        subject: email.predmet,
+        text: email.tekst,
+        ...(email.html ? { html: email.html } : {}),
+      }),
+    });
+  } catch {
+    throw new EmailProviderGreska(null, 'mreza');
+  }
 
   if (!odgovor.ok) {
-    const detalji = await odgovor.text();
-    log.error({ status: odgovor.status, kontekst: kontekst ?? null }, 'Resend nije prihvatio email');
-    throw new Error(`Resend slanje nije uspjelo (HTTP ${odgovor.status}): ${detalji}`);
+    const kod = kodEmailProvideraZaStatus(odgovor.status);
+    log.error({ status: odgovor.status, kod, kontekst: kontekst ?? null }, 'Resend nije prihvatio email');
+    throw new EmailProviderGreska(odgovor.status, kod);
   }
+}
+
+function kodEmailProvideraZaStatus(status: number): KodEmailProvidera {
+  if (status === 429) return 'rate_limit';
+  if (status === 401 || status === 403) return 'ovlast';
+  if (status >= 500) return 'usluga';
+  if (status >= 400) return 'zahtjev';
+  return 'nepoznato';
 }
 
 export async function pokusajPoslatiEmail(

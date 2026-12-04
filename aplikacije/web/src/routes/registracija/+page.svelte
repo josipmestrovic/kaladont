@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { ApiGreska, api } from '$lib/api.js';
-  import { spremiSesijskiToken } from '$lib/identitet.js';
+  import { spremiSesijskiToken, zapocniAuthPrijelaz } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
@@ -32,6 +32,7 @@
     if (slanjeUTijeku || !email || lozinka.length < 8 || !potvrdaDob16 || !prihvacamUvjete) return;
     slanjeUTijeku = true;
     poruka = null;
+    const zavrsiAuthPrijelaz = zapocniAuthPrijelaz();
     try {
       const odgovor = await api<{ sesijskiToken: string }>('/racuni/registracija', {
         method: 'POST',
@@ -55,6 +56,8 @@
         poruka = greska instanceof Error ? greska.message : 'Registracija nije uspjela.';
       }
       slanjeUTijeku = false;
+    } finally {
+      zavrsiAuthPrijelaz();
     }
   }
 </script>

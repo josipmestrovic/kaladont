@@ -2,6 +2,7 @@ import { and, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { autentikacijskiHandoff, oauthTransakcije, registracijeNaCekanju } from '../baza/shema.js';
 import { oznaciIstekleRegistracijeNaCekanju } from './registracije-na-cekanju.js';
+import { ocistiIstekleSesije } from './sesije.js';
 
 function jeNedostajucaRelacija(greska: unknown): boolean {
   let trenutna: unknown = greska;
@@ -15,20 +16,22 @@ function jeNedostajucaRelacija(greska: unknown): boolean {
 
 /**
  * Idempotentni cleanup privremenih auth zapisa.
- * Ne dira igraci, sesije ni autentikacijski_identiteti.
+ * Ne dira igrače ni autentikacijske identitete; sesije čisti u ograničenim skupinama.
  *
- * Pending: osjetljiva polja (email, lozinka_hash, potvrda token, provider_subject)
- * scrubaju se već pri prijelazu u potrosena/opozvana/istekla. Ovdje brišemo
- * neaktivne ljuske nakon kratkog retencijskog prozora (1 dan), ne 7 dana s tajnama.
+ * Pending opoziv odmah scrub-a sirovi email, lozinku/token/subject, ali do izvornog
+ * isteka čuva HMAC email hash i resend metadata radi cooldowna. HMAC se scrub-a na
+ * apsolutnom isteku; neaktivne ljuske se brišu nakon kratkog retencijskog prozora.
  */
 export async function ocistiIstekleAuthZapise(): Promise<{
   pendingOznaceno: number;
   pendingObrisano: number;
   oauthObrisano: number;
   handoffObrisano: number;
+  sesijeObrisano: number;
 }> {
   try {
     const pendingOznaceno = await oznaciIstekleRegistracijeNaCekanju();
+    const sesijeObrisano = await ocistiIstekleSesije();
 
     const pending = await baza
       .delete(registracijeNaCekanju)
@@ -71,10 +74,17 @@ export async function ocistiIstekleAuthZapise(): Promise<{
       pendingObrisano: pending.length,
       oauthObrisano: oauth.length,
       handoffObrisano: handoff.length,
+      sesijeObrisano,
     };
   } catch (greska) {
     if (jeNedostajucaRelacija(greska)) {
-      return { pendingOznaceno: 0, pendingObrisano: 0, oauthObrisano: 0, handoffObrisano: 0 };
+      return {
+        pendingOznaceno: 0,
+        pendingObrisano: 0,
+        oauthObrisano: 0,
+        handoffObrisano: 0,
+        sesijeObrisano: 0,
+      };
     }
     throw greska;
   }

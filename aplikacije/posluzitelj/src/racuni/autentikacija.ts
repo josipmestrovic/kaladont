@@ -14,23 +14,66 @@ export interface ZahtjevSIgracem extends FastifyRequest {
   sesijaId?: string;
 }
 
-function dohvatiToken(zahtjev: FastifyRequest): string | null {
+export interface RazrijesenaSesijaZahtjeva {
+  token: string;
+  sesija: NonNullable<Awaited<ReturnType<typeof dohvatiSesiju>>>;
+  igrac: typeof igraci.$inferSelect;
+}
+
+export function dohvatiSiroviSesijskiToken(zahtjev: FastifyRequest): string | null {
   const header = zahtjev.headers.authorization;
   if (header?.startsWith('Bearer ')) return header.slice('Bearer '.length);
   const kolacic = zahtjev.cookies?.kaladont_sesija;
   return kolacic ?? null;
 }
 
+export function dohvatiSveSesijskeTokene(zahtjev: FastifyRequest): string[] {
+  const tokeni: string[] = [];
+  const header = zahtjev.headers.authorization;
+  if (header?.startsWith('Bearer ')) tokeni.push(header.slice('Bearer '.length));
+  const kolacic = zahtjev.cookies?.kaladont_sesija;
+  if (kolacic) tokeni.push(kolacic);
+  return [...new Set(tokeni)];
+}
+
 export async function dohvatiSesijuZahtjeva(zahtjev: FastifyRequest) {
-  const token = dohvatiToken(zahtjev);
+  const token = dohvatiSiroviSesijskiToken(zahtjev);
   return token && jeSesijskiToken(token) ? dohvatiSesiju(token) : null;
+}
+
+export async function razrijesiSveSesijeZahtjeva(
+  zahtjev: FastifyRequest,
+): Promise<RazrijesenaSesijaZahtjeva[]> {
+  const razrijesene: RazrijesenaSesijaZahtjeva[] = [];
+  for (const token of dohvatiSveSesijskeTokene(zahtjev)) {
+    if (!jeSesijskiToken(token)) continue;
+    const sesija = await dohvatiSesiju(token);
+    if (!sesija) continue;
+    const [igrac] = await baza
+      .select()
+      .from(igraci)
+      .where(eq(igraci.id, sesija.igracId))
+      .limit(1);
+    if (!igrac || igrac.obrisanAt || igrac.upravljac !== 'covjek') continue;
+    if (jeGostSesijskiToken(token) && igrac.vrsta !== 'gost') continue;
+    if (!jeGostSesijskiToken(token) && igrac.vrsta === 'gost') continue;
+    razrijesene.push({ token, sesija, igrac });
+  }
+  return razrijesene;
+}
+
+export function odrediJednuAktivnuSesiju(
+  sesijeZahtjeva: readonly RazrijesenaSesijaZahtjeva[],
+): RazrijesenaSesijaZahtjeva | null {
+  const poId = new Map(sesijeZahtjeva.map((zapisa) => [zapisa.sesija.id, zapisa]));
+  return poId.size === 1 ? [...poId.values()][0]! : null;
 }
 
 /** Dohvata igraca iz baze - prihvaca serverske sesije (registrirani) ili gole UUID-e (gosti). */
 async function dohvatiIgraca(
   zahtjev: FastifyRequest,
 ): Promise<{ igrac: typeof igraci.$inferSelect; sesijaId?: string } | null> {
-  const token = dohvatiToken(zahtjev);
+  const token = dohvatiSiroviSesijskiToken(zahtjev);
   if (!token) return null;
 
   if (jeSesijskiToken(token)) {
@@ -38,7 +81,7 @@ async function dohvatiIgraca(
     if (!sesija) return null;
     const [redak] = await baza.select().from(igraci).where(eq(igraci.id, sesija.igracId)).limit(1);
     if (!redak || redak.obrisanAt) return null;
-    if (jeGostSesijskiToken(token) && redak.vrsta !== 'gost') return null;
+    if (jeGostSesijskiToken(token) !== (redak.vrsta === 'gost')) return null;
     return { igrac: redak, sesijaId: sesija.id };
   }
   return null;

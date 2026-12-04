@@ -53,6 +53,8 @@ export type KodRazlogaVeze = 'SESIJA_ISTEKLA' | 'NEVALJAN_TOKEN' | 'DRUGA_KARTIC
 export interface ZatvaranjeVeze {
   kod: KodRazlogaVeze;
   poruka: string;
+  /** Klijentska generacija handshakea na koju se događaj opoziva odnosi. */
+  authGeneracija?: string;
 }
 
 // Klijent -> poslužitelj

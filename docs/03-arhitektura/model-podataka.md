@@ -136,6 +136,7 @@ Serverska sesija registriranog igrača. Sirovi token se ne sprema u bazu; `token
 | token_hash | text, unique | Hash nasumičnog tokena sesije |
 | stvorena | timestamptz | Vrijeme izdavanja |
 | istek | timestamptz | Fiksni istek 30 dana nakon izdavanja |
+| google_reauth_at | timestamptz, nullable | Potpisani Google `auth_time` samo za uspješan recent reauth/linking; nije isto što i `stvorena` |
 
 Logout briše samo odgovarajući red. Uspješan reset lozinke briše sve sesije tog igrača. Promjene lozinke ili emaila (kad postoje kao zasebne rute) zasad ne brišu sesije. Pri brisanju računa sesije se brišu, privatni podaci se uklanjaju, a red igrača ostaje anonimiziran radi zajedničke povijesti.
 
@@ -151,19 +152,21 @@ Trajni OIDC subjekt (`provider` = `google`) vezan uz igrača. UNIQUE(`provider`,
 
 Privremena pending registracija (`metoda` email|google, TTL 24 h od `stvoren`). Status eksplicitno: `aktivna` | `potrosena` | `opozvana` | `istekla`. Snimak inicijalne sesije: `inicijalna_sesija_vrsta` + ID-ovi (FK na `sesije`/`igraci` ON DELETE SET NULL; vrsta ostaje kao dokaz). Jedinstvenost aktivnog emaila: **`pg_advisory_xact_lock` + opoziv + INSERT u istoj transakciji** (bez partial unique s `now()`).
 
-Konflikt pri novom unosu istog emaila: aktivni **verificirani** pending drugog preglednika se **ne** opoziva — servis baca `KonfliktVerificiranogPendinga` (`KONFLIKT_VERIFICIRANOG_PENDINGA`); C03 prikazuje kontrolirani restart / „dovrši postojeći tok”. Nepotvrđeni pending (bilo koji preglednik) ili verificirani isti preglednik smiju se zamijeniti.
+Konflikt pri novom unosu istog emaila: aktivni **verificirani** pending drugog preglednika se **ne** opoziva — servis baca `KonfliktVerificiranogPendinga` (`KONFLIKT_VERIFICIRANOG_PENDINGA`); C03 prikazuje kontrolirani restart / „dovrši postojeći tok”. Nepotvrđeni pending (bilo koji preglednik) ili verificirani isti preglednik smiju se zamijeniti. Opoziv odmah scrub-a sirovi email i radne tajne; HMAC-SHA256 `email_limit_hash` s trenutnim `ponovno_slanje_at`/brojem ostaje samo do izvornog isteka kako promjena auth metode ili A → B → A restart ne bi zaobišli cooldown i budget slanja.
 
-CHECK metode vrijedi za `status = aktivna`; neaktivni redovi smiju biti scrubani. Pri prijelazu u `potrosena` / `opozvana` / `istekla` odmah se brišu `email`, `lozinka_hash`, `potvrda_email_token_hash`, `provider_subject`. Cleanup zatim briše neaktivne ljuske nakon 1 dana (ne 7 dana s tajnama). Resend (`rotirajPotvrduEmaila`) je atomski UPDATE (status, expiry, browser, nepotvrđenost) i **ne** produžuje `istice`. Atomic consume: jedan `UPDATE … RETURNING`.
+CHECK metode vrijedi za `status = aktivna`; neaktivni redovi smiju biti scrubani. `potrosena` i `istekla` brišu sva osjetljiva polja, uključujući HMAC; `opozvana` čuva samo HMAC + resend metadata do apsolutnog `istice`. Cleanup zatim briše neaktivne ljuske nakon kratkog retencijskog prozora. Resend (`rotirajPotvrduEmaila`) je atomski UPDATE (status, expiry, browser, nepotvrđenost) i **ne** produžuje `istice`. Atomic consume: jedan `UPDATE … RETURNING`.
 
 ### oauth_transakcije
 
-Kratkotrajna OAuth transakcija (TTL 15 min). `state_hash` unique; **`pkce_verifier` plaintext** (potreban za code exchange) — zaštita: kratki TTL, samo server-side, nikad u logovima/analytics, brisanje/potrošnja nakon consume ili expiry. Ista shema snimka inicijalne sesije. Atomic consume state+preglednik+namjera.
+Kratkotrajna OAuth transakcija (TTL 15 min). `state_hash` unique; **`pkce_verifier` plaintext** (potreban za code exchange) — zaštita: kratki TTL, samo server-side, nikad u logovima/analytics, brisanje nakon expiry. Ista shema snimka inicijalne sesije. State se atomski preuzima prije token exchangea. Mrežni poziv je izvan DB transakcije, a nakon njega se ponovno zaključava sesija i aktualnost flowa. Novi start postavlja `istice` starog preuzetog statea i ne može ga ponovno aktivirati; paralelni callbackovi mogu izvesti najviše jedan exchange.
 
 ### autentikacijski_handoff
 
 Jednokratni browser-bound handoff (TTL 5 min) nakon OIDC/email toka — bez Kaladont bearera. `tip_ishoda` + `referenca_vrsta`/`referenca_id` uz CHECK konzistentnosti (npr. `prijavljen` ⇒ `igrac`). Snimak inicijalne sesije (`inicijalna_sesija_vrsta` + id-ovi **bez FK**) razlikuje tok bez bindinga (`vrsta IS NULL` → `nije_trazeno`) od nestale/opozvane sesije (`nedostaje_ili_opozvano`). Živi `sesija_id` FK je opcionalan (SET NULL). Revalidacija odbija soft-delete i botove.
 
-Konfiguracija: `GOOGLE_AUTH_OMOGUCEN` default `false`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` smiju biti prazni dok je flag off. **`EMAIL_ONBOARDING_OMOGUCEN` default `false`** — novi email tok (pocetak→potvrda→dovrsi) iza zastavice; legacy registracija ostaje. Cookie `kaladont_auth_pending` nosi opaque pending token (≤ 24 h). Finish čita email/lozinkaHash **prije** scrub-a u istoj TX, zatim `izdajSesiju({ tx })`. Cleanup (`auth-ciscenje`) ne dira igrače, sesije ni provider identitete.
+Migracija `0082` aditivno dodaje `email_limit_hash` za pseudonimiziranu zaštitu pending slanja, kratkotrajni `google_provider_subject`, `google_email`, `google_email_potvrdjen` i `google_auth_time_at` samo na handoff za explicitni linking te `sesije.google_reauth_at`. CHECK dopušta ili sva četiri Google polja null, ili potpuni Google proof uz `potrebno_povezivanje`. Proof se scrub-a pri consumeu i briše s 5-minutnim handoff retencijskim redom. Trajni provider identitet nastaje tek u zajedničkom pending finishu ili finalnoj linking transakciji, ne u callbacku.
+
+Konfiguracija: `GOOGLE_AUTH_OMOGUCEN` i `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` default `false`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` smiju biti prazni dok je flag off. **`EMAIL_ONBOARDING_OMOGUCEN` default `false`** — novi email tok (pocetak→potvrda→dovrsi) iza zastavice; legacy registracija ostaje. Cookie `kaladont_auth_pending` nosi opaque pending token (≤ 24 h), a `kaladont_auth_handoff` je zaseban HttpOnly token od najviše 5 min. Zajednički finish zaključava email → Google subject (po potrebi) → nadimak → browser → igrača → inicijalnu sesiju → pending red, čita tajne prije scrub-a, atomarno umeće Google identity kada je metoda Google i tek potom izdaje session. Linking handoff finalno ponovno zaključava account i session, provjerava `auth_time` i trenutni password/reset snapshot, umeće ili idempotentno potvrđuje provider identity te postavlja `sesije.google_reauth_at`. Cleanup (`auth-ciscenje`) ne dira igrače ni provider identitete; istekle sesije briše u malim globalnim batchovima s `SKIP LOCKED`.
 
 ### Gamifikacijski agregati igrača
 

@@ -35,7 +35,7 @@ Gost u `localStorage` čuva opaque token oblika `gost.<tajna>`. Server u `sesije
 - Prijave na drugim uređajima ostaju neovisne, osim nakon reseta lozinke.
 - Ne prikupljamo IP, user-agent, lokaciju ni naziv uređaja.
 - Svaka provjera registriranog zahtjeva radi jedan dohvat aktivne sesije iz PostgreSQL-a.
-- Itekle sesije mogu se uklanjati pri izdavanju novih sesija; zaseban scheduler nije potreban za MVP.
+- Izdavanje nove sesije i dalje uklanja istekle sesije tog igrača. Dodatni 15-minutni auth cleanup globalno uklanja najviše 500 isteklih sesija po prolazu s `SKIP LOCKED`, bez globalnog brisanja unutar TX-a izdavanja.
 
 ## Izvan opsega
 

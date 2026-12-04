@@ -17,15 +17,35 @@ Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez
 
 ## Računi — email onboarding (C03)
 
-Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`). Kad je off, rute ispod vraćaju `404`. Legacy `POST /api/racuni/registracija` i HMAC `potvrdi-email` ostaju. Zajednički advisory email lock dijele onboarding, legacy registracija i `PUT /profil/email`.
+Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) blokira samo novi `/pocetak`. Status/confirm/resend/finish zadržavaju već stvoreni pending do njegova apsolutnog isteka i koriste se i Google pendingom. Legacy `POST /api/racuni/registracija` i HMAC `potvrdi-email` ostaju. Zajednički advisory email lock dijele onboarding, legacy registracija i `PUT /profil/email`.
 
 | Ruta | Uloga |
 | --- | --- |
 | `POST /api/racuni/registracija/pocetak` | Email+lozinka; obavezan `gost.` bearer; browser cookie `kaladont_auth_preglednik` + pending cookie `kaladont_auth_pending`; **bez** sesije/računa |
 | `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend |
 | `POST /api/racuni/registracija/potvrda` | Confirmation token + browser/pending veza; GET nikad ne potvrđuje |
-| `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL |
+| `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL; zaključani svježi snapshot + neovisni IP/email hash limiti |
 | `POST /api/racuni/registracija/dovrsi` | Nadimak + 16+ + uvjeti; upgrade gosta + RS-20; sesija nakon commit |
+
+## Računi — Google OIDC (C04, feature-gated)
+
+`GOOGLE_AUTH_OMOGUCEN=false` sakriva sve nove Google rute i ne pokreće discovery. `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` samo upravlja stvaranjem novog Google pendinga; poznati subject, linking/reauth i već započeti pending ostaju odvojeni.
+
+| Ruta | Uloga |
+| --- | --- |
+| `POST /api/racuni/google/pocetak` | Same-origin JSON; state + nonce + PKCE S256; samo `openid email`; jedan aktivni auth tok po browseru |
+| `GET /api/racuni/google/callback` | Browser-bound callback, `no-store`/`no-referrer`, bez standardnog request loga queryja; state se conditional-claimira prije exchangea, a novi start poništava stari u tijeku; Kaladont bearer se ne stavlja u URL |
+| `POST /api/racuni/auth/handoff` | Jednokratni HttpOnly handoff; poznati login i završni link izdaju session samo u same-origin JSON odgovoru, pending/generički link rezultat ne izdaju session |
+
+`GOOGLE_AUTH_OMOGUCEN`, `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` i `EMAIL_ONBOARDING_OMOGUCEN` kontroliraju stvaranje novog toka. Zajedničke status/confirm/resend/finish rute mogu dovršiti već stvoren pending do njegovog apsolutnog isteka.
+
+Nakon post-commit slanja confirmation emaila callback ponovno zaključava browser auth tok i potvrđuje da njegov handoff + pending još pripadaju aktualnom flowu. Ako je u međuvremenu započet drugi flow, zakašnjeli callback redirektira s kontroliranom greškom bez postavljanja ili brisanja auth cookieja novog flowa.
+
+`GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` ne blokira prijavu poznatog `sub`-a, explicit linking ni generički odgovor za konflikt postojećeg emaila. `GOOGLE_AUTH_OMOGUCEN=false` blokira Google start/callback/handoff i discovery, ali ne poništava već stvoren pending koji završava bez novog provider poziva.
+
+Google callback za nepoznati subject stvara samo `registracije_na_cekanju` (Gmail/verificirani Workspace mogu imati `emailPotvrdjen=true`; vanjski verificirani email dobiva postojeći confirmation flow). Callback postavlja zaseban pending cookie kada je potreban, a provider identitet umeće tek zajednički `POST /api/racuni/registracija/dovrsi`.
+
+`povratniPut` je dopušten samo ako odgovara eksplicitnoj allowlisti poznatih SvelteKit odredišta; lokalni `/...` path nije dovoljan sam za sebe. Apsolutni URL-ovi, `//`, backslash, kontrolni znakovi, path traversal i encoded separator varijante vraćaju `400`.
 
 ## Računi — nadimak
 

@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
-  import { prijediNaGostujucuSesiju } from '$lib/identitet.js';
+  import { prijediNaGostujucuSesiju, zapocniAuthPrijelaz } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
 
   interface Profil {
@@ -45,11 +45,16 @@
 
   async function igrajKaoGost(): Promise<void> {
     saljeSe = true;
-    await api('/racuni/odjava', { method: 'POST' }).catch(() => {});
-    await prijediNaGostujucuSesiju();
-    await osvjeziSocketIdentitet();
-    window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
-    void goto('/');
+    const zavrsiAuthPrijelaz = zapocniAuthPrijelaz();
+    try {
+      await api('/racuni/odjava', { method: 'POST' }).catch(() => {});
+      await prijediNaGostujucuSesiju();
+      await osvjeziSocketIdentitet();
+      window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+      void goto('/');
+    } finally {
+      zavrsiAuthPrijelaz();
+    }
   }
 </script>
 

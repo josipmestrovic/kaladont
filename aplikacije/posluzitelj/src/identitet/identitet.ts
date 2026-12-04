@@ -41,6 +41,40 @@ export interface Identitet {
   emailPotvrdjen: boolean;
   uvjetiPrihvaceni: boolean;
   sesijaId?: string;
+  sesijaIsticeAt?: Date;
+}
+
+export async function revalidirajSocketSesiju(
+  token: string,
+  ocekivano: {
+    sesijaId: string;
+    igracId: string;
+    vrsta: 'gost' | 'registriran' | 'admin';
+  },
+): Promise<{ istek: Date } | null> {
+  const sesija = await dohvatiSesiju(token);
+  if (!sesija || sesija.id !== ocekivano.sesijaId || sesija.igracId !== ocekivano.igracId) return null;
+
+  const [igrac] = await baza
+    .select({
+      vrsta: igraci.vrsta,
+      obrisanAt: igraci.obrisanAt,
+      upravljac: igraci.upravljac,
+    })
+    .from(igraci)
+    .where(eq(igraci.id, ocekivano.igracId))
+    .limit(1);
+  if (
+    !igrac
+    || igrac.obrisanAt
+    || igrac.upravljac === 'bot'
+    || igrac.vrsta !== ocekivano.vrsta
+    || jeGostSesijskiToken(token) !== (igrac.vrsta === 'gost')
+  ) {
+    return null;
+  }
+
+  return { istek: sesija.istek };
 }
 
 async function dohvatiTrobojBrojace(igracId: string): Promise<{ odigrane3p: number; pobjede3p: number; bodovi3p: number }> {
@@ -102,15 +136,28 @@ async function osvjeziZadnjuAktivnostAkoTreba(redak: typeof igraci.$inferSelect)
  */
 export async function razrijesiIdentitet(token: string): Promise<Identitet> {
   if (jeSesijskiToken(token)) {
-    const sesija = await dohvatiSesiju(token) ?? (jeGostSesijskiToken(token) ? await stvoriGostSesijuZaToken(token) : null);
+    let sesija = await dohvatiSesiju(token);
+    if (!sesija && jeGostSesijskiToken(token)) {
+      await stvoriGostSesijuZaToken(token);
+      sesija = await dohvatiSesiju(token);
+    }
     if (!sesija) throw new Error('Nevaljan ili istekao sesijski token');
     const igracId = sesija.igracId;
     const [postojeci] = await baza.select().from(igraci).where(eq(igraci.id, igracId)).limit(1);
-    if (!postojeci || postojeci.obrisanAt || postojeci.upravljac === 'bot') {
+    if (
+      !postojeci
+      || postojeci.obrisanAt
+      || postojeci.upravljac === 'bot'
+      || jeGostSesijskiToken(token) !== (postojeci.vrsta === 'gost')
+    ) {
       throw new Error('Sesijski token ne odgovara nijednom igraču');
     }
     await osvjeziZadnjuAktivnostAkoTreba(postojeci);
-    return { ...(await uIdentitet(postojeci)), sesijaId: 'sesijaId' in sesija ? sesija.sesijaId : sesija.id };
+    return {
+      ...(await uIdentitet(postojeci)),
+      sesijaId: sesija.id,
+      sesijaIsticeAt: sesija.istek,
+    };
   }
 
   throw new Error('Nevaljan ili istekao gostujući sesijski token');

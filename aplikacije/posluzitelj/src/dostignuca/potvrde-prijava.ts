@@ -10,6 +10,7 @@ import { baza } from '../baza/klijent.js';
 import { igraci, prijave, prijaveIgraca } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 import { obrisiRacunPoId, type IshodBrisanja } from '../racuni/brisanje.js';
+import { objaviOpozivSesijaIgraca } from '../racuni/sesija-opozivi.js';
 import {
   FREKVENCIJA_ZA_TIER_RIJETKOSTI,
   normalizirajRijecRjecnika,
@@ -350,6 +351,7 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
   napomena?: string;
 }): Promise<RezultatPotvrdeRacuna> {
   let sanducicIgraci: string[] = [];
+  let obrisaniIgracId: string | undefined;
   const rezultat = await baza.transaction(async (tx) => {
     const [prijava] = await tx.select().from(prijaveIgraca).where(eq(prijaveIgraca.id, ulaz.prijavaId)).for('update').limit(1);
     if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
@@ -368,6 +370,7 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
       return { ok: false as const, status: 400 as const, greska: 'Botove i admin račune nije moguće obrisati ovim putem.' };
     }
     if (brisanje.ishod === 'vec-obrisan') {
+      obrisaniIgracId = prijava.prijavljeniIgracId;
       await tx.update(prijaveIgraca).set({
         status: 'rijesena',
         napomenaAdmina: 'racun_vec_obrisan',
@@ -375,6 +378,7 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
       }).where(eq(prijaveIgraca.id, prijava.id));
       return { ok: true as const, ishod: 'vec-obrisan' as const, osvjeziLjestvicu: false, obavijesti: [] };
     }
+    obrisaniIgracId = prijava.prijavljeniIgracId;
 
     const razlog = jeRazlogPrijave(prijava.razlog) ? prijava.razlog : 'drugo';
     if (razlog !== 'pogrdan_nadimak') {
@@ -437,6 +441,7 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
     });
     return { ok: true as const, ishod: 'obrisan' as const, osvjeziLjestvicu: brisanje.osvjeziLjestvicu, obavijesti };
   });
+  if (obrisaniIgracId) objaviOpozivSesijaIgraca(obrisaniIgracId);
   if (rezultat.ok && sanducicIgraci.length > 0) emitirajPromjeneSanducica(sanducicIgraci);
   return rezultat;
 }

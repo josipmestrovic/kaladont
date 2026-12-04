@@ -8,15 +8,25 @@ import { izdajTokenPotvrdeEmaila, izdajTokenResetaLozinke } from '../src/racuni/
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
 import { igraci, sesije } from '../src/baza/shema.js';
+import { dohvatiSesiju, opozoviSesiju } from '../src/racuni/sesije.js';
 
 let app: FastifyInstance;
 let adresa: string;
+let prijeZakljucavanjaInicijalneSesije:
+  | (() => void | Promise<void>)
+  | undefined;
 
 const EMAIL = `test-${Date.now()}@example.com`;
 const LOZINKA = 'lozinka123';
 
 beforeAll(async () => {
-  ({ app } = await izgradiPosluzitelj());
+  ({ app } = await izgradiPosluzitelj({
+    legacyRegistracija: {
+      prijeZakljucavanjaInicijalneSesije: async () => {
+        await prijeZakljucavanjaInicijalneSesije?.();
+      },
+    },
+  }));
   await app.listen({ port: 0, host: '127.0.0.1' });
   const podaci = app.server.address();
   const port = typeof podaci === 'object' && podaci ? podaci.port : 0;
@@ -30,6 +40,14 @@ afterEach(async () => {
 afterAll(async () => {
   await app.close();
 });
+
+function stvoriKontrolnaVrata() {
+  let otvori!: () => void;
+  const spremnost = new Promise<void>((resolve) => {
+    otvori = resolve;
+  });
+  return { spremnost, otvori };
+}
 
 describe('POST /racuni/registracija', () => {
   it('registrira novog korisnika i vraća sesijski token', async () => {
@@ -87,6 +105,18 @@ describe('POST /racuni/registracija', () => {
     const gost = (await gostOdgovor.json()) as { igracId: string; token: string };
     await baza.update(igraci).set({ odigrane: 7, pobjede: 3 }).where(eq(igraci.id, gost.igracId));
     const [prije] = await baza.select().from(igraci).where(eq(igraci.id, gost.igracId));
+    const gostSocket = await new Promise<ReturnType<typeof ioClient>>((resolve, reject) => {
+      const socket = ioClient(adresa, {
+        auth: { token: gost.token, authGeneracija: 'legacy-registracija-test' },
+        forceNew: true,
+        reconnection: false,
+      });
+      socket.once('connect', () => resolve(socket));
+      socket.once('connect_error', reject);
+    });
+    const staraVezaZatvorena = new Promise<{ authGeneracija?: string }>((resolve) => {
+      gostSocket.once('veza:zatvorena', resolve);
+    });
 
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
@@ -96,6 +126,16 @@ describe('POST /racuni/registracija', () => {
     expect(registracija.status).toBe(200);
     const odgovor = (await registracija.json()) as { igracId: string };
     expect(odgovor.igracId).toBe(gost.igracId);
+    await expect(staraVezaZatvorena).resolves.toMatchObject({
+      authGeneracija: 'legacy-registracija-test',
+    });
+    expect(gostSocket.connected).toBe(false);
+    expect(await dohvatiSesiju(gost.token)).toBeNull();
+    const korisnickeSesije = await baza
+      .select({ id: sesije.id })
+      .from(sesije)
+      .where(eq(sesije.igracId, gost.igracId));
+    expect(korisnickeSesije).toHaveLength(1);
 
     const [nakon] = await baza.select().from(igraci).where(eq(igraci.id, gost.igracId));
     expect(nakon?.vrsta).toBe('registriran');
@@ -118,6 +158,64 @@ describe('POST /racuni/registracija', () => {
     } finally {
       await baza.delete(igraci).where(eq(igraci.email, ponovljeniEmail));
     }
+  });
+
+  it('opoziv inicijalne sesije tijekom legacy konverzije završava atomskim 409', async () => {
+    const gostOdgovor = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
+    const gost = (await gostOdgovor.json()) as {
+      igracId: string;
+      token: string;
+      sesijaId: string;
+    };
+    const email = `legacy-opoziv-${randomUUID().slice(0, 8)}@example.com`;
+    await baza.update(igraci).set({ odigrane: 9, bodoviUkupno: 12 }).where(eq(igraci.id, gost.igracId));
+    const dosloDoSesije = stvoriKontrolnaVrata();
+    const nastavi = stvoriKontrolnaVrata();
+    prijeZakljucavanjaInicijalneSesije = async () => {
+      dosloDoSesije.otvori();
+      await nastavi.spremnost;
+    };
+    const registracija = fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+      },
+      body: JSON.stringify({
+        email,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: `Lo${randomUUID().slice(0, 8)}`,
+      }),
+    });
+
+    try {
+      await dosloDoSesije.spremnost;
+      expect(await opozoviSesiju(gost.sesijaId)).toBe(true);
+    } finally {
+      nastavi.otvori();
+    }
+    const odgovor = await registracija;
+    prijeZakljucavanjaInicijalneSesije = undefined;
+    expect(odgovor.status).toBe(409);
+    expect(await odgovor.json()).toMatchObject({
+      kod: 'SESIJA_NEVALJANA',
+    });
+
+    const [igrac] = await baza
+      .select()
+      .from(igraci)
+      .where(eq(igraci.id, gost.igracId));
+    expect(igrac).toMatchObject({
+      vrsta: 'gost',
+      email: null,
+      lozinkaHash: null,
+      odigrane: 9,
+      bodoviUkupno: 12,
+    });
+    expect(await baza.select().from(sesije).where(eq(sesije.igracId, gost.igracId))).toHaveLength(0);
+    await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
   });
 
   it('odbija duplikat emaila', async () => {

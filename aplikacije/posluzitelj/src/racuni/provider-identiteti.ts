@@ -1,9 +1,24 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { autentikacijskiIdentiteti } from '../baza/shema.js';
 
 type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
 type Izvrsitelj = Pick<Tx, 'insert' | 'select'>;
+
+export const KLASA_ZAKLJUCAVANJA_PROVIDER_SUBJECTA = 1_784_120_343;
+
+export async function zakljucajProviderSubject(
+  provider: 'google',
+  providerSubject: string,
+  tx: Tx,
+): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(
+      ${KLASA_ZAKLJUCAVANJA_PROVIDER_SUBJECTA},
+      hashtext(${`${provider}:${providerSubject}`})
+    )`,
+  );
+}
 
 export async function pronadiPoProviderSubject(
   provider: 'google',
@@ -17,6 +32,24 @@ export async function pronadiPoProviderSubject(
       and(
         eq(autentikacijskiIdentiteti.provider, provider),
         eq(autentikacijskiIdentiteti.providerSubject, providerSubject),
+      ),
+    )
+    .limit(1);
+  return red ?? null;
+}
+
+export async function pronadiPoIgracuIProvideru(
+  igracId: string,
+  provider: 'google',
+  izvrsitelj: Izvrsitelj = baza,
+) {
+  const [red] = await izvrsitelj
+    .select()
+    .from(autentikacijskiIdentiteti)
+    .where(
+      and(
+        eq(autentikacijskiIdentiteti.igracId, igracId),
+        eq(autentikacijskiIdentiteti.provider, provider),
       ),
     )
     .limit(1);
