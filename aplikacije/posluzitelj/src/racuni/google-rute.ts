@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { baza } from '../baza/klijent.js';
 import { jeDopustenOrigin, type Okruzenje } from '../sigurnost/origin.js';
 import {
-  dohvatiSveSesijskeTokene,
   odrediJednuAktivnuSesiju,
   razrijesiSveSesijeZahtjeva,
 } from './autentikacija.js';
@@ -375,12 +374,13 @@ export async function registrirajGoogleRute(
         return odgovor.code(400).send({ ok: false, greska: 'Handoff više nije valjan.' });
       }
 
+      const aktivneSesije = await razrijesiSveSesijeZahtjeva(zahtjev);
       let rezultat: Awaited<ReturnType<typeof dovrsiGoogleHandoff>>;
       try {
         rezultat = await dovrsiGoogleHandoff({
           handoffToken,
           preglednikToken,
-          trenutniSesijskiTokeni: dohvatiSveSesijskeTokene(zahtjev),
+          trenutniSesijskiTokeni: aktivneSesije.map(({ token }) => token),
           lozinka: parsed.data.lozinka,
         });
       } catch (greska) {

@@ -211,6 +211,10 @@ export interface OpcijePosluzitelja {
   legacyRegistracija?: {
     prijeZakljucavanjaInicijalneSesije?: () => void | Promise<void>;
   };
+  /** Samo testovi: deterministička kontrola koraka nakon provjere lozinke. */
+  prijava?: {
+    nakonProvjereLozinke?: () => void | Promise<void>;
+  };
   /** Samo testovi: prisilno uključi ili isključi staging cookie gate. */
   stagingPristup?: { aktivan?: boolean; sifra?: string };
   /** Samo testovi: prisilno uključi popunu botovima i skrati pragove. */
@@ -297,6 +301,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     async (apiApp) => {
       await registrirajRacuneRute(apiApp, authRateLimit, {
         kontrolneTockeRegistracije: opcije.legacyRegistracija,
+        kontrolneTockePrijave: opcije.prijava,
         dohvatiAuthKonfiguraciju: () => ({
           emailOnboardingOmogucen:
             (process.env.EMAIL_ONBOARDING_OMOGUCEN

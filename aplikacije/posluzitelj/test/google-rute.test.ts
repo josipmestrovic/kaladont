@@ -472,6 +472,8 @@ describe('Google OIDC HTTP i handoff', () => {
     expect(location).not.toContain('token=');
     const callbackKolacici = cookieMapa(callbackOdg);
     expect(callbackKolacici.has('kaladont_auth_handoff')).toBe(true);
+    const opozvanaSesija = await izdajSesiju(poznati.id);
+    await opozoviSesiju(opozvanaSesija.sesijaId);
 
     const handoff = await fetch(`${adresa}/api/racuni/auth/handoff`, {
       method: 'POST',
@@ -480,11 +482,11 @@ describe('Google OIDC HTTP i handoff', () => {
         'sec-fetch-site': 'same-origin',
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
-        cookie: cookieHeader(
+        cookie: `${cookieHeader(
           new Map([...pokrenuto.kolacici, ...callbackKolacici]),
           'kaladont_auth_preglednik',
           'kaladont_auth_handoff',
-        ),
+        )}; kaladont_sesija=${opozvanaSesija.token}`,
       },
       body: '{}',
     });

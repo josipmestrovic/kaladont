@@ -21,7 +21,7 @@ Poslužitelj ne pristaje na osjetljivu radnju samo zato što je UI prikazao gumb
 
    | Okruženje | Redirect URI |
    | --- | --- |
-   | Lokalni razvoj | `http://localhost:3000/api/racuni/google/callback` |
+   | Lokalni razvoj | `http://localhost:5173/api/racuni/google/callback` |
    | Staging | `https://staging.kaladont.hr/api/racuni/google/callback` |
    | Produkcija | `https://kaladont.hr/api/racuni/google/callback` |
 

@@ -16,7 +16,7 @@ import {
   postaviTestniEmailUmasnik,
 } from '../src/email.js';
 import { izdajTokenPotvrdeEmaila } from '../src/racuni/tokeni.js';
-import { opozoviSesiju } from '../src/racuni/sesije.js';
+import { izdajSesiju, opozoviSesiju } from '../src/racuni/sesije.js';
 import { dovrsiEmailRegistraciju } from '../src/racuni/registracija-dovrsi.js';
 import { maskirajEmailZaPrikaz } from '../src/racuni/registracija-onboarding-rute.js';
 import { izgradiPosluzitelj } from '../src/server.js';
@@ -309,12 +309,23 @@ describe('email onboarding C03', () => {
     const staraVezaZatvorena = new Promise<void>((resolve) => {
       gostSocket.once('veza:zatvorena', () => resolve());
     });
+    const [stariRacun] = await baza
+      .insert(igraci)
+      .values({
+        vrsta: 'registriran',
+        nadimak: `St${randomUUID().slice(0, 8)}`,
+        email: `${PREFIKS}-stale-${randomUUID().slice(0, 8)}@example.com`,
+        emailPotvrdjen: true,
+      })
+      .returning({ id: igraci.id });
+    const zastarjelaSesija = await izdajSesiju(stariRacun!.id);
+    await opozoviSesiju(zastarjelaSesija.sesijaId);
     const dovrsi = await fetch(`${adresa}/api/racuni/registracija/dovrsi`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
-        cookie: cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending'),
+        cookie: `${cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending')}; kaladont_sesija=${zastarjelaSesija.token}`,
       },
       body: JSON.stringify({ nadimak, potvrdaDob16: true, prihvacamUvjete: true }),
     });
@@ -345,6 +356,7 @@ describe('email onboarding C03', () => {
 
     await baza.delete(sesije).where(eq(sesije.igracId, gost.igracId));
     await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
+    await baza.delete(igraci).where(eq(igraci.id, stariRacun!.id));
     await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, prijeStatusa!.id));
   });
 

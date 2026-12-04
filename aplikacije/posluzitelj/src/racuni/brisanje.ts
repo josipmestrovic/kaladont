@@ -6,6 +6,7 @@ import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import {
   aktivnostIgracaDani,
+  analitikaSudjelovanja,
   autentikacijskiHandoff,
   autentikacijskiIdentiteti,
   ciklusiTjednihMisija,
@@ -16,34 +17,47 @@ import {
   dokaziDostignucaCinkaros,
   dokaziDostignucaCistaPetica,
   dokaziDostignucaDvostrukaKruna,
+  dokaziDostignucaImamNastavak,
   dokaziDostignucaJezicniDetektiv,
   dokaziDostignucaMisija,
   dokaziDostignucaPrivatnik,
   dokaziDostignucaNaDvijeFronte,
   dokaziDostignucaRijetkaGrdosija,
+  dokaziDostignucaSaljiDalje,
+  dokaziDostignucaStaraSkola,
   dokaziDostignucaSvePohvale,
   dokaziDostignucaTjedniPaket,
+  dokaziDostignucaTrecaSreca,
   dokaziDostignucaTop10,
   dokaziTop10Ulazaka,
   dotokDnevnihMisija,
   evidencijaDnevnihPobjedaModova,
+  eliminacijePoRijeci,
   igraci,
   ishodiMisijaIgara,
   migracijaNadimakSanacija0080,
   napredakDostignucaIgraca,
   nagradeMisija,
+  nizoviPobjedaIgraca,
   obavijestiIgraca,
+  osobniRekordiIgraca,
   oauthTransakcije,
+  pohvaleIgre,
+  povratneInformacije,
   registracijeNaCekanju,
+  rezultatiFormeIgraca,
   sanducicPoruke,
   sanducicPrekretnice,
   nizAktivnostiIgraca,
   otkljucaneGrupeIgraca,
   otkljucaneRijeciIgraca,
   sesije,
+  statistikeModaIgraca,
   stanjeMisijaIgraca,
   statistikeRijeciIgraca,
+  sudioniciPartije,
   treningRijeciIgraca,
+  ucinakPosebneRijeci,
   pobjedeTreninga,
   pokusajiIzazova,
   zavrseciIzazova,
@@ -81,6 +95,56 @@ async function obrisiRacunUTransakciji(
         ),
       ),
     );
+  await transakcija
+    .delete(rezultatiFormeIgraca)
+    .where(eq(rezultatiFormeIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(nizoviPobjedaIgraca)
+    .where(eq(nizoviPobjedaIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(statistikeModaIgraca)
+    .where(eq(statistikeModaIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(osobniRekordiIgraca)
+    .where(eq(osobniRekordiIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(pohvaleIgre)
+    .where(eq(pohvaleIgre.igracId, igrac.id));
+  await transakcija
+    .delete(povratneInformacije)
+    .where(eq(povratneInformacije.igracId, igrac.id));
+  await transakcija
+    .delete(analitikaSudjelovanja)
+    .where(eq(analitikaSudjelovanja.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaTrecaSreca)
+    .where(eq(dokaziDostignucaTrecaSreca.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaImamNastavak)
+    .where(eq(dokaziDostignucaImamNastavak.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaSaljiDalje)
+    .where(eq(dokaziDostignucaSaljiDalje.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaStaraSkola)
+    .where(eq(dokaziDostignucaStaraSkola.igracId, igrac.id));
+  await transakcija
+    .update(ucinakPosebneRijeci)
+    .set({ uzrocnikId: null, zrtvaId: null })
+    .where(
+      or(
+        eq(ucinakPosebneRijeci.uzrocnikId, igrac.id),
+        eq(ucinakPosebneRijeci.zrtvaId, igrac.id),
+      ),
+    );
+  await transakcija
+    .update(eliminacijePoRijeci)
+    .set({ zrtvaId: null })
+    .where(eq(eliminacijePoRijeci.zrtvaId, igrac.id));
+  await transakcija
+    .update(sudioniciPartije)
+    .set({ nadimak: 'Obrisani igrač', iskustvo: 0 })
+    .where(eq(sudioniciPartije.igracId, igrac.id));
   await transakcija.delete(statistikeRijeciIgraca).where(eq(statistikeRijeciIgraca.igracId, igrac.id));
   await transakcija.delete(dnkStatistikeIgraca).where(eq(dnkStatistikeIgraca.igracId, igrac.id));
   await transakcija.delete(dokaziDostignucaMisija).where(eq(dokaziDostignucaMisija.igracId, igrac.id));
@@ -151,6 +215,7 @@ async function obrisiRacunUTransakciji(
       rangSumaJedinica: 0,
       rangBrojPartija: 0,
       iskustvoUkupno: 0,
+      dovrseneIgre: 0,
     })
     .where(and(eq(igraci.id, igrac.id), isNull(igraci.obrisanAt)));
 

@@ -1491,7 +1491,12 @@ export async function registrirajProfilRute(
     const retci = await baza
       .select({
         igracId: sudioniciPartije.igracId,
-        nadimak: sql<string>`case when ${igraci.vrsta} = 'gost' then 'Gost' when ${sudioniciPartije.nadimak} = 'Nepoznati igrač' then ${igraci.nadimak} else ${sudioniciPartije.nadimak} end`,
+        nadimak: sql<string>`case
+          when ${igraci.obrisanAt} is not null then 'Obrisani igrač'
+          when ${igraci.vrsta} = 'gost' then 'Gost'
+          when ${sudioniciPartije.nadimak} = 'Nepoznati igrač' then ${igraci.nadimak}
+          else ${sudioniciPartije.nadimak}
+        end`,
         plasman: sudioniciPartije.plasman,
         bodovi: sudioniciPartije.bodovi,
         eliminacije: sudioniciPartije.eliminacije,

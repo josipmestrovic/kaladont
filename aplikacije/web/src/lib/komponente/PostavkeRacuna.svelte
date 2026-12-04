@@ -188,6 +188,7 @@
     brisanjeUTijeku = true;
     porukaBrisanja = null;
     const prethodniToken = dohvatiAuthToken();
+    const zavrsiPrijelaz = zapocniAuthPrijelaz();
     try {
       await api('/profil/racun', {
         method: 'DELETE',
@@ -196,31 +197,27 @@
           ...dokazBrisanja,
         }),
       });
-      const zavrsiPrijelaz = zapocniAuthPrijelaz();
-      try {
-        const prebaceno = await prijediNaGostujucuSesiju(prethodniToken);
-        if (!prebaceno) {
-          porukaBrisanja =
-            'Račun je obrisan, ali je drugi tab već promijenio identitet. Osvježi ovu karticu.';
-          return;
-        }
-        void osvjeziSocketIdentitet().catch((greska) => {
-          console.error('Osvježavanje socketa nakon brisanja računa nije uspjelo.', greska);
-        });
-        window.dispatchEvent(
-          new CustomEvent('kaladont:identitet-promijenjen'),
-        );
-        await goto('/', { replaceState: true });
-      } catch (greska) {
-        porukaBrisanja = greska instanceof Error
-          ? `Račun je obrisan. ${greska.message}`
-          : 'Račun je obrisan, ali osvježavanje nije završeno. Osvježi karticu.';
-      } finally {
-        zavrsiPrijelaz();
+      const prebaceno = await prijediNaGostujucuSesiju(prethodniToken);
+      if (!prebaceno) {
+        porukaBrisanja =
+          'Račun je obrisan, ali je drugi tab već promijenio identitet. Osvježi ovu karticu.';
+        return;
       }
+      void osvjeziSocketIdentitet().catch((greska) => {
+        console.error('Osvježavanje socketa nakon brisanja računa nije uspjelo.', greska);
+      });
+      window.dispatchEvent(
+        new CustomEvent('kaladont:identitet-promijenjen'),
+      );
+      await goto('/', { replaceState: true });
     } catch (greska) {
-      porukaBrisanja = porukaGreske(greska, 'Račun nije obrisan.');
+      porukaBrisanja = greska instanceof ApiGreska
+        ? porukaGreske(greska, 'Račun nije obrisan.')
+        : greska instanceof Error
+          ? `Račun je možda obrisan, ali završetak prijelaza nije uspio: ${greska.message}`
+          : 'Račun je možda obrisan, ali završetak prijelaza nije uspio. Osvježi karticu.';
     } finally {
+      zavrsiPrijelaz();
       lozinkaZaBrisanje = '';
       brisanjeUTijeku = false;
     }

@@ -21,7 +21,7 @@ import { COOLDOWN_PENDING_RESEND_MS, MAKS_PENDING_RESEND_BROJ } from './auth-ish
 import {
   dohvatiSesijuZahtjeva,
   dohvatiSiroviSesijskiToken,
-  dohvatiSveSesijskeTokene,
+  razrijesiSveSesijeZahtjeva,
 } from './autentikacija.js';
 import { normalizirajEmail } from './email.js';
 import { hashirajEmailZaAuthZastitu } from './auth-email-zastita.js';
@@ -52,7 +52,7 @@ import {
   preostaliResendCooldownMs,
   stvoriRegistracijuNaCekanju,
 } from './registracije-na-cekanju.js';
-import { jeGostSesijskiToken, jeSesijskiToken } from './sesije.js';
+import { jeGostSesijskiToken } from './sesije.js';
 import type { OpcijeAuthRateLimita } from './rute.js';
 import { posaljiPotvrduRegistracijeNaCekanju } from './registracija-potvrda-emaila.js';
 import { objaviOpozivSesije } from './sesija-opozivi.js';
@@ -92,12 +92,6 @@ function onboardingOmogucen(): boolean {
 function zaglavljaBezSpremanja(odgovor: import('fastify').FastifyReply): void {
   odgovor.header('Cache-Control', 'no-store');
   odgovor.header('Referrer-Policy', 'no-referrer');
-}
-
-function imaRegistriranuSesijuUZahtjevu(zahtjev: FastifyRequest): boolean {
-  return dohvatiSveSesijskeTokene(zahtjev).some(
-    (token) => jeSesijskiToken(token) && !jeGostSesijskiToken(token),
-  );
 }
 
 export function maskirajEmailZaPrikaz(email: string): string {
@@ -429,7 +423,8 @@ export async function registrirajOnboardingRegistracijeRute(
       }
 
       // Registrirani cookie ima prednost nad zaostalim gost Bearerom — ne prepisuj tuđu sesiju.
-      if (imaRegistriranuSesijuUZahtjevu(zahtjev)) {
+      const aktivneSesije = await razrijesiSveSesijeZahtjeva(zahtjev);
+      if (aktivneSesije.some(({ igrac }) => igrac.vrsta !== 'gost')) {
         return odgovor.code(409).send({
           ok: false,
           kod: 'IDENTITET_NEODGOVARA',
@@ -443,7 +438,7 @@ export async function registrirajOnboardingRegistracijeRute(
           pendingToken,
           preglednikToken,
           trenutniSesijskiToken,
-          trenutniSesijskiTokeni: dohvatiSveSesijskeTokene(zahtjev),
+          trenutniSesijskiTokeni: aktivneSesije.map(({ token }) => token),
           nadimak: parsed.data.nadimak,
           potvrdaDob16: true,
           prihvacamUvjete: true,

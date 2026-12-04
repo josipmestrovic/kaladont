@@ -71,6 +71,9 @@ export interface OpcijeRacuna {
   kontrolneTockeRegistracije?: {
     prijeZakljucavanjaInicijalneSesije?: () => void | Promise<void>;
   };
+  kontrolneTockePrijave?: {
+    nakonProvjereLozinke?: () => void | Promise<void>;
+  };
   dohvatiAuthKonfiguraciju?: () => {
     emailOnboardingOmogucen: boolean;
     googleAuthOmogucen: boolean;
@@ -461,7 +464,36 @@ export async function registrirajRacuneRute(
       return odgovor.code(401).send({ ok: false, greska: PORUKA_NEUSPJEHA });
     }
 
-    const sesija = await izdajSesiju(korisnik.id);
+    await opcijeRacuna.kontrolneTockePrijave?.nakonProvjereLozinke?.();
+    const sesija = await baza.transaction(async (tx) => {
+      const [svjez] = await tx
+        .select({
+          id: igraci.id,
+          lozinkaHash: igraci.lozinkaHash,
+          resetLozinkeVerzija: igraci.resetLozinkeVerzija,
+          vrsta: igraci.vrsta,
+          upravljac: igraci.upravljac,
+          obrisanAt: igraci.obrisanAt,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, korisnik.id))
+        .limit(1)
+        .for('update');
+      if (
+        !svjez
+        || svjez.obrisanAt
+        || svjez.upravljac !== 'covjek'
+        || (svjez.vrsta !== 'registriran' && svjez.vrsta !== 'admin')
+        || svjez.lozinkaHash !== korisnik.lozinkaHash
+        || svjez.resetLozinkeVerzija !== korisnik.resetLozinkeVerzija
+      ) {
+        return null;
+      }
+      return izdajSesiju(svjez.id, { tx });
+    });
+    if (!sesija) {
+      return odgovor.code(401).send({ ok: false, greska: PORUKA_NEUSPJEHA });
+    }
     postaviSesijskiKolacic(odgovor, sesija.token);
 
     return { ok: true, igracId: korisnik.id, nadimak: korisnik.nadimak, emailPotvrdjen: korisnik.emailPotvrdjen, sesijskiToken: sesija.token };

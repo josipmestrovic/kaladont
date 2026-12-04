@@ -270,6 +270,35 @@ export type IshodGamifikacijeRijeci = {
   obracunIskustva: ObracunIskustva | null;
 };
 
+type Tx = Parameters<Parameters<typeof baza.transaction>[0]>[0];
+
+async function zakljucajIgraceZaObracun(
+  tx: Tx,
+  igracIds: readonly string[],
+): Promise<Map<string, {
+  id: string;
+  vrsta: 'gost' | 'registriran' | 'admin';
+  upravljac: 'covjek' | 'bot';
+  obrisanAt: Date | null;
+}>> {
+  const ids = [...new Set(
+    igracIds.filter((id) => !id.startsWith('racunalo-')),
+  )].sort();
+  if (ids.length === 0) return new Map();
+  const redovi = await tx
+    .select({
+      id: igraci.id,
+      vrsta: igraci.vrsta,
+      upravljac: igraci.upravljac,
+      obrisanAt: igraci.obrisanAt,
+    })
+    .from(igraci)
+    .where(inArray(igraci.id, ids))
+    .orderBy(igraci.id)
+    .for('update');
+  return new Map(redovi.map((red) => [red.id, red]));
+}
+
 /**
  * Upis kolekcije, dostignuća riječi i zbroja XP (bez ranga/DNK/forme).
  * Za trening (nema retka partije) i izazov (povijest već zatvorena). Filter kao privatna (`vrijediUPrivatnoj`);
@@ -312,8 +341,14 @@ export async function upisiKolekcijuIDostignucaRijeci(ulaz: {
   };
 
   await baza.transaction(async (tx) => {
+    const zakljucaniIgraci = await zakljucajIgraceZaObracun(
+      tx,
+      ulaz.sudionici.map((sudionik) => sudionik.igracId),
+    );
     for (const sudionik of ulaz.sudionici) {
       if (sudionik.igracId.startsWith('racunalo-')) continue;
+      const zakljucan = zakljucaniIgraci.get(sudionik.igracId);
+      if (!zakljucan || zakljucan.obrisanAt) continue;
       const [racun] = await tx
         .select({
           upravljac: igraci.upravljac,
@@ -915,6 +950,10 @@ export async function zakljuciPartijuUBazi(
 
   await baza.transaction(async (tx) => {
     const brojNovihRijetkihGrupa = new Map<string, number>();
+    const zakljucaniIgraci = await zakljucajIgraceZaObracun(
+      tx,
+      rezultati.map((rezultat) => rezultat.igracId),
+    );
     const claim = samoStatistika
       ? await tx.insert(obracuniPartija)
         .values({ partijaId, vrsta: 'privatna_gamifikacija' })
@@ -940,6 +979,8 @@ export async function zakljuciPartijuUBazi(
         pohvalePoIgracu.set(red.igracId, lista);
       }
       for (const r of rezultati) {
+        const zakljucan = zakljucaniIgraci.get(r.igracId);
+        if (!zakljucan || zakljucan.obrisanAt) continue;
         const [stanjeIgraca] = await tx
           .select({
             iskustvoUkupno: igraci.iskustvoUkupno,
@@ -1017,6 +1058,26 @@ export async function zakljuciPartijuUBazi(
     }
 
     for (const r of rezultati) {
+      const zakljucan = zakljucaniIgraci.get(r.igracId);
+      if (!zakljucan || zakljucan.obrisanAt) {
+        await tx
+          .update(sudioniciPartije)
+          .set({
+            plasman: r.plasman,
+            bodovi: r.bodovi,
+            eliminacije: r.eliminacije,
+            iskustvo: 0,
+            nacinIspadanja: r.nacinIspadanja,
+            ...sazetakMetrika(statistike.get(r.igracId)),
+          })
+          .where(
+            and(
+              eq(sudioniciPartije.partijaId, partijaId),
+              eq(sudioniciPartije.igracId, r.igracId),
+            ),
+          );
+        continue;
+      }
       const [stariIgracOsnova] = await tx.select({
         vrsta: igraci.vrsta,
         upravljac: igraci.upravljac,

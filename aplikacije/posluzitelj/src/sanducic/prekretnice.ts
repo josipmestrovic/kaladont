@@ -1,6 +1,7 @@
 import { KLJUC_PREKRETNICE_PRVA_IGRA } from 'zajednicko';
+import { and, eq, isNull } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
-import { sanducicPrekretnice } from '../baza/shema.js';
+import { igraci, sanducicPrekretnice } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 
 export type TxSanducic = MisijeTx;
@@ -12,6 +13,19 @@ export async function pokusajOstvaritiPrekretnicu(
   kljuc: string,
   tx: DbZaPrekretnicu = baza,
 ): Promise<boolean> {
+  const [aktivan] = await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(
+      and(
+        eq(igraci.id, igracId),
+        eq(igraci.upravljac, 'covjek'),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .for('update')
+    .limit(1);
+  if (!aktivan) return false;
   const [red] = await tx
     .insert(sanducicPrekretnice)
     .values({ igracId, kljuc })

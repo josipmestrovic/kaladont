@@ -233,7 +233,7 @@ test('stranica privatnosti prikazuje GDPR kontakt i postupak brisanja', async ({
   await page.goto('/privatnost');
   await expect(page.getByRole('heading', { name: 'Pravila privatnosti' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'info@kaladont.hr' }).first()).toBeVisible();
-  await expect(page.getByText(/roku do 7 dana/)).toBeVisible();
+  await expect(page.getByText(/račun obrisati u Postavkama/)).toBeVisible();
   await expect(page.getByText(/STACK/)).toBeVisible();
 });
 
@@ -390,7 +390,7 @@ test('zakašnjeli HTTP login ne prepisuje noviji identitet druge kartice', async
 
   const opozivZakasnjeleSesije = page.waitForResponse(
     (odgovor) =>
-      odgovor.url().includes('/api/racuni/odjava')
+      odgovor.url().includes('/api/racuni/sesija/opozovi-zastarjelu')
       && odgovor.request().method() === 'POST',
   );
   otpustiOdgovor();
@@ -438,7 +438,7 @@ test('poznati Google subject prijavljuje račun kroz HttpOnly handoff', async ({
   await page.getByRole('button', { name: 'Nastavi s Googleom' }).click();
   expect((await handoffOdgovor).ok()).toBe(true);
 
-  await expect(page).toHaveURL('/profil?tab=postavke#pregled');
+  await expect(page).toHaveURL('/profil?tab=postavke#postavke');
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('kaladont_sesijski_token')))
     .toMatch(/^sesija\./);
@@ -485,7 +485,7 @@ test('postavke eksplicitno povezuju Google uz trenutnu lozinku', async ({ page }
     .getByRole('button', { name: 'Potvrdi i poveži Google račun' })
     .click();
 
-  await expect(page).toHaveURL('/postavke');
+  await expect(page).toHaveURL('/profil?tab=postavke#postavke');
   await expect(
     page.getByText('Google račun je povezan s ovim Kaladont profilom.'),
   ).toBeVisible();

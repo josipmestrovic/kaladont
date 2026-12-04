@@ -16,6 +16,9 @@ let adresa: string;
 let prijeZakljucavanjaInicijalneSesije:
   | (() => void | Promise<void>)
   | undefined;
+let nakonProvjereLozinkePrijave:
+  | (() => void | Promise<void>)
+  | undefined;
 
 const EMAIL = `test-${Date.now()}@example.com`;
 const LOZINKA = 'lozinka123';
@@ -27,6 +30,11 @@ beforeAll(async () => {
         await prijeZakljucavanjaInicijalneSesije?.();
       },
     },
+    prijava: {
+      nakonProvjereLozinke: async () => {
+        await nakonProvjereLozinkePrijave?.();
+      },
+    },
   }));
   await app.listen({ port: 0, host: '127.0.0.1' });
   const podaci = app.server.address();
@@ -35,6 +43,8 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  prijeZakljucavanjaInicijalneSesije = undefined;
+  nakonProvjereLozinkePrijave = undefined;
   await baza.delete(igraci).where(eq(igraci.email, EMAIL));
 });
 
@@ -456,6 +466,60 @@ describe('POST /racuni/prijava', () => {
       body: JSON.stringify({ email: EMAIL, lozinka: 'kriva-lozinka', potvrdaDob16: true, prihvacamUvjete: true}),
     });
     expect(odgovor.status).toBe(401);
+  });
+
+  it('reset lozinke između provjere i locka sprječava izdavanje nove sesije', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06PrRace',
+      }),
+    });
+    const racun = (await registracija.json()) as { igracId: string };
+    const vrata = stvoriKontrolnaVrata();
+    let prijavaStigla!: () => void;
+    const stigla = new Promise<void>((resolve) => {
+      prijavaStigla = resolve;
+    });
+    nakonProvjereLozinkePrijave = async () => {
+      prijavaStigla();
+      await vrata.spremnost;
+    };
+
+    const prijava = fetch(`${adresa}/api/racuni/prijava`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA }),
+    });
+    await stigla;
+    const [verzija] = await baza
+      .select({ resetLozinkeVerzija: igraci.resetLozinkeVerzija })
+      .from(igraci)
+      .where(eq(igraci.id, racun.igracId));
+    const token = izdajTokenResetaLozinke(
+      racun.igracId,
+      verzija!.resetLozinkeVerzija,
+    );
+    const reset = await fetch(`${adresa}/api/racuni/resetiraj-lozinku`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        novaLozinka: 'nova-nakon-race-123',
+      }),
+    });
+    expect(reset.status).toBe(200);
+    vrata.otvori();
+
+    expect((await prijava).status).toBe(401);
+    expect(
+      await baza.select().from(sesije).where(eq(sesije.igracId, racun.igracId)),
+    ).toHaveLength(0);
   });
 
   it('nepostojeći račun vraća istu generičku 401 poruku (ne otkriva postojanje)', async () => {
