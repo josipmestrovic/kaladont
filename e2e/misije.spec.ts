@@ -1,18 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ispuniNadimakRegistracije, jedinstveniNadimak } from './pomocnici/nadimak.js';
+import { jedinstveniNadimak } from './pomocnici/nadimak.js';
+import { stvoriE2ERegistriraniRacun } from './pomocnici/registrirani-racun.js';
 
 async function registrirajSe(page: Page, nadimak = jedinstveniNadimak('Mis')): Promise<void> {
   const email = `e2e-misije-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
-  await page.goto('/registracija');
-  await ispuniNadimakRegistracije(page, nadimak);
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Lozinka').fill('lozinka123');
-  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
-  await page.getByRole('checkbox', { name: /Uvjete korištenja/i }).check();
-  const registriraj = page.getByRole('button', { name: 'Registriraj se', exact: true });
-  await expect(registriraj).toBeEnabled();
-  await registriraj.click();
-  await expect(page).toHaveURL('/potvrdi-email?dobrodosao=1');
+  const racun = await stvoriE2ERegistriraniRacun(page, { email, nadimak });
+  await page.addInitScript((token) => {
+    localStorage.setItem('kaladont_sesijski_token', token);
+  }, racun.sesijskiToken);
 }
 
 test('navigacija vodi na Misije; gost vidi objašnjenje', async ({ page }) => {

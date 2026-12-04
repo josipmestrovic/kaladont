@@ -19,6 +19,11 @@ export function dohvatiGostToken(): string {
   return localStorage.getItem(KLJUC_GOST_TOKEN) ?? '';
 }
 
+export function imaRegistriraniSesijskiToken(): boolean {
+  return typeof localStorage !== 'undefined'
+    && Boolean(localStorage.getItem(KLJUC_SESIJSKI_TOKEN));
+}
+
 /** Gost token koji je u ovoj kartici prošao /profil (ili tek stigao iz gost-sesije). */
 let zadnjiValjaniGostToken: string | null = null;
 

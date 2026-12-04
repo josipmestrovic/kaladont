@@ -67,9 +67,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'pnpm --filter posluzitelj exec tsx src/index.ts',
+      command: 'pnpm --filter posluzitelj exec tsx test/e2e-posluzitelj.ts',
       url: 'http://127.0.0.1:3001/zdravlje',
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 60_000,
       env: {
         NODE_ENV: 'test',
@@ -90,15 +90,20 @@ export default defineConfig({
         BOT_VJEROJATNOST_AGRESIVNOSTI: '0',
         BOT_VJEROJATNOST_SHIELDA: '0',
         IZAZOV_OMOGUCEN: 'true',
+        JAVNA_ADRESA: 'http://127.0.0.1:5174',
+        EMAIL_ONBOARDING_OMOGUCEN: 'true',
+        GOOGLE_AUTH_OMOGUCEN: 'true',
+        GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA: 'true',
       },
     },
     {
       command: 'pnpm --filter web exec vite dev --host 127.0.0.1 --port 5174',
       url: 'http://127.0.0.1:5174',
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 60_000,
       env: {
-        VITE_ADRESA_POSLUZITELJA: 'http://127.0.0.1:3001',
+        VITE_ADRESA_POSLUZITELJA: '',
+        VITE_PROXY_ADRESA_POSLUZITELJA: 'http://127.0.0.1:3001',
       },
     },
   ],

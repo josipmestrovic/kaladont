@@ -18,6 +18,7 @@ import {
 import { izdajTokenPotvrdeEmaila } from '../src/racuni/tokeni.js';
 import { opozoviSesiju } from '../src/racuni/sesije.js';
 import { dovrsiEmailRegistraciju } from '../src/racuni/registracija-dovrsi.js';
+import { maskirajEmailZaPrikaz } from '../src/racuni/registracija-onboarding-rute.js';
 import { izgradiPosluzitelj } from '../src/server.js';
 
 const CI = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';
@@ -112,6 +113,36 @@ describe('email onboarding C03', () => {
     process.env.EMAIL_ONBOARDING_OMOGUCEN = 'true';
   });
 
+  it('aktivni onboarding blokira legacy endpoint bez parsiranja podataka', async () => {
+    const odgovor = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ legacy: true }),
+    });
+    expect(odgovor.status).toBe(409);
+    expect(await odgovor.json()).toMatchObject({
+      ok: false,
+      kod: 'NOVI_TOK_REGISTRACIJE_POTREBAN',
+    });
+  });
+
+  it('javno vraća samo capability flage i no-store zaglavlje', async () => {
+    const odgovor = await fetch(`${adresa}/api/racuni/auth-konfiguracija`);
+    expect(odgovor.status).toBe(200);
+    expect(odgovor.headers.get('cache-control')).toBe('no-store');
+    expect(await odgovor.json()).toEqual({
+      ok: true,
+      emailOnboardingOmogucen: true,
+      googleAuthOmogucen: false,
+      googleNovaRegistracijaOmogucena: false,
+    });
+  });
+
+  it('maskira email za pending prikaz bez vraćanja pune adrese', () => {
+    expect(maskirajEmailZaPrikaz('ime.prezime@example.com')).toBe('i***@e***.com');
+    expect(maskirajEmailZaPrikaz('a@sub.example.hr')).toBe('a***@s***.hr');
+  });
+
   it('gašenje novih registracija ne uništava već započeti pending', async ({ skip }) => {
     if (!tabliceOk) skip();
     const gostOdg = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
@@ -191,7 +222,13 @@ describe('email onboarding C03', () => {
       headers: { cookie: cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending') },
     });
     expect(status1.status).toBe(200);
-    expect((await status1.json()).emailPotvrdjen).toBe(false);
+    const statusTijelo = (await status1.json()) as {
+      emailPotvrdjen: boolean;
+      maskiraniEmail: string;
+    };
+    expect(statusTijelo.emailPotvrdjen).toBe(false);
+    expect(statusTijelo.maskiraniEmail).not.toContain(email);
+    expect(statusTijelo.maskiraniEmail).toMatch(/\*\*\*@.+\*\*\*/);
     const [nakonStatusa] = await baza
       .select()
       .from(registracijeNaCekanju)

@@ -1,18 +1,11 @@
 import { expect, test } from '@playwright/test';
-
-const POSLUZITELJ = 'http://127.0.0.1:3001';
+import { stvoriE2ERegistriraniRacun } from './pomocnici/registrirani-racun.js';
 
 async function registrirajIgraca(page: import('@playwright/test').Page) {
-  const odgovor = await page.request.post(`${POSLUZITELJ}/api/racuni/registracija`, {
-    data: {
-      email: `profil-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
-      lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true,
-      nadimak: `Prf${Date.now().toString(36).slice(-7)}`.slice(0, 12),
-    },
+  return stvoriE2ERegistriraniRacun(page, {
+    email: `profil-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
+    nadimak: `Prf${Date.now().toString(36).slice(-7)}`.slice(0, 12),
   });
-  const tijelo = await odgovor.json();
-  expect(odgovor.status(), JSON.stringify(tijelo)).toBe(200);
-  return tijelo as { igracId: string; sesijskiToken: string };
 }
 
 test('profili prikazuju istaknuta dostignuća i tooltip na osobnom i javnom profilu', async ({ page }) => {

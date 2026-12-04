@@ -33,16 +33,22 @@ Ključna svojstva:
 
 ```mermaid
 flowchart LR
-    A[Gost sa statistikom] -->|Registriraj se| B[Email + lozinka + nadimak]
-    B --> C[Potvrdni email]
-    C --> D[Račun — ista statistika, isti ID]
-    D --> E[Zahvala + izbor sljedeće akcije]
+    A[Gost sa statistikom] --> B{Način?}
+    B -->|Email| C[Email + lozinka]
+    B -->|Google| D[Google OIDC + HttpOnly handoff]
+    C --> E[Potvrdna stranica]
+    D -->|Gmail ili potvrđeni Workspace| F
+    D -->|Vanjski email| E
+    E -->|eksplicitni POST| F[Nadimak + 16+ + uvjeti]
+    F --> G[Račun — ista statistika, isti ID]
+    G --> H[Naslovnica s novom sesijom]
 ```
 
 - Poziv na registraciju prikazuje se **nakon partije** (najjača motivacija: „Sačuvaj svojih X bodova — registriraj se"), nikad kao prepreka prije igre.
 - Registracija je `UPDATE` gostova zapisa — statistika, kalibracija i povijest ostaju (RS-20).
-- Prijava na drugom uređaju: standardni email + lozinka.
-- Nakon uspješne registracije otvara se `/zahvala`; stranica je javno dostupna i nudi poveznice za javne formate, privatnu sobu, pravila, profil, postavke, ljestvice, **Novosti** (`/novosti`) i O igri.
+- Prijava na drugom uređaju: email + lozinka ili poznati Google `sub`. Ista email adresa nije dokaz za automatsko povezivanje računa.
+- Nakon uspješne registracije otvara se naslovnica sa zajedničkim prijelazom lokalne sesije i Socket.IO identiteta. Google ime i profilna fotografija ne prenose se.
+- Već započeti pending može završiti potvrdu i finish i nakon gašenja zastavice za novi tok; Google provider se tada više ne poziva.
 - Ocjena završene partije zahtijeva najmanje tri prihvaćena poteza; partija s manje podataka ne ulazi u prosjek ocjena.
 
 ## Prijava greške

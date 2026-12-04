@@ -8,6 +8,7 @@ import {
   zatvoriIgrace,
   type E2EIgrac,
 } from './pomocnici/igraci.js';
+import { stvoriE2ERegistriraniRacun } from './pomocnici/registrirani-racun.js';
 
 // Sintetički prikaz geometrije (injektirano stanje); stvarni Troboj tok je zaseban test.
 for (const brojSjedala of [2, 3, 4, 8]) {
@@ -1307,20 +1308,13 @@ test('mobilna naslovnica prikazuje poveznicu Misije', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Misije', exact: true })).toBeVisible();
 });
 
-test('mobilni korisnik ne vidi aktivnost profila ni neovlaštene API podatke', async ({ page, playwright }) => {
+test('mobilni korisnik ne vidi aktivnost profila ni neovlaštene API podatke', async ({ page }) => {
   const sufiks = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  // Odvojeni API kontekst — page.request dijeli kolačić sesije s preglednikom.
-  const api = await playwright.request.newContext();
-  try {
-  const odgovor = await api.post('http://127.0.0.1:3001/api/racuni/registracija', {
-    data: {
-      email: `aktivnost-${sufiks}@example.com`,
-      lozinka: 'lozinka123', potvrdaDob16: true, prihvacamUvjete: true,
-      nadimak: `Ak${sufiks}`.slice(0, 12),
-    },
+  const odgovor = await stvoriE2ERegistriraniRacun(page, {
+    email: `aktivnost-${sufiks}@example.com`,
+    nadimak: `Ak${sufiks}`.slice(0, 12),
   });
-  expect(odgovor.ok()).toBe(true);
-  const { igracId, sesijskiToken } = (await odgovor.json()) as { igracId: string; sesijskiToken: string };
+  const { igracId, sesijskiToken } = odgovor;
 
   await page.addInitScript((token) => {
     localStorage.setItem('kaladont_sesijski_token', token);
@@ -1336,28 +1330,24 @@ test('mobilni korisnik ne vidi aktivnost profila ni neovlaštene API podatke', a
   const povijest = await page.request.get(`http://127.0.0.1:3001/api/povijest/${igracId}`, { headers: zaglavlja });
   expect(aktivnost.status()).toBe(403);
   expect(povijest.status()).toBe(403);
-  } finally {
-    await api.dispose();
-  }
 });
 
 test('mobilni tok registracije čuva fokus, tipkovničku navigaciju i raspored', async ({ page }) => {
   await page.goto('/registracija');
 
-  const nadimak = page.getByPlaceholder('Tvoj nadimak');
-  const nadimakVrijednost = `Mob${Date.now().toString(36).slice(-7)}`.slice(0, 12);
-  await nadimak.fill(nadimakVrijednost);
-  await expect(nadimak).toBeFocused();
-  await expect(nadimak).toHaveAttribute('maxlength', '12');
-  await expect(nadimak).toHaveAttribute('minlength', '3');
-  await expect(page.getByText('Nadimak je dostupan.')).toBeVisible({ timeout: 10_000 });
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Dalje' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  const email = page.getByLabel('Email');
-  await expect(email).toBeVisible();
-  await email.focus();
+  const email = page.getByLabel('Email', { exact: true });
+  await email.fill(`mobilni-${Date.now()}@example.com`);
   await expect(email).toBeFocused();
+  await page.keyboard.press('Tab');
+  const lozinka = page.getByLabel('Lozinka (min. 8 znakova)');
+  await expect(lozinka).toBeFocused();
+  await lozinka.fill('lozinka123');
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Prikaži lozinku')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('button', { name: 'Nastavi', exact: true }),
+  ).toBeFocused();
 
   const nemaHorizontalnogPrelijevanja = await page.evaluate(
     () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

@@ -295,6 +295,17 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     async (apiApp) => {
       await registrirajRacuneRute(apiApp, authRateLimit, {
         kontrolneTockeRegistracije: opcije.legacyRegistracija,
+        dohvatiAuthKonfiguraciju: () => ({
+          emailOnboardingOmogucen:
+            (process.env.EMAIL_ONBOARDING_OMOGUCEN
+              ?? konfiguracija.EMAIL_ONBOARDING_OMOGUCEN) === 'true',
+          googleAuthOmogucen:
+            opcije.googleOidc?.omogucen
+            ?? konfiguracija.GOOGLE_AUTH_OMOGUCEN === 'true',
+          googleNovaRegistracijaOmogucena:
+            opcije.googleOidc?.novaRegistracijaOmogucena
+            ?? konfiguracija.GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA === 'true',
+        }),
       });
       await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
       let googleOidcPromise: Promise<GoogleOidcKlijent> | null = null;

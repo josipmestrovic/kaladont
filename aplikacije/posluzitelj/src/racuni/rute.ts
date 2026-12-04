@@ -70,6 +70,11 @@ export interface OpcijeRacuna {
   kontrolneTockeRegistracije?: {
     prijeZakljucavanjaInicijalneSesije?: () => void | Promise<void>;
   };
+  dohvatiAuthKonfiguraciju?: () => {
+    emailOnboardingOmogucen: boolean;
+    googleAuthOmogucen: boolean;
+    googleNovaRegistracijaOmogucena: boolean;
+  };
 }
 
 export function registrirajStariLinkPotvrdeEmaila(app: FastifyInstance): void {
@@ -162,6 +167,21 @@ export async function registrirajRacuneRute(
   const ogranicenje = (postavke: typeof limitPokusaja) =>
     opcijeRateLimita.omogucen ? { config: { rateLimit: postavke } } : {};
 
+  const dohvatiAktivnuAuthKonfiguraciju = () =>
+    opcijeRacuna.dohvatiAuthKonfiguraciju?.() ?? {
+      emailOnboardingOmogucen:
+        (process.env.EMAIL_ONBOARDING_OMOGUCEN
+          ?? konfiguracija.EMAIL_ONBOARDING_OMOGUCEN) === 'true',
+      googleAuthOmogucen: konfiguracija.GOOGLE_AUTH_OMOGUCEN === 'true',
+      googleNovaRegistracijaOmogucena:
+        konfiguracija.GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA === 'true',
+    };
+
+  app.get('/racuni/auth-konfiguracija', async (_zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'no-store');
+    return { ok: true, ...dohvatiAktivnuAuthKonfiguraciju() };
+  });
+
   app.get<{ Querystring: { nadimak?: string } }>(
     '/racuni/nadimak-dostupnost',
     {
@@ -198,6 +218,14 @@ export async function registrirajRacuneRute(
   );
 
   app.post('/racuni/registracija', ogranicenje(limitPokusaja), async (zahtjev, odgovor) => {
+    if (dohvatiAktivnuAuthKonfiguraciju().emailOnboardingOmogucen) {
+      return odgovor.code(409).send({
+        ok: false,
+        kod: 'NOVI_TOK_REGISTRACIJE_POTREBAN',
+        greska:
+          'Registraciju završi putem potvrde emaila u aktualnom obrascu.',
+      });
+    }
     const rezultat = ShemaRegistracije.safeParse(zahtjev.body);
     if (!rezultat.success) {
       return odgovor.code(400).send({ ok: false, greska: rezultat.error.issues[0]?.message ?? 'Neispravni podaci.' });

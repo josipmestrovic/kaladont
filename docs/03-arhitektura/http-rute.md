@@ -17,12 +17,13 @@ Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez
 
 ## Računi — email onboarding (C03)
 
-Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) blokira samo novi `/pocetak`. Status/confirm/resend/finish zadržavaju već stvoreni pending do njegova apsolutnog isteka i koriste se i Google pendingom. Legacy `POST /api/racuni/registracija` i HMAC `potvrdi-email` ostaju. Zajednički advisory email lock dijele onboarding, legacy registracija i `PUT /profil/email`.
+Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) omogućuje novi `/pocetak`. Status/confirm/resend/finish zadržavaju već stvoreni pending do njegova apsolutnog isteka i koriste se i Google pendingom. Dok je zastavica uključena, legacy `POST /api/racuni/registracija` vraća kontrolirani `409 NOVI_TOK_REGISTRACIJE_POTREBAN`, pa se potvrda emaila ne može zaobići starim klijentom. Legacy HMAC `potvrdi-email` i dalje služi postojećim nepotvrđenim računima. Zajednički advisory email lock dijele onboarding, rollback legacy registracija i `PUT /profil/email`.
 
 | Ruta | Uloga |
 | --- | --- |
+| `GET /api/racuni/auth-konfiguracija` | Javni `no-store` capability odgovor za email onboarding i obje Google zastavice |
 | `POST /api/racuni/registracija/pocetak` | Email+lozinka; obavezan `gost.` bearer; browser cookie `kaladont_auth_preglednik` + pending cookie `kaladont_auth_pending`; **bez** sesije/računa |
-| `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend |
+| `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend i maskirani email |
 | `POST /api/racuni/registracija/potvrda` | Confirmation token + browser/pending veza; GET nikad ne potvrđuje |
 | `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL; zaključani svježi snapshot + neovisni IP/email hash limiti |
 | `POST /api/racuni/registracija/dovrsi` | Nadimak + 16+ + uvjeti; upgrade gosta + RS-20; sesija nakon commit |

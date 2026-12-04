@@ -75,6 +75,15 @@ E2E koristi postojeću `.env` konfiguraciju i native PostgreSQL; u CI-ju se kori
 isti sintetički fixture kao za ostale provjere. `pnpm test` namjerno ne pokreće Chromium ni E2E
 testove, pa dodavanje browsera ne usporava svakodnevni testni ciklus.
 
+Auth E2E koristi testni poslužitelj `aplikacije/posluzitelj/test/e2e-posluzitelj.ts`: izričito
+odvojeni email sink i mock OIDC provider rade bez Resend/Google tajni. Vite proxy vodi `/api` i
+`/socket.io` na port `3001`, pa browser, HttpOnly cookieji i callback ostaju na jednom
+`127.0.0.1:5174` originu. Test-only `/api/__e2e/*` rute postoje isključivo u tom procesu i nisu
+dio produkcijskog poslužitelja. Suite pokriva eksplicitni POST potvrde, guest→registered isti ID,
+Gmail/vanjski Google email, poznati subject, email konflikt, cancel/error i legacy capability
+fallback. Ostali E2E testovi koji trebaju registriran račun koriste namjenski fixture umjesto starog
+legacy API-ja.
+
 CI dodatno pokreće `pnpm test:e2e:http` protiv izgrađenog imagea na portu 3000 s
 `POSLUZUJ_WEB=true`. Taj test provjerava direktan ulazak i refresh stranica na istom Fastify
 procesu koji poslužuje API i SvelteKit, uključujući razdvajanje `/api/...` ruta od URL-ova stranica.
