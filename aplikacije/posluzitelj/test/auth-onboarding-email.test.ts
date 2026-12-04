@@ -62,6 +62,27 @@ function zadnjiPotvrdaToken(): string {
   throw new Error('Nema confirmation tokena u testnom email umasniku');
 }
 
+async function stvoriLegacyRacunZaRollback(
+  adresa: string,
+  podaci: Record<string, unknown>,
+): Promise<Response> {
+  const prethodniFlag = process.env.EMAIL_ONBOARDING_OMOGUCEN;
+  process.env.EMAIL_ONBOARDING_OMOGUCEN = 'false';
+  try {
+    return await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(podaci),
+    });
+  } finally {
+    if (prethodniFlag === undefined) {
+      delete process.env.EMAIL_ONBOARDING_OMOGUCEN;
+    } else {
+      process.env.EMAIL_ONBOARDING_OMOGUCEN = prethodniFlag;
+    }
+  }
+}
+
 describe('email onboarding C03', () => {
   let app: FastifyInstance;
   let adresa: string;
@@ -351,17 +372,14 @@ describe('email onboarding C03', () => {
     });
 
     const drugiEmail = `${PREFIKS}-ck-${randomUUID().slice(0, 6)}@example.com`;
-    const reg = await fetch(`${adresa}/api/racuni/registracija`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: drugiEmail,
-        lozinka: 'lozinka123',
-        potvrdaDob16: true,
-        prihvacamUvjete: true,
-        nadimak: `Ck${randomUUID().slice(0, 8)}`,
-      }),
+    const reg = await stvoriLegacyRacunZaRollback(adresa, {
+      email: drugiEmail,
+      lozinka: 'lozinka123',
+      potvrdaDob16: true,
+      prihvacamUvjete: true,
+      nadimak: `Ck${randomUUID().slice(0, 8)}`,
     });
+    expect(reg.status).toBe(200);
     const drugi = (await reg.json()) as { igracId: string; sesijskiToken: string };
 
     const dovrsi = await fetch(`${adresa}/api/racuni/registracija/dovrsi`, {
@@ -416,16 +434,12 @@ describe('email onboarding C03', () => {
 
     const drugiEmail = `${PREFIKS}-drugi-${randomUUID().slice(0, 6)}@example.com`;
     const drugiNadimak = `Dr${randomUUID().slice(0, 8)}`;
-    const reg = await fetch(`${adresa}/api/racuni/registracija`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: drugiEmail,
-        lozinka: 'lozinka123',
-        potvrdaDob16: true,
-        prihvacamUvjete: true,
-        nadimak: drugiNadimak,
-      }),
+    const reg = await stvoriLegacyRacunZaRollback(adresa, {
+      email: drugiEmail,
+      lozinka: 'lozinka123',
+      potvrdaDob16: true,
+      prihvacamUvjete: true,
+      nadimak: drugiNadimak,
     });
     expect(reg.status).toBe(200);
     const drugi = (await reg.json()) as { igracId: string; sesijskiToken: string };
@@ -929,19 +943,15 @@ describe('email onboarding C03', () => {
     await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
   });
 
-  it('legacy potvrdi-email HMAC i registracija i dalje rade uz flag on', async () => {
+  it('legacy HMAC potvrda postojećeg računa i dalje radi uz flag on', async () => {
     const email = `${PREFIKS}-leg-${randomUUID().slice(0, 6)}@example.com`;
     const nadimak = `Lg${randomUUID().slice(0, 8)}`;
-    const reg = await fetch(`${adresa}/api/racuni/registracija`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email,
-        lozinka: 'lozinka123',
-        potvrdaDob16: true,
-        prihvacamUvjete: true,
-        nadimak,
-      }),
+    const reg = await stvoriLegacyRacunZaRollback(adresa, {
+      email,
+      lozinka: 'lozinka123',
+      potvrdaDob16: true,
+      prihvacamUvjete: true,
+      nadimak,
     });
     expect(reg.status).toBe(200);
     const tijelo = (await reg.json()) as { igracId: string; sesijskiToken: string };

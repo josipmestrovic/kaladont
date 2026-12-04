@@ -94,6 +94,8 @@ export default defineConfig({
         EMAIL_ONBOARDING_OMOGUCEN: 'true',
         GOOGLE_AUTH_OMOGUCEN: 'true',
         GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA: 'true',
+        GOOGLE_CLIENT_ID: 'e2e-google-client.apps.googleusercontent.com',
+        GOOGLE_CLIENT_SECRET: 'e2e-google-client-secret',
       },
     },
     {
