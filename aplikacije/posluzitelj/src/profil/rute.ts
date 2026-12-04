@@ -938,8 +938,21 @@ export async function registrirajProfilRute(
       const [azurirani] = await baza
         .update(igraci)
         .set({ avatarConfig: konfiguracijaAvatara, avatarRevision: sql`${igraci.avatarRevision} + 1` })
-        .where(eq(igraci.id, igrac.id))
+        .where(
+          and(
+            eq(igraci.id, igrac.id),
+            eq(igraci.upravljac, 'covjek'),
+            inArray(igraci.vrsta, ['registriran', 'admin']),
+            isNull(igraci.obrisanAt),
+          ),
+        )
         .returning({ avatarConfig: igraci.avatarConfig, avatarRevision: igraci.avatarRevision });
+      if (!azurirani) {
+        return odgovor.code(409).send({
+          ok: false,
+          greska: 'Račun više nije dostupan.',
+        });
+      }
       let avatarSlikaHash: string | null = null;
       try {
         avatarSlikaHash = await osigurajGeneriraneAvatare(konfiguracijaAvatara);
@@ -956,8 +969,25 @@ export async function registrirajProfilRute(
 
     const rezultat = ShemaAvatar.safeParse(tijelo);
     if (!rezultat.success) return odgovor.code(400).send({ ok: false, greska: 'Neispravan avatarId.' });
-    await baza.update(igraci).set({ avatarId: rezultat.data.avatarId }).where(eq(igraci.id, igrac.id));
-    return { ok: true, avatarId: rezultat.data.avatarId };
+    const [azuriran] = await baza
+      .update(igraci)
+      .set({ avatarId: rezultat.data.avatarId })
+      .where(
+        and(
+          eq(igraci.id, igrac.id),
+          eq(igraci.upravljac, 'covjek'),
+          inArray(igraci.vrsta, ['registriran', 'admin']),
+          isNull(igraci.obrisanAt),
+        ),
+      )
+      .returning({ avatarId: igraci.avatarId });
+    if (!azuriran) {
+      return odgovor.code(409).send({
+        ok: false,
+        greska: 'Račun više nije dostupan.',
+      });
+    }
+    return { ok: true, avatarId: azuriran.avatarId };
   });
 
   app.put('/profil/nadimak', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev, odgovor) => {

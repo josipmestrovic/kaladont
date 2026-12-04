@@ -1,7 +1,7 @@
 /**
  * Čitanje/pisanje pokušaja i završetaka Izazova.
  */
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import {
   izgradiAgregateLevela,
   izgradiStavkuKataloga,
@@ -170,24 +170,39 @@ export async function umetniRezerviraniPokusaj(ulaz: {
   seed: string;
 }): Promise<RedakPokusajaIzazova> {
   const snapshot = napraviSnapshot(ulaz.definicija);
-  const [redak] = await baza
-    .insert(pokusajiIzazova)
-    .values({
-      igracId: ulaz.igracId,
-      challengeId: ulaz.definicija.id,
-      requestId: ulaz.requestId,
-      definitionVersion: VERZIJA_DEFINICIJE_IZAZOVA,
-      botProfileVersion: snapshot.botProfileVersion,
-      snapshot,
-      status: 'rezerviran',
-      settlementState: 'nije_potrebno',
-      accountTypeAtStart: ulaz.accountTypeAtStart,
-      seed: ulaz.seed,
-      metrics: {},
-    })
-    .returning();
-  if (!redak) throw new Error('Umetanje pokušaja Izazova nije vratilo redak');
-  return redak;
+  return baza.transaction(async (tx) => {
+    const [aktivan] = await tx
+      .select({ id: igraci.id })
+      .from(igraci)
+      .where(
+        and(
+          eq(igraci.id, ulaz.igracId),
+          eq(igraci.upravljac, 'covjek'),
+          isNull(igraci.obrisanAt),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    if (!aktivan) throw new Error('RACUN_NEAKTIVAN');
+    const [redak] = await tx
+      .insert(pokusajiIzazova)
+      .values({
+        igracId: ulaz.igracId,
+        challengeId: ulaz.definicija.id,
+        requestId: ulaz.requestId,
+        definitionVersion: VERZIJA_DEFINICIJE_IZAZOVA,
+        botProfileVersion: snapshot.botProfileVersion,
+        snapshot,
+        status: 'rezerviran',
+        settlementState: 'nije_potrebno',
+        accountTypeAtStart: ulaz.accountTypeAtStart,
+        seed: ulaz.seed,
+        metrics: {},
+      })
+      .returning();
+    if (!redak) throw new Error('Umetanje pokušaja Izazova nije vratilo redak');
+    return redak;
+  });
 }
 
 /** CAS: rezerviran → u_tijeku + partijaId (nakon uspješnog starta motora). */

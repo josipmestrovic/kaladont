@@ -197,6 +197,17 @@ export async function zapisiPocetakPartije(
 
   try {
     await baza.transaction(async (tx) => {
+      const zakljucani = await zakljucajIgraceZaObracun(
+        tx,
+        sudionici.map((sudionik) => sudionik.igracId),
+      );
+      for (const sudionik of sudionici) {
+        if (sudionik.igracId.startsWith('racunalo-')) continue;
+        const aktivan = zakljucani.get(sudionik.igracId);
+        if (!aktivan || aktivan.obrisanAt) {
+          throw new Error('RACUN_NEAKTIVAN_PRIJE_ZAPISA_PARTIJE');
+        }
+      }
       await tx.insert(partije).values({
         id: partijaId,
         mod,
