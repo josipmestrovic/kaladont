@@ -501,7 +501,7 @@ export async function dovrsiGoogleHandoff(
     || !handoff.inicijalnaSesijaId
     || !handoff.inicijalniIgracId
   ) {
-    throw new GreskaGoogleHandoffa('HANDOFF_NEVALJAN', 400);
+    throw new GreskaGoogleHandoffa('HANDOFF_NEVALJAN', 409);
   }
   const inicijalnaSesija = {
     vrsta: handoff.inicijalnaSesijaVrsta,
