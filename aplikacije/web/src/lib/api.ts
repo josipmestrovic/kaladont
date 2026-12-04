@@ -70,7 +70,7 @@ async function posaljiApiZahtjev<T>(
     ...opcije,
     credentials: 'include',
     headers: {
-      'content-type': 'application/json',
+      ...(opcije.body !== undefined ? { 'content-type': 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...opcije.headers,
     },

@@ -12,6 +12,7 @@ async function opozoviZakasnjeniSesijskiToken(
         method: 'POST',
         credentials: 'include',
         signal: AbortSignal.timeout(5_000),
+        body: JSON.stringify({}),
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${sesijskiToken}`,

@@ -66,6 +66,7 @@ describe('primjenjivanje autentificirane sesije', () => {
       expect.any(String),
       expect.objectContaining({
         method: 'POST',
+        body: '{}',
         headers: expect.objectContaining({
           authorization: 'Bearer sesija.zakasnjeli-odgovor',
         }),

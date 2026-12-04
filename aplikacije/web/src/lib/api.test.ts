@@ -85,6 +85,23 @@ describe('api auth kontekst', () => {
     expect(zaglavlja).not.toHaveProperty('authorization');
   });
 
+  it('POST bez tijela ne šalje JSON Content-Type', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api('/racuni/odjava', { method: 'POST' });
+    const poziv = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    const zaglavlja = poziv[1].headers as Record<string, string>;
+    expect(zaglavlja).not.toHaveProperty('content-type');
+  });
+
   it('obavezni postojeći token ne stvara zamjenski gost', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
