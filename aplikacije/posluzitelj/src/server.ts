@@ -175,6 +175,9 @@ export interface OpcijePosluzitelja {
     omogucen?: boolean;
     novaRegistracijaOmogucena?: boolean;
     stvoriKlijent?: () => Promise<GoogleOidcKlijent>;
+    kontrolneTocke?: {
+      prijeStvaranjaOAutha?: () => void | Promise<void>;
+    };
   };
   socketOgranicenja?: Partial<PostavkeSocketOgranicenja>;
   /** Samo testovi: prisilno uključi ili isključi staging cookie gate. */
@@ -295,6 +298,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         authRateLimit,
         dohvatiOidcKlijent: dohvatiGoogleOidc,
         naSesijaOpozvana: (sesijaId) => opozoviSocketSesije(sesijaId),
+        kontrolneTocke: opcije.googleOidc?.kontrolneTocke,
       });
       await registrirajProfilRute(apiApp, rjecnik);
       await registrirajNaslovnicaRute(apiApp);

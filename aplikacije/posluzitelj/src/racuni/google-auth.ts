@@ -5,6 +5,7 @@ import {
   autentikacijskiHandoff,
   igraci,
   oauthTransakcije,
+  registracijeNaCekanju,
 } from '../baza/shema.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
@@ -63,6 +64,13 @@ export interface UlazGoogleCallbacka {
   preglednikToken: string;
   claims: GoogleIdTokenClaims;
   novaRegistracijaOmogucena: boolean;
+}
+
+export interface UlazProvjereGoogleCallbacka {
+  preglednikToken: string;
+  handoffToken: string;
+  tip: AuthIshodTip;
+  pendingToken?: string;
 }
 
 export class GreskaGoogleHandoffa extends Error {
@@ -376,6 +384,62 @@ export async function obradiGoogleCallback(
       }
       throw greska;
     }
+  });
+}
+
+/** Revalidira da stari callback još pripada posljednjem auth toku prije slanja cookieja. */
+export async function jeAktivanGoogleCallback(
+  ulaz: UlazProvjereGoogleCallbacka,
+): Promise<boolean> {
+  return baza.transaction(async (tx) => {
+    await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
+    const sada = new Date();
+    const preglednikHash = hashirajOpaqueToken(ulaz.preglednikToken);
+    const [handoff] = await tx
+      .select({
+        id: autentikacijskiHandoff.id,
+        tipIshoda: autentikacijskiHandoff.tipIshoda,
+        referencaVrsta: autentikacijskiHandoff.referencaVrsta,
+        referencaId: autentikacijskiHandoff.referencaId,
+      })
+      .from(autentikacijskiHandoff)
+      .where(
+        and(
+          eq(
+            autentikacijskiHandoff.tokenHash,
+            hashirajOpaqueToken(ulaz.handoffToken),
+          ),
+          eq(autentikacijskiHandoff.preglednikHash, preglednikHash),
+          eq(autentikacijskiHandoff.tipIshoda, ulaz.tip),
+          gt(autentikacijskiHandoff.istice, sada),
+          isNull(autentikacijskiHandoff.potrosenoAt),
+        ),
+      )
+      .limit(1);
+    if (!handoff) return false;
+
+    if (!ulaz.pendingToken) {
+      return handoff.referencaVrsta !== 'registracija_na_cekanju';
+    }
+    if (handoff.referencaVrsta !== 'registracija_na_cekanju') return false;
+
+    const [pending] = await tx
+      .select({ id: registracijeNaCekanju.id })
+      .from(registracijeNaCekanju)
+      .where(
+        and(
+          eq(
+            registracijeNaCekanju.tokenHash,
+            hashirajOpaqueToken(ulaz.pendingToken),
+          ),
+          eq(registracijeNaCekanju.preglednikHash, preglednikHash),
+          eq(registracijeNaCekanju.status, 'aktivna'),
+          gt(registracijeNaCekanju.istice, sada),
+          isNull(registracijeNaCekanju.potrosenoAt),
+        ),
+      )
+      .limit(1);
+    return Boolean(pending && pending.id === handoff.referencaId);
   });
 }
 

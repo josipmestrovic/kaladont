@@ -56,7 +56,14 @@ function cookieMapa(odgovor: Response): Map<string, string> {
   for (const red of odgovor.headers.getSetCookie?.() ?? []) {
     const [par] = red.split(';');
     const znak = par.indexOf('=');
-    if (znak > 0) mapa.set(par.slice(0, znak), par.slice(znak + 1));
+    if (znak <= 0) continue;
+    const ime = par.slice(0, znak);
+    const vrijednost = par.slice(znak + 1);
+    const brise =
+      vrijednost.length === 0
+      || /(?:^|;\s*)Max-Age=0(?:;|$)/i.test(red);
+    if (brise) mapa.delete(ime);
+    else mapa.set(ime, vrijednost);
   }
   return mapa;
 }
@@ -275,6 +282,59 @@ describe('Google OIDC HTTP i handoff', () => {
     expect(formOdgovor.status).toBe(415);
   });
 
+  it('opoziv inicijalne sesije tijekom Google starta vraća kontrolirani 409', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await gostSesija();
+    const dosao = kontrolnaVrata();
+    const nastavi = kontrolnaVrata();
+    const kontroliraniKlijent = await stvoriGoogleOidcKlijent({
+      issuerUrl: new URL(mock.issuer),
+      javnaAdresa: new URL(konfiguracija.JAVNA_ADRESA),
+      clientId: mock.clientId,
+      clientSecret: mock.clientSecret,
+      dopustiHttpSamoZaTest: true,
+      timeoutSekundi: 5,
+    });
+    const kontrolirani = await izgradiPosluzitelj({
+      googleOidc: {
+        omogucen: true,
+        stvoriKlijent: async () => kontroliraniKlijent,
+        kontrolneTocke: {
+          prijeStvaranjaOAutha: async () => {
+            dosao.otvori();
+            await nastavi.spremnost;
+          },
+        },
+      },
+      authRateLimit: { omogucen: false },
+    });
+    try {
+      const pocetak = kontrolirani.app.inject({
+        method: 'POST',
+        url: '/api/racuni/google/pocetak',
+        headers: {
+          origin,
+          'content-type': 'application/json',
+          authorization: `Bearer ${gost.token}`,
+        },
+        payload: { namjera: 'prijava', povratniPut: '/' },
+      });
+      await dosao.spremnost;
+      expect(await opozoviSesiju(gost.sesijaId)).toBe(true);
+      nastavi.otvori();
+
+      const odgovor = await pocetak;
+      expect(odgovor.statusCode).toBe(409);
+      expect(odgovor.json()).toMatchObject({
+        ok: false,
+        kod: 'SESIJA_NEVALJANA',
+      });
+    } finally {
+      nastavi.otvori();
+      await kontrolirani.app.close();
+    }
+  });
+
   it('glavni Google flag blokira start, callback i handoff bez discovery poziva', async ({ skip }) => {
     if (!tabliceDostupne) skip();
     const iskljucen = await izgradiPosluzitelj({
@@ -405,9 +465,11 @@ describe('Google OIDC HTTP i handoff', () => {
       },
     });
     expect(callbackOdg.status).toBe(303);
-    expect(callbackOdg.headers.location).not.toContain('state=');
-    expect(callbackOdg.headers.location).not.toContain('code=');
-    expect(callbackOdg.headers.location).not.toContain('token=');
+    const location = callbackOdg.headers.get('location');
+    if (!location) throw new Error('Callback nije vratio Location zaglavlje.');
+    expect(location).not.toContain('state=');
+    expect(location).not.toContain('code=');
+    expect(location).not.toContain('token=');
     const callbackKolacici = cookieMapa(callbackOdg);
     expect(callbackKolacici.has('kaladont_auth_handoff')).toBe(true);
 
@@ -580,6 +642,76 @@ describe('Google OIDC HTTP i handoff', () => {
       .from(registracijeNaCekanju)
       .where(eq(registracijeNaCekanju.inicijalniIgracId, gost.igracId));
     expect(pending?.emailPotvrdjen).toBe(true);
+  });
+
+  it('zakašnjeli external-email callback ne vraća cookieje opozvanog flowa', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const emailZapocet = kontrolnaVrata();
+    const emailNastavi = kontrolnaVrata();
+    postaviTestniEmailUmasnik({
+      prijeZapisa: async () => {
+        emailZapocet.otvori();
+        await emailNastavi.spremnost;
+      },
+    });
+
+    const gost = await gostSesija();
+    const prvi = await pokreniGoogle(gost, undefined, 'registracija');
+    const stariSubject = `stari-external-${randomUUID()}`;
+    mock.postaviClaimsZaSljedeciKod({
+      sub: stariSubject,
+      email: `stari-${randomUUID().slice(0, 6)}@example.net`,
+    });
+    const stariCallbackPromise = izvrsiCallback(
+      prvi,
+      mock.dodajKod(prvi.autorizacija),
+    );
+    await emailZapocet.spremnost;
+
+    const drugi = await pokreniGoogle(gost, prvi.kolacici, 'registracija');
+    const noviSubject = `novi-gmail-${randomUUID()}`;
+    mock.postaviClaimsZaSljedeciKod({
+      sub: noviSubject,
+      email: `novi-${randomUUID().slice(0, 6)}@gmail.com`,
+    });
+    const noviCallback = await izvrsiCallback(
+      drugi,
+      mock.dodajKod(drugi.autorizacija),
+    );
+    expect(noviCallback.kolacici.has('kaladont_auth_handoff')).toBe(true);
+    expect(noviCallback.kolacici.has('kaladont_auth_pending')).toBe(true);
+
+    emailNastavi.otvori();
+    const stariCallback = await stariCallbackPromise;
+    expect(stariCallback.odgovor.status).toBe(303);
+    expect(stariCallback.kolacici.has('kaladont_auth_handoff')).toBe(false);
+    expect(stariCallback.kolacici.has('kaladont_auth_pending')).toBe(false);
+
+    const pendingRedovi = await baza
+      .select({
+        subject: registracijeNaCekanju.providerSubject,
+        status: registracijeNaCekanju.status,
+        email: registracijeNaCekanju.email,
+      })
+      .from(registracijeNaCekanju)
+      .where(eq(registracijeNaCekanju.inicijalniIgracId, gost.igracId));
+    const stari = pendingRedovi.find(
+      (red) => red.subject === stariSubject,
+    );
+    const novi = pendingRedovi.find(
+      (red) => red.subject === noviSubject,
+    );
+    expect(stari).toBeUndefined();
+    expect(novi).toMatchObject({
+      status: 'aktivna',
+      subject: noviSubject,
+    });
+    expect(
+      pendingRedovi.filter((red) => red.status === 'opozvana'),
+    ).toHaveLength(1);
+    expect(
+      pendingRedovi.find((red) => red.status === 'opozvana'),
+    ).toMatchObject({ email: null, subject: null });
   });
 
   it('nepotvrđeni Google email završava failure bez pendinga i identityja', async ({ skip }) => {

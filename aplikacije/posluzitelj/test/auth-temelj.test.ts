@@ -707,7 +707,7 @@ describe('auth temelj (DB)', () => {
       inicijalnaSesijaVrsta: 'gost',
       inicijalnaSesijaId: gost.sesijaId,
       inicijalniIgracId: gost.igracId,
-      povratniPut: '/auth/povrat',
+      povratniPut: '/postavke',
     });
     cistaci.push(async () => {
       await baza.delete(oauthTransakcije).where(eq(oauthTransakcije.id, oauth.red.id));

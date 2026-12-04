@@ -14,6 +14,7 @@ import { zakljucajAuthPreglednik } from './auth-tok-preglednika.js';
 import {
   dovrsiGoogleHandoff,
   GreskaGoogleHandoffa,
+  jeAktivanGoogleCallback,
   obradiGoogleCallback,
 } from './google-auth.js';
 import {
@@ -29,6 +30,7 @@ import {
 } from './kolacici.js';
 import {
   jeSiguranPovratniPut,
+  OAuthInicijalnaSesijaNevaljanaError,
   preuzmiOAuthTransakciju,
   stvoriOAuthTransakciju,
   zakljucajPreuzetuOAuthTransakciju,
@@ -77,6 +79,9 @@ export interface OpcijeGoogleRute {
   authRateLimit: OpcijeAuthRateLimita;
   dohvatiOidcKlijent: () => Promise<GoogleOidcKlijent>;
   naSesijaOpozvana?: (sesijaId: string) => void | Promise<void>;
+  kontrolneTocke?: {
+    prijeStvaranjaOAutha?: () => void | Promise<void>;
+  };
 }
 
 function jeIstiOrigin(zahtjev: FastifyRequest, opcije: OpcijeGoogleRute): boolean {
@@ -202,14 +207,29 @@ export async function registrirajGoogleRute(
 
       const preglednikToken = osigurajPreglednikToken(zahtjev);
       const inicijalnaVrsta = gostStart ? 'gost' as const : 'registriran' as const;
-      const oauth = await stvoriOAuthTransakciju({
-        preglednikToken,
-        namjera,
-        inicijalnaSesijaVrsta: inicijalnaVrsta,
-        inicijalnaSesijaId: identitet.sesija.id,
-        inicijalniIgracId: identitet.igrac.id,
-        povratniPut: parsed.data.povratniPut,
-      });
+      await opcije.kontrolneTocke?.prijeStvaranjaOAutha?.();
+      let oauth: Awaited<ReturnType<typeof stvoriOAuthTransakciju>>;
+      try {
+        oauth = await stvoriOAuthTransakciju({
+          preglednikToken,
+          namjera,
+          inicijalnaSesijaVrsta: inicijalnaVrsta,
+          inicijalnaSesijaId: identitet.sesija.id,
+          inicijalniIgracId: identitet.igrac.id,
+          povratniPut: parsed.data.povratniPut,
+        });
+      } catch (greska) {
+        if (greska instanceof OAuthInicijalnaSesijaNevaljanaError) {
+          return odgovor.code(409).send({
+            ok: false,
+            kod: greska.kod,
+            greska: greska.message,
+          });
+        }
+        throw greska;
+      }
+      obrisiHandoffKolacic(odgovor);
+      obrisiPendingKolacic(odgovor);
 
       try {
         const klijent = await opcije.dohvatiOidcKlijent();
@@ -298,11 +318,13 @@ export async function registrirajGoogleRute(
       });
       if (!ishod) return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
 
-      postaviHandoffKolacic(odgovor, ishod.handoffToken);
-      if (ishod.pendingToken) {
-        postaviPendingKolacic(odgovor, ishod.pendingToken);
-      } else {
-        obrisiPendingKolacic(odgovor);
+      if (!(await jeAktivanGoogleCallback({
+        preglednikToken,
+        handoffToken: ishod.handoffToken,
+        tip: ishod.tip,
+        pendingToken: ishod.pendingToken,
+      }))) {
+        return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
       }
       if (ishod.emailZaPotvrdu && ishod.potvrdaEmailToken) {
         await posaljiPotvrduRegistracijeNaCekanju(
@@ -310,6 +332,20 @@ export async function registrirajGoogleRute(
           ishod.emailZaPotvrdu,
           ishod.potvrdaEmailToken,
         );
+      }
+      if (!(await jeAktivanGoogleCallback({
+        preglednikToken,
+        handoffToken: ishod.handoffToken,
+        tip: ishod.tip,
+        pendingToken: ishod.pendingToken,
+      }))) {
+        return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
+      }
+      postaviHandoffKolacic(odgovor, ishod.handoffToken);
+      if (ishod.pendingToken) {
+        postaviPendingKolacic(odgovor, ishod.pendingToken);
+      } else {
+        obrisiPendingKolacic(odgovor);
       }
       return preusmjeriNaPovrat(
         odgovor,

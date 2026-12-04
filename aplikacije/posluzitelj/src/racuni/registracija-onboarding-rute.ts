@@ -27,6 +27,7 @@ import { hashirajEmailZaAuthZastitu } from './auth-email-zastita.js';
 import {
   dohvatiPendingToken,
   dohvatiPreglednikToken,
+  obrisiHandoffKolacic,
   obrisiPendingKolacic,
   osigurajPreglednikToken,
   postaviPendingKolacic,
@@ -250,6 +251,7 @@ export async function registrirajOnboardingRegistracijeRute(
       }
 
       postaviPreglednikKolacic(odgovor, preglednikToken);
+      obrisiHandoffKolacic(odgovor);
       postaviPendingKolacic(odgovor, stvoreno.token);
 
       if (stvoreno.potvrdaEmailToken) {

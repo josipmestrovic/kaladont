@@ -19,6 +19,7 @@ export interface PoslaniTestniEmail {
 
 type TestniUmasnik = {
   poruke: PoslaniTestniEmail[];
+  prijeZapisa?: () => void | Promise<void>;
 };
 
 type KodEmailProvidera = 'mreza' | 'zahtjev' | 'ovlast' | 'rate_limit' | 'usluga' | 'nepoznato';
@@ -38,8 +39,10 @@ export class EmailProviderGreska extends Error {
 let testniUmasnik: TestniUmasnik | null = null;
 
 /** Test-only: uhvati stvarne poruke bez logiranja tajni. */
-export function postaviTestniEmailUmasnik(): PoslaniTestniEmail[] {
-  testniUmasnik = { poruke: [] };
+export function postaviTestniEmailUmasnik(
+  opcije: { prijeZapisa?: () => void | Promise<void> } = {},
+): PoslaniTestniEmail[] {
+  testniUmasnik = { poruke: [], prijeZapisa: opcije.prijeZapisa };
   return testniUmasnik.poruke;
 }
 
@@ -118,6 +121,7 @@ export async function posaljiEmail(
   const primatelj = prima.trim().toLowerCase();
 
   if (testniUmasnik) {
+    await testniUmasnik.prijeZapisa?.();
     testniUmasnik.poruke.push({
       prima: primatelj,
       predmet: email.predmet,

@@ -39,6 +39,8 @@ Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) blokira samo novi `/poce
 
 `GOOGLE_AUTH_OMOGUCEN`, `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` i `EMAIL_ONBOARDING_OMOGUCEN` kontroliraju stvaranje novog toka. Zajedničke status/confirm/resend/finish rute mogu dovršiti već stvoren pending do njegovog apsolutnog isteka.
 
+Nakon post-commit slanja confirmation emaila callback ponovno zaključava browser auth tok i potvrđuje da njegov handoff + pending još pripadaju aktualnom flowu. Ako je u međuvremenu započet drugi flow, zakašnjeli callback redirektira s kontroliranom greškom bez postavljanja ili brisanja auth cookieja novog flowa.
+
 `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` ne blokira prijavu poznatog `sub`-a, explicit linking ni generički odgovor za konflikt postojećeg emaila. `GOOGLE_AUTH_OMOGUCEN=false` blokira Google start/callback/handoff i discovery, ali ne poništava već stvoren pending koji završava bez novog provider poziva.
 
 Google callback za nepoznati subject stvara samo `registracije_na_cekanju` (Gmail/verificirani Workspace mogu imati `emailPotvrdjen=true`; vanjski verificirani email dobiva postojeći confirmation flow). Callback postavlja zaseban pending cookie kada je potreban, a provider identitet umeće tek zajednički `POST /api/racuni/registracija/dovrsi`.

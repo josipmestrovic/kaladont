@@ -19,6 +19,15 @@ export interface UlazNoveOAuthTransakcije {
   povratniPut: string;
 }
 
+export class OAuthInicijalnaSesijaNevaljanaError extends Error {
+  readonly kod = 'SESIJA_NEVALJANA' as const;
+
+  constructor() {
+    super('Inicijalna sesija više nije valjana. Pokreni postupak ponovno.');
+    this.name = 'OAuthInicijalnaSesijaNevaljanaError';
+  }
+}
+
 function generirajPkceVerifier(): string {
   return randomBytes(32).toString('base64url');
 }
@@ -134,7 +143,7 @@ async function stvoriOAuthTransakcijuUTransakciji(
 
   await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
   const binding = await zakljucajInicijalnuSesiju(ulaz, tx);
-  if (!binding) throw new Error('Inicijalna sesija više nije valjana.');
+  if (!binding) throw new OAuthInicijalnaSesijaNevaljanaError();
 
   const sada = new Date();
   await opozoviAktivneAuthTokovePreglednika(ulaz.preglednikToken, tx, sada);
