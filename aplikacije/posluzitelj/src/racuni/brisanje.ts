@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
 import { imaJavnuIgruUOtvorenomMjesecu, obradiNeobradeneTop10Dokaze, zabiljeziTop10NakonPromjene } from '../dostignuca/top10.js';
@@ -6,6 +6,8 @@ import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import {
   aktivnostIgracaDani,
+  autentikacijskiHandoff,
+  autentikacijskiIdentiteti,
   ciklusiTjednihMisija,
   dnkStatistikeIgraca,
   dodjeleMisija,
@@ -31,6 +33,8 @@ import {
   napredakDostignucaIgraca,
   nagradeMisija,
   obavijestiIgraca,
+  oauthTransakcije,
+  registracijeNaCekanju,
   sanducicPoruke,
   sanducicPrekretnice,
   nizAktivnostiIgraca,
@@ -57,6 +61,26 @@ async function obrisiRacunUTransakciji(
   if (igrac.upravljac === 'bot' || igrac.vrsta === 'admin') return 'zasticen';
 
   await transakcija.delete(sesije).where(eq(sesije.igracId, igrac.id));
+  await transakcija
+    .delete(autentikacijskiIdentiteti)
+    .where(eq(autentikacijskiIdentiteti.igracId, igrac.id));
+  await transakcija
+    .delete(oauthTransakcije)
+    .where(eq(oauthTransakcije.inicijalniIgracId, igrac.id));
+  await transakcija
+    .delete(registracijeNaCekanju)
+    .where(eq(registracijeNaCekanju.inicijalniIgracId, igrac.id));
+  await transakcija
+    .delete(autentikacijskiHandoff)
+    .where(
+      or(
+        eq(autentikacijskiHandoff.inicijalniIgracId, igrac.id),
+        and(
+          eq(autentikacijskiHandoff.referencaVrsta, 'igrac'),
+          eq(autentikacijskiHandoff.referencaId, igrac.id),
+        ),
+      ),
+    );
   await transakcija.delete(statistikeRijeciIgraca).where(eq(statistikeRijeciIgraca.igracId, igrac.id));
   await transakcija.delete(dnkStatistikeIgraca).where(eq(dnkStatistikeIgraca.igracId, igrac.id));
   await transakcija.delete(dokaziDostignucaMisija).where(eq(dokaziDostignucaMisija.igracId, igrac.id));
@@ -102,8 +126,12 @@ async function obrisiRacunUTransakciji(
       nadimak: 'Obrisani igrač',
       avatarId: 0,
       email: null,
+      emailNaCekanju: null,
       lozinkaHash: null,
+      resetLozinkeVerzija: sql`${igraci.resetLozinkeVerzija} + 1`,
       emailPotvrdjen: false,
+      emailPotvrdaZatrazenAt: null,
+      emailPotvrdaPoslanaAt: null,
       obrisanAt: new Date(),
       odigrane: 0,
       pobjede: 0,

@@ -518,6 +518,11 @@ export async function dovrsiGoogleHandoff(
     if (!jeSvjezGoogleAuthTime(proof.authTimeAt)) {
       throw new GreskaGoogleHandoffa('POVEZIVANJE_NEVALJANO', 409);
     }
+    const postojeciIdentitet =
+      await pronadiPoIgracuIProvideru(
+        inicijalnaSesija.igracId,
+        'google',
+      );
     const [igrac] = await baza
       .select({
         id: igraci.id,
@@ -534,7 +539,9 @@ export async function dovrsiGoogleHandoff(
       lozinkaHash: igrac.lozinkaHash,
       resetLozinkeVerzija: igrac.resetLozinkeVerzija,
     };
-    if (igrac.lozinkaHash) {
+    const jeRecentReauthIstogProvidera =
+      postojeciIdentitet?.providerSubject === proof.providerSubject;
+    if (igrac.lozinkaHash && !jeRecentReauthIstogProvidera) {
       if (!ulaz.lozinka) {
         throw new GreskaGoogleHandoffa('LOZINKA_POTREBNA', 401);
       }

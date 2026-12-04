@@ -1,10 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { io as ioClient } from 'socket.io-client';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
-import { igraci, sesije, statistikeRijeciIgraca } from '../src/baza/shema.js';
+import {
+  autentikacijskiHandoff,
+  autentikacijskiIdentiteti,
+  igraci,
+  oauthTransakcije,
+  registracijeNaCekanju,
+  sesije,
+  statistikeRijeciIgraca,
+} from '../src/baza/shema.js';
 import { izdajSesiju } from '../src/racuni/sesije.js';
 import { obrisiRacun } from '../src/racuni/brisanje.js';
 
@@ -14,6 +23,7 @@ let app: FastifyInstance;
 let adresa: string;
 let igracId: string;
 let sesijskiToken: string;
+let providerSubject: string;
 
 beforeAll(async () => {
   ({ app } = await izgradiPosluzitelj());
@@ -29,6 +39,52 @@ beforeAll(async () => {
   igracId = igrac!.id;
   const sesija = await izdajSesiju(igracId);
   sesijskiToken = sesija.token;
+  providerSubject = `brisanje-${randomUUID()}`;
+  await baza.insert(autentikacijskiIdentiteti).values({
+    igracId,
+    provider: 'google',
+    providerSubject,
+  });
+  await baza.insert(oauthTransakcije).values({
+    stateHash: randomUUID(),
+    nonce: randomUUID(),
+    pkceVerifier: randomUUID(),
+    preglednikHash: randomUUID(),
+    namjera: 'povezivanje',
+    inicijalnaSesijaVrsta: 'registriran',
+    inicijalnaSesijaId: sesija.sesijaId,
+    inicijalniIgracId: igracId,
+    povratniPut: '/',
+    istice: new Date(Date.now() + 60_000),
+  });
+  await baza.insert(registracijeNaCekanju).values({
+    tokenHash: randomUUID(),
+    preglednikHash: randomUUID(),
+    metoda: 'email',
+    email: `pending-${EMAIL}`,
+    emailPotvrdjen: true,
+    lozinkaHash: 'testni-hash',
+    inicijalnaSesijaVrsta: 'registriran',
+    inicijalnaSesijaId: sesija.sesijaId,
+    inicijalniIgracId: igracId,
+    istice: new Date(Date.now() + 60_000),
+  });
+  await baza.insert(autentikacijskiHandoff).values({
+    tokenHash: randomUUID(),
+    preglednikHash: randomUUID(),
+    sesijaId: sesija.sesijaId,
+    inicijalnaSesijaVrsta: 'registriran',
+    inicijalnaSesijaId: sesija.sesijaId,
+    inicijalniIgracId: igracId,
+    tipIshoda: 'potrebno_povezivanje',
+    referencaVrsta: 'igrac',
+    referencaId: igracId,
+    istice: new Date(Date.now() + 60_000),
+    googleProviderSubject: `handoff-${randomUUID()}`,
+    googleEmail: EMAIL,
+    googleEmailPotvrdjen: true,
+    googleAuthTimeAt: new Date(),
+  });
   await baza.insert(statistikeRijeciIgraca).values({ igracId, mod: 'cetiri_igraca' });
 });
 
@@ -68,6 +124,30 @@ describe('ručno brisanje računa', () => {
     expect(igrac?.lozinkaHash).toBeNull();
     expect(await baza.select().from(sesije).where(eq(sesije.igracId, igracId))).toHaveLength(0);
     expect(await baza.select().from(statistikeRijeciIgraca).where(eq(statistikeRijeciIgraca.igracId, igracId))).toHaveLength(0);
+    expect(
+      await baza
+        .select()
+        .from(autentikacijskiIdentiteti)
+        .where(eq(autentikacijskiIdentiteti.providerSubject, providerSubject)),
+    ).toHaveLength(0);
+    expect(
+      await baza
+        .select()
+        .from(oauthTransakcije)
+        .where(eq(oauthTransakcije.inicijalniIgracId, igracId)),
+    ).toHaveLength(0);
+    expect(
+      await baza
+        .select()
+        .from(registracijeNaCekanju)
+        .where(eq(registracijeNaCekanju.inicijalniIgracId, igracId)),
+    ).toHaveLength(0);
+    expect(
+      await baza
+        .select()
+        .from(autentikacijskiHandoff)
+        .where(eq(autentikacijskiHandoff.inicijalniIgracId, igracId)),
+    ).toHaveLength(0);
 
     const profil = await fetch(`${adresa}/api/profil`, {
       headers: { authorization: `Bearer ${sesijskiToken}` },

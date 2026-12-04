@@ -4,7 +4,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { baza } from '../baza/klijent.js';
 import { igraci, sesije } from '../baza/shema.js';
@@ -523,13 +523,31 @@ export async function registrirajRacuneRute(
 
         const [svjez] = await tx.select().from(igraci).where(eq(igraci.id, igrac.id)).for('update').limit(1);
         const aktualniEmail = svjez?.emailNaCekanju ?? svjez?.email;
-        if (!svjez || !aktualniEmail || emailHashPotvrde(aktualniEmail) !== potvrda.emailHash) {
+        if (
+          !svjez
+          || svjez.obrisanAt
+          || svjez.upravljac !== 'covjek'
+          || !['registriran', 'admin'].includes(svjez.vrsta)
+          || !aktualniEmail
+          || emailHashPotvrde(aktualniEmail) !== potvrda.emailHash
+        ) {
           throw new Error('TOKEN_NEVALJAN');
         }
         if (svjez.emailPotvrdjen && !svjez.emailNaCekanju) {
           igracId = svjez.id;
           return;
         }
+        const [sukob] = await tx
+          .select({ id: igraci.id })
+          .from(igraci)
+          .where(
+            and(
+              sql`lower(${igraci.email}) = ${aktualniEmail} or lower(${igraci.emailNaCekanju}) = ${aktualniEmail}`,
+              ne(igraci.id, svjez.id),
+            ),
+          )
+          .limit(1);
+        if (sukob) throw new Error('TOKEN_NEVALJAN');
 
         const [azurirani] = await tx
           .update(igraci)
@@ -539,10 +557,14 @@ export async function registrirajRacuneRute(
             emailPotvrdjen: true,
             emailPotvrdaZatrazenAt: null,
             emailPotvrdaPoslanaAt: null,
+            resetLozinkeVerzija: svjez.resetLozinkeVerzija + 1,
           })
           .where(
             and(
               eq(igraci.id, svjez.id),
+              isNull(igraci.obrisanAt),
+              eq(igraci.upravljac, 'covjek'),
+              inArray(igraci.vrsta, ['registriran', 'admin']),
               sql`coalesce(${igraci.emailNaCekanju}, ${igraci.email}) = ${aktualniEmail}`,
             ),
           )
@@ -594,11 +616,26 @@ export async function registrirajRacuneRute(
 
       const normaliziraniEmail = normalizirajEmail(rezultat.data.email);
       const [korisnik] = await baza
-        .select({ id: igraci.id, resetLozinkeVerzija: igraci.resetLozinkeVerzija })
+        .select({
+          id: igraci.id,
+          resetLozinkeVerzija: igraci.resetLozinkeVerzija,
+          lozinkaHash: igraci.lozinkaHash,
+          emailPotvrdjen: igraci.emailPotvrdjen,
+        })
         .from(igraci)
-        .where(sql`lower(${igraci.email}) = ${normaliziraniEmail}`)
+        .where(
+          and(
+            sql`lower(${igraci.email}) = ${normaliziraniEmail}`,
+            eq(igraci.upravljac, 'covjek'),
+            inArray(igraci.vrsta, ['registriran', 'admin']),
+            isNull(igraci.obrisanAt),
+          ),
+        )
         .limit(1);
-      if (korisnik) {
+      if (
+        korisnik
+        && (korisnik.lozinkaHash || korisnik.emailPotvrdjen)
+      ) {
         const token = izdajTokenResetaLozinke(korisnik.id, korisnik.resetLozinkeVerzija);
         await pokusajPoslatiEmail(
           app.log,
@@ -633,6 +670,9 @@ export async function registrirajRacuneRute(
         .where(and(
           eq(igraci.id, potvrda.igracId),
           eq(igraci.resetLozinkeVerzija, potvrda.verzija),
+          eq(igraci.upravljac, 'covjek'),
+          inArray(igraci.vrsta, ['registriran', 'admin']),
+          isNull(igraci.obrisanAt),
         ))
         .returning({ id: igraci.id });
       if (!azuriran) return false;

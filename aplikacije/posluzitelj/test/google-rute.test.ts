@@ -1804,6 +1804,35 @@ describe('Google OIDC HTTP i handoff', () => {
     expect((await handoff.json()).tip).toBe('potrebno_povezivanje');
   });
 
+  it('povezani password račun recent Google reauthom ne traži ponovnu lozinku', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const racun = await stvoriPoznatiRacun(true);
+    if (!racun.subject) throw new Error('Nedostaje Google subject.');
+    const session = await izdajSesiju(racun.id);
+    const pokrenuto = await pokreniGoogle(
+      { token: session.token },
+      new Map([['kaladont_sesija', session.token]]),
+      'povezivanje',
+    );
+    mock.postaviClaimsZaSljedeciKod({
+      sub: racun.subject,
+      email: racun.email,
+      auth_time: Math.floor(Date.now() / 1000),
+    });
+    const callback = await izvrsiCallback(
+      pokrenuto,
+      mock.dodajKod(pokrenuto.autorizacija),
+    );
+    const handoff = await izvrsiHandoff(
+      session.token,
+      pokrenuto,
+      callback.kolacici,
+    );
+
+    expect(handoff.status).toBe(200);
+    expect((await handoff.json()).tip).toBe('potrebno_povezivanje');
+  });
+
   it('paralelni finalni link handoffovi mogu povezati identity najviše jednom', async ({ skip }) => {
     if (!tabliceDostupne) skip();
     const racun = await stvoriPoznatiRacun(false);

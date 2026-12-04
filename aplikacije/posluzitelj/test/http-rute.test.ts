@@ -36,6 +36,7 @@ describe('HTTP API namespace', () => {
       { method: 'PUT', url: '/api/profil/nadimak' },
       { method: 'PUT', url: '/api/profil/email' },
       { method: 'PUT', url: '/api/profil/lozinka' },
+      { method: 'DELETE', url: '/api/profil/racun' },
       { method: 'GET', url: '/api/ljestvica' },
       { method: 'GET', url: '/api/rijeci/top' },
       { method: 'GET', url: `/api/povijest/${randomUUID()}` },
