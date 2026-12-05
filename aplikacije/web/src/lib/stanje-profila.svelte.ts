@@ -21,17 +21,21 @@ import type { AvatarConfigV1 } from 'zajednicko';
 export const stanjeProfila = $state<{
   profil: ProfilSnapshot | null;
   status: StatusProfila;
+  potpun: boolean;
 }>({
   profil: null,
   status: 'prazno',
+  potpun: false,
 });
 
 let resurs: ProfilResurs | null = null;
+let osluskujePromjenuIdentiteta = false;
 
 function sinkroniziraj() {
   if (!resurs) return;
   stanjeProfila.profil = resurs.snapshot;
   stanjeProfila.status = resurs.status;
+  stanjeProfila.potpun = resurs.potpun;
 }
 
 function osigurajResurs(): ProfilResurs | null {
@@ -42,7 +46,6 @@ function osigurajResurs(): ProfilResurs | null {
       oporavi401: (ocekivaniToken) =>
         osvjeziGostSesijuNakon401({
           ocekivaniToken,
-          emitirajIdentitet: false,
         }),
       jeApiGreska401: (greska) => greska instanceof ApiGreska && greska.status === 401,
       dohvatiAuthTokenZa401: (greska) =>
@@ -51,6 +54,15 @@ function osigurajResurs(): ProfilResurs | null {
     });
     resurs.pretplatiSe(sinkroniziraj);
     sinkroniziraj();
+    if (!osluskujePromjenuIdentiteta) {
+      osluskujePromjenuIdentiteta = true;
+      window.addEventListener('kaladont:identitet-promijenjen', () => {
+        const aktivni = osigurajResurs();
+        if (!aktivni) return;
+        aktivni.invalidiraj();
+        void aktivni.osiguraj({ forsaj: true });
+      });
+    }
   }
   return resurs;
 }
@@ -70,8 +82,12 @@ export function azurirajAvatarProfila(avatarConfig: AvatarConfigV1, avatarSlikaH
 }
 
 /** Hidracija snapshota iz `/naslovnica/sazetak` (Header dijeli podatke bez GET /profil). */
-export function postaviProfilIzSazetka(snapshot: ProfilSnapshot): void {
-  osigurajResurs()?.postaviIzSazetka(snapshot);
+export function postaviProfilIzSazetka(
+  snapshot: ProfilSnapshot,
+  authToken: string,
+  revizijaDohvata: number,
+): void {
+  osigurajResurs()?.postaviIzSazetka(snapshot, authToken, revizijaDohvata);
 }
 
 export type { ProfilSnapshot, StatusProfila };

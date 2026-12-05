@@ -10,6 +10,7 @@ import { baza } from '../baza/klijent.js';
 import { igraci, prijave, prijaveIgraca } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 import { obrisiRacunPoId, type IshodBrisanja } from '../racuni/brisanje.js';
+import { zakljucajSnimkuTop10 } from './top10.js';
 import { objaviOpozivSesijaIgraca } from '../racuni/sesija-opozivi.js';
 import {
   FREKVENCIJA_ZA_TIER_RIJETKOSTI,
@@ -58,6 +59,7 @@ export type RezultatPotvrdeRacuna =
       ok: true;
       ishod: IshodBrisanja;
       osvjeziLjestvicu: boolean;
+      top10OpazenoU: Date | null;
       obavijesti: ObavijestiPotvrde[];
     };
 
@@ -390,6 +392,7 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
   let sanducicIgraci: string[] = [];
   let obrisaniIgracId: string | undefined;
   const rezultat = await baza.transaction(async (tx) => {
+    await zakljucajSnimkuTop10(tx);
     const [pocetnaPrijava] = await tx
       .select()
       .from(prijaveIgraca)
@@ -400,7 +403,13 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
       return { ok: false as const, status: 400 as const, greska: 'Prijava samog sebe nije valjana.' };
     }
     if (pocetnaPrijava.potvrdenaAkcija || pocetnaPrijava.status === 'rijesena') {
-      return { ok: true as const, ishod: 'vec-obrisan' as const, osvjeziLjestvicu: false, obavijesti: [] };
+      return {
+        ok: true as const,
+        ishod: 'vec-obrisan' as const,
+        osvjeziLjestvicu: false,
+        top10OpazenoU: null,
+        obavijesti: [],
+      };
     }
     const pocetniRazlog = jeRazlogPrijave(pocetnaPrijava.razlog)
       ? pocetnaPrijava.razlog
@@ -429,7 +438,13 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
       .limit(1);
     if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
     if (prijava.potvrdenaAkcija || prijava.status === 'rijesena') {
-      return { ok: true as const, ishod: 'vec-obrisan' as const, osvjeziLjestvicu: false, obavijesti: [] };
+      return {
+        ok: true as const,
+        ishod: 'vec-obrisan' as const,
+        osvjeziLjestvicu: false,
+        top10OpazenoU: null,
+        obavijesti: [],
+      };
     }
 
     const nadimak = await nadimakIgraca(tx, prijava.prijavljeniIgracId);
@@ -446,7 +461,13 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
         napomenaAdmina: 'racun_vec_obrisan',
         rijesioId: ulaz.adminId,
       }).where(eq(prijaveIgraca.id, prijava.id));
-      return { ok: true as const, ishod: 'vec-obrisan' as const, osvjeziLjestvicu: false, obavijesti: [] };
+      return {
+        ok: true as const,
+        ishod: 'vec-obrisan' as const,
+        osvjeziLjestvicu: false,
+        top10OpazenoU: null,
+        obavijesti: [],
+      };
     }
     obrisaniIgracId = prijava.prijavljeniIgracId;
 
@@ -466,7 +487,13 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
         napomena: ulaz.napomena,
         tx,
       });
-      return { ok: true as const, ishod: 'obrisan' as const, osvjeziLjestvicu: brisanje.osvjeziLjestvicu, obavijesti: [] };
+      return {
+        ok: true as const,
+        ishod: 'obrisan' as const,
+        osvjeziLjestvicu: brisanje.osvjeziLjestvicu,
+        top10OpazenoU: brisanje.top10OpazenoU,
+        obavijesti: [],
+      };
     }
 
     const povezane = await tx.select({
@@ -506,7 +533,13 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
       izvor: 'potvrda_prijave_igraca',
       kontekst: null,
     });
-    return { ok: true as const, ishod: 'obrisan' as const, osvjeziLjestvicu: brisanje.osvjeziLjestvicu, obavijesti };
+    return {
+      ok: true as const,
+      ishod: 'obrisan' as const,
+      osvjeziLjestvicu: brisanje.osvjeziLjestvicu,
+      top10OpazenoU: brisanje.top10OpazenoU,
+      obavijesti,
+    };
   });
   if (obrisaniIgracId) objaviOpozivSesijaIgraca(obrisaniIgracId);
   if (rezultat.ok && sanducicIgraci.length > 0) emitirajPromjeneSanducica(sanducicIgraci);

@@ -13,7 +13,7 @@ import type { VrstaMetePosebneRijeci } from './odluke-pravila.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
 import {
   obradiNeobradeneTop10Dokaze,
-  zakljucajAktivneIgraceZaLjestvice,
+  zakljucajSnimkuTop10,
   zabiljeziTop10NakonPromjene,
 } from '../dostignuca/top10.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
@@ -970,7 +970,7 @@ export async function zakljuciPartijuUBazi(
   await baza.transaction(async (tx) => {
     const brojNovihRijetkihGrupa = new Map<string, number>();
     if (!samoStatistika) {
-      await zakljucajAktivneIgraceZaLjestvice(tx);
+      await zakljucajSnimkuTop10(tx);
     }
     const zakljucaniIgraci = await zakljucajIgraceZaObracun(
       tx,

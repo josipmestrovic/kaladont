@@ -36,6 +36,8 @@ export class EmailProviderGreska extends Error {
   }
 }
 
+export type IshodSlanjaEmaila = 'poslano' | 'odbijeno' | 'nepotvrdeno';
+
 let testniUmasnik: TestniUmasnik | null = null;
 
 /** Test-only: uhvati stvarne poruke bez logiranja tajni. */
@@ -183,11 +185,34 @@ export async function pokusajPoslatiEmail(
   poruka: PorukaEmaila | string,
   kontekst: string,
 ): Promise<boolean> {
+  return (await pokusajPoslatiEmailDetaljno(
+    log,
+    prima,
+    poruka,
+    kontekst,
+  )) === 'poslano';
+}
+
+export async function pokusajPoslatiEmailDetaljno(
+  log: FastifyBaseLogger,
+  prima: string,
+  poruka: PorukaEmaila | string,
+  kontekst: string,
+): Promise<IshodSlanjaEmaila> {
   try {
     await posaljiEmail(log, prima, poruka, kontekst);
-    return true;
+    return 'poslano';
   } catch (greska) {
-    log.error({ greska, kontekst }, 'Email nije poslan; korisnička radnja ostaje spremljena');
-    return false;
+    log.error({ greska, kontekst }, 'Ishod slanja emaila nije uspješan');
+    if (
+      greska instanceof EmailProviderGreska
+      && (
+        greska.status === null
+        || (greska.status !== null && greska.status >= 500)
+      )
+    ) {
+      return 'nepotvrdeno';
+    }
+    return 'odbijeno';
   }
 }

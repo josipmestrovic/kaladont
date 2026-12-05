@@ -2,15 +2,17 @@
   import { goto } from '$app/navigation';
   import { onDestroy, onMount } from 'svelte';
   import { page } from '$app/stores';
-  import { ApiGreska, api } from '$lib/api.js';
+  import { ApiGreska, api, apiSAuthTokenom } from '$lib/api.js';
   import {
     dohvatiStatusRegistracije,
+    jeKljucRevizijeRegistracije,
     ponovnoPosaljiPotvrduRegistracije,
     type StatusRegistracijeNaCekanju,
   } from '$lib/auth-klijent.js';
   import {
     dohvatiAuthToken,
     imaRegistriraniSesijskiToken,
+    jeAuthKljucPohrane,
     prijediNaGostujucuSesiju,
     zapocniAuthPrijelaz,
   } from '$lib/identitet.js';
@@ -31,8 +33,16 @@
   let saljeSe = $state(false);
   let cooldownMs = $state(0);
   let cooldownTimer: ReturnType<typeof setInterval> | null = null;
+  let generacijaZahtjeva = 0;
+  let generacijaAkcije = 0;
 
   const tekStigao = $derived($page.url.searchParams.get('dobrodosao') === '1');
+  const slanjeNepotvrdeno = $derived(
+    $page.url.searchParams.get('slanje') === 'nepotvrdeno',
+  );
+  const slanjeOdbijeno = $derived(
+    $page.url.searchParams.get('slanje') === 'odbijeno',
+  );
   const emailZaPotvrdu = $derived(
     pending?.maskiraniEmail ?? profil?.emailNaCekanju ?? profil?.email ?? '',
   );
@@ -44,13 +54,26 @@
   });
 
   async function ucitajStanje(): Promise<void> {
+    const mojZahtjev = ++generacijaZahtjeva;
+    const authTokenPriPocetku = dohvatiAuthToken();
     ucitavanje = true;
     greska = null;
     poruka = null;
     try {
       if (imaRegistriraniSesijskiToken()) {
         pending = null;
-        const ucitaniProfil = await api<Profil>('/profil');
+        const { tijelo: ucitaniProfil, authToken } = await apiSAuthTokenom<Profil>('/profil');
+        if (
+          mojZahtjev !== generacijaZahtjeva
+          || authToken !== dohvatiAuthToken()
+        ) {
+          if (mojZahtjev === generacijaZahtjeva) {
+            queueMicrotask(() => {
+              if (mojZahtjev === generacijaZahtjeva) void ucitajStanje();
+            });
+          }
+          return;
+        }
         if (ucitaniProfil.vrsta === 'gost') {
           void goto('/registracija', { replaceState: true });
           return;
@@ -62,6 +85,17 @@
         return;
       }
       const status = await dohvatiStatusRegistracije();
+      if (
+        mojZahtjev !== generacijaZahtjeva
+        || authTokenPriPocetku !== dohvatiAuthToken()
+      ) {
+        if (mojZahtjev === generacijaZahtjeva) {
+          queueMicrotask(() => {
+            if (mojZahtjev === generacijaZahtjeva) void ucitajStanje();
+          });
+        }
+        return;
+      }
       if (status.aktivan) {
         pending = status;
         profil = null;
@@ -73,7 +107,18 @@
       }
 
       pending = null;
-      const ucitaniProfil = await api<Profil>('/profil');
+      const { tijelo: ucitaniProfil, authToken } = await apiSAuthTokenom<Profil>('/profil');
+      if (
+        mojZahtjev !== generacijaZahtjeva
+        || authToken !== dohvatiAuthToken()
+      ) {
+        if (mojZahtjev === generacijaZahtjeva) {
+          queueMicrotask(() => {
+            if (mojZahtjev === generacijaZahtjeva) void ucitajStanje();
+          });
+        }
+        return;
+      }
       if (ucitaniProfil.vrsta === 'gost') {
         void goto('/registracija', { replaceState: true });
         return;
@@ -83,19 +128,44 @@
         void goto('/', { replaceState: true });
       }
     } catch (razlog) {
+      if (mojZahtjev !== generacijaZahtjeva) return;
       greska = razlog instanceof Error
         ? razlog.message
         : 'Stanje potvrde emaila nije dostupno.';
     } finally {
-      ucitavanje = false;
+      if (mojZahtjev === generacijaZahtjeva) ucitavanje = false;
     }
   }
 
   onMount(() => {
     void ucitajStanje();
+    const naIdentitet = () => {
+      generacijaAkcije += 1;
+      profil = null;
+      pending = null;
+      greska = null;
+      poruka = null;
+      cooldownMs = 0;
+      saljeSe = false;
+      void ucitajStanje();
+    };
+    const naPohranu = (dogadaj: StorageEvent) => {
+      if (
+        jeAuthKljucPohrane(dogadaj.key)
+        || jeKljucRevizijeRegistracije(dogadaj.key)
+      ) naIdentitet();
+    };
+    window.addEventListener('kaladont:identitet-promijenjen', naIdentitet);
+    window.addEventListener('storage', naPohranu);
     cooldownTimer = setInterval(() => {
       if (cooldownMs > 0) cooldownMs = Math.max(0, cooldownMs - 1_000);
     }, 1_000);
+    return () => {
+      generacijaZahtjeva += 1;
+      generacijaAkcije += 1;
+      window.removeEventListener('kaladont:identitet-promijenjen', naIdentitet);
+      window.removeEventListener('storage', naPohranu);
+    };
   });
 
   onDestroy(() => {
@@ -110,34 +180,88 @@
 
   async function ponovnoPosalji(): Promise<void> {
     if (saljeSe || !smijePonovnoPoslati) return;
+    const mojaAkcija = ++generacijaAkcije;
+    const authTokenZaZahtjev = dohvatiAuthToken();
+    const pendingZaZahtjev = pending;
     saljeSe = true;
     poruka = null;
     greska = null;
     try {
       if (pending) {
-        const odgovor = await ponovnoPosaljiPotvrduRegistracije();
-        cooldownMs = odgovor.resendCooldownMs;
-        pending = {
-          ...pending,
-          smijeResendati: false,
-          resendCooldownMs: odgovor.resendCooldownMs,
-        };
-        poruka = 'Nova potvrda je poslana.';
+        if (!pendingZaZahtjev) return;
+        const odgovor = await ponovnoPosaljiPotvrduRegistracije(
+          pendingZaZahtjev.registracijaId,
+        );
+        if (mojaAkcija !== generacijaAkcije) return;
+        if (authTokenZaZahtjev !== dohvatiAuthToken()) {
+          void ucitajStanje();
+          return;
+        }
+        const statusNakon = await dohvatiStatusRegistracije();
+        if (mojaAkcija !== generacijaAkcije) return;
+        if (authTokenZaZahtjev !== dohvatiAuthToken()) {
+          void ucitajStanje();
+          return;
+        }
+        if (
+          !statusNakon.aktivan
+          || statusNakon.registracijaId !== odgovor.registracijaId
+          || statusNakon.registracijaId !== pendingZaZahtjev?.registracijaId
+        ) {
+          pending = statusNakon.aktivan ? statusNakon : null;
+          profil = null;
+          cooldownMs = statusNakon.aktivan ? statusNakon.resendCooldownMs : 0;
+          greska = 'Stanje registracije promijenilo se. Provjeri prikazanu email adresu i pokušaj ponovno.';
+          return;
+        }
+        pending = statusNakon;
+        cooldownMs = statusNakon.resendCooldownMs;
+        if (statusNakon.emailPotvrdjen) {
+          void goto('/dovrsi-registraciju', { replaceState: true });
+          return;
+        }
+        poruka = odgovor.slanjeEmaila === 'nepotvrdeno'
+          ? 'Slanje nove potvrde nije potvrđeno. Provjeri inbox; ako poruka ne stigne, pokušaj ponovno nakon isteka ograničenja.'
+          : 'Nova potvrda je poslana.';
       } else {
-        const odgovor = await api<{ poruka: string }>(
+        const odgovor = await api<{
+          poruka: string;
+          slanjeEmaila: 'poslano' | 'nepotvrdeno';
+        }>(
           '/racuni/ponovno-poslati-potvrdu',
           { method: 'POST' },
         );
+        if (mojaAkcija !== generacijaAkcije) return;
+        if (authTokenZaZahtjev !== dohvatiAuthToken()) {
+          void ucitajStanje();
+          return;
+        }
         poruka = odgovor.poruka;
       }
     } catch (razlog) {
+      if (mojaAkcija !== generacijaAkcije) return;
+      if (authTokenZaZahtjev !== dohvatiAuthToken()) {
+        void ucitajStanje();
+        return;
+      }
+      if (
+        razlog instanceof ApiGreska
+        && razlog.kod === 'PENDING_PROMIJENJEN'
+      ) {
+        pending = null;
+        cooldownMs = 0;
+        void ucitajStanje();
+        return;
+      }
       const preostalo = preostaloMsIzGreske(razlog);
       if (preostalo !== null) cooldownMs = preostalo;
       greska = razlog instanceof Error
         ? razlog.message
         : 'Ponovno slanje nije uspjelo.';
     } finally {
-      saljeSe = false;
+      if (mojaAkcija === generacijaAkcije) {
+        saljeSe = false;
+      }
     }
   }
 
@@ -184,10 +308,26 @@
   {/if}
   <h1>Potvrdi email adresu</h1>
 
+  {#if slanjeOdbijeno}
+    <p class="auth-greska" role="status">
+      Potvrda nije poslana. Možeš je odmah ponovno zatražiti kad završi učitavanje
+      stranice.
+    </p>
+  {:else if slanjeNepotvrdeno}
+    <p class="auth-greska" role="status">
+      Slanje potvrde nije potvrđeno. Provjeri inbox; ako poruka ne stigne, ponovno ju
+      zatraži nakon isteka ograničenja.
+    </p>
+  {/if}
+
   {#if ucitavanje}
     <p>Provjeravam stanje registracije…</p>
   {:else if pending || profil}
-    <p>Poslali smo poveznicu za potvrdu na:</p>
+    <p>
+      {slanjeOdbijeno || slanjeNepotvrdeno
+        ? 'Poveznicu za potvrdu trebali biste pronaći na:'
+        : 'Poslali smo poveznicu za potvrdu na:'}
+    </p>
     <strong class="email">{emailZaPotvrdu || 'unesenu email adresu'}</strong>
     <p>
       Provjeri primljenu poštu i mapu Neželjena pošta. Za potvrdu koristi isti preglednik

@@ -4,6 +4,10 @@ import type { FastifyInstance } from 'fastify';
 import { io as ioClient } from 'socket.io-client';
 import { eq } from 'drizzle-orm';
 import { ZADANI_AVATAR_CONFIG } from 'zajednicko';
+import {
+  ocistiTestniEmailUmasnik,
+  postaviTestniEmailUmasnik,
+} from '../src/email.js';
 import { izdajTokenPotvrdeEmaila, izdajTokenResetaLozinke } from '../src/racuni/tokeni.js';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
@@ -246,6 +250,62 @@ describe('POST /racuni/registracija', () => {
       body: JSON.stringify({ email: EMAIL, lozinka: 'nekaDrugaLozinka1', potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N003j6cv'}),
     });
     expect(drugi.status).toBe(409);
+  });
+
+  it('legacy registracija ne zauzima email aktivnog onboarding zapisa', async () => {
+    const gostOdgovor = await fetch(`${adresa}/api/racuni/gost-sesija`, {
+      method: 'POST',
+    });
+    const gost = (await gostOdgovor.json()) as { igracId: string; token: string };
+    const gostSesija = await dohvatiSesiju(gost.token);
+    if (!gostSesija) throw new Error('Nedostaje testna gostujuća sesija.');
+    const email = `pending-legacy-${randomUUID().slice(0, 8)}@example.com`;
+    const [pending] = await baza
+      .insert(registracijeNaCekanju)
+      .values({
+        tokenHash: randomUUID(),
+        preglednikHash: randomUUID(),
+        metoda: 'email',
+        email,
+        lozinkaHash: 'testni-hash',
+        inicijalnaSesijaVrsta: 'gost',
+        inicijalnaSesijaId: gostSesija.id,
+        inicijalniIgracId: gost.igracId,
+        istice: new Date(Date.now() + 60_000),
+      })
+      .returning({ id: registracijeNaCekanju.id });
+    try {
+      const tijelo = {
+        email,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: `P${randomUUID().slice(0, 9)}`,
+      };
+      const gostRegistracija = await fetch(`${adresa}/api/racuni/registracija`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${gost.token}`,
+        },
+        body: JSON.stringify(tijelo),
+      });
+      const novaRegistracija = await fetch(`${adresa}/api/racuni/registracija`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...tijelo, nadimak: `N${randomUUID().slice(0, 9)}` }),
+      });
+      expect(gostRegistracija.status).toBe(409);
+      expect(novaRegistracija.status).toBe(409);
+      expect(
+        await baza.select({ id: igraci.id }).from(igraci).where(eq(igraci.email, email)),
+      ).toHaveLength(0);
+    } finally {
+      await baza
+        .delete(registracijeNaCekanju)
+        .where(eq(registracijeNaCekanju.id, pending!.id));
+      await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
+    }
   });
 
   it('tretira email kao kanoniziran bez obzira na velika slova', async () => {
@@ -758,6 +818,219 @@ describe('postavke i životni ciklus računa', () => {
       .from(igraci)
       .where(eq(igraci.id, racun.igracId));
     expect(verzijaNakon?.verzija).toBe((verzijaPrije?.verzija ?? 0) + 1);
+  });
+
+  it('promjena lozinke poništava već izdani token promjene emaila', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06EmailTok',
+      }),
+    });
+    const racun = (await registracija.json()) as {
+      igracId: string;
+      sesijskiToken: string;
+    };
+    await baza
+      .update(igraci)
+      .set({
+        emailPotvrdjen: true,
+        emailPotvrdaZatrazenAt: null,
+        emailPotvrdaPoslanaAt: null,
+      })
+      .where(eq(igraci.id, racun.igracId));
+    const noviEmail = `promjena-token-${randomUUID().slice(0, 8)}@example.com`;
+    const promjenaEmaila = await fetch(`${adresa}/api/profil/email`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${racun.sesijskiToken}`,
+      },
+      body: JSON.stringify({ noviEmail, lozinka: LOZINKA }),
+    });
+    expect(promjenaEmaila.status).toBe(200);
+    const token = izdajTokenPotvrdeEmaila(racun.igracId, noviEmail);
+
+    const promjenaLozinke = await fetch(`${adresa}/api/profil/lozinka`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${racun.sesijskiToken}`,
+      },
+      body: JSON.stringify({
+        trenutnaLozinka: LOZINKA,
+        novaLozinka: 'nova-lozinka-email123',
+      }),
+    });
+    expect(promjenaLozinke.status).toBe(200);
+
+    const potvrda = await fetch(`${adresa}/api/racuni/potvrdi-email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    expect(potvrda.status).toBe(400);
+    const [igrac] = await baza
+      .select({
+        email: igraci.email,
+        emailNaCekanju: igraci.emailNaCekanju,
+        emailPotvrdaZatrazenAt: igraci.emailPotvrdaZatrazenAt,
+        resetLozinkeVerzija: igraci.resetLozinkeVerzija,
+      })
+      .from(igraci)
+      .where(eq(igraci.id, racun.igracId));
+    expect(igrac).toMatchObject({
+      email: EMAIL,
+      emailNaCekanju: null,
+      emailPotvrdaZatrazenAt: expect.any(Date),
+      resetLozinkeVerzija: 1,
+    });
+  });
+
+  it('neuspjelo slanje vraća prethodno stanje emaila', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06EmailFail',
+      }),
+    });
+    const racun = (await registracija.json()) as { igracId: string; sesijskiToken: string };
+    await baza
+      .update(igraci)
+      .set({
+        emailPotvrdjen: true,
+        emailPotvrdaZatrazenAt: null,
+        emailPotvrdaPoslanaAt: null,
+      })
+      .where(eq(igraci.id, racun.igracId));
+    postaviTestniEmailUmasnik({
+      prijeZapisa: async () => {
+        throw new Error('Namjerni pad promjene emaila.');
+      },
+    });
+    try {
+      const promjena = await fetch(`${adresa}/api/profil/email`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({
+          noviEmail: `email-fail-${randomUUID().slice(0, 8)}@example.com`,
+          lozinka: LOZINKA,
+        }),
+      });
+      expect(promjena.status).toBe(503);
+      expect(await promjena.json()).toMatchObject({ kod: 'EMAIL_NIJE_POSLAN' });
+      const [igrac] = await baza
+        .select({
+          email: igraci.email,
+          emailNaCekanju: igraci.emailNaCekanju,
+          emailPotvrdaZatrazenAt: igraci.emailPotvrdaZatrazenAt,
+          emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, racun.igracId));
+      expect(igrac).toMatchObject({
+        email: EMAIL,
+        emailNaCekanju: null,
+        emailPotvrdaZatrazenAt: null,
+        emailPotvrdaPoslanaAt: null,
+      });
+    } finally {
+      ocistiTestniEmailUmasnik();
+    }
+  });
+
+  it('reset lozinke poništava već izdani token promjene emaila', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06ResetTok',
+      }),
+    });
+    const racun = (await registracija.json()) as { igracId: string; sesijskiToken: string };
+    await baza
+      .update(igraci)
+      .set({ emailPotvrdaPoslanaAt: null })
+      .where(eq(igraci.id, racun.igracId));
+    const noviEmail = `reset-token-${randomUUID().slice(0, 8)}@example.com`;
+    const promjenaEmaila = await fetch(`${adresa}/api/profil/email`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${racun.sesijskiToken}`,
+      },
+      body: JSON.stringify({ noviEmail, lozinka: LOZINKA }),
+    });
+    expect(promjenaEmaila.status).toBe(200);
+
+    const resetToken = izdajTokenResetaLozinke(racun.igracId, 0);
+    const emailToken = izdajTokenPotvrdeEmaila(racun.igracId, noviEmail);
+    const reset = await fetch(`${adresa}/api/racuni/resetiraj-lozinku`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        token: resetToken,
+        novaLozinka: 'reset-email-lozinka123',
+      }),
+    });
+    expect(reset.status).toBe(200);
+    const prijava = await fetch(`${adresa}/api/racuni/prijava`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: noviEmail,
+        lozinka: 'reset-email-lozinka123',
+      }),
+    });
+    const ponovnaSesija = (await prijava.json()) as { sesijskiToken: string };
+    const ponovnoSlanje = await fetch(
+      `${adresa}/api/racuni/ponovno-poslati-potvrdu`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${ponovnaSesija.sesijskiToken}`,
+        },
+      },
+    );
+    expect(ponovnoSlanje.status).toBe(200);
+    const potvrda = await fetch(`${adresa}/api/racuni/potvrdi-email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: emailToken }),
+    });
+    expect(potvrda.status).toBe(400);
+    const [igrac] = await baza
+      .select({
+        email: igraci.email,
+        emailNaCekanju: igraci.emailNaCekanju,
+        emailPotvrdaZatrazenAt: igraci.emailPotvrdaZatrazenAt,
+        resetLozinkeVerzija: igraci.resetLozinkeVerzija,
+      })
+      .from(igraci)
+      .where(eq(igraci.id, racun.igracId));
+    expect(igrac).toMatchObject({
+      email: noviEmail,
+      emailNaCekanju: null,
+      emailPotvrdaZatrazenAt: expect.any(Date),
+      resetLozinkeVerzija: 1,
+    });
   });
 
   it('Google-only račun dodaje lozinku, mijenja email i briše auth zapis atomarno', async () => {

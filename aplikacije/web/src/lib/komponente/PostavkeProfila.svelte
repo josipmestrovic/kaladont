@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '$lib/api.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import type { MogucnostiRacuna } from '$lib/postavke-racuna.js';
+  import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import AudioKontrola from './AudioKontrola.svelte';
   import PostavkeRacuna from './PostavkeRacuna.svelte';
   import KontrolePristupacnosti from './KontrolePristupacnosti.svelte';
@@ -10,26 +10,33 @@
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   interface Profil {
+    vrsta: 'gost' | 'registriran' | 'admin';
     email: string | null;
     emailNaCekanju: string | null;
     emailPotvrdjen: boolean;
     autentikacija: MogucnostiRacuna;
   }
 
-  let profil = $state<Profil | null>(null);
-  let greska = $state<string | null>(null);
-  const registriran = jeRegistriranKorisnik();
+  const profil = $derived(
+    stanjeProfila.potpun
+      ? stanjeProfila.profil as Profil | null
+      : null,
+  );
+  const greska = $derived(
+    stanjeProfila.status === 'greska'
+      ? 'Neuspjelo dohvaćanje profilnih podataka.'
+      : null,
+  );
+  const registriran = $derived(
+    profil ? profil.vrsta !== 'gost' : jeRegistriranKorisnik(),
+  );
 
-  onMount(async () => {
-    try {
-      profil = await api<Profil>('/profil');
-    } catch (e) {
-      greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
-    }
+  onMount(() => {
+    void osigurajProfil();
   });
 
   async function osvjeziProfil() {
-    profil = await api<Profil>('/profil');
+    await osigurajProfil({ forsaj: true });
   }
 </script>
 

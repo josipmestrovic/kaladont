@@ -18,6 +18,11 @@ export interface UlazNoveOAuthTransakcije {
   inicijalnaSesijaId: string;
   inicijalniIgracId: string;
   povratniPut: string;
+  prijeOpoziva?: (nacrt: {
+    stateToken: string;
+    nonce: string;
+    pkceVerifier: string;
+  }) => void | Promise<void>;
 }
 
 export class OAuthInicijalnaSesijaNevaljanaError extends Error {
@@ -45,19 +50,22 @@ async function stvoriOAuthTransakcijuUTransakciji(
 ) {
   if (!jeSiguranPovratniPut(ulaz.povratniPut)) throw new Error('Neispravan povratni put.');
   const stateToken = generirajOpaqueToken(PREFIKS_OAUTH);
+  const nonce = generirajNonce();
+  const pkceVerifier = generirajPkceVerifier();
 
   await zakljucajAuthPreglednik(ulaz.preglednikToken, tx);
   const binding = await zakljucajInicijalnuSesiju(ulaz, tx);
   if (!binding) throw new OAuthInicijalnaSesijaNevaljanaError();
 
+  await ulaz.prijeOpoziva?.({ stateToken, nonce, pkceVerifier });
   const sada = new Date();
   await opozoviAktivneAuthTokovePreglednika(ulaz.preglednikToken, tx, sada);
   const [red] = await tx
     .insert(oauthTransakcije)
     .values({
       stateHash: hashirajOpaqueToken(stateToken),
-      nonce: generirajNonce(),
-      pkceVerifier: generirajPkceVerifier(),
+      nonce,
+      pkceVerifier,
       preglednikHash: hashirajOpaqueToken(ulaz.preglednikToken),
       namjera: ulaz.namjera,
       inicijalnaSesijaVrsta: ulaz.inicijalnaSesijaVrsta,

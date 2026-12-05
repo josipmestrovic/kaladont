@@ -53,14 +53,19 @@ import { dohvatiZavrseneChallengeIds } from '../izazovi/pohrana.js';
 import { BROJ_AVATARA } from '../identitet/identitet.js';
 import { osigurajGeneriraneAvatare, osigurajHashSlikeAvatara } from '../avatar/generator.js';
 import type { RjecnikUMemoriji } from '../rjecnik/ucitaj.js';
-import { porukaPotvrdeEmaila, pokusajPoslatiEmail } from '../email.js';
+import {
+  porukaPotvrdeEmaila,
+  pokusajPoslatiEmailDetaljno,
+} from '../email.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { izdajTokenPotvrdeEmaila } from '../racuni/tokeni.js';
 import { zakljucajAuthEmaile } from '../racuni/auth-email-lock.js';
 import { normalizirajEmail } from '../racuni/email.js';
 import { pronadiAktivnuRegistracijuPoEmailu } from '../racuni/registracije-na-cekanju.js';
+import { pronadiIgracaPoAuthEmailu } from '../racuni/auth-email-provjera.js';
 import { dohvatiNajboljiNizAktivnosti, dohvatiSažetakAktivnostiDana } from '../racuni/aktivnost-dana.js';
 import { dohvatiGlobalnuOstvarenost, postotakZaPrikazKartice } from '../dostignuca/globalna-ostvarenost.js';
+import { zakljucajSnimkuTop10 } from '../dostignuca/top10.js';
 import {
   metrikeIzDnkPodataka,
   sastaviDnkProfil,
@@ -1082,8 +1087,18 @@ export async function registrirajProfilRute(
       throw greska;
     }
     const normaliziraniEmail = normalizirajEmail(rezultat.data.noviEmail);
+    let pripremljenaPromjena: {
+      stanje: {
+        email: string | null;
+        emailNaCekanju: string | null;
+        emailPotvrdjen: boolean;
+        emailPotvrdaZatrazenAt: Date | null;
+        emailPotvrdaPoslanaAt: Date | null;
+      };
+      rezerviranoAt: Date;
+    } | null = null;
     try {
-      await baza.transaction(async (tx) => {
+      pripremljenaPromjena = await baza.transaction(async (tx) => {
         await zakljucajAuthEmaile(
           [
             normaliziraniEmail,
@@ -1094,6 +1109,13 @@ export async function registrirajProfilRute(
         );
         const potvrden = await potvrdiSigurnosniDokazUnutar(tx, dokaz);
         if (!potvrden) throw new Error('SIGURNOSNI_DOKAZ_ISTEKAO');
+        const stanjePrijePromjene = {
+          email: potvrden.igrac.email,
+          emailNaCekanju: potvrden.igrac.emailNaCekanju,
+          emailPotvrdjen: potvrden.igrac.emailPotvrdjen,
+          emailPotvrdaZatrazenAt: potvrden.igrac.emailPotvrdaZatrazenAt,
+          emailPotvrdaPoslanaAt: potvrden.igrac.emailPotvrdaPoslanaAt,
+        };
         const [postojeci] = await tx
           .select({ id: igraci.id })
           .from(igraci)
@@ -1134,6 +1156,10 @@ export async function registrirajProfilRute(
                 emailPotvrdaPoslanaAt: sada,
               })
           .where(eq(igraci.id, igrac.id));
+        return {
+          stanje: stanjePrijePromjene,
+          rezerviranoAt: sada,
+        };
       });
     } catch (greska) {
       if (
@@ -1168,13 +1194,99 @@ export async function registrirajProfilRute(
       }
       throw greska;
     }
-    const tokenPotvrde = izdajTokenPotvrdeEmaila(igrac.id, normaliziraniEmail);
+    if (!pripremljenaPromjena) {
+      throw new Error('Promjena emaila nije pripremljena.');
+    }
+    const prethodnoStanje = pripremljenaPromjena.stanje;
+    const rezerviranoPotvrdomAt = pripremljenaPromjena.rezerviranoAt;
+    const tokenPotvrde = izdajTokenPotvrdeEmaila(
+      igrac.id,
+      normaliziraniEmail,
+      rezerviranoPotvrdomAt.getTime(),
+    );
     const poveznica = new URL(
       `/potvrda-emaila?token=${tokenPotvrde}`,
       konfiguracija.JAVNA_ADRESA,
     ).toString();
-    await pokusajPoslatiEmail(app.log, normaliziraniEmail, porukaPotvrdeEmaila(poveznica, true), `promjena-emaila:${igrac.id}`);
-    return { ok: true };
+    const slanje = await pokusajPoslatiEmailDetaljno(
+      app.log,
+      normaliziraniEmail,
+      porukaPotvrdeEmaila(poveznica, true),
+      `promjena-emaila:${igrac.id}`,
+    );
+    if (slanje === 'odbijeno') {
+      const stanje = prethodnoStanje;
+      const ponisteno = await baza.transaction(async (tx) => {
+        const rezerviranoAt = rezerviranoPotvrdomAt;
+        if (!rezerviranoAt) return false;
+        await zakljucajAuthEmaile(
+          [
+            normaliziraniEmail,
+            stanje.email ?? '',
+            stanje.emailNaCekanju ?? '',
+          ],
+          tx,
+        );
+        const vraceneAdrese = [...new Set(
+          [stanje.email, stanje.emailNaCekanju]
+            .filter((email): email is string => Boolean(email)),
+        )];
+        for (const email of vraceneAdrese) {
+          const zauzet = await pronadiIgracaPoAuthEmailu(email, tx);
+          if (zauzet && zauzet.id !== igrac.id) return false;
+          if (await pronadiAktivnuRegistracijuPoEmailu(email, tx)) {
+            return false;
+          }
+        }
+        const [trenutno] = await tx
+          .select()
+          .from(igraci)
+          .where(eq(igraci.id, igrac.id))
+          .for('update')
+          .limit(1);
+        if (
+          !trenutno
+          || trenutno.emailPotvrdjen !== stanje.emailPotvrdjen
+          || trenutno.emailPotvrdaZatrazenAt?.getTime()
+            !== rezerviranoAt.getTime()
+          || trenutno.emailPotvrdaPoslanaAt?.getTime()
+            !== rezerviranoAt.getTime()
+          || (stanje.emailPotvrdjen
+            ? trenutno.emailNaCekanju !== normaliziraniEmail
+            : trenutno.email !== normaliziraniEmail)
+        ) {
+          return false;
+        }
+        const [azuriran] = await tx
+          .update(igraci)
+          .set(stanje)
+          .where(eq(igraci.id, igrac.id))
+          .returning({ id: igraci.id });
+        return Boolean(azuriran);
+      });
+      if (!ponisteno) {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'PENDING_PROMIJENJEN',
+          greska: 'Stanje email adrese promijenilo se. Osvježi postavke.',
+        });
+      }
+      return odgovor.code(503).send({
+        ok: false,
+        kod: 'EMAIL_NIJE_POSLAN',
+        greska: 'Potvrda nije poslana. Pokušaj ponovno.',
+      });
+    }
+    if (slanje === 'nepotvrdeno') {
+      zahtjev.log.warn(
+        { igracId: igrac.id },
+        'Ishod slanja potvrde nove email adrese nije potvrđen',
+      );
+    }
+    return {
+      ok: true,
+      slanjeEmaila: slanje,
+    };
   });
 
   app.put('/profil/lozinka', { preHandler: zahtijevajPrijavu }, async (zahtjev, odgovor) => {
@@ -1211,6 +1323,9 @@ export async function registrirajProfilRute(
           lozinkaHash,
           resetLozinkeVerzija:
             potvrden.igrac.resetLozinkeVerzija + 1,
+          emailNaCekanju: null,
+          emailPotvrdaZatrazenAt: new Date(Date.now() + 1),
+          emailPotvrdaPoslanaAt: null,
         })
         .where(eq(igraci.id, igrac.id))
         .returning({ id: igraci.id });
@@ -1267,6 +1382,7 @@ export async function registrirajProfilRute(
       }
 
       const obrisano = await baza.transaction(async (tx) => {
+        await zakljucajSnimkuTop10(tx);
         await zakljucajAuthEmaile(
           [igrac.email ?? '', igrac.emailNaCekanju ?? ''],
           tx,
@@ -1284,7 +1400,7 @@ export async function registrirajProfilRute(
       }
 
       objaviOpozivSesijaIgraca(igrac.id);
-      if (obrisano.osvjeziLjestvicu) {
+      if (obrisano.osvjeziLjestvicu && obrisano.top10OpazenoU) {
         await dovrsiTop10NakonBrisanja();
       }
       return { ok: true };

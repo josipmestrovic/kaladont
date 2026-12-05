@@ -14,10 +14,16 @@
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
   import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
   import type { MogucnostiRacuna } from '$lib/postavke-racuna.js';
+  import {
+    invalidirajProfil,
+    osigurajProfil,
+    stanjeProfila,
+  } from '$lib/stanje-profila.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   interface Profil {
     igracId: string;
+    vrsta: 'gost' | 'registriran' | 'admin';
     avatarId: number;
     rang: string | null;
     nadimak: string;
@@ -32,34 +38,52 @@
     prosjekBodova: number;
   }
 
-  let profil = $state<Profil | null>(null);
-  let greska = $state<string | null>(null);
+  const profil = $derived(
+    stanjeProfila.potpun
+      ? stanjeProfila.profil as Profil | null
+      : null,
+  );
+  const greska = $derived(
+    stanjeProfila.status === 'greska'
+      ? 'Neuspjelo dohvaćanje profilnih podataka.'
+      : null,
+  );
   let nadimakZaSpremanje = $state('');
   let statusNadimka = $state<StatusNadimka>('prazno');
   let porukaNadimka = $state<string | null>(null);
   let animacijaUkljucena = $state(true);
 
-  const registriran = jeRegistriranKorisnik();
+  const registriran = $derived(
+    profil ? profil.vrsta !== 'gost' : jeRegistriranKorisnik(),
+  );
+  let zadnjiIgracId: string | null = null;
+
+  $effect(() => {
+    if (!profil) {
+      zadnjiIgracId = null;
+      nadimakZaSpremanje = '';
+      statusNadimka = 'prazno';
+      porukaNadimka = null;
+      return;
+    }
+    if (profil.igracId !== zadnjiIgracId) {
+      zadnjiIgracId = profil.igracId;
+      nadimakZaSpremanje = profil.nadimak;
+    }
+  });
 
   onMount(() => {
     inicijalizirajAnimacijuPozadine();
     const odjava = animiranaPozadinaUkljucena.subscribe((v) => {
       animacijaUkljucena = v;
     });
-    void (async () => {
-      try {
-        profil = await api<Profil>('/profil');
-        nadimakZaSpremanje = profil.nadimak;
-      } catch (e) {
-        greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
-      }
-    })();
+    invalidirajProfil();
+    void osigurajProfil();
     return () => odjava();
   });
 
   async function osvjeziProfil() {
-    const osvjezen = await api<Profil>('/profil');
-    profil = osvjezen;
+    await osigurajProfil({ forsaj: true });
   }
 
   async function spremiNadimak(e: SubmitEvent) {
@@ -72,8 +96,8 @@
         method: 'PUT',
         body: JSON.stringify({ nadimak: trimmed }),
       });
-      profil = { ...profil, nadimak: odgovor.nadimak };
       nadimakZaSpremanje = odgovor.nadimak;
+      await osvjeziProfil();
       await osvjeziSocketIdentitet();
       window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
       porukaNadimka = 'Nadimak uspješno spremljen.';

@@ -7,6 +7,7 @@ import type {
   OdgovorNaslovnicaSazetka,
   SanducicPorukaDetalj,
 } from 'zajednicko';
+import { sljedecaRevizijaDohvata } from './revizija-dohvata.js';
 
 export type StatusNaslovnice = 'prazno' | 'ucitavanje' | 'spreman' | 'greska';
 
@@ -27,7 +28,11 @@ export type NaslovnicaResursOvisnosti = {
   dohvatiAuthTokenZa401: (greska: unknown) => string | null;
   dohvatiTrenutniAuthToken: () => string;
   /** Poziva se nakon uspješne primjene sažetka (hidracija profila/sandučića). */
-  naPrimjenu?: (odgovor: OdgovorNaslovnicaSazetka) => void;
+  naPrimjenu?: (
+    odgovor: OdgovorNaslovnicaSazetka,
+    authToken: string,
+    revizijaDohvata: number,
+  ) => void;
 };
 
 export function stvoriNaslovnicaResurs(ovisnosti: NaslovnicaResursOvisnosti) {
@@ -48,7 +53,12 @@ export function stvoriNaslovnicaResurs(ovisnosti: NaslovnicaResursOvisnosti) {
     for (const cb of pretplatnici) cb();
   }
 
-  function primijeniOdgovor(odgovor: OdgovorNaslovnicaSazetka, mojaGeneracija: number): void {
+  function primijeniOdgovor(
+    odgovor: OdgovorNaslovnicaSazetka,
+    mojaGeneracija: number,
+    authToken: string,
+    revizijaDohvata: number,
+  ): void {
     const prethodniIgracId = igracId;
     sazetak = odgovor;
     igracId = odgovor.igracId;
@@ -64,7 +74,7 @@ export function stvoriNaslovnicaResurs(ovisnosti: NaslovnicaResursOvisnosti) {
       obavijestiLista = null;
     }
     // Null + isti igrac = pad podservisa — zadrži prethodnu listu.
-    ovisnosti.naPrimjenu?.(odgovor);
+    ovisnosti.naPrimjenu?.(odgovor, authToken, revizijaDohvata);
     objavi();
   }
 
@@ -80,6 +90,7 @@ export function stvoriNaslovnicaResurs(ovisnosti: NaslovnicaResursOvisnosti) {
     while (pokusaj < maxPokusaja) {
       if (mojaGeneracija !== generacija) return;
       try {
+        const revizijaDohvata = sljedecaRevizijaDohvata();
         const { tijelo: odgovor, authToken } = await ovisnosti.api('/naslovnica/sazetak');
         if (mojaGeneracija !== generacija) return;
         if (ovisnosti.dohvatiTrenutniAuthToken() !== authToken) {
@@ -90,7 +101,7 @@ export function stvoriNaslovnicaResurs(ovisnosti: NaslovnicaResursOvisnosti) {
           return;
         }
         if (ocekivaniIgracId && odgovor.igracId !== ocekivaniIgracId) return;
-        primijeniOdgovor(odgovor, mojaGeneracija);
+        primijeniOdgovor(odgovor, mojaGeneracija, authToken, revizijaDohvata);
         return;
       } catch (greska) {
         if (mojaGeneracija !== generacija) return;

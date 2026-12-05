@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   dohvatiAuthKonfiguraciju,
   jeDopustenaGoogleAutorizacijskaAdresa,
+  jeKljucRevizijeRegistracije,
+  potvrdiEmailRegistracije,
   siguranPovratniPut,
+  zapocniEmailRegistraciju,
+  zapocniGoogleAutentikaciju,
 } from './auth-klijent.js';
 
 describe('auth klijent', () => {
@@ -44,5 +48,70 @@ describe('auth klijent', () => {
     );
 
     await expect(dohvatiAuthKonfiguraciju()).rejects.toThrow('Načini prijave nisu dostupni.');
+  });
+
+  it('objavljuje reviziju novog pending toka u localStorage', async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', {
+      getItem: (kljuc: string) =>
+        kljuc === 'kaladont_gost_token' ? 'gost.test' : null,
+      setItem,
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        registracijaId: 'registracija-test',
+        istice: '2026-06-01T12:00:00.000Z',
+        uvjetiVerzija: '2026-01',
+      }),
+    })));
+
+    const odgovor = await zapocniEmailRegistraciju({
+      email: 'test@example.com',
+      lozinka: 'lozinka123',
+    });
+    expect(odgovor.registracijaId).toBe('registracija-test');
+    expect(setItem).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('registracija-test:'),
+    );
+    const kljuc = setItem.mock.calls[0]?.[0] as string | null;
+    expect(jeKljucRevizijeRegistracije(kljuc)).toBe(true);
+  });
+
+  it('objavljuje novu reviziju za potvrdu i Google tok', async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', {
+      getItem: (kljuc: string) =>
+        kljuc === 'kaladont_gost_token' ? 'gost.test' : null,
+      setItem,
+    });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ok: true,
+          emailPotvrdjen: true,
+          istice: '2026-06-01T12:00:00.000Z',
+          novoPotvrden: true,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ok: true,
+          preusmjeriNa: 'https://accounts.google.com/o/oauth2/v2/auth?state=test',
+        }),
+      }));
+
+    await potvrdiEmailRegistracije('pending.test');
+    await zapocniGoogleAutentikaciju({
+      namjera: 'registracija',
+      povratniPut: '/dovrsi-registraciju',
+    });
+    const vrijednosti = setItem.mock.calls.map((poziv) => poziv[1]);
+    expect(vrijednosti).toHaveLength(2);
+    expect(vrijednosti[0]).not.toBe(vrijednosti[1]);
   });
 });

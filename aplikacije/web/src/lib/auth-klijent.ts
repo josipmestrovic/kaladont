@@ -7,6 +7,16 @@ import {
 import { apiUrl } from './api-url.js';
 import { jeSiguranPovratniPut } from 'zajednicko';
 
+const KLJUC_REVIJE_REGISTRACIJE = 'kaladont_registracija_revizija';
+
+function objaviPromjenuRegistracije(referenca: string): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(
+    KLJUC_REVIJE_REGISTRACIJE,
+    `${referenca}:${Date.now()}:${Math.random().toString(36).slice(2)}`,
+  );
+}
+
 export interface AuthKonfiguracija {
   emailOnboardingOmogucen: boolean;
   googleAuthOmogucen: boolean;
@@ -16,6 +26,7 @@ export interface AuthKonfiguracija {
 export type StatusRegistracijeNaCekanju =
   | {
       aktivan: true;
+      registracijaId: string;
       status: string;
       emailPotvrdjen: boolean;
       maskiraniEmail: string | null;
@@ -77,13 +88,22 @@ export async function dohvatiStatusRegistracije(): Promise<StatusRegistracijeNaC
 }
 
 export async function zapocniEmailRegistraciju(ulaz: { email: string; lozinka: string }): Promise<{
+  registracijaId: string;
+  slanjeEmaila: 'poslano' | 'nepotvrdeno';
   istice: string;
   uvjetiVerzija: string;
 }> {
-  return api('/racuni/registracija/pocetak', {
+  const odgovor = await api<{
+    registracijaId: string;
+    slanjeEmaila: 'poslano' | 'nepotvrdeno';
+    istice: string;
+    uvjetiVerzija: string;
+  }>('/racuni/registracija/pocetak', {
     method: 'POST',
     body: JSON.stringify(ulaz),
   });
+  objaviPromjenuRegistracije(odgovor.registracijaId);
+  return odgovor;
 }
 
 export async function potvrdiEmailRegistracije(token: string): Promise<{
@@ -91,19 +111,39 @@ export async function potvrdiEmailRegistracije(token: string): Promise<{
   istice: string;
   novoPotvrden: boolean;
 }> {
-  return apiSKolacicima('/racuni/registracija/potvrda', {
+  const odgovor = await apiSKolacicima<{
+    emailPotvrdjen: boolean;
+    istice: string;
+    novoPotvrden: boolean;
+  }>('/racuni/registracija/potvrda', {
     method: 'POST',
     body: JSON.stringify({ token }),
   });
+  objaviPromjenuRegistracije('potvrdjeno');
+  return odgovor;
 }
 
-export async function ponovnoPosaljiPotvrduRegistracije(): Promise<{
+export async function ponovnoPosaljiPotvrduRegistracije(registracijaId: string): Promise<{
+  registracijaId: string;
+  slanjeEmaila: 'poslano' | 'nepotvrdeno';
   istice: string;
   resendCooldownMs: number;
 }> {
-  return apiSKolacicima('/racuni/registracija/ponovno-poslati', {
+  const odgovor = await apiSKolacicima<{
+    registracijaId: string;
+    slanjeEmaila: 'poslano' | 'nepotvrdeno';
+    istice: string;
+    resendCooldownMs: number;
+  }>('/racuni/registracija/ponovno-poslati', {
     method: 'POST',
+    body: JSON.stringify({ registracijaId }),
   });
+  objaviPromjenuRegistracije(odgovor.registracijaId);
+  return odgovor;
+}
+
+export function jeKljucRevizijeRegistracije(kljuc: string | null): boolean {
+  return kljuc === KLJUC_REVIJE_REGISTRACIJE;
 }
 
 export async function dovrsiRegistraciju(ulaz: {
@@ -158,6 +198,7 @@ export async function zapocniGoogleAutentikaciju(ulaz: {
   if (!jeDopustenaGoogleAutorizacijskaAdresa(odgovor.preusmjeriNa)) {
     throw new Error('Google prijava vratila je neispravno odredište.');
   }
+  objaviPromjenuRegistracije('google-pocetak');
   return odgovor.preusmjeriNa;
 }
 
@@ -185,5 +226,6 @@ export async function dovrsiGoogleAutentikaciju(lozinka?: string): Promise<
   if (odgovor.tip === 'prijavljen' && typeof odgovor.sesijskiToken !== 'string') {
     throw new Error('Google prijava nije vratila valjanu sesiju.');
   }
+  objaviPromjenuRegistracije(`google-${odgovor.tip}`);
   return rezultat;
 }

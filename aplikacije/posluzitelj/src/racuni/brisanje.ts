@@ -1,7 +1,12 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
-import { imaJavnuIgruUOtvorenomMjesecu, obradiNeobradeneTop10Dokaze, zabiljeziTop10NakonPromjene } from '../dostignuca/top10.js';
+import {
+  imaJavnuIgruUOtvorenomMjesecu,
+  obradiNeobradeneTop10Dokaze,
+  zakljucajSnimkuTop10,
+  zabiljeziTop10NakonPromjene,
+} from '../dostignuca/top10.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import {
@@ -228,25 +233,21 @@ export interface RezultatBrisanjaRacuna {
   ishod: IshodBrisanja;
   /** Top 10 snimku treba izračunati nakon commita, bez row locka obrisanog računa. */
   osvjeziLjestvicu: boolean;
+  top10OpazenoU: Date | null;
 }
 
-async function osvjeziLjestvicuAkoTreba(tx: TransakcijaBrisanja, igracId: string): Promise<boolean> {
+async function osvjeziLjestvicuAkoTreba(
+  tx: TransakcijaBrisanja,
+  igracId: string,
+): Promise<Date | null> {
   const opazenoU = new Date();
-  return imaJavnuIgruUOtvorenomMjesecu(tx, igracId, opazenoU);
+  return (await imaJavnuIgruUOtvorenomMjesecu(tx, igracId, opazenoU))
+    ? opazenoU
+    : null;
 }
 
 export async function dovrsiTop10NakonBrisanja(): Promise<void> {
   try {
-    const opazenoU = new Date();
-    await baza.transaction((tx) =>
-      zabiljeziTop10NakonPromjene(tx, {
-        // PR11: tri formata; isti red kao REDOSLIJED_MODOVA_TOP10.
-        modovi: ['cetiri_igraca', 'dva_igraca', 'tri_igraca'],
-        opazenoU,
-        izvor: 'brisanje',
-        partijaId: null,
-      })
-    );
     const poIgracu = await obradiNeobradeneTop10Dokaze();
     for (const [igracId, obavijesti] of poIgracu) emitirajNovostiDostignuca(igracId, obavijesti);
     ocistiMemorijuLjestvica();
@@ -260,11 +261,28 @@ async function obrisiZakljucanogIgraca(
   igrac: { id: string; obrisanAt: Date | null; vrsta: 'gost' | 'registriran' | 'admin'; upravljac: 'covjek' | 'bot' },
 ): Promise<RezultatBrisanjaRacuna> {
   const ishod = await obrisiRacunUTransakciji(transakcija, igrac);
-  if (ishod !== 'obrisan') return { ishod, osvjeziLjestvicu: false };
-  return { ishod, osvjeziLjestvicu: await osvjeziLjestvicuAkoTreba(transakcija, igrac.id) };
+  if (ishod !== 'obrisan') {
+    return { ishod, osvjeziLjestvicu: false, top10OpazenoU: null };
+  }
+  const top10OpazenoU = await osvjeziLjestvicuAkoTreba(transakcija, igrac.id);
+  if (top10OpazenoU) {
+    await zabiljeziTop10NakonPromjene(transakcija, {
+      // PR11: tri formata; isti red kao REDOSLIJED_MODOVA_TOP10.
+      modovi: ['cetiri_igraca', 'dva_igraca', 'tri_igraca'],
+      opazenoU: top10OpazenoU,
+      izvor: 'brisanje',
+      partijaId: null,
+    });
+  }
+  return {
+    ishod,
+    osvjeziLjestvicu: top10OpazenoU !== null,
+    top10OpazenoU,
+  };
 }
 
 async function obrisiPoIdUnutar(transakcija: TransakcijaBrisanja, igracId: string): Promise<RezultatBrisanjaRacuna> {
+  await zakljucajSnimkuTop10(transakcija);
   const [igrac] = await transakcija
     .select({
       id: igraci.id,
@@ -276,7 +294,13 @@ async function obrisiPoIdUnutar(transakcija: TransakcijaBrisanja, igracId: strin
     .where(eq(igraci.id, igracId))
     .limit(1)
     .for('update');
-  if (!igrac) return { ishod: 'nije-pronaden', osvjeziLjestvicu: false };
+  if (!igrac) {
+    return {
+      ishod: 'nije-pronaden',
+      osvjeziLjestvicu: false,
+      top10OpazenoU: null,
+    };
+  }
   return obrisiZakljucanogIgraca(transakcija, igrac);
 }
 
@@ -286,8 +310,10 @@ export async function obrisiRacun(email: string, potvrdi: boolean): Promise<Isho
   if (!potvrdi) throw new Error('Brisanje nije potvrđeno. Dodaj --potvrdi.');
 
   let osvjezi = false;
+  let top10OpazenoU: Date | null = null;
   let obrisaniIgracId: string | undefined;
   const ishod = await baza.transaction(async (transakcija) => {
+    await zakljucajSnimkuTop10(transakcija);
     const [igrac] = await transakcija
       .select({
         id: igraci.id,
@@ -304,11 +330,14 @@ export async function obrisiRacun(email: string, potvrdi: boolean): Promise<Isho
     if (!igrac) return 'nije-pronaden';
     const rezultat = await obrisiZakljucanogIgraca(transakcija, igrac);
     osvjezi = rezultat.osvjeziLjestvicu;
+    top10OpazenoU = rezultat.top10OpazenoU;
     if (rezultat.ishod === 'obrisan') obrisaniIgracId = igrac.id;
     return rezultat.ishod;
   });
   if (obrisaniIgracId) objaviOpozivSesijaIgraca(obrisaniIgracId);
-  if (osvjezi) await dovrsiTop10NakonBrisanja();
+  if (osvjezi && top10OpazenoU) {
+    await dovrsiTop10NakonBrisanja();
+  }
   return ishod;
 }
 
@@ -320,12 +349,16 @@ export async function obrisiRacunPoId(
 ): Promise<IshodBrisanja | RezultatBrisanjaRacuna> {
   if (transakcija) return obrisiPoIdUnutar(transakcija, igracId);
   let osvjezi = false;
+  let top10OpazenoU: Date | null = null;
   const ishod = await baza.transaction(async (unutarnja) => {
     const rezultat = await obrisiPoIdUnutar(unutarnja, igracId);
     osvjezi = rezultat.osvjeziLjestvicu;
+    top10OpazenoU = rezultat.top10OpazenoU;
     return rezultat.ishod;
   });
   if (ishod === 'obrisan' || ishod === 'vec-obrisan') objaviOpozivSesijaIgraca(igracId);
-  if (osvjezi) await dovrsiTop10NakonBrisanja();
+  if (osvjezi && top10OpazenoU) {
+    await dovrsiTop10NakonBrisanja();
+  }
   return ishod;
 }

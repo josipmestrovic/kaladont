@@ -45,8 +45,12 @@ import {
   KonfliktVerificiranogPendinga,
   ResendCooldownError,
   ResendLimitError,
+  dohvatiAktivnuRegistracijuPoId,
   dohvatiAktivnuRegistracijuPoTokenu,
   jeKonfliktVerificiranogPendinga,
+  obnoviTokenAktivneRegistracijePreglednika,
+  ponistiNeuspjeliPocetakRegistracije,
+  ponistiNeuspjeloPonovnoSlanjeEmailPotvrde,
   pripremiPonovnoSlanjeEmailPotvrde,
   potvrdiEmailRegistracijeNaCekanju,
   preostaliResendCooldownMs,
@@ -64,6 +68,9 @@ const ShemaPocetka = z.object({
 
 const ShemaPotvrde = z.object({
   token: z.string().min(1),
+});
+const ShemaPonovnogSlanja = z.object({
+  registracijaId: z.string().uuid(),
 });
 
 const ShemaDovrsavanja = z.object({
@@ -264,19 +271,55 @@ export async function registrirajOnboardingRegistracijeRute(
         return odgovor.code(500).send({ ok: false, greska: 'Registracija nije uspjela.' });
       }
 
+      let slanjeEmaila: 'poslano' | 'nepotvrdeno' = 'poslano';
       if (stvoreno.potvrdaEmailToken) {
-        await posaljiPotvrduRegistracijeNaCekanju(
+        const slanje = await posaljiPotvrduRegistracijeNaCekanju(
           app,
           normaliziraniEmail,
           stvoreno.potvrdaEmailToken,
         );
+        if (slanje === 'odbijeno') {
+          const ponisteno = await ponistiNeuspjeliPocetakRegistracije(
+            stvoreno.red,
+          );
+          if (!ponisteno) {
+            return odgovor.code(409).send({
+              ok: false,
+              kod: 'PENDING_PROMIJENJEN',
+              greska: 'Aktivni postupak registracije se promijenio. Pokreni ga ponovno.',
+            });
+          }
+          return odgovor.code(503).send({
+            ok: false,
+            kod: 'EMAIL_NIJE_POSLAN',
+            greska: 'Potvrda nije poslana. Pokreni registraciju ponovno.',
+          });
+        }
+        if (slanje === 'nepotvrdeno') {
+          slanjeEmaila = 'nepotvrdeno';
+          zahtjev.log.warn(
+            { registracijaId: stvoreno.red.id },
+            'Ishod slanja pending potvrde nije potvrđen',
+          );
+        }
       }
 
-      const aktivna = await dohvatiAktivnuRegistracijuPoTokenu(
-        stvoreno.token,
+      const aktivna = await dohvatiAktivnuRegistracijuPoId(
+        stvoreno.red.id,
         preglednikToken,
       );
-      if (!aktivna || aktivna.id !== stvoreno.red.id) {
+      if (!aktivna) {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'AUTH_TOK_OPPOZVAN',
+          greska: 'Aktivni postupak registracije se promijenio. Pokreni ga ponovno.',
+        });
+      }
+      const obnovljena = await obnoviTokenAktivneRegistracijePreglednika(
+        preglednikToken,
+        stvoreno.red.id,
+      );
+      if (!obnovljena || obnovljena.red.id !== stvoreno.red.id) {
         return odgovor.code(409).send({
           ok: false,
           kod: 'AUTH_TOK_OPPOZVAN',
@@ -286,11 +329,13 @@ export async function registrirajOnboardingRegistracijeRute(
 
       postaviPreglednikKolacic(odgovor, preglednikToken);
       obrisiHandoffKolacic(odgovor);
-      postaviPendingKolacic(odgovor, stvoreno.token);
+      postaviPendingKolacic(odgovor, obnovljena.token);
 
       return {
         ok: true,
         status: 'potrebna_potvrda_emaila' as const,
+        slanjeEmaila,
+        registracijaId: stvoreno.red.id,
         istice: stvoreno.red.istice.toISOString(),
         uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
       };
@@ -304,10 +349,21 @@ export async function registrirajOnboardingRegistracijeRute(
       zaglavljaBezSpremanja(odgovor);
       const pendingToken = dohvatiPendingToken(zahtjev);
       const preglednikToken = dohvatiPreglednikToken(zahtjev);
-      if (!pendingToken || !preglednikToken) {
+      if (!preglednikToken) {
         return { ok: true, aktivan: false };
       }
-      const red = await dohvatiAktivnuRegistracijuPoTokenu(pendingToken, preglednikToken);
+      let red = pendingToken
+        ? await dohvatiAktivnuRegistracijuPoTokenu(pendingToken, preglednikToken)
+        : null;
+      if (!red) {
+        const obnovljeno = await obnoviTokenAktivneRegistracijePreglednika(
+          preglednikToken,
+        );
+        if (obnovljeno) {
+          postaviPendingKolacic(odgovor, obnovljeno.token);
+          red = obnovljeno.red;
+        }
+      }
       if (!red) {
         return { ok: true, aktivan: false };
       }
@@ -315,6 +371,7 @@ export async function registrirajOnboardingRegistracijeRute(
       return {
         ok: true,
         aktivan: true,
+        registracijaId: red.id,
         status: red.status,
         emailPotvrdjen: red.emailPotvrdjen,
         maskiraniEmail: red.email ? maskirajEmailZaPrikaz(red.email) : null,
@@ -334,9 +391,9 @@ export async function registrirajOnboardingRegistracijeRute(
       if (!parsed.success) {
         return odgovor.code(400).send({ ok: false, greska: 'Neispravan token potvrde.' });
       }
-      const pendingToken = dohvatiPendingToken(zahtjev);
+      let pendingToken = dohvatiPendingToken(zahtjev);
       const preglednikToken = dohvatiPreglednikToken(zahtjev);
-      if (!pendingToken || !preglednikToken) {
+      if (!preglednikToken) {
         return odgovor.code(400).send({
           ok: false,
           kod: 'DRUGI_PREGLEDNIK',
@@ -344,11 +401,40 @@ export async function registrirajOnboardingRegistracijeRute(
         });
       }
 
-      const ishod = await potvrdiEmailRegistracijeNaCekanju({
+      if (!pendingToken) {
+        const obnovljeno = await obnoviTokenAktivneRegistracijePreglednika(
+          preglednikToken,
+        );
+        if (!obnovljeno) {
+          return odgovor.code(400).send({
+            ok: false,
+            kod: 'DRUGI_PREGLEDNIK',
+            greska: 'Potvrdi email u pregledniku u kojem si započeo/la registraciju ili pokreni postupak ponovno.',
+          });
+        }
+        pendingToken = obnovljeno.token;
+        postaviPendingKolacic(odgovor, pendingToken);
+      }
+
+      let ishod = await potvrdiEmailRegistracijeNaCekanju({
         pendingToken,
         preglednikToken,
         potvrdaEmailToken: parsed.data.token,
       });
+      if (!ishod) {
+        const obnovljeno = await obnoviTokenAktivneRegistracijePreglednika(
+          preglednikToken,
+        );
+        if (obnovljeno) {
+          pendingToken = obnovljeno.token;
+          postaviPendingKolacic(odgovor, pendingToken);
+          ishod = await potvrdiEmailRegistracijeNaCekanju({
+            pendingToken,
+            preglednikToken,
+            potvrdaEmailToken: parsed.data.token,
+          });
+        }
+      }
       if (!ishod) {
         return odgovor.code(400).send({ ok: false, greska: 'Token potvrde nije valjan ili je istekao.' });
       }
@@ -367,16 +453,35 @@ export async function registrirajOnboardingRegistracijeRute(
     { preHandler: prethandleriResenda },
     async (zahtjev, odgovor) => {
       zaglavljaBezSpremanja(odgovor);
+      const parsed = ShemaPonovnogSlanja.safeParse(zahtjev.body);
+      if (!parsed.success) {
+        return odgovor.code(400).send({
+          ok: false,
+          greska: 'Očekivani identitet registracije nije valjan.',
+        });
+      }
       const pendingToken = dohvatiPendingToken(zahtjev);
       const preglednikToken = dohvatiPreglednikToken(zahtjev);
       if (!pendingToken || !preglednikToken) {
-        return odgovor.code(400).send({ ok: false, greska: 'Nema aktivne registracije na čekanju.' });
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'PENDING_PROMIJENJEN',
+          greska: 'Aktivna registracija promijenila se. Osvježi stanje i pokušaj ponovno.',
+        });
       }
 
       const pripremljeno = await pripremiPonovnoSlanjeEmailPotvrde({
         pendingToken,
         preglednikToken,
+        ocekivanaRegistracijaId: parsed.data.registracijaId,
       });
+      if (pripremljeno.stanje === 'promijenjena') {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'PENDING_PROMIJENJEN',
+          greska: 'Aktivna registracija promijenila se. Osvježi stanje i pokušaj ponovno.',
+        });
+      }
       if (pripremljeno.stanje === 'cooldown') {
         return odgovorResendCooldown(odgovor, pripremljeno.preostaloMs);
       }
@@ -391,16 +496,48 @@ export async function registrirajOnboardingRegistracijeRute(
         });
       }
       if (pripremljeno.stanje !== 'spremno') {
+        if (pripremljeno.stanje === 'nevaljano') {
+          return odgovor.code(409).send({
+            ok: false,
+            kod: 'PENDING_PROMIJENJEN',
+            greska: 'Aktivna registracija promijenila se. Osvježi stanje i pokušaj ponovno.',
+          });
+        }
         return odgovor.code(400).send({ ok: false, greska: 'Ponovno slanje nije moguće.' });
       }
 
-      await posaljiPotvrduRegistracijeNaCekanju(
+      const slanje = await posaljiPotvrduRegistracijeNaCekanju(
         app,
         pripremljeno.email,
         pripremljeno.potvrdaEmailToken,
       );
+      if (slanje === 'odbijeno') {
+        const ponisteno = await ponistiNeuspjeloPonovnoSlanjeEmailPotvrde(
+          pripremljeno,
+        );
+        if (!ponisteno) {
+          return odgovor.code(409).send({
+            ok: false,
+            kod: 'PENDING_PROMIJENJEN',
+            greska: 'Aktivna registracija promijenila se. Osvježi stanje i pokušaj ponovno.',
+          });
+        }
+        return odgovor.code(503).send({
+          ok: false,
+          kod: 'EMAIL_NIJE_POSLAN',
+          greska: 'Potvrda nije poslana. Pokušaj ponovno.',
+        });
+      }
+      if (slanje === 'nepotvrdeno') {
+        zahtjev.log.warn(
+          { registracijaId: pripremljeno.red.id },
+          'Ishod ponovnog slanja pending potvrde nije potvrđen',
+        );
+      }
       return {
         ok: true,
+        slanjeEmaila: slanje,
+        registracijaId: pripremljeno.red.id,
         istice: pripremljeno.red.istice.toISOString(),
         resendCooldownMs: COOLDOWN_PENDING_RESEND_MS,
       };

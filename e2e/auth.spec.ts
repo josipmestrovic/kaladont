@@ -546,7 +546,7 @@ test('poznati Google subject prijavljuje račun kroz HttpOnly handoff', async ({
   await page.getByRole('button', { name: 'Nastavi s Googleom' }).click();
   expect((await handoffOdgovor).ok()).toBe(true);
 
-  await expect(page).toHaveURL('/profil?tab=postavke#postavke');
+  await expect(page).toHaveURL('/profil?tab=postavke#pregled');
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('kaladont_sesijski_token')))
     .toMatch(/^sesija\./);

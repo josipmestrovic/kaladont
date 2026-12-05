@@ -29,6 +29,7 @@ import {
   potvrdiIspravakRjecnika,
   potvrdiUklanjanjeRacuna,
 } from '../src/dostignuca/potvrde-prijava.js';
+import { imaJavnuIgruUOtvorenomMjesecu } from '../src/dostignuca/top10.js';
 import { dovrsiTop10NakonBrisanja, obrisiRacunPoId } from '../src/racuni/brisanje.js';
 import { dodajRijec } from '../src/rjecnik/administracija.js';
 
@@ -443,6 +444,29 @@ describe('dostignuća D04 potvrđene prijave', () => {
     expect(glasniIshod).toMatchObject({ ok: true, ishod: 'obrisan', osvjeziLjestvicu: true });
     await dovrsiTop10NakonBrisanja();
     expect((await brojac(prijavitelj)).cinkarosi).toBe(2);
+  });
+
+  it('osvježava ljestvicu za igru iz tjedna koji prelazi mjesec', async () => {
+    const igracId = await noviIgrac('TjedanPrekoMjeseca');
+    const kraj = new Date('2026-11-30T12:00:00.000Z');
+    const partijaId = await novaPartija('zavrsena', kraj);
+    await baza.insert(sudioniciPartije).values({
+      partijaId,
+      igracId,
+      sjedalo: 0,
+      plasman: 1,
+      bodovi: 8,
+    });
+
+    const imaIgru = await baza.transaction((tx) =>
+      imaJavnuIgruUOtvorenomMjesecu(
+        tx,
+        igracId,
+        new Date('2026-12-05T12:00:00.000Z'),
+        new Date('2026-01-01T00:00:00.000Z'),
+      )
+    );
+    expect(imaIgru).toBe(true);
   });
 
   it('odbacivanje riječi šalje sandučic svim prijaviteljima i ne daje detektiva', async () => {

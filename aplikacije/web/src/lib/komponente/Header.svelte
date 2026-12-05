@@ -96,12 +96,8 @@
       azurirajAvatarNaslovnice(detalji.avatarConfig, detalji.avatarSlikaHash ?? null);
     };
     const azurirajIdentitet = () => {
-      invalidirajProfil();
       // Uvijek invalidiraj sažetak — +page može biti unmountan izvan `/`.
       invalidirajNaslovnicaSazetak();
-      // Na `/` +page forsira osvježenje; drugdje samo profil.
-      if ($page.url.pathname === '/') return;
-      void osigurajProfil({ forsaj: true });
     };
     const naKlikIzvana = (dogadaj: MouseEvent) => {
       if (!otvorenIzbornik || !omotIzbornika) return;

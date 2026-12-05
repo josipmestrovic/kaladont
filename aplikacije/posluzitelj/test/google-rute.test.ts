@@ -22,7 +22,10 @@ import {
 import {
   poveziProviderIdentitet,
 } from '../src/racuni/provider-identiteti.js';
-import { stvoriGoogleOidcKlijent } from '../src/racuni/google-oidc.js';
+import {
+  GoogleOidcGreska,
+  stvoriGoogleOidcKlijent,
+} from '../src/racuni/google-oidc.js';
 import {
   dovrsiGoogleHandoff,
   obradiGoogleCallback,
@@ -91,6 +94,7 @@ describe('Google OIDC HTTP i handoff', () => {
   let mock: MockGoogleOidc;
   let adresa: string;
   let tabliceDostupne = false;
+  let odbijSljedeciGoogleUrl = false;
   const origin = new URL(konfiguracija.JAVNA_ADRESA).origin;
   const cistaci: Array<() => Promise<void>> = [];
 
@@ -116,7 +120,16 @@ describe('Google OIDC HTTP i handoff', () => {
       googleOidc: {
         omogucen: true,
         novaRegistracijaOmogucena: true,
-        stvoriKlijent: async () => oidcKlijent,
+        stvoriKlijent: async () => ({
+          ...oidcKlijent,
+          izgradiAutorizacijskiUrl: async (ulaz) => {
+            if (odbijSljedeciGoogleUrl) {
+              odbijSljedeciGoogleUrl = false;
+              throw new GoogleOidcGreska('GOOGLE_TOKEN');
+            }
+            return oidcKlijent.izgradiAutorizacijskiUrl(ulaz);
+          },
+        }),
       },
       authRateLimit: { omogucen: false },
     }));
@@ -346,6 +359,7 @@ describe('Google OIDC HTTP i handoff', () => {
       },
       authRateLimit: { omogucen: false },
     });
+
     try {
       const pocetak = await iskljucen.app.inject({
         method: 'POST',
@@ -374,6 +388,53 @@ describe('Google OIDC HTTP i handoff', () => {
       expect(handoff.statusCode).toBe(404);
     } finally {
       await iskljucen.app.close();
+    }
+  });
+
+  it('neuspjeli Google OIDC start ne opoziva aktivni email pending', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const stariOnboardingFlag = process.env.EMAIL_ONBOARDING_OMOGUCEN;
+    process.env.EMAIL_ONBOARDING_OMOGUCEN = 'true';
+    try {
+      const gost = await gostSesija();
+      const email = `google-fail-${randomUUID().slice(0, 6)}@example.com`;
+      const pocetak = await fetch(`${adresa}/api/racuni/registracija/pocetak`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${gost.token}`,
+        },
+        body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      });
+      expect(pocetak.status).toBe(200);
+      const kolacici = cookieMapa(pocetak);
+      odbijSljedeciGoogleUrl = true;
+      const odgovor = await fetch(`${adresa}/api/racuni/google/pocetak`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${gost.token}`,
+          'content-type': 'application/json',
+          cookie: cookieHeader(
+            kolacici,
+            'kaladont_auth_preglednik',
+            'kaladont_auth_pending',
+          ),
+        },
+        body: JSON.stringify({ namjera: 'registracija', povratniPut: '/' }),
+      });
+      expect(odgovor.status).toBe(503);
+      expect(odgovor.headers.get('set-cookie') ?? '').not.toContain(
+        'kaladont_auth_pending=',
+      );
+      const [pending] = await baza
+        .select({ status: registracijeNaCekanju.status })
+        .from(registracijeNaCekanju)
+        .where(eq(registracijeNaCekanju.email, email));
+      expect(pending?.status).toBe('aktivna');
+    } finally {
+      odbijSljedeciGoogleUrl = false;
+      if (stariOnboardingFlag === undefined) delete process.env.EMAIL_ONBOARDING_OMOGUCEN;
+      else process.env.EMAIL_ONBOARDING_OMOGUCEN = stariOnboardingFlag;
     }
   });
 
@@ -604,6 +665,12 @@ describe('Google OIDC HTTP i handoff', () => {
     const handoff = await izvrsiHandoff(gost.token, pokrenuto, callback.kolacici);
     expect(handoff.status).toBe(200);
     expect((await handoff.json()).tip).toBe('potrebna_potvrda_emaila');
+    const [pendingZaResend] = await baza
+      .select({ id: registracijeNaCekanju.id })
+      .from(registracijeNaCekanju)
+      .where(eq(registracijeNaCekanju.email, email))
+      .limit(1);
+    if (!pendingZaResend) throw new Error('Google pending registracija nije pronađena.');
 
     const stariEmailFlag = process.env.EMAIL_ONBOARDING_OMOGUCEN;
     let potvrda: Response;
@@ -613,12 +680,14 @@ describe('Google OIDC HTTP i handoff', () => {
       resend = await fetch(`${adresa}/api/racuni/registracija/ponovno-poslati`, {
         method: 'POST',
         headers: {
+          'content-type': 'application/json',
           cookie: cookieHeader(
             new Map([...pokrenuto.kolacici, ...callback.kolacici]),
             'kaladont_auth_preglednik',
             'kaladont_auth_pending',
           ),
         },
+        body: JSON.stringify({ registracijaId: pendingZaResend.id }),
       });
       potvrda = await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
         method: 'POST',

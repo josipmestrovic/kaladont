@@ -16,23 +16,50 @@ function hashEmaila(email: string): string {
   return createHash('sha256').update(email.trim().toLowerCase()).digest('base64url');
 }
 
-export const izdajTokenPotvrdeEmaila = (igracId: string, email: string): string => {
-  const istekMs = Date.now() + TRAJANJE_POTVRDE_MS;
+export const izdajTokenPotvrdeEmaila = (
+  igracId: string,
+  email: string,
+  izdanU = Date.now(),
+): string => {
+  if (!Number.isSafeInteger(izdanU)) {
+    throw new Error('Trenutak izdavanja potvrde emaila nije valjan.');
+  }
+  const istekMs = izdanU + TRAJANJE_POTVRDE_MS;
   const emailHash = hashEmaila(email);
   const sadrzaj = `potvrda-emaila.${igracId}.${istekMs}.${emailHash}`;
   return `${sadrzaj}.${potpisi(sadrzaj)}`;
 };
 
-export function provjeriTokenPotvrdeEmaila(token: string): { igracId: string; emailHash: string } | null {
+export function provjeriTokenPotvrdeEmaila(
+  token: string,
+): { igracId: string; emailHash: string; izdanU: number } | null {
   const dijelovi = token.split('.');
   if (dijelovi.length !== 5) return null;
   const [svrha, igracId, istekStr, emailHash, potpis] = dijelovi;
-  if (svrha !== 'potvrda-emaila' || !igracId || !istekStr || !emailHash || !potpis || Date.now() > Number(istekStr)) return null;
-  const ocekivaniPotpis = potpisi(`${svrha}.${igracId}.${istekStr}.${emailHash}`);
+  if (
+    svrha !== 'potvrda-emaila'
+    || !igracId
+    || !istekStr
+    || !emailHash
+    || !potpis
+    || !/^\d+$/.test(istekStr)
+  ) return null;
+  const istek = Number(istekStr);
+  if (
+    !Number.isSafeInteger(istek)
+    || Date.now() > istek
+  ) return null;
+  const ocekivaniPotpis = potpisi(
+    `${svrha}.${igracId}.${istekStr}.${emailHash}`,
+  );
   const a = Buffer.from(potpis);
   const b = Buffer.from(ocekivaniPotpis);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  return { igracId, emailHash };
+  return {
+    igracId,
+    emailHash,
+    izdanU: istek - TRAJANJE_POTVRDE_MS,
+  };
 }
 
 export const emailHashPotvrde = hashEmaila;

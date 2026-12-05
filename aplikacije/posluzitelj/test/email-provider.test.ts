@@ -4,6 +4,7 @@ import { konfiguracija } from '../src/konfiguracija.js';
 import {
   EmailProviderGreska,
   pokusajPoslatiEmail,
+  pokusajPoslatiEmailDetaljno,
   posaljiEmail,
 } from '../src/email.js';
 
@@ -56,6 +57,22 @@ describe('sigurnost logova email providera', () => {
     expect(dnevnik).not.toContain('tajni-primatelj@example.com');
     expect(dnevnik).not.toContain('TAJNI PREDMET');
     expect(dnevnik).not.toContain('TAJNI SADRZAJ');
+    await app.close();
+  });
+
+  it('mrežnu grešku ne tretira kao sigurno odbijeno slanje', async () => {
+    konfiguracija.EMAIL_API_KLJUC = 'testni-api-kljuc';
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new Error('veza je prekinuta nakon upućivanja zahtjeva');
+    }));
+    const app = Fastify({ logger: false });
+
+    await expect(pokusajPoslatiEmailDetaljno(
+      app.log,
+      'primatelj@example.com',
+      'test poruka',
+      'test-network-uncertain',
+    )).resolves.toBe('nepotvrdeno');
     await app.close();
   });
 });

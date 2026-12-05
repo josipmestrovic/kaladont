@@ -52,6 +52,7 @@ let resurs: NaslovnicaResurs | null = null;
 function uProfilSnapshot(sazetak: OdgovorNaslovnicaSazetka): ProfilSnapshot {
   const p = sazetak.profil;
   return {
+    igracId: sazetak.igracId,
     nadimak: p.nadimak,
     avatarId: p.avatarId,
     rang: p.rang,
@@ -80,14 +81,17 @@ function osigurajResurs(): NaslovnicaResurs | null {
       oporavi401: (ocekivaniToken) =>
         osvjeziGostSesijuNakon401({
           ocekivaniToken,
-          emitirajIdentitet: false,
         }),
       jeApiGreska401: (greska) => greska instanceof ApiGreska && greska.status === 401,
       dohvatiAuthTokenZa401: (greska) =>
         greska instanceof ApiGreska ? greska.dohvatiAuthTokenZaZahtjev() : null,
       dohvatiTrenutniAuthToken: dohvatiAuthToken,
-      naPrimjenu: (odgovor) => {
-        postaviProfilIzSazetka(uProfilSnapshot(odgovor));
+      naPrimjenu: (odgovor, authToken, revizijaDohvata) => {
+        postaviProfilIzSazetka(
+          uProfilSnapshot(odgovor),
+          authToken,
+          revizijaDohvata,
+        );
         if (odgovor.obavijesti) {
           primijeniSazetakSanducicaIzNaslovnice({
             brojNeprocitanih: odgovor.obavijesti.brojNeprocitanih,

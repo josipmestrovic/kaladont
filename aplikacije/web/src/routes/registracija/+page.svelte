@@ -84,9 +84,15 @@
     slanjeUTijeku = true;
     poruka = null;
     try {
-      await zapocniEmailRegistraciju({ email: email.trim(), lozinka });
+      const pokrenuta = await zapocniEmailRegistraciju({
+        email: email.trim(),
+        lozinka,
+      });
       lozinka = '';
-      void goto('/potvrdi-email', { replaceState: true });
+      const putanja = pokrenuta.slanjeEmaila === 'nepotvrdeno'
+        ? '/potvrdi-email?slanje=nepotvrdeno'
+        : '/potvrdi-email';
+      void goto(putanja, { replaceState: true });
     } catch (greska) {
       poruka = greska instanceof Error
         ? greska.message
@@ -103,7 +109,10 @@
     poruka = null;
     const zavrsiPrijelaz = zapocniAuthPrijelaz();
     try {
-      const odgovor = await apiSAuthTokenom<{ sesijskiToken: string }>('/racuni/registracija', {
+      const odgovor = await apiSAuthTokenom<{
+        sesijskiToken: string;
+        slanjeEmaila: 'poslano' | 'odbijeno' | 'nepotvrdeno';
+      }>('/racuni/registracija', {
         method: 'POST',
         body: JSON.stringify({
           email,
@@ -122,7 +131,10 @@
           'Registracija je završila, ali je druga kartica u međuvremenu promijenila identitet. Osvježi stranicu prije nastavka.';
         return;
       }
-      void goto('/potvrdi-email?dobrodosao=1', { replaceState: true });
+      const putanja = odgovor.tijelo.slanjeEmaila !== 'poslano'
+        ? `/potvrdi-email?dobrodosao=1&slanje=${odgovor.tijelo.slanjeEmaila}`
+        : '/potvrdi-email?dobrodosao=1';
+      void goto(putanja, { replaceState: true });
     } catch (greska) {
       if (greska instanceof ApiGreska && greska.kod === 'NADIMAK_ZAUZET') {
         poruka = greska.message;

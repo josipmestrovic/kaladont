@@ -4,11 +4,17 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { baza } from '../baza/klijent.js';
 import { igraci, sesije } from '../baza/shema.js';
-import { porukaPotvrdeEmaila, porukaResetaLozinke, pokusajPoslatiEmail } from '../email.js';
+import {
+  porukaPotvrdeEmaila,
+  porukaResetaLozinke,
+  pokusajPoslatiEmail,
+  pokusajPoslatiEmailDetaljno,
+  type IshodSlanjaEmaila,
+} from '../email.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { BROJ_AVATARA } from '../identitet/identitet.js';
 import {
@@ -57,6 +63,7 @@ import { normalizirajEmail } from './email.js';
 import { postaviSesijskiKolacic } from './kolacici.js';
 import { objaviOpozivSesije, objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import { zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
+import { pronadiAktivnuRegistracijuPoEmailu } from './registracije-na-cekanju.js';
 
 export interface OpcijeAuthRateLimita {
   omogucen: boolean;
@@ -141,20 +148,82 @@ async function posaljiPotvrduEmailaSigurno(
   email: string,
   noviEmail = false,
   azurirajPoslanoAt = true,
-): Promise<void> {
-  const tokenPotvrde = izdajTokenPotvrdeEmaila(igracId, email);
-  await pokusajPoslatiEmail(
+  izdanU?: number,
+): Promise<IshodSlanjaEmaila> {
+  let rezervacija: {
+    potvrdaZatrazenAt: Date;
+    prethodnoZatrazenAt: Date | null;
+    prethodnoPoslanoAt: Date | null;
+  } | null = null;
+  if (azurirajPoslanoAt) {
+    const potvrdaZatrazenAt = new Date();
+    const prethodno = await baza.transaction(async (tx) => {
+      const [trenutno] = await tx
+        .select({
+          emailPotvrdaZatrazenAt: igraci.emailPotvrdaZatrazenAt,
+          emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, igracId))
+        .for('update')
+        .limit(1);
+      if (!trenutno) return null;
+      await tx
+        .update(igraci)
+        .set({
+          emailPotvrdaZatrazenAt: potvrdaZatrazenAt,
+          emailPotvrdaPoslanaAt: potvrdaZatrazenAt,
+        })
+        .where(eq(igraci.id, igracId));
+      return trenutno;
+    });
+    if (!prethodno) throw new Error('Račun više nije dostupan za potvrdu emaila.');
+    rezervacija = {
+      potvrdaZatrazenAt,
+      prethodnoZatrazenAt: prethodno.emailPotvrdaZatrazenAt,
+      prethodnoPoslanoAt: prethodno.emailPotvrdaPoslanaAt,
+    };
+  }
+  const tokenIzdanU = rezervacija?.potvrdaZatrazenAt.getTime() ?? izdanU;
+  const tokenPotvrde = izdajTokenPotvrdeEmaila(
+    igracId,
+    email,
+    tokenIzdanU,
+  );
+  const ishodSlanja = await pokusajPoslatiEmailDetaljno(
     app.log,
     email,
     porukaPotvrdeEmaila(javnaPoveznica(`/potvrda-emaila?token=${tokenPotvrde}`), noviEmail),
     `potvrda-emaila:${igracId}`,
   );
-  if (azurirajPoslanoAt) {
-    await baza
-      .update(igraci)
-      .set({ emailPotvrdaPoslanaAt: new Date() })
-      .where(eq(igraci.id, igracId));
+  if (ishodSlanja === 'odbijeno' && rezervacija) {
+    await baza.transaction(async (tx) => {
+      const [trenutno] = await tx
+        .select({
+          emailPotvrdaZatrazenAt: igraci.emailPotvrdaZatrazenAt,
+          emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, igracId))
+        .for('update')
+        .limit(1);
+      if (
+        !trenutno
+        || trenutno.emailPotvrdaZatrazenAt?.getTime()
+          !== rezervacija.potvrdaZatrazenAt.getTime()
+        || trenutno.emailPotvrdaPoslanaAt?.getTime()
+          !== rezervacija.potvrdaZatrazenAt.getTime()
+      ) return;
+      await tx
+        .update(igraci)
+        .set({
+          emailPotvrdaZatrazenAt: rezervacija.prethodnoZatrazenAt,
+          emailPotvrdaPoslanaAt: rezervacija.prethodnoPoslanoAt,
+        })
+        .where(eq(igraci.id, igracId));
+    });
   }
+  return ishodSlanja;
 }
 
 export async function registrirajRacuneRute(
@@ -289,7 +358,10 @@ export async function registrirajRacuneRute(
       try {
         izdanSesija = await baza.transaction(async (tx) => {
           await zakljucajAuthEmail(normaliziraniEmail, tx);
-          if (await pronadiIgracaPoAuthEmailu(normaliziraniEmail, tx)) {
+          if (
+            await pronadiIgracaPoAuthEmailu(normaliziraniEmail, tx)
+            || await pronadiAktivnuRegistracijuPoEmailu(normaliziraniEmail, tx)
+          ) {
             throw new Error('EMAIL_ZAUZET');
           }
           const claim = await zatraziLjudskiNadimak(tx, nadimak);
@@ -373,7 +445,10 @@ export async function registrirajRacuneRute(
       try {
         const novi = await baza.transaction(async (tx) => {
           await zakljucajAuthEmail(normaliziraniEmail, tx);
-          if (await pronadiIgracaPoAuthEmailu(normaliziraniEmail, tx)) {
+          if (
+            await pronadiIgracaPoAuthEmailu(normaliziraniEmail, tx)
+            || await pronadiAktivnuRegistracijuPoEmailu(normaliziraniEmail, tx)
+          ) {
             throw new Error('EMAIL_ZAUZET');
           }
           const claim = await zatraziLjudskiNadimak(tx, nadimak);
@@ -441,9 +516,25 @@ export async function registrirajRacuneRute(
     postaviSesijskiKolacic(odgovor, sesija.token);
 
     await stvoriDobrodoslicu(igracId, normaliziraniEmail);
-    await posaljiPotvrduEmailaSigurno(app, igracId, normaliziraniEmail);
+    const emailPoslan = await posaljiPotvrduEmailaSigurno(
+      app,
+      igracId,
+      normaliziraniEmail,
+    );
+    if (emailPoslan !== 'poslano') {
+      zahtjev.log.warn(
+        { igracId, ishod: emailPoslan },
+        'Slanje potvrde legacy registracije nije potvrđeno',
+      );
+    }
 
-    return { ok: true, igracId, nadimak: konacniNadimak, sesijskiToken: sesija.token };
+    return {
+      ok: true,
+      igracId,
+      nadimak: konacniNadimak,
+      sesijskiToken: sesija.token,
+      slanjeEmaila: emailPoslan,
+    };
   });
 
   app.post('/racuni/gost-sesija', async (_zahtjev, odgovor) => {
@@ -574,12 +665,21 @@ export async function registrirajRacuneRute(
           igracId = svjez.id;
           return;
         }
+        if (!svjez.emailPotvrdaZatrazenAt) {
+          throw new Error('TOKEN_NEVALJAN');
+        }
+        if (svjez.emailPotvrdaZatrazenAt.getTime() > potvrda.izdanU) {
+          throw new Error('TOKEN_NEVALJAN');
+        }
         const [sukob] = await tx
           .select({ id: igraci.id })
           .from(igraci)
           .where(
             and(
-              sql`lower(${igraci.email}) = ${aktualniEmail} or lower(${igraci.emailNaCekanju}) = ${aktualniEmail}`,
+              or(
+                sql`lower(${igraci.email}) = ${aktualniEmail}`,
+                sql`lower(${igraci.emailNaCekanju}) = ${aktualniEmail}`,
+              ),
               ne(igraci.id, svjez.id),
             ),
           )
@@ -635,6 +735,7 @@ export async function registrirajRacuneRute(
           email: igraci.email,
           emailNaCekanju: igraci.emailNaCekanju,
           emailPotvrdjen: igraci.emailPotvrdjen,
+          emailPotvrdaZatrazenAt: igraci.emailPotvrdaZatrazenAt,
           emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
         })
         .from(igraci)
@@ -667,12 +768,18 @@ export async function registrirajRacuneRute(
       }
       await tx
         .update(igraci)
-        .set({ emailPotvrdaPoslanaAt: sada })
+        .set({
+          emailPotvrdaZatrazenAt: sada,
+          emailPotvrdaPoslanaAt: sada,
+        })
         .where(eq(igraci.id, svjez.id));
       return {
         stanje: 'spremno' as const,
         email,
         noviEmail: Boolean(svjez.emailNaCekanju),
+        prethodnoZatrazenAt: svjez.emailPotvrdaZatrazenAt,
+        prethodnoPoslanoAt: svjez.emailPotvrdaPoslanaAt,
+        rezerviranoPoslanoAt: sada,
       };
     });
     if (rezervirano.stanje === 'nedostupan') {
@@ -691,14 +798,68 @@ export async function registrirajRacuneRute(
         preostaloMs: rezervirano.preostaloMs,
       });
     }
-    await posaljiPotvrduEmailaSigurno(
+    const slanje = await posaljiPotvrduEmailaSigurno(
       app,
       igrac.id,
       rezervirano.email,
       rezervirano.noviEmail,
       false,
+      rezervirano.rezerviranoPoslanoAt.getTime(),
     );
-    return { ok: true, poruka: 'Zahtjev za potvrdu je prihvaćen. Provjeri i Neželjenu poštu.' };
+    if (slanje === 'odbijeno') {
+      const ponisteno = await baza.transaction(async (tx) => {
+        const [trenutno] = await tx
+          .select({
+            emailPotvrdaZatrazenAt: igraci.emailPotvrdaZatrazenAt,
+            emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+          })
+          .from(igraci)
+          .where(eq(igraci.id, igrac.id))
+          .for('update')
+          .limit(1);
+        if (
+          !trenutno
+          || trenutno.emailPotvrdaPoslanaAt?.getTime()
+            !== rezervirano.rezerviranoPoslanoAt.getTime()
+          || trenutno.emailPotvrdaZatrazenAt?.getTime()
+            !== rezervirano.rezerviranoPoslanoAt.getTime()
+        ) return false;
+        const [azuriran] = await tx
+          .update(igraci)
+          .set({
+            emailPotvrdaZatrazenAt: rezervirano.prethodnoZatrazenAt,
+            emailPotvrdaPoslanaAt: rezervirano.prethodnoPoslanoAt,
+          })
+          .where(eq(igraci.id, igrac.id))
+          .returning({ id: igraci.id });
+        return Boolean(azuriran);
+      });
+      if (!ponisteno) {
+        return odgovor.code(409).send({
+          ok: false,
+          kod: 'PENDING_PROMIJENJEN',
+          greska: 'Stanje potvrde promijenilo se. Osvježi stranicu.',
+        });
+      }
+      return odgovor.code(503).send({
+        ok: false,
+        kod: 'EMAIL_NIJE_POSLAN',
+        greska: 'Potvrda nije poslana. Pokušaj ponovno.',
+      });
+    }
+    if (slanje === 'nepotvrdeno') {
+      zahtjev.log.warn(
+        { igracId: igrac.id },
+        'Ishod ponovnog slanja potvrde nije potvrđen',
+      );
+    }
+    return {
+      ok: true,
+      slanjeEmaila: slanje,
+      poruka: slanje === 'poslano'
+        ? 'Zahtjev za potvrdu je prihvaćen. Provjeri i Neželjenu poštu.'
+        : 'Slanje potvrde nije potvrđeno. Provjeri inbox; ako poruka ne stigne, pokušaj ponovno nakon završetka ograničenja.',
+    };
   });
 
   app.post(
@@ -764,6 +925,9 @@ export async function registrirajRacuneRute(
         .set({
           lozinkaHash,
           resetLozinkeVerzija: potvrda.verzija + 1,
+          emailNaCekanju: null,
+          emailPotvrdaZatrazenAt: new Date(Date.now() + 1),
+          emailPotvrdaPoslanaAt: null,
         })
         .where(and(
           eq(igraci.id, potvrda.igracId),

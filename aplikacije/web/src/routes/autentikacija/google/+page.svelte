@@ -27,6 +27,7 @@
   let povratniPut = '/';
   let aktivno = false;
   let obradaUTijeku = false;
+  let slanjeEmailaNepotvrdeno = false;
 
   function ocistiCallbackParametre(): void {
     if (window.location.pathname === '/autentikacija/google') {
@@ -83,7 +84,12 @@
           void goto('/dovrsi-registraciju', { replaceState: true });
           return;
         case 'potrebna_potvrda_emaila':
-          void goto('/potvrdi-email', { replaceState: true });
+          void goto(
+            slanjeEmailaNepotvrdeno
+              ? '/potvrdi-email?slanje=nepotvrdeno'
+              : '/potvrdi-email',
+            { replaceState: true },
+          );
           return;
         case 'potrebno_povezivanje':
           if (primijenjeno === true) {
@@ -130,7 +136,9 @@
           void goto(
             status.emailPotvrdjen
               ? '/dovrsi-registraciju'
-              : '/potvrdi-email',
+              : slanjeEmailaNepotvrdeno
+                ? '/potvrdi-email?slanje=nepotvrdeno'
+                : '/potvrdi-email',
             { replaceState: true },
           );
           return;
@@ -155,6 +163,8 @@
     povratniPut = siguranPovratniPut(
       $page.url.searchParams.get('nastavak'),
     );
+    slanjeEmailaNepotvrdeno =
+      $page.url.searchParams.get('slanje') === 'nepotvrdeno';
     putanjaPrijave = povratniPut === '/'
       ? '/prijava'
       : `/prijava?nastavak=${encodeURIComponent(povratniPut)}`;

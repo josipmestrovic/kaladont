@@ -377,6 +377,71 @@ export async function pronadiAktivnuRegistracijuPoEmailu(
   return red ?? null;
 }
 
+export async function dohvatiAktivnuRegistracijuPoId(
+  id: string,
+  preglednikToken: string,
+  izvrsitelj: Izvrsitelj = baza,
+) {
+  const [red] = await izvrsitelj
+    .select()
+    .from(registracijeNaCekanju)
+    .where(and(
+      eq(registracijeNaCekanju.id, id),
+      eq(
+        registracijeNaCekanju.preglednikHash,
+        hashirajOpaqueToken(preglednikToken),
+      ),
+      eq(registracijeNaCekanju.status, 'aktivna'),
+      gt(registracijeNaCekanju.istice, new Date()),
+      isNull(registracijeNaCekanju.potrosenoAt),
+    ))
+    .limit(1);
+  return red ?? null;
+}
+
+export async function obnoviTokenAktivneRegistracijePreglednika(
+  preglednikToken: string,
+  ocekivanaRegistracijaId?: string,
+): Promise<{
+  red: typeof registracijeNaCekanju.$inferSelect;
+  token: string;
+} | null> {
+  return baza.transaction(async (tx) => {
+    await zakljucajAuthPreglednik(preglednikToken, tx);
+    const uvjeti = [
+      eq(
+        registracijeNaCekanju.preglednikHash,
+        hashirajOpaqueToken(preglednikToken),
+      ),
+      eq(registracijeNaCekanju.status, 'aktivna'),
+      gt(registracijeNaCekanju.istice, new Date()),
+      isNull(registracijeNaCekanju.potrosenoAt),
+    ];
+    if (ocekivanaRegistracijaId) {
+      uvjeti.push(eq(
+        registracijeNaCekanju.id,
+        ocekivanaRegistracijaId,
+      ));
+    }
+    const [pending] = await tx
+      .select()
+      .from(registracijeNaCekanju)
+      .where(and(...uvjeti))
+      .orderBy(registracijeNaCekanju.stvoren, registracijeNaCekanju.id)
+      .for('update')
+      .limit(1);
+    if (!pending) return null;
+
+    const token = generirajOpaqueToken(PREFIKS_PENDING);
+    const [red] = await tx
+      .update(registracijeNaCekanju)
+      .set({ tokenHash: hashirajOpaqueToken(token) })
+      .where(eq(registracijeNaCekanju.id, pending.id))
+      .returning();
+    return red ? { red, token } : null;
+  });
+}
+
 /** Zaključaj aktivni pending red za finish/potvrdu (SELECT FOR UPDATE). */
 export async function zakljucajAktivnuRegistracijuPoTokenu(
   token: string,
@@ -441,10 +506,16 @@ export type IshodPripremePonovnogSlanja =
     email: string;
     red: typeof registracijeNaCekanju.$inferSelect;
     potvrdaEmailToken: string;
+    prethodno: {
+      potvrdaEmailTokenHash: string | null;
+      ponovnoSlanjeAt: Date | null;
+      ponovnoSlanjeBroj: number;
+    };
   }
   | { stanje: 'cooldown'; preostaloMs: number }
   | { stanje: 'limit' }
   | { stanje: 'sesija_nevaljana' }
+  | { stanje: 'promijenjena' }
   | { stanje: 'nevaljano' };
 
 /**
@@ -454,6 +525,7 @@ export type IshodPripremePonovnogSlanja =
 export async function pripremiPonovnoSlanjeEmailPotvrde(opcije: {
   pendingToken: string;
   preglednikToken: string;
+  ocekivanaRegistracijaId: string;
 }): Promise<IshodPripremePonovnogSlanja> {
   return baza.transaction(async (tx) => {
     const pregled = await dohvatiAktivnuRegistracijuPoTokenu(
@@ -467,6 +539,9 @@ export async function pripremiPonovnoSlanjeEmailPotvrde(opcije: {
       || pregled.emailPotvrdjen
     ) {
       return { stanje: 'nevaljano' };
+    }
+    if (pregled.id !== opcije.ocekivanaRegistracijaId) {
+      return { stanje: 'promijenjena' };
     }
 
     await zakljucajAuthEmail(pregled.email, tx);
@@ -505,8 +580,44 @@ export async function pripremiPonovnoSlanjeEmailPotvrde(opcije: {
       email: pending.email,
       red: rotirano.red,
       potvrdaEmailToken: rotirano.potvrdaEmailToken,
+      prethodno: {
+        potvrdaEmailTokenHash: pending.potvrdaEmailTokenHash,
+        ponovnoSlanjeAt: pending.ponovnoSlanjeAt,
+        ponovnoSlanjeBroj: pending.ponovnoSlanjeBroj,
+      },
     };
   });
+}
+
+export async function ponistiNeuspjeloPonovnoSlanjeEmailPotvrde(
+  pripremljeno: Extract<IshodPripremePonovnogSlanja, { stanje: 'spremno' }>,
+): Promise<boolean> {
+  const potvrdaEmailTokenHash = pripremljeno.red.potvrdaEmailTokenHash;
+  const ponovnoSlanjeAt = pripremljeno.red.ponovnoSlanjeAt;
+  if (!potvrdaEmailTokenHash || !ponovnoSlanjeAt) return false;
+  const [red] = await baza
+    .update(registracijeNaCekanju)
+    .set(pripremljeno.prethodno)
+    .where(and(
+      eq(registracijeNaCekanju.id, pripremljeno.red.id),
+      eq(
+        registracijeNaCekanju.potvrdaEmailTokenHash,
+        potvrdaEmailTokenHash,
+      ),
+      eq(
+        registracijeNaCekanju.ponovnoSlanjeBroj,
+        pripremljeno.red.ponovnoSlanjeBroj,
+      ),
+      eq(
+        registracijeNaCekanju.ponovnoSlanjeAt,
+        ponovnoSlanjeAt,
+      ),
+      eq(registracijeNaCekanju.status, 'aktivna'),
+      eq(registracijeNaCekanju.emailPotvrdjen, false),
+      isNull(registracijeNaCekanju.potrosenoAt),
+    ))
+    .returning({ id: registracijeNaCekanju.id });
+  return Boolean(red);
 }
 
 /** Za status/resend: preostali cooldown ms ili 0. */
@@ -700,6 +811,31 @@ export async function opozoviRegistracijuNaCekanju(
       kontrolneTocke,
     ),
   );
+}
+
+export async function ponistiNeuspjeliPocetakRegistracije(
+  red: typeof registracijeNaCekanju.$inferSelect,
+): Promise<boolean> {
+  if (!red.potvrdaEmailTokenHash || !red.ponovnoSlanjeAt) return false;
+  const [obrisan] = await baza
+    .delete(registracijeNaCekanju)
+    .where(and(
+      eq(registracijeNaCekanju.id, red.id),
+      eq(registracijeNaCekanju.status, 'aktivna'),
+      eq(registracijeNaCekanju.emailPotvrdjen, false),
+      eq(
+        registracijeNaCekanju.potvrdaEmailTokenHash,
+        red.potvrdaEmailTokenHash,
+      ),
+      eq(
+        registracijeNaCekanju.ponovnoSlanjeBroj,
+        red.ponovnoSlanjeBroj,
+      ),
+      eq(registracijeNaCekanju.ponovnoSlanjeAt, red.ponovnoSlanjeAt),
+      isNull(registracijeNaCekanju.potrosenoAt),
+    ))
+    .returning({ id: registracijeNaCekanju.id });
+  return Boolean(obrisan);
 }
 
 export async function oznaciIstekleRegistracijeNaCekanju(izvrsitelj: Izvrsitelj = baza): Promise<number> {

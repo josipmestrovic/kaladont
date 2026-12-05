@@ -71,7 +71,7 @@ export async function osigurajAuthToken(): Promise<string> {
 
 /**
  * Nakon 401/neuspjelog /profil — zamijeni nevaljani gost token i uskladi socket/sandučic.
- * `emitirajIdentitet` default true; profil loader ga gasi da ne uđe u event petlju.
+ * `emitirajIdentitet` default true; pozivatelj ga gasi samo kad upravlja vlastitim invalidacijama.
  * @returns novi token samo ako ga je ovaj recovery stvorio; inače null
  */
 export async function osvjeziGostSesijuNakon401(

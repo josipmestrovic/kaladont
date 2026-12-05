@@ -129,7 +129,9 @@
     emailUTijeku = true;
     porukaEmail = null;
     try {
-      await api('/profil/email', {
+      const odgovor = await api<{
+        slanjeEmaila: 'poslano' | 'nepotvrdeno';
+      }>('/profil/email', {
         method: 'PUT',
         body: JSON.stringify({
           noviEmail,
@@ -137,7 +139,11 @@
         }),
       });
       lozinkaZaEmail = '';
-      await goto('/potvrdi-email');
+      await goto(
+        odgovor.slanjeEmaila === 'nepotvrdeno'
+          ? '/potvrdi-email?slanje=nepotvrdeno'
+          : '/potvrdi-email',
+      );
     } catch (greska) {
       porukaEmail = porukaGreske(greska, 'Neuspjela promjena emaila.');
     } finally {
