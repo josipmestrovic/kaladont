@@ -11,7 +11,11 @@ import { jeJedinstvenostPrekrsena } from '../baza/greske.js';
 import { botovi, dostignucaIgraca, dnkStatistikeIgraca, eliminacijePoRijeci, igraci, napredakDostignucaIgraca, nizoviPobjedaIgraca, obracuniPartija, osobniRekordiIgraca, otkljucaneGrupeIgraca, otkljucaneRijeciIgraca, partije, pohvaleIgre, potezi, rezultatiFormeIgraca, statistikeModaIgraca, statistikeRijeciIgraca, sudioniciPartije, ucinakPosebneRijeci } from '../baza/shema.js';
 import type { VrstaMetePosebneRijeci } from './odluke-pravila.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
-import { obradiNeobradeneTop10Dokaze, zabiljeziTop10NakonPromjene } from '../dostignuca/top10.js';
+import {
+  obradiNeobradeneTop10Dokaze,
+  zakljucajAktivneIgraceZaLjestvice,
+  zabiljeziTop10NakonPromjene,
+} from '../dostignuca/top10.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { priznajPrivatnika } from '../dostignuca/dodjela.js';
 import { priznajCistuPetica, priznajDnevnuPobjeduModa, priznajRijetkuGrdosiju, priznajSvePohvale } from '../dostignuca/dodjela-d02.js';
@@ -965,6 +969,9 @@ export async function zakljuciPartijuUBazi(
 
   await baza.transaction(async (tx) => {
     const brojNovihRijetkihGrupa = new Map<string, number>();
+    if (!samoStatistika) {
+      await zakljucajAktivneIgraceZaLjestvice(tx);
+    }
     const zakljucaniIgraci = await zakljucajIgraceZaObracun(
       tx,
       rezultati.map((rezultat) => rezultat.igracId),

@@ -100,10 +100,29 @@ async function zakljucajIgraca(tx: MisijeTx, igracId: string): Promise<boolean> 
   return Boolean(aktivan);
 }
 
+/** Stabilan parent→child redoslijed prije bilo kakvog locka moda/snimke ljestvice. */
+export async function zakljucajAktivneIgraceZaLjestvice(
+  tx: MisijeTx,
+): Promise<void> {
+  await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(
+      and(
+        eq(igraci.upravljac, 'covjek'),
+        inArray(igraci.vrsta, ['registriran', 'admin']),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .orderBy(igraci.id)
+    .for('update');
+}
+
 /**
  * Pod lockom moda upisuje prve dokaze iz konzistentne snimke. Ne dodjeljuje zvjezdice.
  */
 export async function zabiljeziTop10NakonPromjene(tx: MisijeTx, parametri: ParametriTop10Snimke): Promise<void> {
+  await zakljucajAktivneIgraceZaLjestvice(tx);
   const pocetak = parametri.pocetakPracenja ?? new Date(konfiguracija.LJESTVICE_POCETAK);
   const obuhvati = obuhvatiRazdoblja(parametri.opazenoU, pocetak);
   const izvrsitelj = tx as unknown as IzvrsiteljPoretka;

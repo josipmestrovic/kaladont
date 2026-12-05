@@ -593,7 +593,7 @@ test('postavke eksplicitno povezuju Google uz trenutnu lozinku', async ({ page }
     .getByRole('button', { name: 'Potvrdi i poveži Google račun' })
     .click();
 
-  await expect(page).toHaveURL('/profil?tab=postavke#postavke');
+  await expect(page).toHaveURL('/profil?tab=postavke#pregled');
   await expect(
     page.getByText('Google račun je povezan s ovim Kaladont profilom.'),
   ).toBeVisible();

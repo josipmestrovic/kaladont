@@ -226,25 +226,27 @@ type TransakcijaBrisanja = Parameters<Parameters<typeof baza.transaction>[0]>[0]
 
 export interface RezultatBrisanjaRacuna {
   ishod: IshodBrisanja;
-  /** Istina samo kad je ovo brisanje upisalo Top 10 dokaze koje treba obraditi nakon commita. */
+  /** Top 10 snimku treba izračunati nakon commita, bez row locka obrisanog računa. */
   osvjeziLjestvicu: boolean;
 }
 
 async function osvjeziLjestvicuAkoTreba(tx: TransakcijaBrisanja, igracId: string): Promise<boolean> {
   const opazenoU = new Date();
-  if (!(await imaJavnuIgruUOtvorenomMjesecu(tx, igracId, opazenoU))) return false;
-  await zabiljeziTop10NakonPromjene(tx, {
-    // PR11: tri formata; isti red kao REDOSLIJED_MODOVA_TOP10.
-    modovi: ['cetiri_igraca', 'dva_igraca', 'tri_igraca'],
-    opazenoU,
-    izvor: 'brisanje',
-    partijaId: null,
-  });
-  return true;
+  return imaJavnuIgruUOtvorenomMjesecu(tx, igracId, opazenoU);
 }
 
 export async function dovrsiTop10NakonBrisanja(): Promise<void> {
   try {
+    const opazenoU = new Date();
+    await baza.transaction((tx) =>
+      zabiljeziTop10NakonPromjene(tx, {
+        // PR11: tri formata; isti red kao REDOSLIJED_MODOVA_TOP10.
+        modovi: ['cetiri_igraca', 'dva_igraca', 'tri_igraca'],
+        opazenoU,
+        izvor: 'brisanje',
+        partijaId: null,
+      })
+    );
     const poIgracu = await obradiNeobradeneTop10Dokaze();
     for (const [igracId, obavijesti] of poIgracu) emitirajNovostiDostignuca(igracId, obavijesti);
     ocistiMemorijuLjestvica();
