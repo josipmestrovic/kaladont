@@ -17,12 +17,13 @@ Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez
 
 ## Računi — email onboarding (C03)
 
-Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) blokira samo novi `/pocetak`. Status/confirm/resend/finish zadržavaju već stvoreni pending do njegova apsolutnog isteka i koriste se i Google pendingom. Legacy `POST /api/racuni/registracija` i HMAC `potvrdi-email` ostaju. Zajednički advisory email lock dijele onboarding, legacy registracija i `PUT /profil/email`.
+Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) omogućuje novi `/pocetak`. Status/confirm/resend/finish zadržavaju već stvoreni pending do njegova apsolutnog isteka i koriste se i Google pendingom. Dok je zastavica uključena, legacy `POST /api/racuni/registracija` vraća kontrolirani `409 NOVI_TOK_REGISTRACIJE_POTREBAN`, pa se potvrda emaila ne može zaobići starim klijentom. Legacy HMAC `potvrdi-email` i dalje služi postojećim nepotvrđenim računima. Zajednički advisory email lock dijele onboarding, rollback legacy registracija i `PUT /profil/email`.
 
 | Ruta | Uloga |
 | --- | --- |
+| `GET /api/racuni/auth-konfiguracija` | Javni `no-store` capability odgovor za email onboarding i obje Google zastavice |
 | `POST /api/racuni/registracija/pocetak` | Email+lozinka; obavezan `gost.` bearer; browser cookie `kaladont_auth_preglednik` + pending cookie `kaladont_auth_pending`; **bez** sesije/računa |
-| `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend |
+| `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend i maskirani email |
 | `POST /api/racuni/registracija/potvrda` | Confirmation token + browser/pending veza; GET nikad ne potvrđuje |
 | `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL; zaključani svježi snapshot + neovisni IP/email hash limiti |
 | `POST /api/racuni/registracija/dovrsi` | Nadimak + 16+ + uvjeti; upgrade gosta + RS-20; sesija nakon commit |
@@ -46,6 +47,33 @@ Nakon post-commit slanja confirmation emaila callback ponovno zaključava browse
 Google callback za nepoznati subject stvara samo `registracije_na_cekanju` (Gmail/verificirani Workspace mogu imati `emailPotvrdjen=true`; vanjski verificirani email dobiva postojeći confirmation flow). Callback postavlja zaseban pending cookie kada je potreban, a provider identitet umeće tek zajednički `POST /api/racuni/registracija/dovrsi`.
 
 `povratniPut` je dopušten samo ako odgovara eksplicitnoj allowlisti poznatih SvelteKit odredišta; lokalni `/...` path nije dovoljan sam za sebe. Apsolutni URL-ovi, `//`, backslash, kontrolni znakovi, path traversal i encoded separator varijante vraćaju `400`.
+
+## Računi — postavke i životni ciklus (C06)
+
+Privatni `GET /api/profil` uz postojeća profilna polja vraća samo capabilityje:
+
+```json
+{
+  "autentikacija": {
+    "imaLozinku": true,
+    "googlePovezan": false,
+    "nedavnaGoogleProvjera": false
+  }
+}
+```
+
+DTO ne vraća password hash, Google subject, provider tokene, handoff tokene, session token ni Google `auth_time`.
+
+| Ruta | Uloga i dokaz |
+| --- | --- |
+| `PUT /api/profil/lozinka` | Promjena lokalne lozinke traži trenutnu lozinku; prvo dodavanje lokalne lozinke Google-only računu traži recent Google reauth; čuva trenutnu sesiju i opoziva druge |
+| `PUT /api/profil/email` | Novi email + password ili recent Google proof; upisuje pending potvrdu, revalidira konflikte i ne mijenja provider subject |
+| `DELETE /api/profil/racun` | Tijelo `{ potvrdi: true }` + isti sigurnosni dokaz; atomski uklanja auth zapise/sesije i soft-briše račun |
+| `POST /api/racuni/sesija/opozovi-zastarjelu` | Idempotentni opoziv samo točnog Bearer session tokena; nikad ne postavlja ni briše HttpOnly cookie |
+
+Za new linking lokalnog računa handoff može vratiti `401 LOZINKA_POTREBNA`, nakon čega isti browser-bound handoff smije pokušati završetak s trenutnom lozinkom. Ponovna provjera već povezanog istog Google subjecta koristi recent `auth_time` bez nove lokalne lozinke. Pogrešan token, zastarjeli session, provider conflict, izmijenjeni reset snapshot i soft-delete račun završavaju kontroliranom 401/409 greškom bez provider upisa ili mutacije identiteta.
+
+Uspješan reset lozinke i self-delete brišu sve sesije. Promjena emaila tek nakon potvrde povećava reset verziju. Google-only reset se generira samo za aktivan, neobrisan čovjekov račun s potvrđenim emailom; legacy password račun zadržava postojeći recovery tok.
 
 ## Računi — nadimak
 

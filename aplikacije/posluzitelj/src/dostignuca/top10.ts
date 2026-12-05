@@ -15,10 +15,10 @@
  * 2. Top 10 se računa istim SQL-om kao javna ljestvica, u toj transakciji, za dnevno/tjedno/
  *    mjesečno i obje metrike. Umeće se samo prvi dokaz po igraču, modu i kalendarskom početku.
  *    Prolazni ulazak ostaje zapisan iako sljedeća promjena igrača više ne vidi u Top 10.
- * 3. Nakon commita obrada nagrada uzima pg_advisory_xact_lock po igraču (klasa 872005) i
- *    tek onda FOR UPDATE na njegovim dokazima. Ne uzima lock moda, pa formati ne mogu
- *    deadlockati preko tuđih dostignuća. Par „Na dvije fronte” (PR13: bilo koja dva
- *    formata 2/3/4) vidi se pod tim igračevim lockom.
+ * 3. Nakon commita obrada nagrada uzima pg_advisory_xact_lock po igraču (klasa 872005),
+ *    zatim zaključava aktivni red `igraci` i tek onda njegove dokaze. Isti parent→child
+ *    redoslijed koristi brisanje, pa formati ne mogu deadlockati preko tuđih dostignuća.
+ *    Par „Na dvije fronte” (PR13: bilo koja dva formata 2/3/4) vidi se pod tim lockom.
  */
 import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import {
@@ -40,6 +40,7 @@ import { dodijeliDoprinos, upisiObavijestDostignuca } from './dodjela.js';
 
 const KLASA_ZAKLJUCAVANJA_MODA = 872003;
 const KLASA_ZAKLJUCAVANJA_IGRACA = 872005;
+const KLASA_ZAKLJUCAVANJA_SNIMKE = 872006;
 /** Stabilan red: postojeći 4p/2p lock ID-jevi ostaju 1/2; Troboj = 3. */
 export const REDOSLIJED_MODOVA_TOP10 = ['cetiri_igraca', 'dva_igraca', 'tri_igraca'] as const;
 const RAZDOBLJA_TOP10 = ['dnevno', 'tjedno', 'mjesecno'] as const;
@@ -74,26 +75,51 @@ function kljucIgraca(igracId: string): number {
   return hash;
 }
 
-function jePrimatelj(igrac: { vrsta: string; upravljac: string; obrisanAt: Date | null } | undefined): boolean {
-  if (!igrac || igrac.obrisanAt) return false;
-  return igrac.upravljac === 'covjek' && (igrac.vrsta === 'registriran' || igrac.vrsta === 'admin');
-}
-
 async function zakljucajMod(tx: MisijeTx, mod: ModPartije): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_MODA}, ${kodModa(mod)})`);
 }
 
-async function zakljucajIgraca(tx: MisijeTx, igracId: string): Promise<void> {
+async function zakljucajIgraca(tx: MisijeTx, igracId: string): Promise<boolean> {
   await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_IGRACA}, ${kljucIgraca(igracId)})`);
+  const [aktivan] = await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(
+      and(
+        eq(igraci.id, igracId),
+        eq(igraci.upravljac, 'covjek'),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .for('update')
+    .limit(1);
+  return Boolean(aktivan);
+}
+
+/** Jedan globalni snimatelj sprječava cross-mode lock inversion bez zaključavanja svih igrača. */
+export async function zakljucajSnimkuTop10(tx: MisijeTx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_SNIMKE}, 1)`);
 }
 
 /**
  * Pod lockom moda upisuje prve dokaze iz konzistentne snimke. Ne dodjeljuje zvjezdice.
  */
 export async function zabiljeziTop10NakonPromjene(tx: MisijeTx, parametri: ParametriTop10Snimke): Promise<void> {
+  await zakljucajSnimkuTop10(tx);
   const pocetak = parametri.pocetakPracenja ?? new Date(konfiguracija.LJESTVICE_POCETAK);
   const obuhvati = obuhvatiRazdoblja(parametri.opazenoU, pocetak);
   const izvrsitelj = tx as unknown as IzvrsiteljPoretka;
+  const vrijednosti: Array<{
+    igracId: string;
+    vrstaRazdoblja: VrstaTop10;
+    kalendarskiPocetak: Date;
+    mod: ModPartije;
+    metrika: MetrikaLjestvice;
+    mjesto: number;
+    opazenoU: Date;
+    izvor: 'partija' | 'brisanje';
+    izvorPartijaId: string | null;
+  }> = [];
 
   for (const mod of REDOSLIJED_MODOVA_TOP10) {
     if (!parametri.modovi.includes(mod)) continue;
@@ -115,18 +141,7 @@ export async function zabiljeziTop10NakonPromjene(tx: MisijeTx, parametri: Param
         }
       }
 
-      if (najbolje.size === 0) continue;
-      const idovi = [...najbolje.keys()];
-      const ljudi = await tx.select({
-        id: igraci.id,
-        vrsta: igraci.vrsta,
-        upravljac: igraci.upravljac,
-        obrisanAt: igraci.obrisanAt,
-      }).from(igraci).where(inArray(igraci.id, idovi));
-      const poIgracu = new Map(ljudi.map((igrac) => [igrac.id, igrac]));
-      const vrijednosti = [];
       for (const [igracId, ulaz] of najbolje) {
-        if (!jePrimatelj(poIgracu.get(igracId))) continue;
         vrijednosti.push({
           igracId,
           vrstaRazdoblja: vrsta,
@@ -139,35 +154,58 @@ export async function zabiljeziTop10NakonPromjene(tx: MisijeTx, parametri: Param
           izvorPartijaId: parametri.partijaId,
         });
       }
-      if (vrijednosti.length === 0) continue;
-      await tx.insert(dokaziTop10Ulazaka).values(vrijednosti).onConflictDoNothing({
-        target: [
-          dokaziTop10Ulazaka.igracId,
-          dokaziTop10Ulazaka.vrstaRazdoblja,
-          dokaziTop10Ulazaka.kalendarskiPocetak,
-          dokaziTop10Ulazaka.mod,
-        ],
-      });
     }
   }
+
+  const idovi = [...new Set(vrijednosti.map((red) => red.igracId))].sort();
+  if (idovi.length === 0) return;
+  const aktivni = await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(and(
+      inArray(igraci.id, idovi),
+      eq(igraci.upravljac, 'covjek'),
+      inArray(igraci.vrsta, ['registriran', 'admin']),
+      isNull(igraci.obrisanAt),
+    ))
+    .orderBy(igraci.id)
+    .for('update');
+  const aktivniIds = new Set(aktivni.map((red) => red.id));
+  const prihvatljivi = vrijednosti.filter((red) => aktivniIds.has(red.igracId));
+  if (prihvatljivi.length === 0) return;
+  await tx.insert(dokaziTop10Ulazaka).values(prihvatljivi).onConflictDoNothing({
+    target: [
+      dokaziTop10Ulazaka.igracId,
+      dokaziTop10Ulazaka.vrstaRazdoblja,
+      dokaziTop10Ulazaka.kalendarskiPocetak,
+      dokaziTop10Ulazaka.mod,
+    ],
+  });
 }
 
-/** Igrač ima završenu javnu partiju u otvorenom mjesečnom prozoru (pokriva i dan i tjedan). */
+/** Igrač ima završenu javnu partiju u bilo kojem otvorenom Top 10 razdoblju. */
 export async function imaJavnuIgruUOtvorenomMjesecu(
   tx: MisijeTx,
   igracId: string,
   opazenoU: Date,
   pocetakPracenja = new Date(konfiguracija.LJESTVICE_POCETAK),
 ): Promise<boolean> {
-  const mjesec = obuhvatiRazdoblja(opazenoU, pocetakPracenja).mjesecno;
+  const razdoblja = obuhvatiRazdoblja(opazenoU, pocetakPracenja);
+  const otvorena = [
+    razdoblja.dnevno,
+    razdoblja.tjedno,
+    razdoblja.mjesecno,
+  ];
+  const od = new Date(Math.min(...otvorena.map((razdoblje) => razdoblje.od.getTime())));
+  const doUpita = new Date(Math.max(...otvorena.map((razdoblje) => razdoblje.doUpita.getTime())));
   const redci = await tx.execute(sql`
     select 1 as postoji
     from sudionici_partije s
     join partije p on p.id = s.partija_id
     where s.igrac_id = ${igracId}
       and p.status = 'zavrsena'
-      and p.kraj >= ${mjesec.od.toISOString()}::timestamptz
-      and p.kraj < ${mjesec.doUpita.toISOString()}::timestamptz
+      and p.kraj >= ${od.toISOString()}::timestamptz
+      and p.kraj < ${doUpita.toISOString()}::timestamptz
       and not exists (
         select 1 from obracuni_partija o
         where o.partija_id = p.id and o.vrsta = 'privatna_gamifikacija'
@@ -182,7 +220,7 @@ async function obradiIgraca(
   partijaId: string | null,
 ): Promise<ObavijestOtkljucanogDostignuca[]> {
   return baza.transaction(async (tx) => {
-    await zakljucajIgraca(tx, igracId);
+    if (!(await zakljucajIgraca(tx, igracId))) return [];
     const uvjeti: SQL[] = [
       eq(dokaziTop10Ulazaka.igracId, igracId),
       isNull(dokaziTop10Ulazaka.obradjenoU),
@@ -325,7 +363,9 @@ export async function preispitajParoveNaDvijeFronte(
     const opazenoU = new Date(red.opazenoU);
     try {
       const obavijesti = await baza.transaction(async (tx) => {
-        await zakljucajIgraca(tx, red.igracId);
+        if (!(await zakljucajIgraca(tx, red.igracId))) {
+          return [] as ObavijestOtkljucanogDostignuca[];
+        }
         // Double-check under lock.
         const [vec] = await tx.select({ igracId: dokaziDostignucaNaDvijeFronte.igracId })
           .from(dokaziDostignucaNaDvijeFronte)

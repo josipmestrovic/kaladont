@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { baza } from '../baza/klijent.js';
 import { jeDopustenOrigin, type Okruzenje } from '../sigurnost/origin.js';
 import {
-  dohvatiSveSesijskeTokene,
   odrediJednuAktivnuSesiju,
   razrijesiSveSesijeZahtjeva,
 } from './autentikacija.js';
@@ -47,6 +46,11 @@ import {
 import type { OpcijeAuthRateLimita } from './rute.js';
 import { posaljiPotvrduRegistracijeNaCekanju } from './registracija-potvrda-emaila.js';
 import { objaviOpozivSesije } from './sesija-opozivi.js';
+import {
+  dohvatiAktivnuRegistracijuPoId,
+  obnoviTokenAktivneRegistracijePreglednika,
+  ponistiNeuspjeliPocetakRegistracije,
+} from './registracije-na-cekanju.js';
 
 const ShemaPocetka = z.object({
   namjera: z.enum(['prijava', 'registracija', 'povezivanje']),
@@ -98,10 +102,14 @@ function preusmjeriNaPovrat(
   odgovor: FastifyReply,
   povratniPut: string,
   greska = false,
+  slanjeEmailaNepotvrdeno = false,
 ): FastifyReply {
   const put = new URL('/autentikacija/google', 'https://kaladont.local');
   put.searchParams.set('nastavak', povratniPut);
   if (greska) put.searchParams.set('greska', 'google-auth');
+  if (slanjeEmailaNepotvrdeno) {
+    put.searchParams.set('slanje', 'nepotvrdeno');
+  }
   odgovor.header('Cache-Control', 'no-store');
   odgovor.header('Referrer-Policy', 'no-referrer');
   return odgovor.redirect(`${put.pathname}${put.search}`, 303);
@@ -209,15 +217,37 @@ export async function registrirajGoogleRute(
       const preglednikToken = osigurajPreglednikToken(zahtjev);
       const inicijalnaVrsta = gostStart ? 'gost' as const : 'registriran' as const;
       await opcije.kontrolneTocke?.prijeStvaranjaOAutha?.();
-      let oauth: Awaited<ReturnType<typeof stvoriOAuthTransakciju>>;
+      let klijent: Awaited<ReturnType<NonNullable<typeof opcije.dohvatiOidcKlijent>>>;
       try {
-        oauth = await stvoriOAuthTransakciju({
+        klijent = await opcije.dohvatiOidcKlijent();
+      } catch (greska) {
+        zahtjev.log.error(
+          { kod: greska instanceof GoogleOidcGreska ? greska.kod : 'GOOGLE_NEPOZNATO' },
+          'Google OIDC discovery nije uspio',
+        );
+        return odgovor.code(503).send({
+          ok: false,
+          kod: 'GOOGLE_NEDOSTUPAN',
+          greska: 'Google prijava trenutačno nije dostupna.',
+        });
+      }
+      let preusmjeriNa: URL | undefined;
+      try {
+        await stvoriOAuthTransakciju({
           preglednikToken,
           namjera,
           inicijalnaSesijaVrsta: inicijalnaVrsta,
           inicijalnaSesijaId: identitet.sesija.id,
           inicijalniIgracId: identitet.igrac.id,
           povratniPut: parsed.data.povratniPut,
+          prijeOpoziva: async (nacrt) => {
+            preusmjeriNa = await klijent.izgradiAutorizacijskiUrl({
+              stateToken: nacrt.stateToken,
+              nonce: nacrt.nonce,
+              pkceVerifier: nacrt.pkceVerifier,
+              namjera,
+            });
+          },
         });
       } catch (greska) {
         if (greska instanceof OAuthInicijalnaSesijaNevaljanaError) {
@@ -227,33 +257,27 @@ export async function registrirajGoogleRute(
             greska: greska.message,
           });
         }
+        if (greska instanceof GoogleOidcGreska) {
+          zahtjev.log.error(
+            { kod: greska.kod },
+            'Google OIDC autorizacijski URL nije uspio',
+          );
+          return odgovor.code(503).send({
+            ok: false,
+            kod: 'GOOGLE_NEDOSTUPAN',
+            greska: 'Google prijava trenutačno nije dostupna.',
+          });
+        }
         throw greska;
+      }
+      if (!preusmjeriNa) {
+        throw new Error('Google OIDC nije izradio autorizacijski URL.');
       }
       obrisiHandoffKolacic(odgovor);
       obrisiPendingKolacic(odgovor);
-
-      try {
-        const klijent = await opcije.dohvatiOidcKlijent();
-        const preusmjeriNa = await klijent.izgradiAutorizacijskiUrl({
-          stateToken: oauth.stateToken,
-          nonce: oauth.red.nonce,
-          pkceVerifier: oauth.red.pkceVerifier,
-          namjera,
-        });
-        postaviPreglednikKolacic(odgovor, preglednikToken);
-        odgovor.header('Cache-Control', 'no-store');
-        return { ok: true, preusmjeriNa: preusmjeriNa.toString() };
-      } catch (greska) {
-        zahtjev.log.error(
-          { kod: greska instanceof GoogleOidcGreska ? greska.kod : 'GOOGLE_NEPOZNATO' },
-          'Google OIDC start nije uspio',
-        );
-        return odgovor.code(503).send({
-          ok: false,
-          kod: 'GOOGLE_NEDOSTUPAN',
-          greska: 'Google prijava trenutačno nije dostupna.',
-        });
-      }
+      postaviPreglednikKolacic(odgovor, preglednikToken);
+      odgovor.header('Cache-Control', 'no-store');
+      return { ok: true, preusmjeriNa: preusmjeriNa.toString() };
     },
   );
 
@@ -323,28 +347,77 @@ export async function registrirajGoogleRute(
         preglednikToken,
         handoffToken: ishod.handoffToken,
         tip: ishod.tip,
-        pendingToken: ishod.pendingToken,
+        pendingId: ishod.pendingId,
       }))) {
         return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
       }
+      let slanjeEmailaNepotvrdeno = false;
       if (ishod.emailZaPotvrdu && ishod.potvrdaEmailToken) {
-        await posaljiPotvrduRegistracijeNaCekanju(
+        const slanje = await posaljiPotvrduRegistracijeNaCekanju(
           app,
           ishod.emailZaPotvrdu,
           ishod.potvrdaEmailToken,
         );
+        if (slanje === 'odbijeno') {
+          if (ishod.pendingId) {
+            const pending = await dohvatiAktivnuRegistracijuPoId(
+              ishod.pendingId,
+              preglednikToken,
+            );
+            if (pending) {
+              const ponisteno = await ponistiNeuspjeliPocetakRegistracije(
+                pending,
+              );
+              if (!ponisteno) {
+                return preusmjeriNaPovrat(
+                  odgovor,
+                  oauth.povratniPut,
+                  true,
+                );
+              }
+            }
+          }
+          const neuspjeh = await stvoriFailureHandoff(oauth, preglednikToken);
+          if (neuspjeh) {
+            postaviHandoffKolacic(odgovor, neuspjeh.token);
+            obrisiPendingKolacic(odgovor);
+          }
+          return preusmjeriNaPovrat(
+            odgovor,
+            neuspjeh?.povratniPut ?? oauth.povratniPut,
+            true,
+          );
+        }
+        if (slanje === 'nepotvrdeno') {
+          slanjeEmailaNepotvrdeno = true;
+          zahtjev.log.warn(
+            { registracijaId: ishod.pendingId },
+            'Ishod slanja Google pending potvrde nije potvrđen',
+          );
+        }
       }
       if (!(await jeAktivanGoogleCallback({
         preglednikToken,
         handoffToken: ishod.handoffToken,
         tip: ishod.tip,
-        pendingToken: ishod.pendingToken,
+        pendingId: ishod.pendingId,
       }))) {
         return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
       }
+      let svjeziPendingToken: string | null = null;
+      if (ishod.pendingId) {
+        const obnovljen = await obnoviTokenAktivneRegistracijePreglednika(
+          preglednikToken,
+          ishod.pendingId,
+        );
+        if (!obnovljen || obnovljen.red.id !== ishod.pendingId) {
+          return preusmjeriNaPovrat(odgovor, oauth.povratniPut, true);
+        }
+        svjeziPendingToken = obnovljen.token;
+      }
       postaviHandoffKolacic(odgovor, ishod.handoffToken);
-      if (ishod.pendingToken) {
-        postaviPendingKolacic(odgovor, ishod.pendingToken);
+      if (svjeziPendingToken) {
+        postaviPendingKolacic(odgovor, svjeziPendingToken);
       } else {
         obrisiPendingKolacic(odgovor);
       }
@@ -352,6 +425,7 @@ export async function registrirajGoogleRute(
         odgovor,
         oauth.povratniPut,
         ishod.tip === 'istekao_ili_neuspjesan',
+        slanjeEmailaNepotvrdeno,
       );
     },
   );
@@ -375,12 +449,13 @@ export async function registrirajGoogleRute(
         return odgovor.code(400).send({ ok: false, greska: 'Handoff više nije valjan.' });
       }
 
+      const aktivneSesije = await razrijesiSveSesijeZahtjeva(zahtjev);
       let rezultat: Awaited<ReturnType<typeof dovrsiGoogleHandoff>>;
       try {
         rezultat = await dovrsiGoogleHandoff({
           handoffToken,
           preglednikToken,
-          trenutniSesijskiTokeni: dohvatiSveSesijskeTokene(zahtjev),
+          trenutniSesijskiTokeni: aktivneSesije.map(({ token }) => token),
           lozinka: parsed.data.lozinka,
         });
       } catch (greska) {

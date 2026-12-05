@@ -1,60 +1,42 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '$lib/api.js';
-  import { goto } from '$app/navigation';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
+  import type { MogucnostiRacuna } from '$lib/postavke-racuna.js';
+  import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import AudioKontrola from './AudioKontrola.svelte';
+  import PostavkeRacuna from './PostavkeRacuna.svelte';
   import KontrolePristupacnosti from './KontrolePristupacnosti.svelte';
   import PrekidacTeme from './PrekidacTeme.svelte';
-  import UnosLozinke from './UnosLozinke.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   interface Profil {
+    vrsta: 'gost' | 'registriran' | 'admin';
     email: string | null;
+    emailNaCekanju: string | null;
+    emailPotvrdjen: boolean;
+    autentikacija: MogucnostiRacuna;
   }
 
-  let profil = $state<Profil | null>(null);
-  let greska = $state<string | null>(null);
-  let noviEmail = $state('');
-  let lozinkaZaEmail = $state('');
-  let porukaEmail = $state<string | null>(null);
-  let trenutnaLozinka = $state('');
-  let novaLozinka = $state('');
-  let porukaLozinka = $state<string | null>(null);
-  const registriran = jeRegistriranKorisnik();
+  const profil = $derived(
+    stanjeProfila.potpun
+      ? stanjeProfila.profil as Profil | null
+      : null,
+  );
+  const greska = $derived(
+    stanjeProfila.status === 'greska'
+      ? 'Neuspjelo dohvaćanje profilnih podataka.'
+      : null,
+  );
+  const registriran = $derived(
+    profil ? profil.vrsta !== 'gost' : jeRegistriranKorisnik(),
+  );
 
-  onMount(async () => {
-    try {
-      profil = await api<Profil>('/profil');
-    } catch (e) {
-      greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
-    }
+  onMount(() => {
+    void osigurajProfil();
   });
 
-  async function promijeniEmail(event: SubmitEvent) {
-    event.preventDefault();
-    porukaEmail = null;
-    try {
-      await api('/profil/email', { method: 'PUT', body: JSON.stringify({ noviEmail, lozinka: lozinkaZaEmail }) });
-      void goto('/potvrdi-email');
-      noviEmail = '';
-      lozinkaZaEmail = '';
-    } catch (e) {
-      porukaEmail = e instanceof Error ? e.message : 'Neuspjela promjena emaila.';
-    }
-  }
-
-  async function promijeniLozinku(event: SubmitEvent) {
-    event.preventDefault();
-    porukaLozinka = null;
-    try {
-      await api('/profil/lozinka', { method: 'PUT', body: JSON.stringify({ trenutnaLozinka, novaLozinka }) });
-      porukaLozinka = 'Lozinka uspješno promijenjena.';
-      trenutnaLozinka = '';
-      novaLozinka = '';
-    } catch (e) {
-      porukaLozinka = e instanceof Error ? e.message : 'Neuspjela promjena lozinke.';
-    }
+  async function osvjeziProfil() {
+    await osigurajProfil({ forsaj: true });
   }
 </script>
 
@@ -114,28 +96,11 @@
       </section>
     </div>
 
-    <div class="red-postavki">
-      <section class="sekcija">
-        <h3>Promjena email adrese</h3>
-        <p class="podtekst">Trenutni email: <strong>{profil.email}</strong></p>
-        <form onsubmit={promijeniEmail} class="forma">
-          <label class="labela">Novi email<input type="email" bind:value={noviEmail} required placeholder="novi@email.com" /></label>
-          <UnosLozinke bind:vrijednost={lozinkaZaEmail} oznaka="Lozinka (za potvrdu)" placeholder="Lozinka" />
-          <button type="submit" class="spremnik-gumb">Promijeni email</button>
-        </form>
-        {#if porukaEmail}<p class="obavijest">{porukaEmail}</p>{/if}
-      </section>
-
-      <section class="sekcija">
-        <h3>Promjena lozinke</h3>
-        <form onsubmit={promijeniLozinku} class="forma">
-          <UnosLozinke bind:vrijednost={trenutnaLozinka} oznaka="Trenutna lozinka" placeholder="Trenutna lozinka" />
-          <UnosLozinke bind:vrijednost={novaLozinka} oznaka="Nova lozinka (min. 8 znakova)" placeholder="Nova lozinka" najmanjaDuljina={8} />
-          <button type="submit" class="spremnik-gumb">Promijeni lozinku</button>
-        </form>
-        {#if porukaLozinka}<p class="obavijest">{porukaLozinka}</p>{/if}
-      </section>
-    </div>
+    <PostavkeRacuna
+      {profil}
+      povratniPut="/profil?tab=postavke#pregled"
+      onOsvjeziProfil={osvjeziProfil}
+    />
   {:else}
     <section class="sekcija">
       <h3>Pristupačnost</h3>
@@ -154,10 +119,7 @@
   .gost-napomena { border-color: var(--boja-zlato-obrub); background: var(--boja-zlato-pozadina); }
   .gost-napomena p, .podtekst { margin: 0; color: var(--boja-tekst-sekundarni); }
   .cta-gumb, .spremnik-gumb { align-self: flex-start; padding: 10px 20px; border: 0; border-radius: var(--radijus-kontrola); background: var(--boja-cta-pozadina); color: var(--boja-cta-tekst); font: inherit; font-size: var(--tekst-sitni); font-weight: 700; text-decoration: none; cursor: pointer; }
-  .forma { display: flex; flex-direction: column; gap: 12px; }
-  .labela { display: flex; flex-direction: column; gap: 6px; font-size: var(--tekst-sitni); font-weight: 600; }
-  input { width: 100%; padding: 10px 14px; border: 2px solid var(--boja-obrub); border-radius: var(--radijus-kartica); background: var(--boja-povrsina-3); color: var(--boja-tekst-osnovni); font-size: 16px; }
-  .obavijest, .greska { margin: 0; color: var(--boja-isticanje-tekst); font-weight: 700; }
+  .greska { margin: 0; color: var(--boja-isticanje-tekst); font-weight: 700; }
 
   @media (min-width: 1000px) {
     .postavke-prikaz { max-width: 920px; }

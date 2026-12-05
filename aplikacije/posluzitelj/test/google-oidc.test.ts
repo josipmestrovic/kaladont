@@ -141,6 +141,7 @@ describe('Google OIDC transport', () => {
     });
 
     const bezAuthTime = await izgradi();
+    expect(bezAuthTime.searchParams.get('max_age')).toBe('600');
     expect(JSON.parse(bezAuthTime.searchParams.get('claims') ?? '{}')).toEqual({
       id_token: { auth_time: { essential: true } },
     });

@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AvatarConfigV1, OdgovorNaslovnicaSazetka } from 'zajednicko';
-import { stvoriNaslovnicaResurs } from './naslovnica-resurs.js';
+import {
+  stvoriNaslovnicaResurs,
+  type NaslovnicaApiOdgovor,
+} from './naslovnica-resurs.js';
+
+const AUTH_TOKEN = 'gost.test';
+
+function authOdgovor(
+  tijelo: OdgovorNaslovnicaSazetka,
+  authToken = AUTH_TOKEN,
+): NaslovnicaApiOdgovor {
+  return { tijelo, authToken };
+}
 
 function bazaSazetka(igracId: string, nadimak = 'Gost'): OdgovorNaslovnicaSazetka {
   return {
@@ -43,16 +55,19 @@ describe('naslovnica-resurs', () => {
     const api = vi.fn(async () => {
       pozivi += 1;
       if (pozivi === 1) {
-        return await new Promise<OdgovorNaslovnicaSazetka>((resolve) => {
+        const tijelo = await new Promise<OdgovorNaslovnicaSazetka>((resolve) => {
           otkaziPrvi = resolve;
         });
+        return authOdgovor(tijelo);
       }
-      return bazaSazetka('id-2', 'Novi');
+      return authOdgovor(bazaSazetka('id-2', 'Novi'));
     });
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
 
     const prvi = resurs.osiguraj();
@@ -69,17 +84,26 @@ describe('naslovnica-resurs', () => {
   });
 
   it('nakon 401 prima odgovor s drugim igracId', async () => {
-    const oporavi401 = vi.fn(async () => {});
+    let trenutniToken = 'gost.stari';
+    const oporavi401 = vi.fn(async () => {
+      trenutniToken = 'gost.novi';
+      return trenutniToken;
+    });
     const api = vi
       .fn()
-      .mockResolvedValueOnce(bazaSazetka('stari'))
+      .mockResolvedValueOnce(authOdgovor(bazaSazetka('stari'), 'gost.stari'))
       .mockRejectedValueOnce(Object.assign(new Error('401'), { status: 401 }))
-      .mockResolvedValueOnce(bazaSazetka('gost-novi', 'Oporavljen'));
+      .mockResolvedValueOnce(authOdgovor(
+        bazaSazetka('gost-novi', 'Oporavljen'),
+        'gost.novi',
+      ));
     const resurs = stvoriNaslovnicaResurs({
       api,
       oporavi401,
       jeApiGreska401: (g) =>
         typeof g === 'object' && g !== null && 'status' in g && (g as { status: number }).status === 401,
+      dohvatiAuthTokenZa401: () => 'gost.stari',
+      dohvatiTrenutniAuthToken: () => trenutniToken,
     });
 
     await resurs.osiguraj();
@@ -87,8 +111,74 @@ describe('naslovnica-resurs', () => {
 
     await resurs.osiguraj({ forsaj: true });
     expect(oporavi401).toHaveBeenCalled();
+    expect(oporavi401).toHaveBeenCalledWith('gost.stari');
     expect(resurs.sazetak?.igracId).toBe('gost-novi');
     expect(resurs.status).toBe('spreman');
+  });
+
+  it('401 bez izvornog tokena ne pokreće auth oporavak', async () => {
+    const oporavi401 = vi.fn(async () => null);
+    const api = vi.fn(async () => {
+      throw Object.assign(new Error('401'), { status: 401 });
+    });
+    const resurs = stvoriNaslovnicaResurs({
+      api,
+      oporavi401,
+      jeApiGreska401: () => true,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
+    });
+
+    await resurs.osiguraj();
+    expect(oporavi401).not.toHaveBeenCalled();
+    expect(resurs.status).toBe('greska');
+  });
+
+  it('ne ponavlja 401 kada je drugi token preuzeo identitet', async () => {
+    const oporavi401 = vi.fn(async () => null);
+    const api = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('401'), { status: 401 }))
+      .mockResolvedValueOnce(authOdgovor(
+        bazaSazetka('drugi-racun', 'Drugi račun'),
+        'sesija.novi-racun',
+      ));
+    const resurs = stvoriNaslovnicaResurs({
+      api,
+      oporavi401,
+      jeApiGreska401: () => true,
+      dohvatiAuthTokenZa401: () => 'gost.stari',
+      dohvatiTrenutniAuthToken: () => 'sesija.novi-racun',
+    });
+
+    await resurs.osiguraj();
+    expect(oporavi401).toHaveBeenCalledWith('gost.stari');
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(resurs.sazetak).toBeNull();
+    expect(resurs.status).toBe('greska');
+  });
+
+  it('odbacuje uspješan odgovor ako se auth token promijeni tijekom zahtjeva', async () => {
+    let trenutniToken = 'gost.stari';
+    let otkazi!: (v: NaslovnicaApiOdgovor) => void;
+    const api = vi.fn(async () => await new Promise<NaslovnicaApiOdgovor>((resolve) => {
+      otkazi = resolve;
+    }));
+    const resurs = stvoriNaslovnicaResurs({
+      api,
+      oporavi401: async () => null,
+      jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => trenutniToken,
+    });
+
+    const dohvat = resurs.osiguraj();
+    trenutniToken = 'sesija.novi-racun';
+    otkazi(authOdgovor(bazaSazetka('stari', 'Stari profil'), 'gost.stari'));
+    await dohvat;
+
+    expect(resurs.sazetak).toBeNull();
+    expect(resurs.status).toBe('greska');
   });
 
   it('azurirajAvatar čuva lokalni config i odbacuje kasni HTTP odgovor', async () => {
@@ -96,15 +186,18 @@ describe('naslovnica-resurs', () => {
     let pozivi = 0;
     const api = vi.fn(async () => {
       pozivi += 1;
-      if (pozivi === 1) return bazaSazetka('id-1');
-      return await new Promise<OdgovorNaslovnicaSazetka>((resolve) => {
+      if (pozivi === 1) return authOdgovor(bazaSazetka('id-1'));
+      const tijelo = await new Promise<OdgovorNaslovnicaSazetka>((resolve) => {
         otkaziForsaj = resolve;
       });
+      return authOdgovor(tijelo);
     });
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
 
     await resurs.osiguraj();
@@ -125,11 +218,13 @@ describe('naslovnica-resurs', () => {
   });
 
   it('oznaciNovostiMisijaPregledane briše novosti iz cachea', async () => {
-    const api = vi.fn(async () => bazaSazetka('reg-1'));
+    const api = vi.fn(async () => authOdgovor(bazaSazetka('reg-1')));
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
     await resurs.osiguraj();
     expect(resurs.sazetak?.misije?.novosti.dnevne).toBe(true);
@@ -147,17 +242,21 @@ describe('naslovnica-resurs', () => {
     let otkazi!: (v: OdgovorNaslovnicaSazetka) => void;
     const api = vi
       .fn()
-      .mockResolvedValueOnce(bazaSazetka('reg-1'))
+      .mockResolvedValueOnce(authOdgovor(bazaSazetka('reg-1')))
       .mockImplementationOnce(
-        () =>
-          new Promise<OdgovorNaslovnicaSazetka>((resolve) => {
+        async () => {
+          const tijelo = await new Promise<OdgovorNaslovnicaSazetka>((resolve) => {
             otkazi = resolve;
-          }),
+          });
+          return authOdgovor(tijelo);
+        },
       );
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
     await resurs.osiguraj();
     const forsaj = resurs.osiguraj({ forsaj: true });
@@ -199,11 +298,13 @@ describe('naslovnica-resurs', () => {
         sljedeciCursor: null,
       },
     };
-    const api = vi.fn(async () => saObavijesti);
+    const api = vi.fn(async () => authOdgovor(saObavijesti));
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
     await resurs.osiguraj();
     resurs.ukloniObavijestiIzListe(['p1']);
@@ -220,12 +321,14 @@ describe('naslovnica-resurs', () => {
     };
     const api = vi
       .fn()
-      .mockResolvedValueOnce(sObavijestima)
-      .mockResolvedValueOnce(bezObavijesti);
+      .mockResolvedValueOnce(authOdgovor(sObavijestima))
+      .mockResolvedValueOnce(authOdgovor(bezObavijesti));
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
     await resurs.osiguraj();
     expect(resurs.obavijestiLista?.poruke).toEqual([]);
@@ -260,11 +363,16 @@ describe('naslovnica-resurs', () => {
       ...bazaSazetka('novi', 'Novi'),
       obavijesti: null,
     };
-    const api = vi.fn().mockResolvedValueOnce(stari).mockResolvedValueOnce(novi);
+    const api = vi
+      .fn()
+      .mockResolvedValueOnce(authOdgovor(stari))
+      .mockResolvedValueOnce(authOdgovor(novi));
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
     await resurs.osiguraj();
     expect(resurs.obavijestiLista?.poruke.map((p) => p.id)).toEqual(['tuda']);
@@ -276,12 +384,14 @@ describe('naslovnica-resurs', () => {
   it('invalidiraj podiže generaciju i forsaj dohvaća novi sažetak', async () => {
     const api = vi
       .fn()
-      .mockResolvedValueOnce(bazaSazetka('id-1', 'Stari'))
-      .mockResolvedValueOnce(bazaSazetka('id-2', 'Novi'));
+      .mockResolvedValueOnce(authOdgovor(bazaSazetka('id-1', 'Stari')))
+      .mockResolvedValueOnce(authOdgovor(bazaSazetka('id-2', 'Novi')));
     const resurs = stvoriNaslovnicaResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
     await resurs.osiguraj();
     resurs.invalidiraj();

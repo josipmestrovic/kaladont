@@ -31,3 +31,4 @@ export * from './uvjeti.js';
 export * from './bot-identiteti.js';
 export * from './izazovi.js';
 export * from './naslovnica.js';
+export * from './povratni-put.js';

@@ -543,7 +543,9 @@ export async function registrirajAdminRute(
         napomena: napomenaIzTijela(zahtjev.body),
       });
       if (!rezultat.ok) return odgovor.code(rezultat.status).send({ ok: false, greska: rezultat.greska });
-      if (rezultat.osvjeziLjestvicu) await dovrsiTop10NakonBrisanja();
+      if (rezultat.osvjeziLjestvicu && rezultat.top10OpazenoU) {
+        await dovrsiTop10NakonBrisanja();
+      }
       for (const stavka of rezultat.obavijesti) emitirajNovostiDostignuca(stavka.igracId, stavka.obavijesti);
       return { ok: true, ishod: rezultat.ishod };
     },

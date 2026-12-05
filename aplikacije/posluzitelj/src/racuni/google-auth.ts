@@ -54,7 +54,7 @@ type OAuthRed = typeof oauthTransakcije.$inferSelect;
 export interface RezultatGoogleCallbacka {
   tip: AuthIshodTip;
   handoffToken: string;
-  pendingToken?: string;
+  pendingId?: string;
   emailZaPotvrdu?: string;
   potvrdaEmailToken?: string;
 }
@@ -70,7 +70,7 @@ export interface UlazProvjereGoogleCallbacka {
   preglednikToken: string;
   handoffToken: string;
   tip: AuthIshodTip;
-  pendingToken?: string;
+  pendingId?: string;
 }
 
 export class GreskaGoogleHandoffa extends Error {
@@ -345,7 +345,7 @@ export async function obradiGoogleCallback(
       return {
         tip,
         handoffToken: handoff.token,
-        pendingToken: pending.token,
+        pendingId: pending.red.id,
         ...(pending.potvrdaEmailToken
           ? {
               emailZaPotvrdu: ulaz.claims.email,
@@ -418,7 +418,7 @@ export async function jeAktivanGoogleCallback(
       .limit(1);
     if (!handoff) return false;
 
-    if (!ulaz.pendingToken) {
+    if (!ulaz.pendingId) {
       return handoff.referencaVrsta !== 'registracija_na_cekanju';
     }
     if (handoff.referencaVrsta !== 'registracija_na_cekanju') return false;
@@ -428,10 +428,7 @@ export async function jeAktivanGoogleCallback(
       .from(registracijeNaCekanju)
       .where(
         and(
-          eq(
-            registracijeNaCekanju.tokenHash,
-            hashirajOpaqueToken(ulaz.pendingToken),
-          ),
+          eq(registracijeNaCekanju.id, ulaz.pendingId),
           eq(registracijeNaCekanju.preglednikHash, preglednikHash),
           eq(registracijeNaCekanju.status, 'aktivna'),
           gt(registracijeNaCekanju.istice, sada),
@@ -518,6 +515,11 @@ export async function dovrsiGoogleHandoff(
     if (!jeSvjezGoogleAuthTime(proof.authTimeAt)) {
       throw new GreskaGoogleHandoffa('POVEZIVANJE_NEVALJANO', 409);
     }
+    const postojeciIdentitet =
+      await pronadiPoIgracuIProvideru(
+        inicijalnaSesija.igracId,
+        'google',
+      );
     const [igrac] = await baza
       .select({
         id: igraci.id,
@@ -534,7 +536,9 @@ export async function dovrsiGoogleHandoff(
       lozinkaHash: igrac.lozinkaHash,
       resetLozinkeVerzija: igrac.resetLozinkeVerzija,
     };
-    if (igrac.lozinkaHash) {
+    const jeRecentReauthIstogProvidera =
+      postojeciIdentitet?.providerSubject === proof.providerSubject;
+    if (igrac.lozinkaHash && !jeRecentReauthIstogProvidera) {
       if (!ulaz.lozinka) {
         throw new GreskaGoogleHandoffa('LOZINKA_POTREBNA', 401);
       }

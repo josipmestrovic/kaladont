@@ -144,9 +144,13 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 
 ## 6. Registracija / Prijava (`/registracija` i `/prijava`)
 
-- Registracija: višekoračni tijek (1. Korak: nadimak; 2. Korak: email, lozinka, odabir avatara). Kod email polja diskretna napomena: „Na tvoju email adresu nećemo slati nikakve obavijesti, isključivo je koristimo kako bi ti omogućili pristup računu ako zaboraviš lozinku."
-- Prijava: jednostavna prijava u dva odvojena retka (Email i Lozinka) s velikim zelenim gumbom.
-- Nakon uspješne registracije korisnik dolazi na javnu stranicu `/zahvala` s čestitkom, nenametljivim konfetima i izborom sljedeće akcije: Dvoboj, Četveroboj, privatna soba, pravila, profil, postavke, ljestvice ili stranica **O igri** (`/o-igri`).
+- `/registracija` najprije čita javne auth capabilityje s poslužitelja. Kada je novi tok uključen, ekran nudi **„Nastavi s Googleom”** (ako je Google prijava dopuštena) ili Email + Lozinka. Novi korisnik najprije potvrđuje email; nadimak, potvrda 16+ i prihvat Uvjeta dolaze tek poslije uspješne potvrde na `/dovrsi-registraciju`.
+- `/potvrda-registracije?token=…` samo objašnjava korak. Otvaranje stranice ne mijenja račun; eksplicitni gumb potvrđuje token POST zahtjevom. Email mora koristiti isti preglednik koji je započeo postupak.
+- `/potvrdi-email` prikazuje samo poslužiteljski maskirani email, cooldown ponovnog slanja i mogućnost restartanja toka. Podržava i postojeće nepotvrđene legacy račune i Google adrese kojima treba dodatna email potvrda.
+- `/prijava` nudi Google gumb samo kada je capability uključen i zadržava postojeću email/lozinka prijavu. Google email konflikt nikad se ne tumači kao automatsko povezivanje računa.
+- `/autentikacija/google` je privremeni callback ekran. Handoff je jednokratni HttpOnly cookie bez bearera u URL-u; završava prijavu, vodi na finish, vodi na potvrdu emaila ili prikazuje kontroliranu grešku/konflikt. Povratni put mora biti na lokalnoj allowlisti.
+- Završetak email ili Google registracije primjenjuje novu sesiju kroz zajednički auth helper i vraća korisnika na naslovnicu. Avatar se ne bira tijekom registracije, a Google ime i fotografija ne koriste se.
+- Dok je feature flag isključen, UI zadržava rollback legacy registraciju, ali poslužitelj odbija `POST /api/racuni/registracija` čim je novi email onboarding uključen.
 
 ## 7. Profil (`/profil`) — vlastiti i javni
 

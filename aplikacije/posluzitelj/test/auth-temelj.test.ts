@@ -745,6 +745,7 @@ describe('auth temelj (DB)', () => {
     const resend = await pripremiPonovnoSlanjeEmailPotvrde({
       pendingToken: stvoreno.token,
       preglednikToken: preglednik,
+      ocekivanaRegistracijaId: stvoreno.red.id,
     });
     expect(resend.stanje).toBe('spremno');
     if (resend.stanje !== 'spremno') throw new Error('Google resend nije pripremljen.');

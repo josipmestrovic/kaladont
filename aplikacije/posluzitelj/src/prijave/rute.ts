@@ -43,6 +43,31 @@ function normalizirajRijec(ulaz: string): string {
   return ulaz.normalize('NFC').trim().toLowerCase();
 }
 
+async function zakljucajAktivneIgrace(
+  tx: Parameters<Parameters<typeof baza.transaction>[0]>[0],
+  igracIds: readonly string[],
+): Promise<Map<string, {
+  upravljac: 'covjek' | 'bot';
+  obrisanAt: Date | null;
+}>> {
+  const ids = [...new Set(igracIds)].sort();
+  if (ids.length === 0) return new Map();
+  const redovi = await tx
+    .select({
+      id: igraci.id,
+      upravljac: igraci.upravljac,
+      obrisanAt: igraci.obrisanAt,
+    })
+    .from(igraci)
+    .where(inArray(igraci.id, ids))
+    .orderBy(igraci.id)
+    .for('update');
+  return new Map(redovi.map((red) => [
+    red.id,
+    { upravljac: red.upravljac, obrisanAt: red.obrisanAt },
+  ]));
+}
+
 export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void> {
   app.post('/prijave', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev, odgovor) => {
     const rezultat = ShemaPrijave.safeParse(zahtjev.body);
@@ -54,6 +79,15 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
 
     try {
       await baza.transaction(async (tx) => {
+        const aktivni = await zakljucajAktivneIgrace(tx, [igrac.id]);
+        const redIgraca = aktivni.get(igrac.id);
+        if (
+          !redIgraca
+          || redIgraca.obrisanAt
+          || redIgraca.upravljac !== 'covjek'
+        ) {
+          throw new GreskaPrijave(403, 'Račun više nije dostupan za prijavu riječi.');
+        }
         const [partija] = await tx
           .select({ id: partije.id })
           .from(partije)
@@ -171,6 +205,22 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
 
     try {
       await baza.transaction(async (tx) => {
+        const aktivni = await zakljucajAktivneIgrace(
+          tx,
+          [prijavitelj.id, rezultat.data.prijavljeniIgracId],
+        );
+        const redPrijavitelja = aktivni.get(prijavitelj.id);
+        if (
+          !redPrijavitelja
+          || redPrijavitelja.obrisanAt
+          || redPrijavitelja.upravljac !== 'covjek'
+        ) {
+          throw new GreskaPrijave(403, 'Račun više nije dostupan za prijavu igrača.');
+        }
+        const redPrijavljenog = aktivni.get(rezultat.data.prijavljeniIgracId);
+        if (!redPrijavljenog || redPrijavljenog.obrisanAt) {
+          throw new GreskaPrijave(404, 'Prijavljeni igrač nije dostupan.');
+        }
         const [partija] = await tx
           .select({ id: partije.id })
           .from(partije)

@@ -9,8 +9,11 @@ import type {
   OdgovorNaslovnicaSazetka,
   SanducicPorukaDetalj,
 } from 'zajednicko';
-import { api, ApiGreska } from '$lib/api.js';
-import { osvjeziGostSesijuNakon401 } from '$lib/identitet.js';
+import { apiSAuthTokenom, ApiGreska } from '$lib/api.js';
+import {
+  dohvatiAuthToken,
+  osvjeziGostSesijuNakon401,
+} from '$lib/identitet.js';
 import {
   stvoriNaslovnicaResurs,
   type NaslovnicaResurs,
@@ -49,6 +52,7 @@ let resurs: NaslovnicaResurs | null = null;
 function uProfilSnapshot(sazetak: OdgovorNaslovnicaSazetka): ProfilSnapshot {
   const p = sazetak.profil;
   return {
+    igracId: sazetak.igracId,
     nadimak: p.nadimak,
     avatarId: p.avatarId,
     rang: p.rang,
@@ -73,13 +77,21 @@ function osigurajResurs(): NaslovnicaResurs | null {
   if (!browser) return null;
   if (!resurs) {
     resurs = stvoriNaslovnicaResurs({
-      api,
-      oporavi401: async () => {
-        await osvjeziGostSesijuNakon401({ emitirajIdentitet: false });
-      },
+      api: apiSAuthTokenom,
+      oporavi401: (ocekivaniToken) =>
+        osvjeziGostSesijuNakon401({
+          ocekivaniToken,
+        }),
       jeApiGreska401: (greska) => greska instanceof ApiGreska && greska.status === 401,
-      naPrimjenu: (odgovor) => {
-        postaviProfilIzSazetka(uProfilSnapshot(odgovor));
+      dohvatiAuthTokenZa401: (greska) =>
+        greska instanceof ApiGreska ? greska.dohvatiAuthTokenZaZahtjev() : null,
+      dohvatiTrenutniAuthToken: dohvatiAuthToken,
+      naPrimjenu: (odgovor, authToken, revizijaDohvata) => {
+        postaviProfilIzSazetka(
+          uProfilSnapshot(odgovor),
+          authToken,
+          revizijaDohvata,
+        );
         if (odgovor.obavijesti) {
           primijeniSazetakSanducicaIzNaslovnice({
             brojNeprocitanih: odgovor.obavijesti.brojNeprocitanih,

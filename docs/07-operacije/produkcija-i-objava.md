@@ -100,6 +100,7 @@ Identitet releasea, statusi, staging closed test checklist i evidencija opisani 
 Nije svaka objava izdanje ([ADR-018](../03-arhitektura/odluke/018-calver-izdanja-i-tiha-azuriranja.md)). CalVer oznaku `vYYYY.MM.DD`, GitHub Release i unos u Novostima dobiva samo objava koja donosi novi datirani zapis u `aplikacije/web/src/lib/izdanja.json`. Sve ostalo su tiha ažuriranja, koja prolaze isti put bez oznake i bez unosa u Novostima.
 
 - Postoji jedan stvarni operater. Nema obveznog drugog reviewera ni dodatnog GitHub Environment approval koraka; ručno pokretanje produkcijskog workflowa kontrolna je točka.
+- Google i email onboarding imaju zasebne feature flagove i odvojeni rollback. OAuth client konfiguraciju, redirect URI, migracijski preflight i staging QA vodi [auth Google rollout runbook](auth-google-rollout.md). `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA=false` smije zaustaviti nove Google registracije bez zaključavanja postojećih Google-only prijava.
 - Redovni deploy može prekinuti aktivne partije i ne blokira se automatski. Radi se u doba slabog prometa. Očekivani prekid dulji od 5 minuta najavljuje se najmanje 24 sata unaprijed na forumu i bannerom objavljenim prethodnom objavom.
 - Migracije se izvode prije zamjene kontejnera; moraju biti kompatibilne unatrag (stara verzija radi nad novom shemom barem jedan ciklus).
 - Prije svake produkcijske migracije mora uspjeti svježi šifrirani off-server backup.

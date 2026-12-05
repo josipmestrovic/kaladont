@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   ID_DOSTIGNUCA_COVJEK_NA_MISIJI,
   ID_DOSTIGNUCA_PRIVATNIK,
@@ -27,6 +27,7 @@ import {
   dokaziDostignucaTjedniPaket,
   dokaziDostignucaTop10,
   dokaziDostignucaTrecaSreca,
+  igraci,
   napredakDostignucaIgraca,
   obavijestiIgraca,
 } from '../baza/shema.js';
@@ -239,6 +240,19 @@ async function uvecajBrojac(tx: MisijeTx, igracId: string, brojac: ServisniBroja
  * Ponovljeni dokaz je no-op (ON CONFLICT DO NOTHING).
  */
 export async function dodijeliDoprinos(tx: MisijeTx, parametri: ParametriDodjele): Promise<IshodDodjele> {
+  const [aktivan] = await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(
+      and(
+        eq(igraci.id, parametri.igracId),
+        eq(igraci.upravljac, 'covjek'),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .for('update')
+    .limit(1);
+  if (!aktivan) return prazanIshod();
   // Deaktivirana dostignuća: ne umeći nove dokaze ni popupove (povijesni zapisi ostaju).
   if (!jeDostignuceOstvarivo(parametri.dostignuceId)) return prazanIshod();
 

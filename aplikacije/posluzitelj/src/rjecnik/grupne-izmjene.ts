@@ -551,15 +551,15 @@ async function deaktivirajPopis(
   return { deaktivirane: sortirane, prvaIzmjenaId: prva?.id ?? null };
 }
 
-async function kvalificiraniPrijavitelji(tx: MisijeTx, ids: readonly string[]): Promise<string[]> {
-  const jedinstveni = [...new Set(ids)];
+async function zakljucajKvalificiranePrijavitelje(tx: MisijeTx, ids: readonly string[]): Promise<string[]> {
+  const jedinstveni = [...new Set(ids)].sort();
   if (jedinstveni.length === 0) return [];
   const redovi = await tx.select({
     id: igraci.id,
     vrsta: igraci.vrsta,
     upravljac: igraci.upravljac,
     obrisanAt: igraci.obrisanAt,
-  }).from(igraci).where(inArray(igraci.id, jedinstveni));
+  }).from(igraci).where(inArray(igraci.id, jedinstveni)).orderBy(igraci.id).for('update');
   return redovi
     .filter((red) => red.obrisanAt == null && red.upravljac === 'covjek' && (red.vrsta === 'registriran' || red.vrsta === 'admin'))
     .map((red) => red.id);
@@ -621,7 +621,11 @@ export async function potvrdiGrupnoUklanjanje(ulaz: {
     let izvornaRijec = ulaz.rijec ? normalizirajRijecRjecnika(ulaz.rijec) : '';
     let izvornaPrijava: typeof prijave.$inferSelect | null = null;
     if (ulaz.prijavaId != null) {
-      const [prijava] = await tx.select().from(prijave).where(eq(prijave.id, ulaz.prijavaId)).for('update').limit(1);
+      const [prijava] = await tx
+        .select()
+        .from(prijave)
+        .where(eq(prijave.id, ulaz.prijavaId))
+        .limit(1);
       if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
       if (prijava.tip !== 'za_brisanje') {
         return { ok: false as const, status: 400 as const, greska: 'Ova prijava nije za brisanje riječi.' };
@@ -669,6 +673,76 @@ export async function potvrdiGrupnoUklanjanje(ulaz: {
       };
     }
 
+    const pogođeneZaZakljucavanje = sortirajJedinstvene(
+      pregled.oblici.map((oblik) => oblik.rijec),
+    );
+    const uvjetRijeciZaZakljucavanje = pogođeneZaZakljucavanje.length === 1
+      ? sql`normalize(lower(btrim(${prijave.rijec})), NFC) = ${pogođeneZaZakljucavanje[0]}`
+      : sql`normalize(lower(btrim(${prijave.rijec})), NFC) = any(array[${sql.join(
+        pogođeneZaZakljucavanje.map((rijec) => sql`${rijec}`),
+        sql`, `,
+      )}]::text[])`;
+    const prijavePrijeZakljucavanja = await tx
+      .select({ id: prijave.id, igracId: prijave.igracId })
+      .from(prijave)
+      .where(and(
+        eq(prijave.tip, 'za_brisanje'),
+        isNull(prijave.potvrdenaAkcija),
+        or(
+          inArray(prijave.status, ['nova', 'pregledana']),
+          izvornaPrijava ? eq(prijave.id, izvornaPrijava.id) : sql`false`,
+        ),
+        uvjetRijeciZaZakljucavanje,
+      ));
+    await zakljucajKvalificiranePrijavitelje(
+      tx,
+      [
+        ...prijavePrijeZakljucavanja.map((red) => red.igracId),
+        ...(izvornaPrijava ? [izvornaPrijava.igracId] : []),
+      ],
+    );
+    if (izvornaPrijava) {
+      const [zakljucanaPrijava] = await tx
+        .select()
+        .from(prijave)
+        .where(eq(prijave.id, izvornaPrijava.id))
+        .for('update')
+        .limit(1);
+      if (!zakljucanaPrijava) {
+        return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
+      }
+      if (zakljucanaPrijava.potvrdenaAkcija || zakljucanaPrijava.status === 'rijesena') {
+        const operacijaId = randomUUID();
+        const noOp: IshodGrupnogUklanjanja = {
+          smjer: 'ukloni',
+          izvornaRijec: normalizirajRijecRjecnika(zakljucanaPrijava.rijec),
+          operacijaId,
+          deaktivirane: [],
+          brojPromjena: 0,
+          nemaPromjene: true,
+          prijavaIds: [zakljucanaPrijava.id],
+        };
+        await tx.insert(operacijeRjecnika).values({
+          id: operacijaId,
+          kljuc,
+          smjer: 'ukloni',
+          otisak: ulaz.otisak,
+          otisakZahtjeva,
+          adminId: ulaz.adminId,
+          izvornaRijec: noOp.izvornaRijec,
+          prijavaId: zakljucanaPrijava.id,
+          ishod: noOp,
+        });
+        return {
+          ok: true as const,
+          ishod: noOp,
+          obavijesti: [] as ObavijestiGrupnePotvrde[],
+          izCachea: false as const,
+        };
+      }
+      izvornaPrijava = zakljucanaPrijava;
+    }
+
     const operacijaId = randomUUID();
     const razlog =
       ulaz.razlog?.trim() ||
@@ -696,7 +770,10 @@ export async function potvrdiGrupnoUklanjanje(ulaz: {
           pogođene.map((r) => sql`${r}`),
           sql`, `,
         )}]::text[])`;
-      const otvorene = await tx
+      const kandidatiIds = prijavePrijeZakljucavanja.map((red) => red.id);
+      const otvorene = kandidatiIds.length === 0
+        ? []
+        : await tx
         .select({
           id: prijave.id,
           igracId: prijave.igracId,
@@ -704,6 +781,7 @@ export async function potvrdiGrupnoUklanjanje(ulaz: {
         })
         .from(prijave)
         .where(and(
+          inArray(prijave.id, kandidatiIds),
           eq(prijave.tip, 'za_brisanje'),
           isNull(prijave.potvrdenaAkcija),
           or(inArray(prijave.status, ['nova', 'pregledana']), izvornaPrijava ? eq(prijave.id, izvornaPrijava.id) : sql`false`),
@@ -711,11 +789,7 @@ export async function potvrdiGrupnoUklanjanje(ulaz: {
         ))
         .for('update');
 
-      const zaRijesiti = otvorene.length > 0
-        ? otvorene
-        : izvornaPrijava
-          ? [{ id: izvornaPrijava.id, igracId: izvornaPrijava.igracId, rijec: izvornaPrijava.rijec }]
-          : [];
+      const zaRijesiti = otvorene;
 
       if (zaRijesiti.length > 0) {
         prijavaIds = zaRijesiti.map((p) => p.id).sort((a, b) => a - b);
@@ -766,7 +840,7 @@ export async function potvrdiGrupnoUklanjanje(ulaz: {
     }
 
     if (prijaviteljiZaNagradu.length > 0) {
-      const kvalificirani = new Set(await kvalificiraniPrijavitelji(
+      const kvalificirani = new Set(await zakljucajKvalificiranePrijavitelje(
         tx,
         prijaviteljiZaNagradu.map((p) => p.igracId),
       ));
@@ -1047,7 +1121,11 @@ export async function potvrdiGrupnoDodavanje(
     let izvornaRijec = normalizirajRijecRjecnika(ulaz.izvornaRijec);
     let izvornaPrijava: typeof prijave.$inferSelect | null = null;
     if (ulaz.prijavaId != null) {
-      const [prijava] = await tx.select().from(prijave).where(eq(prijave.id, ulaz.prijavaId)).for('update').limit(1);
+      const [prijava] = await tx
+        .select()
+        .from(prijave)
+        .where(eq(prijave.id, ulaz.prijavaId))
+        .limit(1);
       if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
       if (prijava.tip !== 'za_dodavanje') {
         return { ok: false as const, status: 400 as const, greska: 'Ova prijava nije za dodavanje riječi.' };
@@ -1113,6 +1191,76 @@ export async function potvrdiGrupnoDodavanje(
       (izvornaPrijava ? 'Prijava igrača — grupno dodavanje' : 'Ručno grupno dodavanje');
 
     const obliciUlaza = sviObliciDodavanja({ ...ulaz, izvornaRijec });
+    const rijeciZaZakljucavanje = sortirajJedinstvene(obliciUlaza.map((oblik) => oblik.rijec));
+    const uvjetRijeciZaZakljucavanje = rijeciZaZakljucavanje.length === 1
+      ? sql`normalize(lower(btrim(${prijave.rijec})), NFC) = ${rijeciZaZakljucavanje[0]}`
+      : sql`normalize(lower(btrim(${prijave.rijec})), NFC) = any(array[${sql.join(
+        rijeciZaZakljucavanje.map((rijec) => sql`${rijec}`),
+        sql`, `,
+      )}]::text[])`;
+    const prijavePrijeZakljucavanja = await tx
+      .select({ id: prijave.id, igracId: prijave.igracId })
+      .from(prijave)
+      .where(and(
+        eq(prijave.tip, 'za_dodavanje'),
+        isNull(prijave.potvrdenaAkcija),
+        or(
+          inArray(prijave.status, ['nova', 'pregledana']),
+          izvornaPrijava ? eq(prijave.id, izvornaPrijava.id) : sql`false`,
+        ),
+        uvjetRijeciZaZakljucavanje,
+      ));
+    await zakljucajKvalificiranePrijavitelje(
+      tx,
+      [
+        ...prijavePrijeZakljucavanja.map((red) => red.igracId),
+        ...(izvornaPrijava ? [izvornaPrijava.igracId] : []),
+      ],
+    );
+    if (izvornaPrijava) {
+      const [zakljucanaPrijava] = await tx
+        .select()
+        .from(prijave)
+        .where(eq(prijave.id, izvornaPrijava.id))
+        .for('update')
+        .limit(1);
+      if (!zakljucanaPrijava) {
+        return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
+      }
+      if (zakljucanaPrijava.potvrdenaAkcija || zakljucanaPrijava.status === 'rijesena') {
+        const operacijaId = randomUUID();
+        const noOp: IshodGrupnogDodavanja = {
+          smjer: 'dodaj',
+          izvornaRijec: normalizirajRijecRjecnika(zakljucanaPrijava.rijec),
+          operacijaId,
+          dodane: [],
+          reaktivirane: [],
+          azurirane: [],
+          promijenjene: [],
+          brojPromjena: 0,
+          nemaPromjene: true,
+          prijavaIds: [zakljucanaPrijava.id],
+        };
+        await tx.insert(operacijeRjecnika).values({
+          id: operacijaId,
+          kljuc,
+          smjer: 'dodaj',
+          otisak: ulaz.otisak,
+          otisakZahtjeva,
+          adminId: ulaz.adminId,
+          izvornaRijec: noOp.izvornaRijec,
+          prijavaId: zakljucanaPrijava.id,
+          ishod: noOp,
+        });
+        return {
+          ok: true as const,
+          ishod: noOp,
+          obavijesti: [] as ObavijestiGrupnePotvrde[],
+          izCachea: false as const,
+        };
+      }
+      izvornaPrijava = zakljucanaPrijava;
+    }
     const mapaPregleda = new Map(pregled.oblici.map((o) => [o.rijec, o]));
 
     const dodane: string[] = [];
@@ -1177,7 +1325,10 @@ export async function potvrdiGrupnoDodavanje(
           pogođene.map((r) => sql`${r}`),
           sql`, `,
         )}]::text[])`;
-      const otvorene = await tx
+      const kandidatiIds = prijavePrijeZakljucavanja.map((red) => red.id);
+      const otvorene = kandidatiIds.length === 0
+        ? []
+        : await tx
         .select({
           id: prijave.id,
           igracId: prijave.igracId,
@@ -1185,6 +1336,7 @@ export async function potvrdiGrupnoDodavanje(
         })
         .from(prijave)
         .where(and(
+          inArray(prijave.id, kandidatiIds),
           eq(prijave.tip, 'za_dodavanje'),
           isNull(prijave.potvrdenaAkcija),
           or(inArray(prijave.status, ['nova', 'pregledana']), izvornaPrijava ? eq(prijave.id, izvornaPrijava.id) : sql`false`),
@@ -1247,7 +1399,7 @@ export async function potvrdiGrupnoDodavanje(
     }
 
     if (prijaviteljiZaNagradu.length > 0) {
-      const kvalificirani = new Set(await kvalificiraniPrijavitelji(
+      const kvalificirani = new Set(await zakljucajKvalificiranePrijavitelje(
         tx,
         prijaviteljiZaNagradu.map((p) => p.igracId),
       ));

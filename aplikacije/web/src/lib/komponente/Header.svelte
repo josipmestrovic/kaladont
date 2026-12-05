@@ -5,7 +5,11 @@
   import { api } from '$lib/api.js';
   import { odlukaAplikacijskogPovratka } from '$lib/politika-povratka.js';
   import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
-  import { prijediNaGostujucuSesiju, zapocniAuthPrijelaz } from '$lib/identitet.js';
+  import {
+    dohvatiAuthToken,
+    prijediNaGostujucuSesiju,
+    zapocniAuthPrijelaz,
+  } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import {
     azurirajAvatarProfila,
@@ -25,6 +29,7 @@
 
   let { prethodnaPutanja = null, mozeNaprijed = false } = $props<{ prethodnaPutanja?: string | null; mozeNaprijed?: boolean }>();
   let otvorenIzbornik = $state(false);
+  let greskaOdjave = $state<string | null>(null);
   let omotIzbornika: HTMLDivElement | undefined = $state();
   const jeNaslovna = $derived($page.url.pathname === '/');
   const prikaziPovratakNaPocetnu = $derived(!jeNaslovna && prethodnaPutanja !== '/');
@@ -59,17 +64,26 @@
 
   async function odjaviSe() {
     if (!confirm('Jeste li sigurni da se želite odjaviti?')) return;
-    zatvoriIzbornik();
+    greskaOdjave = null;
+    const ocekivaniToken = dohvatiAuthToken();
     const zavrsiAuthPrijelaz = zapocniAuthPrijelaz();
     try {
-      await api('/racuni/odjava', { method: 'POST' }).catch(() => {});
+      await api('/racuni/odjava', { method: 'POST' });
+      zatvoriIzbornik();
       // Novi gost token prije socketa/profila — prazan Bearer ostavlja avatar/sandučic mrtvim.
-      await prijediNaGostujucuSesiju();
-      await osvjeziSocketIdentitet().catch(() => {});
+      const prebaceno = await prijediNaGostujucuSesiju(ocekivaniToken);
+      if (!prebaceno) throw new Error('Drugi tab promijenio je identitet. Osvježi karticu.');
+      void osvjeziSocketIdentitet().catch((greska) => {
+        console.error('Osvježavanje socketa nakon odjave nije uspjelo.', greska);
+      });
       invalidirajProfil();
       invalidirajNaslovnicaSazetak();
       window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
       window.location.assign('/');
+    } catch (greska) {
+      greskaOdjave = greska instanceof Error
+        ? `Odjava nije završena: ${greska.message}`
+        : 'Odjava nije završena. Pokušaj ponovno.';
     } finally {
       zavrsiAuthPrijelaz();
     }
@@ -82,12 +96,8 @@
       azurirajAvatarNaslovnice(detalji.avatarConfig, detalji.avatarSlikaHash ?? null);
     };
     const azurirajIdentitet = () => {
-      invalidirajProfil();
       // Uvijek invalidiraj sažetak — +page može biti unmountan izvan `/`.
       invalidirajNaslovnicaSazetak();
-      // Na `/` +page forsira osvježenje; drugdje samo profil.
-      if ($page.url.pathname === '/') return;
-      void osigurajProfil({ forsaj: true });
     };
     const naKlikIzvana = (dogadaj: MouseEvent) => {
       if (!otvorenIzbornik || !omotIzbornika) return;
@@ -234,6 +244,9 @@
                   <button type="button" class="profil-stavka odjava" role="menuitem" onclick={odjaviSe}>
                     Odjavi se
                   </button>
+                  {#if greskaOdjave}
+                    <p class="greska-odjave" role="alert">{greskaOdjave}</p>
+                  {/if}
                 {/if}
               </div>
             {/if}
@@ -479,6 +492,13 @@
     border-radius: 8px;
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-modal);
+  }
+
+  .greska-odjave {
+    margin: 4px 10px 8px;
+    color: var(--boja-poraz-tekst);
+    font-size: var(--tekst-sitni);
+    font-weight: 700;
   }
 
   .profil-stavka {

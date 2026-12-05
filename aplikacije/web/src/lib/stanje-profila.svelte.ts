@@ -4,8 +4,11 @@
  * Samo u browseru — bez SSR mutable singletona.
  */
 import { browser } from '$app/environment';
-import { api, ApiGreska } from '$lib/api.js';
-import { osvjeziGostSesijuNakon401 } from '$lib/identitet.js';
+import { apiSAuthTokenom, ApiGreska } from '$lib/api.js';
+import {
+  dohvatiAuthToken,
+  osvjeziGostSesijuNakon401,
+} from '$lib/identitet.js';
 import {
   stvoriProfilResurs,
   type ProfilResurs,
@@ -18,31 +21,48 @@ import type { AvatarConfigV1 } from 'zajednicko';
 export const stanjeProfila = $state<{
   profil: ProfilSnapshot | null;
   status: StatusProfila;
+  potpun: boolean;
 }>({
   profil: null,
   status: 'prazno',
+  potpun: false,
 });
 
 let resurs: ProfilResurs | null = null;
+let osluskujePromjenuIdentiteta = false;
 
 function sinkroniziraj() {
   if (!resurs) return;
   stanjeProfila.profil = resurs.snapshot;
   stanjeProfila.status = resurs.status;
+  stanjeProfila.potpun = resurs.potpun;
 }
 
 function osigurajResurs(): ProfilResurs | null {
   if (!browser) return null;
   if (!resurs) {
     resurs = stvoriProfilResurs({
-      api,
-      oporavi401: async () => {
-        await osvjeziGostSesijuNakon401({ emitirajIdentitet: false });
-      },
+      api: apiSAuthTokenom,
+      oporavi401: (ocekivaniToken) =>
+        osvjeziGostSesijuNakon401({
+          ocekivaniToken,
+        }),
       jeApiGreska401: (greska) => greska instanceof ApiGreska && greska.status === 401,
+      dohvatiAuthTokenZa401: (greska) =>
+        greska instanceof ApiGreska ? greska.dohvatiAuthTokenZaZahtjev() : null,
+      dohvatiTrenutniAuthToken: dohvatiAuthToken,
     });
     resurs.pretplatiSe(sinkroniziraj);
     sinkroniziraj();
+    if (!osluskujePromjenuIdentiteta) {
+      osluskujePromjenuIdentiteta = true;
+      window.addEventListener('kaladont:identitet-promijenjen', () => {
+        const aktivni = osigurajResurs();
+        if (!aktivni) return;
+        aktivni.invalidiraj();
+        void aktivni.osiguraj({ forsaj: true });
+      });
+    }
   }
   return resurs;
 }
@@ -62,8 +82,12 @@ export function azurirajAvatarProfila(avatarConfig: AvatarConfigV1, avatarSlikaH
 }
 
 /** Hidracija snapshota iz `/naslovnica/sazetak` (Header dijeli podatke bez GET /profil). */
-export function postaviProfilIzSazetka(snapshot: ProfilSnapshot): void {
-  osigurajResurs()?.postaviIzSazetka(snapshot);
+export function postaviProfilIzSazetka(
+  snapshot: ProfilSnapshot,
+  authToken: string,
+  revizijaDohvata: number,
+): void {
+  osigurajResurs()?.postaviIzSazetka(snapshot, authToken, revizijaDohvata);
 }
 
 export type { ProfilSnapshot, StatusProfila };

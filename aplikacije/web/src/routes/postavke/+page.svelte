@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
   import { ApiGreska, api } from '$lib/api.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import {
@@ -10,18 +9,28 @@
   } from '$lib/postavke-animacije.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import AudioKontrola from '$lib/komponente/AudioKontrola.svelte';
+  import PostavkeRacuna from '$lib/komponente/PostavkeRacuna.svelte';
   import PrekidacPostavke from '$lib/komponente/PrekidacPostavke.svelte';
-  import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
   import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
+  import type { MogucnostiRacuna } from '$lib/postavke-racuna.js';
+  import {
+    invalidirajProfil,
+    osigurajProfil,
+    stanjeProfila,
+  } from '$lib/stanje-profila.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   interface Profil {
     igracId: string;
+    vrsta: 'gost' | 'registriran' | 'admin';
     avatarId: number;
     rang: string | null;
     nadimak: string;
     email: string | null;
+    emailNaCekanju: string | null;
+    emailPotvrdjen: boolean;
+    autentikacija: MogucnostiRacuna;
     odigrane: number;
     pobjede: number;
     eliminacijeUkupno: number;
@@ -29,49 +38,52 @@
     prosjekBodova: number;
   }
 
-  let profil = $state<Profil | null>(null);
-  let greska = $state<string | null>(null);
-
-  let noviEmail = $state('');
-  let lozinkaZaEmail = $state('');
-  let porukaEmail = $state<string | null>(null);
-
-  let trenutnaLozinka = $state('');
-  let novaLozinka = $state('');
-  let porukaLozinka = $state<string | null>(null);
+  const profil = $derived(
+    stanjeProfila.potpun
+      ? stanjeProfila.profil as Profil | null
+      : null,
+  );
+  const greska = $derived(
+    stanjeProfila.status === 'greska'
+      ? 'Neuspjelo dohvaćanje profilnih podataka.'
+      : null,
+  );
   let nadimakZaSpremanje = $state('');
   let statusNadimka = $state<StatusNadimka>('prazno');
   let porukaNadimka = $state<string | null>(null);
   let animacijaUkljucena = $state(true);
 
-  const registriran = jeRegistriranKorisnik();
+  const registriran = $derived(
+    profil ? profil.vrsta !== 'gost' : jeRegistriranKorisnik(),
+  );
+  let zadnjiIgracId: string | null = null;
+
+  $effect(() => {
+    if (!profil) {
+      zadnjiIgracId = null;
+      nadimakZaSpremanje = '';
+      statusNadimka = 'prazno';
+      porukaNadimka = null;
+      return;
+    }
+    if (profil.igracId !== zadnjiIgracId) {
+      zadnjiIgracId = profil.igracId;
+      nadimakZaSpremanje = profil.nadimak;
+    }
+  });
 
   onMount(() => {
     inicijalizirajAnimacijuPozadine();
     const odjava = animiranaPozadinaUkljucena.subscribe((v) => {
       animacijaUkljucena = v;
     });
-    void (async () => {
-      try {
-        profil = await api<Profil>('/profil');
-        nadimakZaSpremanje = profil.nadimak;
-      } catch (e) {
-        greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profilnih podataka.';
-      }
-    })();
+    invalidirajProfil();
+    void osigurajProfil();
     return () => odjava();
   });
 
-  async function promijeniEmail(e: SubmitEvent) {
-    e.preventDefault();
-    porukaEmail = null;
-    try {
-      await api('/profil/email', { method: 'PUT', body: JSON.stringify({ noviEmail, lozinka: lozinkaZaEmail }) });
-      void goto('/potvrdi-email');
-      lozinkaZaEmail = '';
-    } catch (e) {
-      porukaEmail = e instanceof Error ? e.message : 'Neuspjela promjena emaila.';
-    }
+  async function osvjeziProfil() {
+    await osigurajProfil({ forsaj: true });
   }
 
   async function spremiNadimak(e: SubmitEvent) {
@@ -84,8 +96,8 @@
         method: 'PUT',
         body: JSON.stringify({ nadimak: trimmed }),
       });
-      profil = { ...profil, nadimak: odgovor.nadimak };
       nadimakZaSpremanje = odgovor.nadimak;
+      await osvjeziProfil();
       await osvjeziSocketIdentitet();
       window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
       porukaNadimka = 'Nadimak uspješno spremljen.';
@@ -99,18 +111,6 @@
     }
   }
 
-  async function promijeniLozinku(e: SubmitEvent) {
-    e.preventDefault();
-    porukaLozinka = null;
-    try {
-      await api('/profil/lozinka', { method: 'PUT', body: JSON.stringify({ trenutnaLozinka, novaLozinka }) });
-      porukaLozinka = 'Lozinka uspješno promijenjena.';
-      trenutnaLozinka = '';
-      novaLozinka = '';
-    } catch (e) {
-      porukaLozinka = e instanceof Error ? e.message : 'Neuspjela promjena lozinke.';
-    }
-  }
 </script>
 
 <svelte:head>
@@ -186,29 +186,11 @@
       {/if}
     </section>
 
-    <section class="sekcija">
-      <h2>Promjena email adrese</h2>
-      <p class="podtekst">Trenutni email: <strong>{profil.email}</strong></p>
-      <form onsubmit={promijeniEmail} class="forma">
-        <label class="labela">
-          Novi email
-          <input type="email" bind:value={noviEmail} required placeholder="novi@email.com" />
-        </label>
-        <UnosLozinke bind:vrijednost={lozinkaZaEmail} oznaka="Lozinka (za potvrdu)" placeholder="Lozinka" />
-        <button type="submit" class="spremnik-gumb">Promijeni email</button>
-      </form>
-      {#if porukaEmail}<p class="obavijest">{porukaEmail}</p>{/if}
-    </section>
-
-    <section class="sekcija">
-      <h2>Promjena lozinke</h2>
-      <form onsubmit={promijeniLozinku} class="forma">
-        <UnosLozinke bind:vrijednost={trenutnaLozinka} oznaka="Trenutna lozinka" placeholder="Trenutna lozinka" />
-        <UnosLozinke bind:vrijednost={novaLozinka} oznaka="Nova lozinka (min. 8 znakova)" placeholder="Nova lozinka" najmanjaDuljina={8} />
-        <button type="submit" class="spremnik-gumb">Promijeni lozinku</button>
-      </form>
-      {#if porukaLozinka}<p class="obavijest">{porukaLozinka}</p>{/if}
-    </section>
+    <PostavkeRacuna
+      {profil}
+      povratniPut="/postavke"
+      onOsvjeziProfil={osvjeziProfil}
+    />
   {/if}
 </main>
 
@@ -273,24 +255,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-
-  .labela {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-weight: 600;
-    font-size: var(--tekst-sitni);
-  }
-
-  input {
-    font-size: 16px;
-    padding: 10px 14px;
-    border-radius: var(--radijus-kartica);
-    border: 2px solid var(--boja-obrub);
-    background: var(--boja-povrsina-3);
-    color: var(--boja-tekst-osnovni);
-    width: 100%;
   }
 
   .spremnik-gumb {

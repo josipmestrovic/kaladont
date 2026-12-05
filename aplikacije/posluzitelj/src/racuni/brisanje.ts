@@ -1,11 +1,19 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
-import { imaJavnuIgruUOtvorenomMjesecu, obradiNeobradeneTop10Dokaze, zabiljeziTop10NakonPromjene } from '../dostignuca/top10.js';
+import {
+  imaJavnuIgruUOtvorenomMjesecu,
+  obradiNeobradeneTop10Dokaze,
+  zakljucajSnimkuTop10,
+  zabiljeziTop10NakonPromjene,
+} from '../dostignuca/top10.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import {
   aktivnostIgracaDani,
+  analitikaSudjelovanja,
+  autentikacijskiHandoff,
+  autentikacijskiIdentiteti,
   ciklusiTjednihMisija,
   dnkStatistikeIgraca,
   dodjeleMisija,
@@ -14,32 +22,47 @@ import {
   dokaziDostignucaCinkaros,
   dokaziDostignucaCistaPetica,
   dokaziDostignucaDvostrukaKruna,
+  dokaziDostignucaImamNastavak,
   dokaziDostignucaJezicniDetektiv,
   dokaziDostignucaMisija,
   dokaziDostignucaPrivatnik,
   dokaziDostignucaNaDvijeFronte,
   dokaziDostignucaRijetkaGrdosija,
+  dokaziDostignucaSaljiDalje,
+  dokaziDostignucaStaraSkola,
   dokaziDostignucaSvePohvale,
   dokaziDostignucaTjedniPaket,
+  dokaziDostignucaTrecaSreca,
   dokaziDostignucaTop10,
   dokaziTop10Ulazaka,
   dotokDnevnihMisija,
   evidencijaDnevnihPobjedaModova,
+  eliminacijePoRijeci,
   igraci,
   ishodiMisijaIgara,
   migracijaNadimakSanacija0080,
   napredakDostignucaIgraca,
   nagradeMisija,
+  nizoviPobjedaIgraca,
   obavijestiIgraca,
+  osobniRekordiIgraca,
+  oauthTransakcije,
+  pohvaleIgre,
+  povratneInformacije,
+  registracijeNaCekanju,
+  rezultatiFormeIgraca,
   sanducicPoruke,
   sanducicPrekretnice,
   nizAktivnostiIgraca,
   otkljucaneGrupeIgraca,
   otkljucaneRijeciIgraca,
   sesije,
+  statistikeModaIgraca,
   stanjeMisijaIgraca,
   statistikeRijeciIgraca,
+  sudioniciPartije,
   treningRijeciIgraca,
+  ucinakPosebneRijeci,
   pobjedeTreninga,
   pokusajiIzazova,
   zavrseciIzazova,
@@ -57,6 +80,76 @@ async function obrisiRacunUTransakciji(
   if (igrac.upravljac === 'bot' || igrac.vrsta === 'admin') return 'zasticen';
 
   await transakcija.delete(sesije).where(eq(sesije.igracId, igrac.id));
+  await transakcija
+    .delete(autentikacijskiIdentiteti)
+    .where(eq(autentikacijskiIdentiteti.igracId, igrac.id));
+  await transakcija
+    .delete(oauthTransakcije)
+    .where(eq(oauthTransakcije.inicijalniIgracId, igrac.id));
+  await transakcija
+    .delete(registracijeNaCekanju)
+    .where(eq(registracijeNaCekanju.inicijalniIgracId, igrac.id));
+  await transakcija
+    .delete(autentikacijskiHandoff)
+    .where(
+      or(
+        eq(autentikacijskiHandoff.inicijalniIgracId, igrac.id),
+        and(
+          eq(autentikacijskiHandoff.referencaVrsta, 'igrac'),
+          eq(autentikacijskiHandoff.referencaId, igrac.id),
+        ),
+      ),
+    );
+  await transakcija
+    .delete(rezultatiFormeIgraca)
+    .where(eq(rezultatiFormeIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(nizoviPobjedaIgraca)
+    .where(eq(nizoviPobjedaIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(statistikeModaIgraca)
+    .where(eq(statistikeModaIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(osobniRekordiIgraca)
+    .where(eq(osobniRekordiIgraca.igracId, igrac.id));
+  await transakcija
+    .delete(pohvaleIgre)
+    .where(eq(pohvaleIgre.igracId, igrac.id));
+  await transakcija
+    .delete(povratneInformacije)
+    .where(eq(povratneInformacije.igracId, igrac.id));
+  await transakcija
+    .delete(analitikaSudjelovanja)
+    .where(eq(analitikaSudjelovanja.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaTrecaSreca)
+    .where(eq(dokaziDostignucaTrecaSreca.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaImamNastavak)
+    .where(eq(dokaziDostignucaImamNastavak.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaSaljiDalje)
+    .where(eq(dokaziDostignucaSaljiDalje.igracId, igrac.id));
+  await transakcija
+    .delete(dokaziDostignucaStaraSkola)
+    .where(eq(dokaziDostignucaStaraSkola.igracId, igrac.id));
+  await transakcija
+    .update(ucinakPosebneRijeci)
+    .set({ uzrocnikId: null, zrtvaId: null })
+    .where(
+      or(
+        eq(ucinakPosebneRijeci.uzrocnikId, igrac.id),
+        eq(ucinakPosebneRijeci.zrtvaId, igrac.id),
+      ),
+    );
+  await transakcija
+    .update(eliminacijePoRijeci)
+    .set({ zrtvaId: null })
+    .where(eq(eliminacijePoRijeci.zrtvaId, igrac.id));
+  await transakcija
+    .update(sudioniciPartije)
+    .set({ nadimak: 'Obrisani igrač', iskustvo: 0 })
+    .where(eq(sudioniciPartije.igracId, igrac.id));
   await transakcija.delete(statistikeRijeciIgraca).where(eq(statistikeRijeciIgraca.igracId, igrac.id));
   await transakcija.delete(dnkStatistikeIgraca).where(eq(dnkStatistikeIgraca.igracId, igrac.id));
   await transakcija.delete(dokaziDostignucaMisija).where(eq(dokaziDostignucaMisija.igracId, igrac.id));
@@ -101,9 +194,19 @@ async function obrisiRacunUTransakciji(
       vrsta: 'registriran',
       nadimak: 'Obrisani igrač',
       avatarId: 0,
+      avatarConfig: null,
+      avatarRevision: 0,
       email: null,
+      emailNaCekanju: null,
       lozinkaHash: null,
+      resetLozinkeVerzija: sql`${igraci.resetLozinkeVerzija} + 1`,
       emailPotvrdjen: false,
+      emailPotvrdaZatrazenAt: null,
+      emailPotvrdaPoslanaAt: null,
+      potvrdaDob16: false,
+      uvjetiVerzija: null,
+      uvjetiPrihvaceniAt: null,
+      registriranAt: null,
       obrisanAt: new Date(),
       odigrane: 0,
       pobjede: 0,
@@ -117,6 +220,7 @@ async function obrisiRacunUTransakciji(
       rangSumaJedinica: 0,
       rangBrojPartija: 0,
       iskustvoUkupno: 0,
+      dovrseneIgre: 0,
     })
     .where(and(eq(igraci.id, igrac.id), isNull(igraci.obrisanAt)));
 
@@ -127,21 +231,19 @@ type TransakcijaBrisanja = Parameters<Parameters<typeof baza.transaction>[0]>[0]
 
 export interface RezultatBrisanjaRacuna {
   ishod: IshodBrisanja;
-  /** Istina samo kad je ovo brisanje upisalo Top 10 dokaze koje treba obraditi nakon commita. */
+  /** Top 10 snimku treba izračunati nakon commita, bez row locka obrisanog računa. */
   osvjeziLjestvicu: boolean;
+  top10OpazenoU: Date | null;
 }
 
-async function osvjeziLjestvicuAkoTreba(tx: TransakcijaBrisanja, igracId: string): Promise<boolean> {
+async function osvjeziLjestvicuAkoTreba(
+  tx: TransakcijaBrisanja,
+  igracId: string,
+): Promise<Date | null> {
   const opazenoU = new Date();
-  if (!(await imaJavnuIgruUOtvorenomMjesecu(tx, igracId, opazenoU))) return false;
-  await zabiljeziTop10NakonPromjene(tx, {
-    // PR11: tri formata; isti red kao REDOSLIJED_MODOVA_TOP10.
-    modovi: ['cetiri_igraca', 'dva_igraca', 'tri_igraca'],
-    opazenoU,
-    izvor: 'brisanje',
-    partijaId: null,
-  });
-  return true;
+  return (await imaJavnuIgruUOtvorenomMjesecu(tx, igracId, opazenoU))
+    ? opazenoU
+    : null;
 }
 
 export async function dovrsiTop10NakonBrisanja(): Promise<void> {
@@ -159,11 +261,28 @@ async function obrisiZakljucanogIgraca(
   igrac: { id: string; obrisanAt: Date | null; vrsta: 'gost' | 'registriran' | 'admin'; upravljac: 'covjek' | 'bot' },
 ): Promise<RezultatBrisanjaRacuna> {
   const ishod = await obrisiRacunUTransakciji(transakcija, igrac);
-  if (ishod !== 'obrisan') return { ishod, osvjeziLjestvicu: false };
-  return { ishod, osvjeziLjestvicu: await osvjeziLjestvicuAkoTreba(transakcija, igrac.id) };
+  if (ishod !== 'obrisan') {
+    return { ishod, osvjeziLjestvicu: false, top10OpazenoU: null };
+  }
+  const top10OpazenoU = await osvjeziLjestvicuAkoTreba(transakcija, igrac.id);
+  if (top10OpazenoU) {
+    await zabiljeziTop10NakonPromjene(transakcija, {
+      // PR11: tri formata; isti red kao REDOSLIJED_MODOVA_TOP10.
+      modovi: ['cetiri_igraca', 'dva_igraca', 'tri_igraca'],
+      opazenoU: top10OpazenoU,
+      izvor: 'brisanje',
+      partijaId: null,
+    });
+  }
+  return {
+    ishod,
+    osvjeziLjestvicu: top10OpazenoU !== null,
+    top10OpazenoU,
+  };
 }
 
 async function obrisiPoIdUnutar(transakcija: TransakcijaBrisanja, igracId: string): Promise<RezultatBrisanjaRacuna> {
+  await zakljucajSnimkuTop10(transakcija);
   const [igrac] = await transakcija
     .select({
       id: igraci.id,
@@ -175,7 +294,13 @@ async function obrisiPoIdUnutar(transakcija: TransakcijaBrisanja, igracId: strin
     .where(eq(igraci.id, igracId))
     .limit(1)
     .for('update');
-  if (!igrac) return { ishod: 'nije-pronaden', osvjeziLjestvicu: false };
+  if (!igrac) {
+    return {
+      ishod: 'nije-pronaden',
+      osvjeziLjestvicu: false,
+      top10OpazenoU: null,
+    };
+  }
   return obrisiZakljucanogIgraca(transakcija, igrac);
 }
 
@@ -185,8 +310,10 @@ export async function obrisiRacun(email: string, potvrdi: boolean): Promise<Isho
   if (!potvrdi) throw new Error('Brisanje nije potvrđeno. Dodaj --potvrdi.');
 
   let osvjezi = false;
+  let top10OpazenoU: Date | null = null;
   let obrisaniIgracId: string | undefined;
   const ishod = await baza.transaction(async (transakcija) => {
+    await zakljucajSnimkuTop10(transakcija);
     const [igrac] = await transakcija
       .select({
         id: igraci.id,
@@ -203,11 +330,14 @@ export async function obrisiRacun(email: string, potvrdi: boolean): Promise<Isho
     if (!igrac) return 'nije-pronaden';
     const rezultat = await obrisiZakljucanogIgraca(transakcija, igrac);
     osvjezi = rezultat.osvjeziLjestvicu;
+    top10OpazenoU = rezultat.top10OpazenoU;
     if (rezultat.ishod === 'obrisan') obrisaniIgracId = igrac.id;
     return rezultat.ishod;
   });
   if (obrisaniIgracId) objaviOpozivSesijaIgraca(obrisaniIgracId);
-  if (osvjezi) await dovrsiTop10NakonBrisanja();
+  if (osvjezi && top10OpazenoU) {
+    await dovrsiTop10NakonBrisanja();
+  }
   return ishod;
 }
 
@@ -219,12 +349,16 @@ export async function obrisiRacunPoId(
 ): Promise<IshodBrisanja | RezultatBrisanjaRacuna> {
   if (transakcija) return obrisiPoIdUnutar(transakcija, igracId);
   let osvjezi = false;
+  let top10OpazenoU: Date | null = null;
   const ishod = await baza.transaction(async (unutarnja) => {
     const rezultat = await obrisiPoIdUnutar(unutarnja, igracId);
     osvjezi = rezultat.osvjeziLjestvicu;
+    top10OpazenoU = rezultat.top10OpazenoU;
     return rezultat.ishod;
   });
   if (ishod === 'obrisan' || ishod === 'vec-obrisan') objaviOpozivSesijaIgraca(igracId);
-  if (osvjezi) await dovrsiTop10NakonBrisanja();
+  if (osvjezi && top10OpazenoU) {
+    await dovrsiTop10NakonBrisanja();
+  }
   return ishod;
 }

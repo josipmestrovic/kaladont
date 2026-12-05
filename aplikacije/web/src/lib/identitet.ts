@@ -6,6 +6,10 @@ const KLJUC_SESIJSKI_TOKEN = 'kaladont_sesijski_token';
 // Naslijedeni kljuc ukinutog onboardinga gostiju; brise se da ne ostane u pregledniku.
 const KLJUC_ONBORDING_ZAVRSEN = 'kaladont_onboarding_zavrsen';
 
+export function jeAuthKljucPohrane(kljuc: string | null): boolean {
+  return kljuc === KLJUC_GOST_TOKEN || kljuc === KLJUC_SESIJSKI_TOKEN;
+}
+
 export function dohvatiGostToken(): string {
   if (typeof localStorage === 'undefined') {
     // SSR/build faza - privremeni; klijent koristi samo token iz gost-sesije.
@@ -13,6 +17,11 @@ export function dohvatiGostToken(): string {
   }
   // Sync read — može biti prazan prije gost-sesije. Za HTTP/socket koristi osigurajAuthToken().
   return localStorage.getItem(KLJUC_GOST_TOKEN) ?? '';
+}
+
+export function imaRegistriraniSesijskiToken(): boolean {
+  return typeof localStorage !== 'undefined'
+    && Boolean(localStorage.getItem(KLJUC_SESIJSKI_TOKEN));
 }
 
 /** Gost token koji je u ovoj kartici prošao /profil (ili tek stigao iz gost-sesije). */
@@ -62,31 +71,40 @@ export async function osigurajAuthToken(): Promise<string> {
 
 /**
  * Nakon 401/neuspjelog /profil — zamijeni nevaljani gost token i uskladi socket/sandučic.
- * `emitirajIdentitet` default true; profil loader ga gasi da ne uđe u event petlju.
- * @returns true ako je token stvarno zamijenjen
+ * `emitirajIdentitet` default true; pozivatelj ga gasi samo kad upravlja vlastitim invalidacijama.
+ * @returns novi token samo ako ga je ovaj recovery stvorio; inače null
  */
 export async function osvjeziGostSesijuNakon401(
-  opcije: { emitirajIdentitet?: boolean } = {},
-): Promise<boolean> {
+  opcije: {
+    ocekivaniToken: string | null;
+    emitirajIdentitet?: boolean;
+  },
+): Promise<string | null> {
+  if (typeof localStorage === 'undefined' || !opcije.ocekivaniToken) return null;
+  await pricekajZavrsetakAuthPrijelaza();
+  if (dohvatiAuthToken() !== opcije.ocekivaniToken) return null;
+
   const emitirajIdentitet = opcije.emitirajIdentitet !== false;
   const prije = dohvatiAuthToken();
   const zavrsiPrijelaz = zapocniAuthPrijelaz();
   try {
+    if (dohvatiAuthToken() !== opcije.ocekivaniToken) return null;
     zadnjiValjaniGostToken = null;
     // Istekla/opozvana registrirana sesija blokira mintanje gosta dok sesijski token stoji.
-    if (typeof localStorage !== 'undefined' && localStorage.getItem(KLJUC_SESIJSKI_TOKEN)) {
-      await prijediNaGostujucuSesiju(prije);
+    if (localStorage.getItem(KLJUC_SESIJSKI_TOKEN)) {
+      if (!(await prijediNaGostujucuSesiju(opcije.ocekivaniToken))) return null;
     } else {
-      await inicijalizirajGostSesiju();
+      await inicijalizirajGostSesiju(opcije.ocekivaniToken);
     }
     const poslije = dohvatiAuthToken();
-    if (!poslije || poslije === prije) return false;
-    if (typeof window === 'undefined') return true;
+    if (!poslije || poslije === prije || poslije !== zadnjiValjaniGostToken) return null;
+    if (typeof window === 'undefined') return poslije;
     // Dinamički import — socket.ts već uvozi identitet (nema kružni graph na loadu).
     const { osvjeziSocketIdentitet } = await import('./socket.js');
     await osvjeziSocketIdentitet().catch(() => {});
+    if (dohvatiAuthToken() !== poslije) return null;
     if (emitirajIdentitet) window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
-    return true;
+    return poslije;
   } finally {
     zavrsiPrijelaz();
   }
@@ -95,8 +113,10 @@ export async function osvjeziGostSesijuNakon401(
 /** Jedan in-flight init — paralelni pozivi ne smiju oboje obrisati tuđi valjani token. */
 let gostSesijaUTijeku: Promise<void> | null = null;
 
-export async function inicijalizirajGostSesiju(): Promise<void> {
-  if (typeof localStorage === 'undefined' || localStorage.getItem(KLJUC_SESIJSKI_TOKEN)) return;
+export async function inicijalizirajGostSesiju(ocekivaniToken?: string): Promise<void> {
+  if (typeof localStorage === 'undefined') return;
+  if (ocekivaniToken !== undefined && dohvatiAuthToken() !== ocekivaniToken) return;
+  if (localStorage.getItem(KLJUC_SESIJSKI_TOKEN)) return;
   if (gostSesijaUTijeku) return gostSesijaUTijeku;
 
   gostSesijaUTijeku = (async () => {

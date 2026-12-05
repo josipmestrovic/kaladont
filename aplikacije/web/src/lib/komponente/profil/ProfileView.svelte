@@ -12,6 +12,11 @@
   import ProfileOverview from './ProfileOverview.svelte';
   import ProfileAchievements from './ProfileAchievements.svelte';
   import {
+    invalidirajProfil,
+    osigurajProfil,
+    stanjeProfila,
+  } from '$lib/stanje-profila.svelte.js';
+  import {
     hashZaPogled,
     pogledIzHasha,
     type JavniProfil,
@@ -30,8 +35,22 @@
     prikazujePostavke?: boolean;
   } = $props();
 
-  let profil = $state<VlastitiProfil | JavniProfil | null>(null);
-  let greska = $state<string | null>(null);
+  let javniProfil = $state<JavniProfil | null>(null);
+  let greskaJavnogProfila = $state<string | null>(null);
+  const profil = $derived<VlastitiProfil | JavniProfil | null>(
+    nacin === 'vlastiti'
+      ? stanjeProfila.potpun
+        ? stanjeProfila.profil as VlastitiProfil | null
+        : null
+      : javniProfil,
+  );
+  const greska = $derived(
+    nacin === 'vlastiti'
+      ? stanjeProfila.status === 'greska'
+        ? 'Neuspjelo dohvaćanje profila.'
+        : null
+      : greskaJavnogProfila,
+  );
   let aktivniPogled = $state<PogledProfila>('pregled');
   let ucitaniPogledi = $state<Set<PogledProfila>>(new Set(['pregled']));
   let zahtjevId = 0;
@@ -75,20 +94,21 @@
   }
 
   async function ucitaj() {
+    if (nacin === 'vlastiti') {
+      invalidirajProfil();
+      await osigurajProfil();
+      return;
+    }
     const id = ++zahtjevId;
-    greska = null;
-    profil = null;
+    greskaJavnogProfila = null;
+    javniProfil = null;
     try {
-      const putanja = nacin === 'vlastiti'
-        ? '/profil'
-        : `/profil/javni/${igracId}`;
-      const odgovor = await api<VlastitiProfil | JavniProfil>(putanja);
+      const odgovor = await api<JavniProfil>(`/profil/javni/${igracId}`);
       if (id !== zahtjevId) return;
-      profil = odgovor;
-      await primijeniHashPogled();
+      javniProfil = odgovor;
     } catch (e) {
       if (id !== zahtjevId) return;
-      greska = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profila.';
+      greskaJavnogProfila = e instanceof Error ? e.message : 'Neuspjelo dohvaćanje profila.';
     }
   }
 
@@ -105,6 +125,11 @@
     void nacin;
     void igracId;
     void ucitaj();
+  });
+
+  $effect(() => {
+    if (!profil) return;
+    queueMicrotask(() => void primijeniHashPogled());
   });
 </script>
 
