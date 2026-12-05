@@ -680,7 +680,9 @@ test('promjena emaila ostaje na potvrdi i može provjeriti cooldown', async ({ p
     .getByRole('button', { name: 'Ponovno pošalji potvrdu' })
     .click();
   await expect(page).toHaveURL('/potvrdi-email');
-  await expect(page.getByRole('alert')).toContainText('Pričekaj');
+  await expect(page.getByRole('alert')).toContainText(
+    'Ponovno slanje bit će dostupno',
+  );
 });
 
 test('novi Gmail korisnik završava zajedničku registraciju', async ({ page }) => {

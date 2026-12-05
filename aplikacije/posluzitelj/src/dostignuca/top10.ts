@@ -110,7 +110,6 @@ export async function zakljucajAktivneIgraceZaLjestvice(
     .where(
       and(
         eq(igraci.upravljac, 'covjek'),
-        inArray(igraci.vrsta, ['registriran', 'admin']),
         isNull(igraci.obrisanAt),
       ),
     )
