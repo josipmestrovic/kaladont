@@ -1202,6 +1202,12 @@ describe('postavke i životni ciklus računa', () => {
     };
     expect(registracija.status).toBe(200);
     const sesija = await izdajSesiju(racun.igracId);
+    const [prijePromjene] = await baza
+      .select({
+        emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+      })
+      .from(igraci)
+      .where(eq(igraci.id, racun.igracId));
     const zauzetEmail = `pending-${randomUUID().slice(0, 8)}@example.com`;
     const [pending] = await baza
       .insert(registracijeNaCekanju)
@@ -1236,7 +1242,7 @@ describe('postavke i životni ciklus računa', () => {
         .where(eq(igraci.id, racun.igracId));
       expect(igrac).toMatchObject({
         emailNaCekanju: null,
-        emailPotvrdaPoslanaAt: null,
+        emailPotvrdaPoslanaAt: prijePromjene?.emailPotvrdaPoslanaAt,
       });
     } finally {
       await baza
