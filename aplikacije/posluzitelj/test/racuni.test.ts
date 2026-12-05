@@ -1193,7 +1193,7 @@ describe('postavke i životni ciklus računa', () => {
         lozinka: LOZINKA,
         potvrdaDob16: true,
         prihvacamUvjete: true,
-        nadimak: 'EmailKonflikt',
+        nadimak: 'EmailKonf',
       }),
     });
     const racun = (await registracija.json()) as {
