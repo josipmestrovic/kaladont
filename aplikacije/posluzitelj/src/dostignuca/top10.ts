@@ -15,10 +15,10 @@
  * 2. Top 10 se računa istim SQL-om kao javna ljestvica, u toj transakciji, za dnevno/tjedno/
  *    mjesečno i obje metrike. Umeće se samo prvi dokaz po igraču, modu i kalendarskom početku.
  *    Prolazni ulazak ostaje zapisan iako sljedeća promjena igrača više ne vidi u Top 10.
- * 3. Nakon commita obrada nagrada uzima pg_advisory_xact_lock po igraču (klasa 872005) i
- *    tek onda FOR UPDATE na njegovim dokazima. Ne uzima lock moda, pa formati ne mogu
- *    deadlockati preko tuđih dostignuća. Par „Na dvije fronte” (PR13: bilo koja dva
- *    formata 2/3/4) vidi se pod tim igračevim lockom.
+ * 3. Nakon commita obrada nagrada uzima pg_advisory_xact_lock po igraču (klasa 872005),
+ *    zatim zaključava aktivni red `igraci` i tek onda njegove dokaze. Isti parent→child
+ *    redoslijed koristi brisanje, pa formati ne mogu deadlockati preko tuđih dostignuća.
+ *    Par „Na dvije fronte” (PR13: bilo koja dva formata 2/3/4) vidi se pod tim lockom.
  */
 import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import {
@@ -83,8 +83,21 @@ async function zakljucajMod(tx: MisijeTx, mod: ModPartije): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_MODA}, ${kodModa(mod)})`);
 }
 
-async function zakljucajIgraca(tx: MisijeTx, igracId: string): Promise<void> {
+async function zakljucajIgraca(tx: MisijeTx, igracId: string): Promise<boolean> {
   await tx.execute(sql`select pg_advisory_xact_lock(${KLASA_ZAKLJUCAVANJA_IGRACA}, ${kljucIgraca(igracId)})`);
+  const [aktivan] = await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(
+      and(
+        eq(igraci.id, igracId),
+        eq(igraci.upravljac, 'covjek'),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .for('update')
+    .limit(1);
+  return Boolean(aktivan);
 }
 
 /**
@@ -182,7 +195,7 @@ async function obradiIgraca(
   partijaId: string | null,
 ): Promise<ObavijestOtkljucanogDostignuca[]> {
   return baza.transaction(async (tx) => {
-    await zakljucajIgraca(tx, igracId);
+    if (!(await zakljucajIgraca(tx, igracId))) return [];
     const uvjeti: SQL[] = [
       eq(dokaziTop10Ulazaka.igracId, igracId),
       isNull(dokaziTop10Ulazaka.obradjenoU),
@@ -325,7 +338,9 @@ export async function preispitajParoveNaDvijeFronte(
     const opazenoU = new Date(red.opazenoU);
     try {
       const obavijesti = await baza.transaction(async (tx) => {
-        await zakljucajIgraca(tx, red.igracId);
+        if (!(await zakljucajIgraca(tx, red.igracId))) {
+          return [] as ObavijestOtkljucanogDostignuca[];
+        }
         // Double-check under lock.
         const [vec] = await tx.select({ igracId: dokaziDostignucaNaDvijeFronte.igracId })
           .from(dokaziDostignucaNaDvijeFronte)

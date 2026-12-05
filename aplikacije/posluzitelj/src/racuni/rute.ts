@@ -140,6 +140,7 @@ async function posaljiPotvrduEmailaSigurno(
   igracId: string,
   email: string,
   noviEmail = false,
+  azurirajPoslanoAt = true,
 ): Promise<void> {
   const tokenPotvrde = izdajTokenPotvrdeEmaila(igracId, email);
   await pokusajPoslatiEmail(
@@ -148,7 +149,12 @@ async function posaljiPotvrduEmailaSigurno(
     porukaPotvrdeEmaila(javnaPoveznica(`/potvrda-emaila?token=${tokenPotvrde}`), noviEmail),
     `potvrda-emaila:${igracId}`,
   );
-  await baza.update(igraci).set({ emailPotvrdaPoslanaAt: new Date() }).where(eq(igraci.id, igracId));
+  if (azurirajPoslanoAt) {
+    await baza
+      .update(igraci)
+      .set({ emailPotvrdaPoslanaAt: new Date() })
+      .where(eq(igraci.id, igracId));
+  }
 }
 
 export async function registrirajRacuneRute(
@@ -622,15 +628,76 @@ export async function registrirajRacuneRute(
 
   app.post('/racuni/ponovno-poslati-potvrdu', { preHandler: zahtijevajPrijavu }, async (zahtjev, odgovor) => {
     const igrac = (zahtjev as import('./autentikacija.js').ZahtjevSIgracem).igrac!;
-    if (igrac.emailPotvrdjen) return { ok: true, poruka: 'Email adresa je već potvrđena.' };
-    const posljednjeSlanje = igrac.emailPotvrdaPoslanaAt?.getTime() ?? 0;
-    const preostaloMs = COOLDOWN_PONOVNOG_SLanja_EMAILA_MS - (Date.now() - posljednjeSlanje);
-    if (preostaloMs > 0) {
-      return odgovor.code(429).send({ ok: false, greska: `Ponovno slanje bit će dostupno za ${Math.ceil(preostaloMs / 60_000)} min.` });
+    const rezervirano = await baza.transaction(async (tx) => {
+      const [svjez] = await tx
+        .select({
+          id: igraci.id,
+          email: igraci.email,
+          emailNaCekanju: igraci.emailNaCekanju,
+          emailPotvrdjen: igraci.emailPotvrdjen,
+          emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+        })
+        .from(igraci)
+        .where(
+          and(
+            eq(igraci.id, igrac.id),
+            eq(igraci.upravljac, 'covjek'),
+            inArray(igraci.vrsta, ['registriran', 'admin']),
+            isNull(igraci.obrisanAt),
+          ),
+        )
+        .for('update')
+        .limit(1);
+      if (!svjez) {
+        return { stanje: 'nedostupan' as const };
+      }
+      if (svjez.emailPotvrdjen && !svjez.emailNaCekanju) {
+        return { stanje: 'vec-potvrden' as const };
+      }
+      const email = svjez.emailNaCekanju ?? svjez.email;
+      if (!email) return { stanje: 'bez-emaila' as const };
+      const sada = new Date();
+      const posljednjeSlanje =
+        svjez.emailPotvrdaPoslanaAt?.getTime() ?? 0;
+      const preostaloMs =
+        COOLDOWN_PONOVNOG_SLanja_EMAILA_MS
+        - (sada.getTime() - posljednjeSlanje);
+      if (preostaloMs > 0) {
+        return { stanje: 'cooldown' as const, preostaloMs };
+      }
+      await tx
+        .update(igraci)
+        .set({ emailPotvrdaPoslanaAt: sada })
+        .where(eq(igraci.id, svjez.id));
+      return {
+        stanje: 'spremno' as const,
+        email,
+        noviEmail: Boolean(svjez.emailNaCekanju),
+      };
+    });
+    if (rezervirano.stanje === 'nedostupan') {
+      return odgovor.code(409).send({ ok: false, greska: 'Račun više nije dostupan.' });
     }
-    const email = igrac.emailNaCekanju ?? igrac.email;
-    if (!email) return odgovor.code(400).send({ ok: false, greska: 'Email adresa nije dostupna.' });
-    await posaljiPotvrduEmailaSigurno(app, igrac.id, email, Boolean(igrac.emailNaCekanju));
+    if (rezervirano.stanje === 'vec-potvrden') {
+      return { ok: true, poruka: 'Email adresa je već potvrđena.' };
+    }
+    if (rezervirano.stanje === 'bez-emaila') {
+      return odgovor.code(400).send({ ok: false, greska: 'Email adresa nije dostupna.' });
+    }
+    if (rezervirano.stanje === 'cooldown') {
+      return odgovor.code(429).send({
+        ok: false,
+        greska: `Ponovno slanje bit će dostupno za ${Math.ceil(rezervirano.preostaloMs / 60_000)} min.`,
+        preostaloMs: rezervirano.preostaloMs,
+      });
+    }
+    await posaljiPotvrduEmailaSigurno(
+      app,
+      igrac.id,
+      rezervirano.email,
+      rezervirano.noviEmail,
+      false,
+    );
     return { ok: true, poruka: 'Zahtjev za potvrdu je prihvaćen. Provjeri i Neželjenu poštu.' };
   });
 

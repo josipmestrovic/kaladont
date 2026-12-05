@@ -653,6 +653,36 @@ test('Google-only postavke ne traže nepostojeću lozinku', async ({ page }) => 
   });
 });
 
+test('promjena emaila ostaje na potvrdi i može provjeriti cooldown', async ({ page }) => {
+  const racun = await stvoriE2ERegistriraniRacun(page);
+  await page.goto('/');
+  await page.evaluate((token) => {
+    localStorage.setItem('kaladont_sesijski_token', token);
+    localStorage.removeItem('kaladont_gost_token');
+  }, racun.sesijskiToken);
+  await page.goto('/profil?tab=postavke#postavke');
+
+  const emailSekcija = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Promjena email adrese' }) });
+  const noviEmail = `promjena-${Date.now()}@example.com`;
+  await emailSekcija.getByLabel('Novi email').fill(noviEmail);
+  await emailSekcija
+    .getByLabel('Trenutna lozinka (za potvrdu)')
+    .fill('lozinka123');
+  await emailSekcija
+    .getByRole('button', { name: 'Promijeni email' })
+    .click();
+
+  await expect(page).toHaveURL('/potvrdi-email');
+  await expect(page.getByText(noviEmail, { exact: true })).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Ponovno pošalji potvrdu' })
+    .click();
+  await expect(page).toHaveURL('/potvrdi-email');
+  await expect(page.getByRole('alert')).toContainText('Pričekaj');
+});
+
 test('novi Gmail korisnik završava zajedničku registraciju', async ({ page }) => {
   const email = `google-new-${Date.now()}@gmail.com`;
   await presretniGooglePovratak(page, {

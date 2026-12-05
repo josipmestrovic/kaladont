@@ -56,7 +56,9 @@
           return;
         }
         profil = ucitaniProfil;
-        if (profil.emailPotvrdjen) void goto('/', { replaceState: true });
+        if (profil.emailPotvrdjen && !profil.emailNaCekanju) {
+          void goto('/', { replaceState: true });
+        }
         return;
       }
       const status = await dohvatiStatusRegistracije();
@@ -77,7 +79,9 @@
         return;
       }
       profil = ucitaniProfil;
-      if (profil.emailPotvrdjen) void goto('/', { replaceState: true });
+      if (profil.emailPotvrdjen && !profil.emailNaCekanju) {
+        void goto('/', { replaceState: true });
+      }
     } catch (razlog) {
       greska = razlog instanceof Error
         ? razlog.message

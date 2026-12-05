@@ -951,6 +951,37 @@ describe('potvrda emaila i reset lozinke', () => {
     expect(retci).toHaveLength(1);
   });
 
+  it('paralelni resend potvrde rezervira cooldown prije slanja', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06Resend',
+      }),
+    });
+    const racun = (await registracija.json()) as { sesijskiToken: string };
+    await baza
+      .update(igraci)
+      .set({ emailPotvrdaPoslanaAt: new Date(Date.now() - 10 * 60_000) })
+      .where(eq(igraci.email, EMAIL));
+
+    const zahtjev = () => fetch(
+      `${adresa}/api/racuni/ponovno-poslati-potvrdu`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+      },
+    );
+    const odgovori = await Promise.all([zahtjev(), zahtjev()]);
+    expect(odgovori.map((odgovor) => odgovor.status).sort()).toEqual([200, 429]);
+  });
+
   it('resetira lozinku valjanim tokenom, opoziva stare sesije i dopušta novu prijavu', async () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
