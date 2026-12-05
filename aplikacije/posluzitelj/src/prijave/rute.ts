@@ -7,7 +7,7 @@ import { jeJedinstvenostPrekrsena } from '../baza/greske.js';
 import { baza } from '../baza/klijent.js';
 import { igraci, partije, potezi, prijave, prijaveIgraca, sudioniciPartije } from '../baza/shema.js';
 import { zahtijevajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
-import { and, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
 
 const ShemaPrijave = z
   .object({
@@ -46,22 +46,26 @@ function normalizirajRijec(ulaz: string): string {
 async function zakljucajAktivneIgrace(
   tx: Parameters<Parameters<typeof baza.transaction>[0]>[0],
   igracIds: readonly string[],
-): Promise<Set<string>> {
+): Promise<Map<string, {
+  upravljac: 'covjek' | 'bot';
+  obrisanAt: Date | null;
+}>> {
   const ids = [...new Set(igracIds)].sort();
-  if (ids.length === 0) return new Set();
+  if (ids.length === 0) return new Map();
   const redovi = await tx
-    .select({ id: igraci.id })
+    .select({
+      id: igraci.id,
+      upravljac: igraci.upravljac,
+      obrisanAt: igraci.obrisanAt,
+    })
     .from(igraci)
-    .where(
-      and(
-        inArray(igraci.id, ids),
-        eq(igraci.upravljac, 'covjek'),
-        isNull(igraci.obrisanAt),
-      ),
-    )
+    .where(inArray(igraci.id, ids))
     .orderBy(igraci.id)
     .for('update');
-  return new Set(redovi.map((red) => red.id));
+  return new Map(redovi.map((red) => [
+    red.id,
+    { upravljac: red.upravljac, obrisanAt: red.obrisanAt },
+  ]));
 }
 
 export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void> {
@@ -76,7 +80,12 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
     try {
       await baza.transaction(async (tx) => {
         const aktivni = await zakljucajAktivneIgrace(tx, [igrac.id]);
-        if (!aktivni.has(igrac.id)) {
+        const redIgraca = aktivni.get(igrac.id);
+        if (
+          !redIgraca
+          || redIgraca.obrisanAt
+          || redIgraca.upravljac !== 'covjek'
+        ) {
           throw new GreskaPrijave(403, 'Račun više nije dostupan za prijavu riječi.');
         }
         const [partija] = await tx
@@ -200,10 +209,16 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
           tx,
           [prijavitelj.id, rezultat.data.prijavljeniIgracId],
         );
-        if (!aktivni.has(prijavitelj.id)) {
+        const redPrijavitelja = aktivni.get(prijavitelj.id);
+        if (
+          !redPrijavitelja
+          || redPrijavitelja.obrisanAt
+          || redPrijavitelja.upravljac !== 'covjek'
+        ) {
           throw new GreskaPrijave(403, 'Račun više nije dostupan za prijavu igrača.');
         }
-        if (!aktivni.has(rezultat.data.prijavljeniIgracId)) {
+        const redPrijavljenog = aktivni.get(rezultat.data.prijavljeniIgracId);
+        if (!redPrijavljenog || redPrijavljenog.obrisanAt) {
           throw new GreskaPrijave(404, 'Prijavljeni igrač nije dostupan.');
         }
         const [partija] = await tx

@@ -1,7 +1,7 @@
 /**
  * Trajni zapisi početka/kraja igara i ljudskih sudjelovanja za dnevne KPI-jeve.
  */
-import { and, eq, gte, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import {
   analitikaIgre,
@@ -66,20 +66,19 @@ export async function upsertPocetakIgre(zapis: ZapisPocetkaIgre): Promise<void> 
   const botovi = zapis.botovi ?? null;
   await baza.transaction(async (tx) => {
     const igracIds = [...new Set(zapis.sudionici.map((s) => s.igracId))].sort();
-    const aktivni = igracIds.length > 0
+    const postojeci = igracIds.length > 0
       ? await tx
-          .select({ id: igraci.id })
+          .select({ id: igraci.id, obrisanAt: igraci.obrisanAt })
           .from(igraci)
-          .where(
-            and(
-              inArray(igraci.id, igracIds),
-              isNull(igraci.obrisanAt),
-            ),
-          )
+          .where(inArray(igraci.id, igracIds))
           .orderBy(igraci.id)
           .for('update')
       : [];
-    const aktivniIds = new Set(aktivni.map((red) => red.id));
+    const obrisaniIds = new Set(
+      postojeci
+        .filter((red) => red.obrisanAt !== null)
+        .map((red) => red.id),
+    );
     await tx
       .insert(analitikaIgre)
       .values({
@@ -117,7 +116,7 @@ export async function upsertPocetakIgre(zapis: ZapisPocetkaIgre): Promise<void> 
       });
 
     const aktivniSudionici = zapis.sudionici.filter((sudionik) =>
-      aktivniIds.has(sudionik.igracId)
+      !obrisaniIds.has(sudionik.igracId)
     );
     if (aktivniSudionici.length === 0) return;
     await tx

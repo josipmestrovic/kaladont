@@ -17,7 +17,7 @@ import {
   registracijeNaCekanju,
   sesije,
 } from '../src/baza/shema.js';
-import { dohvatiSesiju, opozoviSesiju } from '../src/racuni/sesije.js';
+import { dohvatiSesiju, izdajSesiju, opozoviSesiju } from '../src/racuni/sesije.js';
 import { poveziProviderIdentitet } from '../src/racuni/provider-identiteti.js';
 
 let app: FastifyInstance;
@@ -1200,8 +1200,8 @@ describe('postavke i životni ciklus računa', () => {
       igracId: string;
       sesijskiToken: string;
     };
-    const sesija = await dohvatiSesiju(racun.sesijskiToken);
-    if (!sesija) throw new Error('Nedostaje testna sesija.');
+    expect(registracija.status).toBe(200);
+    const sesija = await izdajSesiju(racun.igracId);
     const zauzetEmail = `pending-${randomUUID().slice(0, 8)}@example.com`;
     const [pending] = await baza
       .insert(registracijeNaCekanju)
@@ -1212,7 +1212,7 @@ describe('postavke i životni ciklus računa', () => {
         email: zauzetEmail,
         lozinkaHash: 'testni-hash',
         inicijalnaSesijaVrsta: 'registriran',
-        inicijalnaSesijaId: sesija.id,
+        inicijalnaSesijaId: sesija.sesijaId,
         inicijalniIgracId: racun.igracId,
         istice: new Date(Date.now() + 60_000),
       })
@@ -1222,7 +1222,7 @@ describe('postavke i životni ciklus računa', () => {
         method: 'PUT',
         headers: {
           'content-type': 'application/json',
-          authorization: `Bearer ${racun.sesijskiToken}`,
+          authorization: `Bearer ${sesija.token}`,
         },
         body: JSON.stringify({ noviEmail: zauzetEmail, lozinka: LOZINKA }),
       });
