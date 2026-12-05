@@ -359,7 +359,11 @@ export async function odbaciPrijavuRijeci(ulaz: {
     const povezane = await tx
       .select({ id: prijave.id, igracId: prijave.igracId })
       .from(prijave)
-      .where(inArray(prijave.id, povezanePocetne.map((red) => red.id)))
+      .where(and(
+        inArray(prijave.id, povezanePocetne.map((red) => red.id)),
+        isNull(prijave.potvrdenaAkcija),
+        inArray(prijave.status, ['nova', 'pregledana']),
+      ))
       .for('update');
     const ids = [...new Set([...povezane.map((red) => red.id), prijava.id])];
     await tx.update(prijave).set({
@@ -499,9 +503,13 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
     const povezane = await tx.select({
       id: prijaveIgraca.id,
       prijaviteljId: prijaveIgraca.prijaviteljId,
-    }).from(prijaveIgraca).where(
+    }).from(prijaveIgraca).where(and(
       inArray(prijaveIgraca.id, povezanePocetne.map((red) => red.id)),
-    ).for('update');
+      eq(prijaveIgraca.prijavljeniIgracId, prijava.prijavljeniIgracId),
+      eq(prijaveIgraca.razlog, 'pogrdan_nadimak'),
+      isNull(prijaveIgraca.potvrdenaAkcija),
+      inArray(prijaveIgraca.status, ['nova', 'pregledana']),
+    )).for('update');
     const ids = [...new Set([...povezane.map((red) => red.id), prijava.id])];
     await tx.update(prijaveIgraca).set({
       status: 'rijesena',
@@ -614,9 +622,13 @@ export async function odbaciPrijavuIgraca(ulaz: {
     const povezane = await tx.select({
       id: prijaveIgraca.id,
       prijaviteljId: prijaveIgraca.prijaviteljId,
-    }).from(prijaveIgraca).where(
+    }).from(prijaveIgraca).where(and(
       inArray(prijaveIgraca.id, povezanePocetne.map((red) => red.id)),
-    ).for('update');
+      eq(prijaveIgraca.prijavljeniIgracId, prijava.prijavljeniIgracId),
+      eq(prijaveIgraca.razlog, 'pogrdan_nadimak'),
+      isNull(prijaveIgraca.potvrdenaAkcija),
+      inArray(prijaveIgraca.status, ['nova', 'pregledana']),
+    )).for('update');
     const ids = [...new Set([...povezane.map((red) => red.id), prijava.id])];
     await tx.update(prijaveIgraca).set({
       status: 'rijesena',

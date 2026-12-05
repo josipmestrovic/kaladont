@@ -10,7 +10,7 @@ import {
 } from '../src/analitika/partije.js';
 import { danasZagrebIso, pocetakDanaZagrebUtc } from '../src/analitika/otvaranja.js';
 import { baza } from '../src/baza/klijent.js';
-import { analitikaIgre } from '../src/baza/shema.js';
+import { analitikaIgre, igraci } from '../src/baza/shema.js';
 
 describe('analitika partija', () => {
   const prethodniFlag = process.env.ANALITIKA_U_TESTU;
@@ -47,6 +47,13 @@ describe('analitika partija', () => {
       igracId,
       vrstaRacunaNaPocetku: 'gost' as const,
     }));
+    await baza.insert(igraci).values(
+      sudionici.map((sudionik) => ({
+        id: sudionik.igracId,
+        vrsta: 'gost' as const,
+        nadimak: `Analitika-${sudionik.igracId.slice(0, 6)}`,
+      })),
+    ).onConflictDoNothing();
 
     await upsertPocetakIgre({
       igraId,
@@ -196,6 +203,11 @@ describe('analitika partija', () => {
       pravila: 'dokazi_nastavak',
       pocetakU: sada,
     });
+    await baza.insert(igraci).values({
+      id: igrac,
+      vrsta: 'gost',
+      nadimak: `Analitika-${igrac.slice(0, 6)}`,
+    }).onConflictDoNothing();
     await upsertPocetakIgre({
       igraId,
       kontekst: 'javna',

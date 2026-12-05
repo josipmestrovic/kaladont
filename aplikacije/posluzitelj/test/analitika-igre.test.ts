@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { agregirajDnevneIgre, mapirajVrstuRacuna, upsertKrajIgre, upsertPocetakIgre } from '../src/analitika/igre.js';
 import { danasZagrebIso } from '../src/analitika/otvaranja.js';
 import { baza } from '../src/baza/klijent.js';
-import { analitikaIgre } from '../src/baza/shema.js';
+import { analitikaIgre, igraci } from '../src/baza/shema.js';
 
 describe('analitika igre', () => {
   const prethodniFlag = process.env.ANALITIKA_U_TESTU;
@@ -14,6 +14,21 @@ describe('analitika igre', () => {
     if (prethodniFlag === undefined) delete process.env.ANALITIKA_U_TESTU;
     else process.env.ANALITIKA_U_TESTU = prethodniFlag;
   });
+
+  async function zapocniIgru(
+    zapis: Parameters<typeof upsertPocetakIgre>[0],
+  ): Promise<void> {
+    if (zapis.sudionici.length > 0) {
+      await baza.insert(igraci).values(
+        zapis.sudionici.map((sudionik) => ({
+          id: sudionik.igracId,
+          vrsta: sudionik.vrstaRacunaNaPocetku,
+          nadimak: `Analitika-${sudionik.igracId.slice(0, 6)}`,
+        })),
+      ).onConflictDoNothing();
+    }
+    await upsertPocetakIgre(zapis);
+  }
 
   it('mapira admina kao registriranog', () => {
     expect(mapirajVrstuRacuna('admin')).toBe('registriran');
@@ -31,7 +46,7 @@ describe('analitika igre', () => {
     const igra2 = randomUUID();
     const igra3 = randomUUID();
 
-    await upsertPocetakIgre({
+    await zapocniIgru({
       igraId: igra1,
       kontekst: 'javna',
       mod: 'cetiri_igraca',
@@ -45,7 +60,7 @@ describe('analitika igre', () => {
     });
     await upsertKrajIgre(igra1, sada, 'zavrsena', { kontekst: 'javna', mod: 'cetiri_igraca', pocetakU: sada });
 
-    await upsertPocetakIgre({
+    await zapocniIgru({
       igraId: igra2,
       kontekst: 'javna',
       mod: 'dva_igraca',
@@ -54,7 +69,7 @@ describe('analitika igre', () => {
     });
     await upsertKrajIgre(igra2, sada, 'zavrsena', { kontekst: 'javna', mod: 'dva_igraca', pocetakU: sada });
 
-    await upsertPocetakIgre({
+    await zapocniIgru({
       igraId: igra3,
       kontekst: 'trening',
       mod: 'dva_igraca',
@@ -70,7 +85,7 @@ describe('analitika igre', () => {
       mod: 'cetiri_igraca',
       pocetakU: sada,
     });
-    await upsertPocetakIgre({
+    await zapocniIgru({
       igraId: igra4,
       kontekst: 'javna',
       mod: 'cetiri_igraca',
@@ -101,7 +116,7 @@ describe('analitika igre', () => {
   it('popunjava pravila pri upsertu kraja nakon početka bez pravilnika', async () => {
     const igraId = randomUUID();
     const sada = new Date();
-    await upsertPocetakIgre({
+    await zapocniIgru({
       igraId,
       kontekst: 'javna',
       mod: 'dva_igraca',

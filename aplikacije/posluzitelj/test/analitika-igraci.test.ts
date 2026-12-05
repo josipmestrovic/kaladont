@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { upsertKrajIgre, upsertPocetakIgre } from '../src/analitika/igre.js';
 import {
   agregirajAktivnostIgraca,
@@ -18,6 +19,19 @@ describe('analitika igrača', () => {
     else process.env.ANALITIKA_U_TESTU = prethodniFlag;
   });
 
+  async function osigurajIgraca(
+    igracId: string,
+    vrsta: 'gost' | 'registriran' = 'gost',
+    registriranAt: Date | null = null,
+  ): Promise<void> {
+    await baza.insert(igraci).values({
+      id: igracId,
+      vrsta,
+      nadimak: `Analitika-${igracId.slice(0, 6)}`,
+      registriranAt,
+    }).onConflictDoNothing();
+  }
+
   async function zavrsiIgru(opcije: {
     igracId: string;
     danIso: string;
@@ -30,6 +44,10 @@ describe('analitika igrača', () => {
     const pocetakU = new Date(pocetakDanaZagrebUtc(opcije.danIso).getTime() + (opcije.satUtc ?? 12) * 3_600_000);
     const krajU = new Date(pocetakU.getTime() + 5 * 60_000);
     const kontekst = opcije.kontekst ?? 'javna';
+    await osigurajIgraca(
+      opcije.igracId,
+      opcije.vrsta ?? 'gost',
+    );
     await upsertPocetakIgre({
       igraId,
       kontekst,
@@ -159,22 +177,24 @@ describe('analitika igrača', () => {
     await zavrsiIgru({ igracId: gostKonvertiran, danIso: prviDan, vrsta: 'gost' });
     await zavrsiIgru({ igracId: gostBezReg, danIso: prviDan, vrsta: 'gost' });
 
-    await baza.insert(igraci).values([
-      {
-        id: gostKonvertiran,
-        vrsta: 'registriran',
-        upravljac: 'covjek',
-        nadimak: `konv-${gostKonvertiran.slice(0, 8)}`,
-        registriranAt: new Date(pocetakDanaZagrebUtc(pomakniKalendarskiDan(prviDan, 5)).getTime() + 12 * 3_600_000),
-      },
-      {
-        id: hladni,
-        vrsta: 'registriran',
-        upravljac: 'covjek',
-        nadimak: `hladni-${hladni.slice(0, 8)}`,
-        registriranAt: new Date(pocetakDanaZagrebUtc(prviDan).getTime() + 12 * 3_600_000),
-      },
-    ]);
+    await baza.update(igraci).set({
+      vrsta: 'registriran',
+      registriranAt: new Date(
+        pocetakDanaZagrebUtc(
+          pomakniKalendarskiDan(prviDan, 5),
+        ).getTime() + 12 * 3_600_000,
+      ),
+    }).where(eq(igraci.id, gostKonvertiran));
+    await baza.insert(igraci).values({
+      id: hladni,
+      vrsta: 'registriran',
+      upravljac: 'covjek',
+      nadimak: `hladni-${hladni.slice(0, 8)}`,
+      registriranAt: new Date(
+        pocetakDanaZagrebUtc(prviDan).getTime()
+        + 12 * 3_600_000,
+      ),
+    }).onConflictDoNothing();
 
     const agregat = await agregirajAktivnostIgraca({ odDan: prviDan, doDan: prviDan });
     expect(agregat.kpi.konverzija30d.gosti).toBeGreaterThanOrEqual(2);
