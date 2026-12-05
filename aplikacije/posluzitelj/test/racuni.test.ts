@@ -7,7 +7,12 @@ import { ZADANI_AVATAR_CONFIG } from 'zajednicko';
 import { izdajTokenPotvrdeEmaila, izdajTokenResetaLozinke } from '../src/racuni/tokeni.js';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
-import { autentikacijskiIdentiteti, igraci, sesije } from '../src/baza/shema.js';
+import {
+  autentikacijskiIdentiteti,
+  igraci,
+  registracijeNaCekanju,
+  sesije,
+} from '../src/baza/shema.js';
 import { dohvatiSesiju, opozoviSesiju } from '../src/racuni/sesije.js';
 import { poveziProviderIdentitet } from '../src/racuni/provider-identiteti.js';
 
@@ -767,6 +772,7 @@ describe('postavke i životni ciklus računa', () => {
         nadimak: 'C06Google',
       }),
     });
+
     const racun = (await registracija.json()) as {
       igracId: string;
       sesijskiToken: string;
@@ -902,6 +908,67 @@ describe('postavke i životni ciklus računa', () => {
       ).toBe(400);
     } finally {
       await baza.delete(igraci).where(eq(igraci.id, racun.igracId));
+    }
+  });
+
+  it('odbija promjenu na email s aktivnom registracijom na čekanju', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'EmailKonflikt',
+      }),
+    });
+    const racun = (await registracija.json()) as {
+      igracId: string;
+      sesijskiToken: string;
+    };
+    const sesija = await dohvatiSesiju(racun.sesijskiToken);
+    if (!sesija) throw new Error('Nedostaje testna sesija.');
+    const zauzetEmail = `pending-${randomUUID().slice(0, 8)}@example.com`;
+    const [pending] = await baza
+      .insert(registracijeNaCekanju)
+      .values({
+        tokenHash: randomUUID(),
+        preglednikHash: randomUUID(),
+        metoda: 'email',
+        email: zauzetEmail,
+        lozinkaHash: 'testni-hash',
+        inicijalnaSesijaVrsta: 'registriran',
+        inicijalnaSesijaId: sesija.id,
+        inicijalniIgracId: racun.igracId,
+        istice: new Date(Date.now() + 60_000),
+      })
+      .returning({ id: registracijeNaCekanju.id });
+    try {
+      const promjena = await fetch(`${adresa}/api/profil/email`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({ noviEmail: zauzetEmail, lozinka: LOZINKA }),
+      });
+      expect(promjena.status).toBe(409);
+      const [igrac] = await baza
+        .select({
+          emailNaCekanju: igraci.emailNaCekanju,
+          emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, racun.igracId));
+      expect(igrac).toMatchObject({
+        emailNaCekanju: null,
+        emailPotvrdaPoslanaAt: null,
+      });
+    } finally {
+      await baza
+        .delete(registracijeNaCekanju)
+        .where(eq(registracijeNaCekanju.id, pending!.id));
     }
   });
 });

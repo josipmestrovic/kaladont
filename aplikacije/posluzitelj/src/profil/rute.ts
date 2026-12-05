@@ -58,6 +58,7 @@ import { konfiguracija } from '../konfiguracija.js';
 import { izdajTokenPotvrdeEmaila } from '../racuni/tokeni.js';
 import { zakljucajAuthEmaile } from '../racuni/auth-email-lock.js';
 import { normalizirajEmail } from '../racuni/email.js';
+import { pronadiAktivnuRegistracijuPoEmailu } from '../racuni/registracije-na-cekanju.js';
 import { dohvatiNajboljiNizAktivnosti, dohvatiSažetakAktivnostiDana } from '../racuni/aktivnost-dana.js';
 import { dohvatiGlobalnuOstvarenost, postotakZaPrikazKartice } from '../dostignuca/globalna-ostvarenost.js';
 import {
@@ -1102,6 +1103,14 @@ export async function registrirajProfilRute(
           throw new Error('EMAIL_ZAUZET');
         }
         const sada = new Date();
+        const aktivnaRegistracija = await pronadiAktivnuRegistracijuPoEmailu(
+          normaliziraniEmail,
+          tx,
+          sada,
+        );
+        if (aktivnaRegistracija) {
+          throw new Error('EMAIL_ZAUZET');
+        }
         const posljednjeSlanje =
           potvrden.igrac.emailPotvrdaPoslanaAt?.getTime() ?? 0;
         const preostalo = COOLDOWN_PONOVNOG_SLanja_EMAILA_MS

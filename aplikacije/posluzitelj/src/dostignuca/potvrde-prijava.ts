@@ -323,19 +323,42 @@ export async function odbaciPrijavuRijeci(ulaz: {
 }): Promise<RezultatOdbacivanja> {
   let sanducicIgraci: string[] = [];
   const rezultat = await baza.transaction(async (tx) => {
-    const [prijava] = await tx.select().from(prijave).where(eq(prijave.id, ulaz.prijavaId)).for('update').limit(1);
+    const [pocetnaPrijava] = await tx
+      .select()
+      .from(prijave)
+      .where(eq(prijave.id, ulaz.prijavaId))
+      .limit(1);
+    if (!pocetnaPrijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
+    if (pocetnaPrijava.status === 'rijesena' || pocetnaPrijava.potvrdenaAkcija) {
+      return { ok: true as const };
+    }
+
+    const rijec = normalizirajRijecRjecnika(pocetnaPrijava.rijec);
+    const povezanePocetne = await tx.select({ id: prijave.id, igracId: prijave.igracId }).from(prijave).where(and(
+      eq(prijave.tip, pocetnaPrijava.tip),
+      isNull(prijave.potvrdenaAkcija),
+      sql`normalize(lower(btrim(${prijave.rijec})), NFC) = ${rijec}`,
+      or(inArray(prijave.status, ['nova', 'pregledana']), eq(prijave.id, pocetnaPrijava.id)),
+    ));
+    await zakljucajIgracePoId(
+      tx,
+      povezanePocetne.map((red) => red.igracId),
+    );
+    const [prijava] = await tx
+      .select()
+      .from(prijave)
+      .where(eq(prijave.id, pocetnaPrijava.id))
+      .for('update')
+      .limit(1);
     if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
     if (prijava.status === 'rijesena' || prijava.potvrdenaAkcija) {
       return { ok: true as const };
     }
-
-    const rijec = normalizirajRijecRjecnika(prijava.rijec);
-    const povezane = await tx.select({ id: prijave.id, igracId: prijave.igracId }).from(prijave).where(and(
-      eq(prijave.tip, prijava.tip),
-      isNull(prijave.potvrdenaAkcija),
-      sql`normalize(lower(btrim(${prijave.rijec})), NFC) = ${rijec}`,
-      or(inArray(prijave.status, ['nova', 'pregledana']), eq(prijave.id, prijava.id)),
-    )).for('update');
+    const povezane = await tx
+      .select({ id: prijave.id, igracId: prijave.igracId })
+      .from(prijave)
+      .where(inArray(prijave.id, povezanePocetne.map((red) => red.id)))
+      .for('update');
     const ids = [...new Set([...povezane.map((red) => red.id), prijava.id])];
     await tx.update(prijave).set({
       status: 'rijesena',

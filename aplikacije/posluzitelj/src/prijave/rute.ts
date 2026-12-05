@@ -7,7 +7,7 @@ import { jeJedinstvenostPrekrsena } from '../baza/greske.js';
 import { baza } from '../baza/klijent.js';
 import { igraci, partije, potezi, prijave, prijaveIgraca, sudioniciPartije } from '../baza/shema.js';
 import { zahtijevajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
-import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 const ShemaPrijave = z
   .object({
@@ -43,6 +43,27 @@ function normalizirajRijec(ulaz: string): string {
   return ulaz.normalize('NFC').trim().toLowerCase();
 }
 
+async function zakljucajAktivneIgrace(
+  tx: Parameters<Parameters<typeof baza.transaction>[0]>[0],
+  igracIds: readonly string[],
+): Promise<Set<string>> {
+  const ids = [...new Set(igracIds)].sort();
+  if (ids.length === 0) return new Set();
+  const redovi = await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(
+      and(
+        inArray(igraci.id, ids),
+        eq(igraci.upravljac, 'covjek'),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .orderBy(igraci.id)
+    .for('update');
+  return new Set(redovi.map((red) => red.id));
+}
+
 export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void> {
   app.post('/prijave', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev, odgovor) => {
     const rezultat = ShemaPrijave.safeParse(zahtjev.body);
@@ -54,6 +75,10 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
 
     try {
       await baza.transaction(async (tx) => {
+        const aktivni = await zakljucajAktivneIgrace(tx, [igrac.id]);
+        if (!aktivni.has(igrac.id)) {
+          throw new GreskaPrijave(403, 'Račun više nije dostupan za prijavu riječi.');
+        }
         const [partija] = await tx
           .select({ id: partije.id })
           .from(partije)
@@ -171,6 +196,16 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
 
     try {
       await baza.transaction(async (tx) => {
+        const aktivni = await zakljucajAktivneIgrace(
+          tx,
+          [prijavitelj.id, rezultat.data.prijavljeniIgracId],
+        );
+        if (!aktivni.has(prijavitelj.id)) {
+          throw new GreskaPrijave(403, 'Račun više nije dostupan za prijavu igrača.');
+        }
+        if (!aktivni.has(rezultat.data.prijavljeniIgracId)) {
+          throw new GreskaPrijave(404, 'Prijavljeni igrač nije dostupan.');
+        }
         const [partija] = await tx
           .select({ id: partije.id })
           .from(partije)
