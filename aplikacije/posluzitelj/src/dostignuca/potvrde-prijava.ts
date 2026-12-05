@@ -122,6 +122,20 @@ async function nadimakIgraca(tx: MisijeTx, igracId: string): Promise<string> {
   return red?.nadimak?.trim() || '???';
 }
 
+async function zakljucajIgracePoId(
+  tx: MisijeTx,
+  igracIds: readonly string[],
+): Promise<void> {
+  const ids = [...new Set(igracIds)].sort();
+  if (ids.length === 0) return;
+  await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(inArray(igraci.id, ids))
+    .orderBy(igraci.id)
+    .for('update');
+}
+
 export async function potvrdiIspravakRjecnika(ulaz: {
   prijavaId: number;
   adminId: string;
@@ -309,19 +323,42 @@ export async function odbaciPrijavuRijeci(ulaz: {
 }): Promise<RezultatOdbacivanja> {
   let sanducicIgraci: string[] = [];
   const rezultat = await baza.transaction(async (tx) => {
-    const [prijava] = await tx.select().from(prijave).where(eq(prijave.id, ulaz.prijavaId)).for('update').limit(1);
+    const [pocetnaPrijava] = await tx
+      .select()
+      .from(prijave)
+      .where(eq(prijave.id, ulaz.prijavaId))
+      .limit(1);
+    if (!pocetnaPrijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
+    if (pocetnaPrijava.status === 'rijesena' || pocetnaPrijava.potvrdenaAkcija) {
+      return { ok: true as const };
+    }
+
+    const rijec = normalizirajRijecRjecnika(pocetnaPrijava.rijec);
+    const povezanePocetne = await tx.select({ id: prijave.id, igracId: prijave.igracId }).from(prijave).where(and(
+      eq(prijave.tip, pocetnaPrijava.tip),
+      isNull(prijave.potvrdenaAkcija),
+      sql`normalize(lower(btrim(${prijave.rijec})), NFC) = ${rijec}`,
+      or(inArray(prijave.status, ['nova', 'pregledana']), eq(prijave.id, pocetnaPrijava.id)),
+    ));
+    await zakljucajIgracePoId(
+      tx,
+      povezanePocetne.map((red) => red.igracId),
+    );
+    const [prijava] = await tx
+      .select()
+      .from(prijave)
+      .where(eq(prijave.id, pocetnaPrijava.id))
+      .for('update')
+      .limit(1);
     if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
     if (prijava.status === 'rijesena' || prijava.potvrdenaAkcija) {
       return { ok: true as const };
     }
-
-    const rijec = normalizirajRijecRjecnika(prijava.rijec);
-    const povezane = await tx.select({ id: prijave.id, igracId: prijave.igracId }).from(prijave).where(and(
-      eq(prijave.tip, prijava.tip),
-      isNull(prijave.potvrdenaAkcija),
-      sql`normalize(lower(btrim(${prijave.rijec})), NFC) = ${rijec}`,
-      or(inArray(prijave.status, ['nova', 'pregledana']), eq(prijave.id, prijava.id)),
-    )).for('update');
+    const povezane = await tx
+      .select({ id: prijave.id, igracId: prijave.igracId })
+      .from(prijave)
+      .where(inArray(prijave.id, povezanePocetne.map((red) => red.id)))
+      .for('update');
     const ids = [...new Set([...povezane.map((red) => red.id), prijava.id])];
     await tx.update(prijave).set({
       status: 'rijesena',
@@ -353,11 +390,44 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
   let sanducicIgraci: string[] = [];
   let obrisaniIgracId: string | undefined;
   const rezultat = await baza.transaction(async (tx) => {
-    const [prijava] = await tx.select().from(prijaveIgraca).where(eq(prijaveIgraca.id, ulaz.prijavaId)).for('update').limit(1);
-    if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
-    if (prijava.prijaviteljId === prijava.prijavljeniIgracId) {
+    const [pocetnaPrijava] = await tx
+      .select()
+      .from(prijaveIgraca)
+      .where(eq(prijaveIgraca.id, ulaz.prijavaId))
+      .limit(1);
+    if (!pocetnaPrijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
+    if (pocetnaPrijava.prijaviteljId === pocetnaPrijava.prijavljeniIgracId) {
       return { ok: false as const, status: 400 as const, greska: 'Prijava samog sebe nije valjana.' };
     }
+    if (pocetnaPrijava.potvrdenaAkcija || pocetnaPrijava.status === 'rijesena') {
+      return { ok: true as const, ishod: 'vec-obrisan' as const, osvjeziLjestvicu: false, obavijesti: [] };
+    }
+    const pocetniRazlog = jeRazlogPrijave(pocetnaPrijava.razlog)
+      ? pocetnaPrijava.razlog
+      : 'drugo';
+    const povezanePocetne = pocetniRazlog === 'pogrdan_nadimak'
+      ? await tx.select({
+          id: prijaveIgraca.id,
+          prijaviteljId: prijaveIgraca.prijaviteljId,
+        }).from(prijaveIgraca).where(and(
+          eq(prijaveIgraca.prijavljeniIgracId, pocetnaPrijava.prijavljeniIgracId),
+          eq(prijaveIgraca.razlog, 'pogrdan_nadimak'),
+          isNull(prijaveIgraca.potvrdenaAkcija),
+          or(inArray(prijaveIgraca.status, ['nova', 'pregledana']), eq(prijaveIgraca.id, pocetnaPrijava.id)),
+        ))
+      : [];
+    await zakljucajIgracePoId(tx, [
+      pocetnaPrijava.prijavljeniIgracId,
+      pocetnaPrijava.prijaviteljId,
+      ...povezanePocetne.map((red) => red.prijaviteljId),
+    ]);
+    const [prijava] = await tx
+      .select()
+      .from(prijaveIgraca)
+      .where(eq(prijaveIgraca.id, pocetnaPrijava.id))
+      .for('update')
+      .limit(1);
+    if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
     if (prijava.potvrdenaAkcija || prijava.status === 'rijesena') {
       return { ok: true as const, ishod: 'vec-obrisan' as const, osvjeziLjestvicu: false, obavijesti: [] };
     }
@@ -402,12 +472,9 @@ export async function potvrdiUklanjanjeRacuna(ulaz: {
     const povezane = await tx.select({
       id: prijaveIgraca.id,
       prijaviteljId: prijaveIgraca.prijaviteljId,
-    }).from(prijaveIgraca).where(and(
-      eq(prijaveIgraca.prijavljeniIgracId, prijava.prijavljeniIgracId),
-      eq(prijaveIgraca.razlog, 'pogrdan_nadimak'),
-      isNull(prijaveIgraca.potvrdenaAkcija),
-      or(inArray(prijaveIgraca.status, ['nova', 'pregledana']), eq(prijaveIgraca.id, prijava.id)),
-    )).for('update');
+    }).from(prijaveIgraca).where(
+      inArray(prijaveIgraca.id, povezanePocetne.map((red) => red.id)),
+    ).for('update');
     const ids = [...new Set([...povezane.map((red) => red.id), prijava.id])];
     await tx.update(prijaveIgraca).set({
       status: 'rijesena',
@@ -453,7 +520,40 @@ export async function odbaciPrijavuIgraca(ulaz: {
 }): Promise<RezultatOdbacivanja> {
   let sanducicIgraci: string[] = [];
   const rezultat = await baza.transaction(async (tx) => {
-    const [prijava] = await tx.select().from(prijaveIgraca).where(eq(prijaveIgraca.id, ulaz.prijavaId)).for('update').limit(1);
+    const [pocetnaPrijava] = await tx
+      .select()
+      .from(prijaveIgraca)
+      .where(eq(prijaveIgraca.id, ulaz.prijavaId))
+      .limit(1);
+    if (!pocetnaPrijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
+    if (pocetnaPrijava.status === 'rijesena' || pocetnaPrijava.potvrdenaAkcija) {
+      return { ok: true as const };
+    }
+    const pocetniRazlog = jeRazlogPrijave(pocetnaPrijava.razlog)
+      ? pocetnaPrijava.razlog
+      : 'drugo';
+    const povezanePocetne = pocetniRazlog === 'pogrdan_nadimak'
+      ? await tx.select({
+          id: prijaveIgraca.id,
+          prijaviteljId: prijaveIgraca.prijaviteljId,
+        }).from(prijaveIgraca).where(and(
+          eq(prijaveIgraca.prijavljeniIgracId, pocetnaPrijava.prijavljeniIgracId),
+          eq(prijaveIgraca.razlog, 'pogrdan_nadimak'),
+          isNull(prijaveIgraca.potvrdenaAkcija),
+          or(inArray(prijaveIgraca.status, ['nova', 'pregledana']), eq(prijaveIgraca.id, pocetnaPrijava.id)),
+        ))
+      : [];
+    await zakljucajIgracePoId(tx, [
+      pocetnaPrijava.prijavljeniIgracId,
+      pocetnaPrijava.prijaviteljId,
+      ...povezanePocetne.map((red) => red.prijaviteljId),
+    ]);
+    const [prijava] = await tx
+      .select()
+      .from(prijaveIgraca)
+      .where(eq(prijaveIgraca.id, pocetnaPrijava.id))
+      .for('update')
+      .limit(1);
     if (!prijava) return { ok: false as const, status: 404 as const, greska: 'Prijava nije pronađena.' };
     if (prijava.status === 'rijesena' || prijava.potvrdenaAkcija) {
       return { ok: true as const };
@@ -481,12 +581,9 @@ export async function odbaciPrijavuIgraca(ulaz: {
     const povezane = await tx.select({
       id: prijaveIgraca.id,
       prijaviteljId: prijaveIgraca.prijaviteljId,
-    }).from(prijaveIgraca).where(and(
-      eq(prijaveIgraca.prijavljeniIgracId, prijava.prijavljeniIgracId),
-      eq(prijaveIgraca.razlog, 'pogrdan_nadimak'),
-      isNull(prijaveIgraca.potvrdenaAkcija),
-      or(inArray(prijaveIgraca.status, ['nova', 'pregledana']), eq(prijaveIgraca.id, prijava.id)),
-    )).for('update');
+    }).from(prijaveIgraca).where(
+      inArray(prijaveIgraca.id, povezanePocetne.map((red) => red.id)),
+    ).for('update');
     const ids = [...new Set([...povezane.map((red) => red.id), prijava.id])];
     await tx.update(prijaveIgraca).set({
       status: 'rijesena',

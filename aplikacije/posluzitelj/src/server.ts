@@ -183,6 +183,8 @@ export interface Posluzitelj {
 }
 
 export interface OpcijePosluzitelja {
+  /** Samo testovi: dodatne rute moraju se registrirati prije app.ready(). */
+  prijeReady?: (app: FastifyInstance) => void | Promise<void>;
   postavkeMotora?: PostavkeMotoraPartije;
   okruzenjeSigurnosti?: Okruzenje;
   authRateLimit?: Partial<OpcijeAuthRateLimita>;
@@ -208,6 +210,10 @@ export interface OpcijePosluzitelja {
   /** Samo testovi: deterministička kontrola legacy konverzije gosta. */
   legacyRegistracija?: {
     prijeZakljucavanjaInicijalneSesije?: () => void | Promise<void>;
+  };
+  /** Samo testovi: deterministička kontrola koraka nakon provjere lozinke. */
+  prijava?: {
+    nakonProvjereLozinke?: () => void | Promise<void>;
   };
   /** Samo testovi: prisilno uključi ili isključi staging cookie gate. */
   stagingPristup?: { aktivan?: boolean; sifra?: string };
@@ -295,6 +301,18 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     async (apiApp) => {
       await registrirajRacuneRute(apiApp, authRateLimit, {
         kontrolneTockeRegistracije: opcije.legacyRegistracija,
+        kontrolneTockePrijave: opcije.prijava,
+        dohvatiAuthKonfiguraciju: () => ({
+          emailOnboardingOmogucen:
+            (process.env.EMAIL_ONBOARDING_OMOGUCEN
+              ?? konfiguracija.EMAIL_ONBOARDING_OMOGUCEN) === 'true',
+          googleAuthOmogucen:
+            opcije.googleOidc?.omogucen
+            ?? konfiguracija.GOOGLE_AUTH_OMOGUCEN === 'true',
+          googleNovaRegistracijaOmogucena:
+            opcije.googleOidc?.novaRegistracijaOmogucena
+            ?? konfiguracija.GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA === 'true',
+        }),
       });
       await registrirajOnboardingRegistracijeRute(apiApp, authRateLimit);
       let googleOidcPromise: Promise<GoogleOidcKlijent> | null = null;
@@ -810,6 +828,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     });
   }
 
+  await opcije.prijeReady?.(app);
   await app.ready();
 
   await osvjeziProsjekCekanja();

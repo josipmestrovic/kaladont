@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stvoriE2ERegistriraniRacun } from './pomocnici/registrirani-racun.js';
 
 async function cekajGostSesiju(page: Page): Promise<string> {
   await page.goto('/');
@@ -88,17 +89,10 @@ test('gost na desktopu nema pregled obavijesti u profilnoj kartici', async ({ pa
 
 test('registrirani desktop: pager, čitanje miče poruku, prazno stanje', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const odgovor = await page.request.post('http://127.0.0.1:3001/api/racuni/registracija', {
-    data: {
-      email: `obavijesti-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
-      lozinka: 'lozinka123',
-      potvrdaDob16: true,
-      prihvacamUvjete: true,
-      nadimak: `Obv${Date.now().toString(36).slice(-7)}`.slice(0, 12),
-    },
+  const tijelo = await stvoriE2ERegistriraniRacun(page, {
+    email: `obavijesti-e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
+    nadimak: `Obv${Date.now().toString(36).slice(-7)}`.slice(0, 12),
   });
-  const tijelo = await odgovor.json() as { sesijskiToken: string };
-  expect(odgovor.status(), JSON.stringify(tijelo)).toBe(200);
 
   await page.addInitScript((token) => {
     localStorage.setItem('kaladont_sesijski_token', token);

@@ -8,7 +8,7 @@
 
 <main class="stranica-obavijesti">
   <h1>Pravila privatnosti</h1>
-  <p class="datum">Zadnje ažuriranje: 11. studenoga 2026.</p>
+  <p class="datum">Zadnje ažuriranje: 4. prosinca 2026.</p>
 
   <section>
     <h2>Koje podatke koristimo?</h2>
@@ -16,6 +16,10 @@
       <li>email adresu i hash lozinke registriranog računa za prijavu i oporavak računa;</li>
       <li>nadimak, avatar, statistiku i povijest igara za rad igre;</li>
       <li>sesijski token u nužnom kolačiću i lokalni UUID gosta za prepoznavanje igrača;</li>
+      <li>
+        ako odabereš Google prijavu ili povezivanje: Google identifikator računa (`sub`),
+        verificirani email i vrijeme Google reautentikacije. Access/refresh/ID tokene, Google ime i sliku ne čuvamo;
+      </li>
       <li>
         za registrirani račun: izjavu o dobi (najmanje 16 godina), verziju prihvaćenih Uvjeta korištenja
         i vrijeme prihvata — samo kao korisnikova izjava pri otvaranju računa, ne kao neovisna
@@ -65,6 +69,7 @@
     <ul>
       <li>sesija vrijedi najviše 30 dana;</li>
       <li>IP i sigurnosni logovi čuvaju se 30 dana;</li>
+      <li>OAuth transakcije traju 15 minuta, Google handoff najviše 5 minuta, a pending registracija do 24 sata;</li>
       <li>email komunikacija o zahtjevu čuva se 12 mjeseci;</li>
       <li>
         evidencija prihvata Uvjeta i izjave o dobi čuva se uz registrirani račun dok je račun aktivan;
@@ -77,12 +82,14 @@
   <section>
     <h2>Brisanje, pristup i ispravak</h2>
     <p>
-      Zahtjev pošaljite s email adrese registrirane na računu na
-      <a href="mailto:info@kaladont.hr">info@kaladont.hr</a>. Zahtjeve obrađujemo ručno u roku do 7 dana.
+      Prijavljeni korisnik može račun obrisati u Postavkama nakon potvrde trenutnom lozinkom ili
+      nedavnim Google potvrdama identiteta. Za pristup vlastitim podacima, ispravak ili pomoć kada
+      nemaš pristup računu, javi se na
+      <a href="mailto:info@kaladont.hr">info@kaladont.hr</a>.
     </p>
     <p>
-      Kod brisanja uklanjamo email, lozinku, potvrdu emaila, evidenciju prihvata Uvjeta i izjave o dobi,
-      aktivne sesije i privatni napredak. Zajedničke igre, potezi, plasmani i prijave ostaju, ali se
+      Kod brisanja uklanjamo email, lozinku, povezani Google identitet, privremene auth zapise,
+      potvrdu emaila, aktivne sesije i privatni napredak. Zajedničke igre, potezi, plasmani i prijave ostaju, ali se
       račun prikazuje kao „Obrisani igrač", kako se ne bi promijenila povijest drugih igrača.
     </p>
     <p>
@@ -95,6 +102,8 @@
     <h2>Izvršitelji obrade</h2>
     <p>
       Kaladont se za hosting i bazu oslanja na Hetzner u Njemačkoj, a za transakcijske emailove na Resend.
+      Ako uključimo Google prijavu, Google obrađuje potvrdu identiteta i daje poslužitelju samo potrebne OIDC podatke;
+      Client Secret i provider tokeni ne ulaze u javno sučelje.
       {#if data.umami}
         Web analitiku vodi vlastiti Umami na istom VPS-u; podaci se ne koriste za oglašavanje.
       {/if}

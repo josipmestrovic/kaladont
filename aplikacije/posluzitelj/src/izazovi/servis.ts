@@ -103,6 +103,16 @@ export async function rezervirajPokusajIzazova(ulaz: {
       seed: randomBytes(16).toString('hex'),
     });
   } catch (greska: unknown) {
+    if (
+      greska instanceof Error
+      && greska.message === 'RACUN_NEAKTIVAN'
+    ) {
+      return {
+        ok: false,
+        kod: 'IZAZOV_NEDOSTUPAN',
+        poruka: 'Račun više nije dostupan.',
+      };
+    }
     // Unique aktivni pokušaj / requestId utrka
     const ponovno = await dohvatiPokusajPoRequestId(ulaz.igracId, ulaz.requestId);
     if (ponovno) {

@@ -1,5 +1,5 @@
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { generirajUmamiBeforeSend } from './skripte/generiraj-umami-before-send.mjs';
 
 function umamiBeforeSendPlugin(): Plugin {
@@ -28,6 +28,25 @@ function umamiBeforeSendPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [umamiBeforeSendPlugin(), sveltekit()],
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const proxyCilj =
+    env.VITE_PROXY_ADRESA_POSLUZITELJA || env.VITE_ADRESA_POSLUZITELJA || 'http://localhost:3000';
+
+  return {
+    plugins: [umamiBeforeSendPlugin(), sveltekit()],
+    server: {
+      proxy: {
+        '/api': {
+          target: proxyCilj,
+          changeOrigin: true,
+        },
+        '/socket.io': {
+          target: proxyCilj,
+          changeOrigin: true,
+          ws: true,
+        },
+      },
+    },
+  };
 });

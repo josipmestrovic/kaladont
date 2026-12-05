@@ -91,6 +91,8 @@
       ? 'Vjerojatno je došlo do ponovnog pokretanja poslužitelja.'
       : prikaziIstekSesije
       ? 'Možeš nastaviti kao gost; prijavi se ponovno za svoj račun.'
+      : stanjeVeze.stanje === 'druga_kartica' && stanjeVeze.kod === 'AUTH_IDENTITET_PROMIJENJEN'
+        ? 'Prijava je promijenjena u drugoj kartici. Osvježi ovu stranicu prije nastavka.'
       : stanjeVeze.stanje === 'druga_kartica'
         ? 'Isti identitet otvoren je u drugoj kartici.'
         : stanjeVeze.stanje === 'ponovno_spajanje'

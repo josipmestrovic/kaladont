@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { definicijaMisije, type DefinicijaMisije } from 'zajednicko';
 import {
   ciklusiTjednihMisija,
   dodjeleMisija,
   dotokDnevnihMisija,
+  igraci,
   stanjeMisijaIgraca,
 } from '../baza/shema.js';
 import {
@@ -196,6 +197,19 @@ export async function osigurajStanjeMisija(
   igracId: string,
   satRng: MisijeSatRng = zadaniSatRng,
 ) {
+  const [aktivan] = await tx
+    .select({ id: igraci.id })
+    .from(igraci)
+    .where(
+      and(
+        eq(igraci.id, igracId),
+        eq(igraci.upravljac, 'covjek'),
+        isNull(igraci.obrisanAt),
+      ),
+    )
+    .for('update')
+    .limit(1);
+  if (!aktivan) throw new Error('RACUN_NEAKTIVAN');
   const sada = satRng.sada();
   const danasIso = lokalniDatumIso(sada);
   let stanje = await zakljucajStanje(tx, igracId);

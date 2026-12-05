@@ -20,9 +20,14 @@ export interface RazrijesenaSesijaZahtjeva {
   igrac: typeof igraci.$inferSelect;
 }
 
-export function dohvatiSiroviSesijskiToken(zahtjev: FastifyRequest): string | null {
+export function dohvatiBearerSesijskiToken(zahtjev: FastifyRequest): string | null {
   const header = zahtjev.headers.authorization;
-  if (header?.startsWith('Bearer ')) return header.slice('Bearer '.length);
+  return header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
+}
+
+export function dohvatiSiroviSesijskiToken(zahtjev: FastifyRequest): string | null {
+  const bearer = dohvatiBearerSesijskiToken(zahtjev);
+  if (bearer) return bearer;
   const kolacic = zahtjev.cookies?.kaladont_sesija;
   return kolacic ?? null;
 }

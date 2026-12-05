@@ -123,6 +123,9 @@ export async function stvoriGoogleOidcKlijent(
           prompt: 'select_account',
         };
         if (ulaz.namjera === 'povezivanje') {
+          parametri.max_age = String(
+            Math.floor(TRAJANJE_GOOGLE_REAUTH_MS / 1000),
+          );
           parametri.claims = JSON.stringify({
             id_token: {
               auth_time: { essential: true },

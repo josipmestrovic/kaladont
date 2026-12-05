@@ -7,12 +7,14 @@
     placeholder,
     najmanjaDuljina,
     required = true,
+    autocomplete,
   }: {
     vrijednost?: string;
     oznaka?: string;
     placeholder?: string;
     najmanjaDuljina?: number;
     required?: boolean;
+    autocomplete?: 'current-password' | 'new-password' | 'off';
   } = $props();
 
   let vidljiva = $state(false);
@@ -28,6 +30,7 @@
       {placeholder}
       minlength={najmanjaDuljina}
       {required}
+      {autocomplete}
     />
     <label class="vidljivost" aria-label={vidljiva ? 'Sakrij lozinku' : 'Prikaži lozinku'}>
       <input class="skrivena-kontrola" type="checkbox" bind:checked={vidljiva} />

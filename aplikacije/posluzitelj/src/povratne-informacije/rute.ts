@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { dohvatiDefinicijuDostignuca, izracunajNovaDostignuca } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
@@ -55,6 +55,19 @@ export async function registrirajPovratneInformacijeRute(app: FastifyInstance): 
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
 
     const ishod = await baza.transaction(async (tx) => {
+      const [aktivan] = await tx
+        .select({ id: igraci.id })
+        .from(igraci)
+        .where(
+          and(
+            eq(igraci.id, igrac.id),
+            eq(igraci.upravljac, 'covjek'),
+            isNull(igraci.obrisanAt),
+          ),
+        )
+        .for('update')
+        .limit(1);
+      if (!aktivan) return { greska: 'Račun više nije dostupan.' };
       await tx.insert(napredakDostignucaIgraca).values({ igracId: igrac.id }).onConflictDoNothing();
       const [prije] = await tx
         .select()

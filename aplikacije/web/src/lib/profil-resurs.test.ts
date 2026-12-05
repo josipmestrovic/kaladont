@@ -1,5 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { stvoriProfilResurs, type ProfilSnapshot } from './profil-resurs.js';
+import {
+  stvoriProfilResurs,
+  type ProfilApiOdgovor,
+  type ProfilSnapshot,
+} from './profil-resurs.js';
+
+const AUTH_TOKEN = 'gost.test';
+
+function authOdgovor(
+  tijelo: ProfilSnapshot,
+  authToken = AUTH_TOKEN,
+): ProfilApiOdgovor {
+  return { tijelo, authToken };
+}
 
 function bazaProfila(nadimak: string): ProfilSnapshot {
   return {
@@ -20,14 +33,17 @@ describe('profil-resurs', () => {
     let otkazi!: (v: ProfilSnapshot) => void;
     const api = vi.fn(async () => {
       pozivi += 1;
-      return await new Promise<ProfilSnapshot>((resolve) => {
+      const tijelo = await new Promise<ProfilSnapshot>((resolve) => {
         otkazi = resolve;
       });
+      return authOdgovor(tijelo);
     });
     const resurs = stvoriProfilResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
 
     const a = resurs.osiguraj();
@@ -43,14 +59,17 @@ describe('profil-resurs', () => {
   it('zanemaruje kasni odgovor nakon invalidacije', async () => {
     let otkazi!: (v: ProfilSnapshot) => void;
     const api = vi.fn(async () => {
-      return await new Promise<ProfilSnapshot>((resolve) => {
+      const tijelo = await new Promise<ProfilSnapshot>((resolve) => {
         otkazi = resolve;
       });
+      return authOdgovor(tijelo);
     });
     const resurs = stvoriProfilResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
 
     const prvi = resurs.osiguraj();
@@ -67,12 +86,18 @@ describe('profil-resurs', () => {
   it('forsirani refresh zamjenjuje snapshot novim profilom', async () => {
     const api = vi
       .fn()
-      .mockResolvedValueOnce(bazaProfila('Prvi'))
-      .mockResolvedValueOnce({ ...bazaProfila('Drugi'), email: 'a@b.c', vrsta: 'registriran' });
+      .mockResolvedValueOnce(authOdgovor(bazaProfila('Prvi')))
+      .mockResolvedValueOnce(authOdgovor({
+        ...bazaProfila('Drugi'),
+        email: 'a@b.c',
+        vrsta: 'registriran',
+      }));
     const resurs = stvoriProfilResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
 
     await resurs.osiguraj();
@@ -83,21 +108,92 @@ describe('profil-resurs', () => {
   });
 
   it('nakon 401 oporavka uspijeva bez petlje', async () => {
-    const oporavi401 = vi.fn(async () => {});
+    const oporavi401 = vi.fn(async () => 'gost.novi');
     const api = vi
       .fn()
       .mockRejectedValueOnce(Object.assign(new Error('401'), { status: 401 }))
-      .mockResolvedValueOnce(bazaProfila('Oporavljen'));
+      .mockResolvedValueOnce(authOdgovor(
+        bazaProfila('Oporavljen'),
+        'gost.novi',
+      ));
     const resurs = stvoriProfilResurs({
       api,
       oporavi401,
       jeApiGreska401: (g) => typeof g === 'object' && g !== null && 'status' in g && (g as { status: number }).status === 401,
+      dohvatiAuthTokenZa401: () => 'gost.stari',
+      dohvatiTrenutniAuthToken: () => 'gost.novi',
     });
 
     await resurs.osiguraj({ pokusaji: 2 });
     expect(oporavi401).toHaveBeenCalledTimes(1);
+    expect(oporavi401).toHaveBeenCalledWith('gost.stari');
     expect(api).toHaveBeenCalledTimes(2);
     expect(resurs.snapshot?.nadimak).toBe('Oporavljen');
+  });
+
+  it('401 bez izvornog tokena ne pokreće auth oporavak', async () => {
+    const oporavi401 = vi.fn(async () => null);
+    const api = vi.fn(async () => {
+      throw Object.assign(new Error('401'), { status: 401 });
+    });
+    const resurs = stvoriProfilResurs({
+      api,
+      oporavi401,
+      jeApiGreska401: () => true,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
+    });
+
+    await resurs.osiguraj({ pokusaji: 1 });
+    expect(oporavi401).not.toHaveBeenCalled();
+    expect(resurs.status).toBe('greska');
+  });
+
+  it('ne ponavlja 401 kada je drugi token preuzeo identitet', async () => {
+    const oporavi401 = vi.fn(async () => null);
+    const api = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('401'), { status: 401 }))
+      .mockResolvedValueOnce(authOdgovor({
+        ...bazaProfila('Drugi račun'),
+        vrsta: 'registriran' as const,
+      }));
+    const resurs = stvoriProfilResurs({
+      api,
+      oporavi401,
+      jeApiGreska401: () => true,
+      dohvatiAuthTokenZa401: () => 'gost.stari',
+      dohvatiTrenutniAuthToken: () => 'sesija.novi-racun',
+    });
+
+    await resurs.osiguraj({ pokusaji: 2 });
+    expect(oporavi401).toHaveBeenCalledWith('gost.stari');
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(resurs.snapshot).toBeNull();
+    expect(resurs.status).toBe('greska');
+  });
+
+  it('odbacuje uspješan odgovor ako se auth token promijeni tijekom zahtjeva', async () => {
+    let trenutniToken = 'gost.stari';
+    let otkazi!: (v: ProfilApiOdgovor) => void;
+    const api = vi.fn(async () => await new Promise<ProfilApiOdgovor>((resolve) => {
+      otkazi = resolve;
+    }));
+    const resurs = stvoriProfilResurs({
+      api,
+      oporavi401: async () => null,
+      jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => trenutniToken,
+    });
+
+    const dohvat = resurs.osiguraj();
+    trenutniToken = 'sesija.novi-racun';
+    otkazi(authOdgovor(bazaProfila('Stari profil'), 'gost.stari'));
+    await dohvat;
+
+    expect(resurs.snapshot).toBeNull();
+    expect(resurs.status).toBe('greska');
   });
 
   it('forsirani refresh usred loada zanemaruje stari odgovor i dohvaća novi', async () => {
@@ -106,16 +202,19 @@ describe('profil-resurs', () => {
     const api = vi.fn(async () => {
       pozivi += 1;
       if (pozivi === 1) {
-        return await new Promise<ProfilSnapshot>((resolve) => {
+        const tijelo = await new Promise<ProfilSnapshot>((resolve) => {
           otkaziPrvi = resolve;
         });
+        return authOdgovor(tijelo);
       }
-      return bazaProfila('Novi');
+      return authOdgovor(bazaProfila('Novi'));
     });
     const resurs = stvoriProfilResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
 
     const prvi = resurs.osiguraj();
@@ -130,8 +229,10 @@ describe('profil-resurs', () => {
     const api = vi.fn();
     const resurs = stvoriProfilResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
     resurs.postaviIzSazetka(bazaProfila('IzSazetka'));
     expect(api).not.toHaveBeenCalled();
@@ -145,16 +246,19 @@ describe('profil-resurs', () => {
     const api = vi.fn(async () => {
       pozivi += 1;
       if (pozivi === 1) {
-        return await new Promise<ProfilSnapshot>((resolve) => {
+        const tijelo = await new Promise<ProfilSnapshot>((resolve) => {
           otkazi = resolve;
         });
+        return authOdgovor(tijelo);
       }
-      return bazaProfila('Zajednicki');
+      return authOdgovor(bazaProfila('Zajednicki'));
     });
     const resurs = stvoriProfilResurs({
       api,
-      oporavi401: async () => {},
+      oporavi401: async () => null,
       jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
     });
 
     const a = resurs.osiguraj({ forsaj: true });

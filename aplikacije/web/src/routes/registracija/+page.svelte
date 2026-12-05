@@ -1,14 +1,28 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { ApiGreska, api } from '$lib/api.js';
-  import { spremiSesijskiToken, zapocniAuthPrijelaz } from '$lib/identitet.js';
-  import { osvjeziSocketIdentitet } from '$lib/socket.js';
+  import { onMount } from 'svelte';
+  import { page } from '$app/stores';
+  import { ApiGreska, apiSAuthTokenom } from '$lib/api.js';
+  import {
+    dohvatiAuthKonfiguraciju,
+    dohvatiStatusRegistracije,
+    siguranPovratniPut,
+    zapocniGoogleAutentikaciju,
+    zapocniEmailRegistraciju,
+    type AuthKonfiguracija,
+  } from '$lib/auth-klijent.js';
+  import { primijeniAutentificiranuSesiju } from '$lib/auth-sesija.js';
+  import { zapocniAuthPrijelaz } from '$lib/identitet.js';
+  import AuthRazdjelnik from '$lib/komponente/AuthRazdjelnik.svelte';
+  import GoogleAuthGumb from '$lib/komponente/GoogleAuthGumb.svelte';
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
   import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
-  let korak = $state<1 | 2>(1);
+  let authKonfiguracija = $state<AuthKonfiguracija | null>(null);
+  let ucitavanje = $state(true);
+  let korakLegacy = $state<1 | 2>(1);
   let nadimak = $state('');
   let statusNadimka = $state<StatusNadimka>('prazno');
   let email = $state('');
@@ -16,25 +30,80 @@
   let potvrdaDob16 = $state(false);
   let prihvacamUvjete = $state(false);
   let slanjeUTijeku = $state(false);
+  let googleUTijeku = $state(false);
   let poruka = $state<string | null>(null);
 
-  function daljeKorak(e: SubmitEvent) {
-    e.preventDefault();
-    if (statusNadimka === 'dostupan') {
-      poruka = null;
-      korak = 2;
+  async function ucitajPocetnoStanje(): Promise<void> {
+    ucitavanje = true;
+    poruka = null;
+    try {
+      const konfiguracija = await dohvatiAuthKonfiguraciju();
+      const pending = await dohvatiStatusRegistracije();
+      const dopusteniRestart =
+        konfiguracija.emailOnboardingOmogucen
+        && $page.url.searchParams.get('ponovi') === '1';
+      if (pending.aktivan && !dopusteniRestart) {
+        void goto(
+          pending.emailPotvrdjen
+            ? '/dovrsi-registraciju'
+            : '/potvrdi-email',
+          { replaceState: true },
+        );
+        return;
+      }
+      authKonfiguracija = konfiguracija;
+    } catch (greska) {
+      poruka = greska instanceof Error
+        ? greska.message
+        : 'Načini registracije trenutačno nisu dostupni.';
+    } finally {
+      ucitavanje = false;
     }
   }
 
-  // Račun se stvara ovdje; poslužitelj dodjeljuje zadani avatar, uređivanje je naknadno na profilu.
-  async function dovrsiregistraciju(e: SubmitEvent): Promise<void> {
+  onMount(() => {
+    void ucitajPocetnoStanje();
+  });
+
+  function daljeLegacy(e: SubmitEvent): void {
+    e.preventDefault();
+    if (statusNadimka === 'dostupan') {
+      poruka = null;
+      korakLegacy = 2;
+    }
+  }
+
+  async function zapocniNoviTok(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (
+      slanjeUTijeku
+      || googleUTijeku
+      || !email
+      || lozinka.length < 8
+    ) return;
+    slanjeUTijeku = true;
+    poruka = null;
+    try {
+      await zapocniEmailRegistraciju({ email: email.trim(), lozinka });
+      lozinka = '';
+      void goto('/potvrdi-email', { replaceState: true });
+    } catch (greska) {
+      poruka = greska instanceof Error
+        ? greska.message
+        : 'Pokretanje registracije nije uspjelo.';
+    } finally {
+      slanjeUTijeku = false;
+    }
+  }
+
+  async function dovrsiLegacyRegistraciju(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (slanjeUTijeku || !email || lozinka.length < 8 || !potvrdaDob16 || !prihvacamUvjete) return;
     slanjeUTijeku = true;
     poruka = null;
-    const zavrsiAuthPrijelaz = zapocniAuthPrijelaz();
+    const zavrsiPrijelaz = zapocniAuthPrijelaz();
     try {
-      const odgovor = await api<{ sesijskiToken: string }>('/racuni/registracija', {
+      const odgovor = await apiSAuthTokenom<{ sesijskiToken: string }>('/racuni/registracija', {
         method: 'POST',
         body: JSON.stringify({
           email,
@@ -44,20 +113,46 @@
           prihvacamUvjete: true,
         }),
       });
-      spremiSesijskiToken(odgovor.sesijskiToken);
-      await osvjeziSocketIdentitet();
-      window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+      const primijenjeno = await primijeniAutentificiranuSesiju(
+        odgovor.tijelo.sesijskiToken,
+        odgovor.authToken,
+      );
+      if (!primijenjeno) {
+        poruka =
+          'Registracija je završila, ali je druga kartica u međuvremenu promijenila identitet. Osvježi stranicu prije nastavka.';
+        return;
+      }
       void goto('/potvrdi-email?dobrodosao=1', { replaceState: true });
     } catch (greska) {
       if (greska instanceof ApiGreska && greska.kod === 'NADIMAK_ZAUZET') {
         poruka = greska.message;
-        korak = 1;
+        korakLegacy = 1;
       } else {
         poruka = greska instanceof Error ? greska.message : 'Registracija nije uspjela.';
       }
-      slanjeUTijeku = false;
     } finally {
-      zavrsiAuthPrijelaz();
+      zavrsiPrijelaz();
+      slanjeUTijeku = false;
+    }
+  }
+
+  async function pokreniGoogle(): Promise<void> {
+    if (googleUTijeku || slanjeUTijeku) return;
+    googleUTijeku = true;
+    poruka = null;
+    try {
+      const adresa = await zapocniGoogleAutentikaciju({
+        namjera: 'registracija',
+        povratniPut: siguranPovratniPut(
+          $page.url.searchParams.get('nastavak'),
+        ),
+      });
+      window.location.assign(adresa);
+    } catch (greska) {
+      poruka = greska instanceof Error
+        ? greska.message
+        : 'Google registracija nije uspjela.';
+      googleUTijeku = false;
     }
   }
 </script>
@@ -69,10 +164,71 @@
 <main class="auth-stranica">
   <h1 class="page-title">Registriraj se u Kaladontu</h1>
 
-  {#if korak === 1}
+  {#if ucitavanje}
+    <p class="auth-opis" role="status">Učitavanje načina registracije…</p>
+  {:else if !authKonfiguracija}
+    <p role="alert" class="auth-greska">
+      {poruka ?? 'Načini registracije trenutačno nisu dostupni.'}
+    </p>
+    <button type="button" class="auth-gumb" onclick={() => void ucitajPocetnoStanje()}>
+      Pokušaj ponovno
+    </button>
+  {:else if authKonfiguracija.emailOnboardingOmogucen}
     <div class="auth-opis uvod">
       <p>
-        Kada se registriraš, statistika će biti trajno pohranjena i moći ćeš pristupiti svom računu s bilo kojeg uređaja.
+        Napravi račun i zadrži svoj napredak. Najprije potvrđujemo email, a nadimak i
+        prihvat Uvjeta biraš tek nakon toga.
+      </p>
+      <p>
+        Već imaš račun?
+        <a
+          href="/prijava"
+          onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'registracija' })}
+        >Prijavi se</a>.
+      </p>
+    </div>
+
+    {#if authKonfiguracija.googleAuthOmogucen
+      && authKonfiguracija.googleNovaRegistracijaOmogucena}
+      <GoogleAuthGumb
+        ucitavanje={googleUTijeku}
+        disabled={slanjeUTijeku}
+        onKlik={() => void pokreniGoogle()}
+      />
+      <AuthRazdjelnik />
+    {/if}
+
+    <form onsubmit={zapocniNoviTok}>
+      <label class="labela">
+        Email
+        <input
+          type="email"
+          bind:value={email}
+          required
+          autocomplete="email"
+          placeholder="tvoj@email.com"
+        />
+      </label>
+
+      <UnosLozinke
+        bind:vrijednost={lozinka}
+        oznaka="Lozinka (min. 8 znakova)"
+        najmanjaDuljina={8}
+        autocomplete="new-password"
+      />
+
+      <button
+        type="submit"
+        disabled={!email || lozinka.length < 8 || slanjeUTijeku || googleUTijeku}
+      >
+        {slanjeUTijeku ? 'Pripremam potvrdu…' : 'Nastavi'}
+      </button>
+    </form>
+  {:else if korakLegacy === 1}
+    <div class="auth-opis uvod">
+      <p>
+        Kada se registriraš, statistika će biti trajno pohranjena i moći ćeš pristupiti
+        svom računu s bilo kojeg uređaja.
       </p>
       <p>
         Ako već imaš račun,
@@ -81,33 +237,50 @@
           onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'registracija' })}
         >prijavi se</a>.
       </p>
-      <p>
-        Za početak nam reci svoj nadimak koji ćeš koristiti u igri (ovo ostali igrači vide).
-      </p>
+      <p>Za početak nam reci svoj nadimak koji ćeš koristiti u igri.</p>
     </div>
 
-    <form onsubmit={daljeKorak}>
+    {#if authKonfiguracija.googleAuthOmogucen
+      && authKonfiguracija.googleNovaRegistracijaOmogucena}
+      <GoogleAuthGumb
+        ucitavanje={googleUTijeku}
+        disabled={slanjeUTijeku}
+        onKlik={() => void pokreniGoogle()}
+      />
+      <AuthRazdjelnik tekst="ili nastavi korak po korak" />
+    {/if}
+
+    <form onsubmit={daljeLegacy}>
       <UnosNadimka
         bind:vrijednost={nadimak}
         oznaka="Tvoj nadimak"
-        onStatusPromjena={(s) => { statusNadimka = s; }}
+        onStatusPromjena={(status) => { statusNadimka = status; }}
       />
-      <button type="submit" disabled={statusNadimka !== 'dostupan'}>
-        Dalje
-      </button>
+      <button type="submit" disabled={statusNadimka !== 'dostupan'}>Dalje</button>
     </form>
   {:else}
     <p class="auth-opis">
-      Email koristimo za potvrdu računa i oporavak lozinke. Obavijesti u igri (sandučic) ostaju unutar aplikacije — ne šaljemo marketinške emailove.
+      Email koristimo za potvrdu računa i oporavak lozinke. Ne šaljemo marketinške emailove.
     </p>
 
-    <form onsubmit={dovrsiregistraciju}>
+    <form onsubmit={dovrsiLegacyRegistraciju}>
       <label class="labela">
         Email
-        <input type="email" bind:value={email} required placeholder="tvoj@email.com" />
+        <input
+          type="email"
+          bind:value={email}
+          required
+          autocomplete="email"
+          placeholder="tvoj@email.com"
+        />
       </label>
 
-      <UnosLozinke bind:vrijednost={lozinka} oznaka="Lozinka (min. 8 znakova)" najmanjaDuljina={8} />
+      <UnosLozinke
+        bind:vrijednost={lozinka}
+        oznaka="Lozinka (min. 8 znakova)"
+        najmanjaDuljina={8}
+        autocomplete="new-password"
+      />
 
       <label class="checkbox-redak">
         <input type="checkbox" bind:checked={potvrdaDob16} />
@@ -133,7 +306,7 @@
     </form>
   {/if}
 
-  {#if poruka}
+  {#if poruka && authKonfiguracija}
     <p role="alert" class="auth-greska">{poruka}</p>
   {/if}
 </main>
@@ -160,7 +333,6 @@
     font-weight: 500;
   }
 
-  /* Ne nasljeđuj width/padding tekstualnih inputa — kvačica ostaje fiksna uz prvi red teksta. */
   .checkbox-redak input[type='checkbox'] {
     box-sizing: border-box;
     flex: 0 0 auto;

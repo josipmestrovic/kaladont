@@ -4,7 +4,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { baza } from '../baza/klijent.js';
 import { igraci, sesije } from '../baza/shema.js';
@@ -12,6 +12,7 @@ import { porukaPotvrdeEmaila, porukaResetaLozinke, pokusajPoslatiEmail } from '.
 import { konfiguracija } from '../konfiguracija.js';
 import { BROJ_AVATARA } from '../identitet/identitet.js';
 import {
+  dohvatiBearerSesijskiToken,
   dohvatiSesijuZahtjeva,
   dohvatiSiroviSesijskiToken,
   zahtijevajPrijavu,
@@ -53,7 +54,7 @@ import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { normalizirajEmail } from './email.js';
-import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
+import { postaviSesijskiKolacic } from './kolacici.js';
 import { objaviOpozivSesije, objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import { zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 
@@ -70,6 +71,14 @@ export interface OpcijeRacuna {
   kontrolneTockeRegistracije?: {
     prijeZakljucavanjaInicijalneSesije?: () => void | Promise<void>;
   };
+  kontrolneTockePrijave?: {
+    nakonProvjereLozinke?: () => void | Promise<void>;
+  };
+  dohvatiAuthKonfiguraciju?: () => {
+    emailOnboardingOmogucen: boolean;
+    googleAuthOmogucen: boolean;
+    googleNovaRegistracijaOmogucena: boolean;
+  };
 }
 
 export function registrirajStariLinkPotvrdeEmaila(app: FastifyInstance): void {
@@ -79,7 +88,7 @@ export function registrirajStariLinkPotvrdeEmaila(app: FastifyInstance): void {
   );
 }
 
-const COOLDOWN_PONOVNOG_SLanja_EMAILA_MS = 5 * 60 * 1000;
+export const COOLDOWN_PONOVNOG_SLanja_EMAILA_MS = 5 * 60 * 1000;
 
 const ShemaRegistracije = z.object({
   email: z.string().email(),
@@ -131,6 +140,7 @@ async function posaljiPotvrduEmailaSigurno(
   igracId: string,
   email: string,
   noviEmail = false,
+  azurirajPoslanoAt = true,
 ): Promise<void> {
   const tokenPotvrde = izdajTokenPotvrdeEmaila(igracId, email);
   await pokusajPoslatiEmail(
@@ -139,7 +149,12 @@ async function posaljiPotvrduEmailaSigurno(
     porukaPotvrdeEmaila(javnaPoveznica(`/potvrda-emaila?token=${tokenPotvrde}`), noviEmail),
     `potvrda-emaila:${igracId}`,
   );
-  await baza.update(igraci).set({ emailPotvrdaPoslanaAt: new Date() }).where(eq(igraci.id, igracId));
+  if (azurirajPoslanoAt) {
+    await baza
+      .update(igraci)
+      .set({ emailPotvrdaPoslanaAt: new Date() })
+      .where(eq(igraci.id, igracId));
+  }
 }
 
 export async function registrirajRacuneRute(
@@ -161,6 +176,21 @@ export async function registrirajRacuneRute(
   };
   const ogranicenje = (postavke: typeof limitPokusaja) =>
     opcijeRateLimita.omogucen ? { config: { rateLimit: postavke } } : {};
+
+  const dohvatiAktivnuAuthKonfiguraciju = () =>
+    opcijeRacuna.dohvatiAuthKonfiguraciju?.() ?? {
+      emailOnboardingOmogucen:
+        (process.env.EMAIL_ONBOARDING_OMOGUCEN
+          ?? konfiguracija.EMAIL_ONBOARDING_OMOGUCEN) === 'true',
+      googleAuthOmogucen: konfiguracija.GOOGLE_AUTH_OMOGUCEN === 'true',
+      googleNovaRegistracijaOmogucena:
+        konfiguracija.GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA === 'true',
+    };
+
+  app.get('/racuni/auth-konfiguracija', async (_zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'no-store');
+    return { ok: true, ...dohvatiAktivnuAuthKonfiguraciju() };
+  });
 
   app.get<{ Querystring: { nadimak?: string } }>(
     '/racuni/nadimak-dostupnost',
@@ -198,6 +228,14 @@ export async function registrirajRacuneRute(
   );
 
   app.post('/racuni/registracija', ogranicenje(limitPokusaja), async (zahtjev, odgovor) => {
+    if (dohvatiAktivnuAuthKonfiguraciju().emailOnboardingOmogucen) {
+      return odgovor.code(409).send({
+        ok: false,
+        kod: 'NOVI_TOK_REGISTRACIJE_POTREBAN',
+        greska:
+          'Registraciju završi putem potvrde emaila u aktualnom obrascu.',
+      });
+    }
     const rezultat = ShemaRegistracije.safeParse(zahtjev.body);
     if (!rezultat.success) {
       return odgovor.code(400).send({ ok: false, greska: rezultat.error.issues[0]?.message ?? 'Neispravni podaci.' });
@@ -432,19 +470,65 @@ export async function registrirajRacuneRute(
       return odgovor.code(401).send({ ok: false, greska: PORUKA_NEUSPJEHA });
     }
 
-    const sesija = await izdajSesiju(korisnik.id);
+    await opcijeRacuna.kontrolneTockePrijave?.nakonProvjereLozinke?.();
+    const sesija = await baza.transaction(async (tx) => {
+      const [svjez] = await tx
+        .select({
+          id: igraci.id,
+          lozinkaHash: igraci.lozinkaHash,
+          resetLozinkeVerzija: igraci.resetLozinkeVerzija,
+          vrsta: igraci.vrsta,
+          upravljac: igraci.upravljac,
+          obrisanAt: igraci.obrisanAt,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, korisnik.id))
+        .limit(1)
+        .for('update');
+      if (
+        !svjez
+        || svjez.obrisanAt
+        || svjez.upravljac !== 'covjek'
+        || (svjez.vrsta !== 'registriran' && svjez.vrsta !== 'admin')
+        || svjez.lozinkaHash !== korisnik.lozinkaHash
+        || svjez.resetLozinkeVerzija !== korisnik.resetLozinkeVerzija
+      ) {
+        return null;
+      }
+      return izdajSesiju(svjez.id, { tx });
+    });
+    if (!sesija) {
+      return odgovor.code(401).send({ ok: false, greska: PORUKA_NEUSPJEHA });
+    }
     postaviSesijskiKolacic(odgovor, sesija.token);
 
     return { ok: true, igracId: korisnik.id, nadimak: korisnik.nadimak, emailPotvrdjen: korisnik.emailPotvrdjen, sesijskiToken: sesija.token };
   });
 
-  app.post('/racuni/odjava', async (zahtjev, odgovor) => {
+  app.post('/racuni/odjava', async (zahtjev) => {
     const sesija = await dohvatiSesijuZahtjeva(zahtjev);
     if (sesija) {
       await opozoviSesiju(sesija.id);
       await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
     }
-    obrisiSesijskiKolacic(odgovor);
+    return { ok: true };
+  });
+
+  app.post('/racuni/sesija/opozovi-zastarjelu', async (zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'no-store');
+    const bearer = dohvatiBearerSesijskiToken(zahtjev);
+    if (!bearer || !jeSesijskiToken(bearer)) {
+      return odgovor
+        .code(400)
+        .send({ ok: false, greska: 'Nedostaje točna zastarjela sesija.' });
+    }
+
+    const sesija = await dohvatiSesijuZahtjeva(zahtjev);
+    if (sesija) {
+      await opozoviSesiju(sesija.id);
+      await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
+    }
+
     return { ok: true };
   });
 
@@ -476,13 +560,31 @@ export async function registrirajRacuneRute(
 
         const [svjez] = await tx.select().from(igraci).where(eq(igraci.id, igrac.id)).for('update').limit(1);
         const aktualniEmail = svjez?.emailNaCekanju ?? svjez?.email;
-        if (!svjez || !aktualniEmail || emailHashPotvrde(aktualniEmail) !== potvrda.emailHash) {
+        if (
+          !svjez
+          || svjez.obrisanAt
+          || svjez.upravljac !== 'covjek'
+          || !['registriran', 'admin'].includes(svjez.vrsta)
+          || !aktualniEmail
+          || emailHashPotvrde(aktualniEmail) !== potvrda.emailHash
+        ) {
           throw new Error('TOKEN_NEVALJAN');
         }
         if (svjez.emailPotvrdjen && !svjez.emailNaCekanju) {
           igracId = svjez.id;
           return;
         }
+        const [sukob] = await tx
+          .select({ id: igraci.id })
+          .from(igraci)
+          .where(
+            and(
+              sql`lower(${igraci.email}) = ${aktualniEmail} or lower(${igraci.emailNaCekanju}) = ${aktualniEmail}`,
+              ne(igraci.id, svjez.id),
+            ),
+          )
+          .limit(1);
+        if (sukob) throw new Error('TOKEN_NEVALJAN');
 
         const [azurirani] = await tx
           .update(igraci)
@@ -492,10 +594,14 @@ export async function registrirajRacuneRute(
             emailPotvrdjen: true,
             emailPotvrdaZatrazenAt: null,
             emailPotvrdaPoslanaAt: null,
+            resetLozinkeVerzija: svjez.resetLozinkeVerzija + 1,
           })
           .where(
             and(
               eq(igraci.id, svjez.id),
+              isNull(igraci.obrisanAt),
+              eq(igraci.upravljac, 'covjek'),
+              inArray(igraci.vrsta, ['registriran', 'admin']),
               sql`coalesce(${igraci.emailNaCekanju}, ${igraci.email}) = ${aktualniEmail}`,
             ),
           )
@@ -522,15 +628,76 @@ export async function registrirajRacuneRute(
 
   app.post('/racuni/ponovno-poslati-potvrdu', { preHandler: zahtijevajPrijavu }, async (zahtjev, odgovor) => {
     const igrac = (zahtjev as import('./autentikacija.js').ZahtjevSIgracem).igrac!;
-    if (igrac.emailPotvrdjen) return { ok: true, poruka: 'Email adresa je već potvrđena.' };
-    const posljednjeSlanje = igrac.emailPotvrdaPoslanaAt?.getTime() ?? 0;
-    const preostaloMs = COOLDOWN_PONOVNOG_SLanja_EMAILA_MS - (Date.now() - posljednjeSlanje);
-    if (preostaloMs > 0) {
-      return odgovor.code(429).send({ ok: false, greska: `Ponovno slanje bit će dostupno za ${Math.ceil(preostaloMs / 60_000)} min.` });
+    const rezervirano = await baza.transaction(async (tx) => {
+      const [svjez] = await tx
+        .select({
+          id: igraci.id,
+          email: igraci.email,
+          emailNaCekanju: igraci.emailNaCekanju,
+          emailPotvrdjen: igraci.emailPotvrdjen,
+          emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+        })
+        .from(igraci)
+        .where(
+          and(
+            eq(igraci.id, igrac.id),
+            eq(igraci.upravljac, 'covjek'),
+            inArray(igraci.vrsta, ['registriran', 'admin']),
+            isNull(igraci.obrisanAt),
+          ),
+        )
+        .for('update')
+        .limit(1);
+      if (!svjez) {
+        return { stanje: 'nedostupan' as const };
+      }
+      if (svjez.emailPotvrdjen && !svjez.emailNaCekanju) {
+        return { stanje: 'vec-potvrden' as const };
+      }
+      const email = svjez.emailNaCekanju ?? svjez.email;
+      if (!email) return { stanje: 'bez-emaila' as const };
+      const sada = new Date();
+      const posljednjeSlanje =
+        svjez.emailPotvrdaPoslanaAt?.getTime() ?? 0;
+      const preostaloMs =
+        COOLDOWN_PONOVNOG_SLanja_EMAILA_MS
+        - (sada.getTime() - posljednjeSlanje);
+      if (preostaloMs > 0) {
+        return { stanje: 'cooldown' as const, preostaloMs };
+      }
+      await tx
+        .update(igraci)
+        .set({ emailPotvrdaPoslanaAt: sada })
+        .where(eq(igraci.id, svjez.id));
+      return {
+        stanje: 'spremno' as const,
+        email,
+        noviEmail: Boolean(svjez.emailNaCekanju),
+      };
+    });
+    if (rezervirano.stanje === 'nedostupan') {
+      return odgovor.code(409).send({ ok: false, greska: 'Račun više nije dostupan.' });
     }
-    const email = igrac.emailNaCekanju ?? igrac.email;
-    if (!email) return odgovor.code(400).send({ ok: false, greska: 'Email adresa nije dostupna.' });
-    await posaljiPotvrduEmailaSigurno(app, igrac.id, email, Boolean(igrac.emailNaCekanju));
+    if (rezervirano.stanje === 'vec-potvrden') {
+      return { ok: true, poruka: 'Email adresa je već potvrđena.' };
+    }
+    if (rezervirano.stanje === 'bez-emaila') {
+      return odgovor.code(400).send({ ok: false, greska: 'Email adresa nije dostupna.' });
+    }
+    if (rezervirano.stanje === 'cooldown') {
+      return odgovor.code(429).send({
+        ok: false,
+        greska: `Ponovno slanje bit će dostupno za ${Math.ceil(rezervirano.preostaloMs / 60_000)} min.`,
+        preostaloMs: rezervirano.preostaloMs,
+      });
+    }
+    await posaljiPotvrduEmailaSigurno(
+      app,
+      igrac.id,
+      rezervirano.email,
+      rezervirano.noviEmail,
+      false,
+    );
     return { ok: true, poruka: 'Zahtjev za potvrdu je prihvaćen. Provjeri i Neželjenu poštu.' };
   });
 
@@ -547,11 +714,26 @@ export async function registrirajRacuneRute(
 
       const normaliziraniEmail = normalizirajEmail(rezultat.data.email);
       const [korisnik] = await baza
-        .select({ id: igraci.id, resetLozinkeVerzija: igraci.resetLozinkeVerzija })
+        .select({
+          id: igraci.id,
+          resetLozinkeVerzija: igraci.resetLozinkeVerzija,
+          lozinkaHash: igraci.lozinkaHash,
+          emailPotvrdjen: igraci.emailPotvrdjen,
+        })
         .from(igraci)
-        .where(sql`lower(${igraci.email}) = ${normaliziraniEmail}`)
+        .where(
+          and(
+            sql`lower(${igraci.email}) = ${normaliziraniEmail}`,
+            eq(igraci.upravljac, 'covjek'),
+            inArray(igraci.vrsta, ['registriran', 'admin']),
+            isNull(igraci.obrisanAt),
+          ),
+        )
         .limit(1);
-      if (korisnik) {
+      if (
+        korisnik
+        && (korisnik.lozinkaHash || korisnik.emailPotvrdjen)
+      ) {
         const token = izdajTokenResetaLozinke(korisnik.id, korisnik.resetLozinkeVerzija);
         await pokusajPoslatiEmail(
           app.log,
@@ -586,6 +768,9 @@ export async function registrirajRacuneRute(
         .where(and(
           eq(igraci.id, potvrda.igracId),
           eq(igraci.resetLozinkeVerzija, potvrda.verzija),
+          eq(igraci.upravljac, 'covjek'),
+          inArray(igraci.vrsta, ['registriran', 'admin']),
+          isNull(igraci.obrisanAt),
         ))
         .returning({ id: igraci.id });
       if (!azuriran) return false;
@@ -611,6 +796,16 @@ export async function registrirajRacuneRute(
     if (igrac.obrisanAt) {
       return odgovor.code(403).send({ ok: false, greska: 'Račun nije dostupan.' });
     }
-    return zabiljeziAktivniDan(igrac.id);
+    try {
+      return await zabiljeziAktivniDan(igrac.id);
+    } catch (greska) {
+      if (greska instanceof Error && greska.message === 'RACUN_NEAKTIVAN') {
+        return odgovor.code(409).send({
+          ok: false,
+          greska: 'Račun je u međuvremenu postao nedostupan.',
+        });
+      }
+      throw greska;
+    }
   });
 }

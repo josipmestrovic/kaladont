@@ -7,7 +7,7 @@ import {
   type SanducicPromjena,
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
-import { sanducicPoruke } from '../baza/shema.js';
+import { igraci, sanducicPoruke } from '../baza/shema.js';
 import { granicaZadrzavanjaSanducica, ograniciPorukeIgraca } from './ciscenje.js';
 import type { TxSanducic } from './prekretnice.js';
 
@@ -86,30 +86,53 @@ export async function stvoriPoruku(
   ulaz: UlazStvaranjaPoruke,
   opcije: OpcijeStvaranjaPoruke = {},
 ): Promise<RedPoruke | null> {
-  const db: DbZaSanducic = opcije.tx ?? baza;
-  const [red] = await db
-    .insert(sanducicPoruke)
-    .values({
-      igracId: ulaz.igracId,
-      tip: ulaz.tip,
-      deduplikacijskiKljuc: ulaz.deduplikacijskiKljuc,
-      podaci: ulaz.podaci ?? {},
-      izvorTip: ulaz.izvorTip ?? null,
-      izvorId: ulaz.izvorId ?? null,
-      mod: ulaz.mod ?? null,
-      stvorenaAt: ulaz.stvorenaAt ?? new Date(),
-    })
-    .onConflictDoNothing({
-      target: [sanducicPoruke.igracId, sanducicPoruke.deduplikacijskiKljuc],
-    })
-    .returning();
+  const izvrsi = async (db: DbZaSanducic): Promise<RedPoruke | null> => {
+    const [aktivan] = await db
+      .select({ id: igraci.id })
+      .from(igraci)
+      .where(
+        and(
+          eq(igraci.id, ulaz.igracId),
+          eq(igraci.upravljac, 'covjek'),
+          isNull(igraci.obrisanAt),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    if (!aktivan) return null;
+    const [red] = await db
+      .insert(sanducicPoruke)
+      .values({
+        igracId: ulaz.igracId,
+        tip: ulaz.tip,
+        deduplikacijskiKljuc: ulaz.deduplikacijskiKljuc,
+        podaci: ulaz.podaci ?? {},
+        izvorTip: ulaz.izvorTip ?? null,
+        izvorId: ulaz.izvorId ?? null,
+        mod: ulaz.mod ?? null,
+        stvorenaAt: ulaz.stvorenaAt ?? new Date(),
+      })
+      .onConflictDoNothing({
+        target: [sanducicPoruke.igracId, sanducicPoruke.deduplikacijskiKljuc],
+      })
+      .returning();
 
-  if (red) {
-    await ograniciPorukeIgraca(ulaz.igracId, db);
-    const trebaEmitirati = opcije.emitiraj ?? (opcije.tx == null);
-    if (trebaEmitirati) emitirajPromjenuSanducica(ulaz.igracId, 'nova');
+    if (red) await ograniciPorukeIgraca(ulaz.igracId, db);
+    return red ?? null;
+  };
+
+  if (opcije.tx) {
+    const red = await izvrsi(opcije.tx);
+    if (red && opcije.emitiraj === true) {
+      emitirajPromjenuSanducica(ulaz.igracId, 'nova');
+    }
+    return red;
   }
-  return red ?? null;
+  const red = await baza.transaction((tx) => izvrsi(tx));
+  if (red && opcije.emitiraj !== false) {
+    emitirajPromjenuSanducica(ulaz.igracId, 'nova');
+  }
+  return red;
 }
 
 /** Ažurira JSON podake postojeće poruke tipa (npr. dobrodošlica nakon potvrde emaila). */

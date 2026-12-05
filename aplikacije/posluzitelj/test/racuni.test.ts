@@ -7,12 +7,21 @@ import { ZADANI_AVATAR_CONFIG } from 'zajednicko';
 import { izdajTokenPotvrdeEmaila, izdajTokenResetaLozinke } from '../src/racuni/tokeni.js';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
-import { igraci, sesije } from '../src/baza/shema.js';
+import {
+  autentikacijskiIdentiteti,
+  igraci,
+  registracijeNaCekanju,
+  sesije,
+} from '../src/baza/shema.js';
 import { dohvatiSesiju, opozoviSesiju } from '../src/racuni/sesije.js';
+import { poveziProviderIdentitet } from '../src/racuni/provider-identiteti.js';
 
 let app: FastifyInstance;
 let adresa: string;
 let prijeZakljucavanjaInicijalneSesije:
+  | (() => void | Promise<void>)
+  | undefined;
+let nakonProvjereLozinkePrijave:
   | (() => void | Promise<void>)
   | undefined;
 
@@ -26,6 +35,11 @@ beforeAll(async () => {
         await prijeZakljucavanjaInicijalneSesije?.();
       },
     },
+    prijava: {
+      nakonProvjereLozinke: async () => {
+        await nakonProvjereLozinkePrijave?.();
+      },
+    },
   }));
   await app.listen({ port: 0, host: '127.0.0.1' });
   const podaci = app.server.address();
@@ -34,6 +48,8 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  prijeZakljucavanjaInicijalneSesije = undefined;
+  nakonProvjereLozinkePrijave = undefined;
   await baza.delete(igraci).where(eq(igraci.email, EMAIL));
 });
 
@@ -457,6 +473,60 @@ describe('POST /racuni/prijava', () => {
     expect(odgovor.status).toBe(401);
   });
 
+  it('reset lozinke između provjere i locka sprječava izdavanje nove sesije', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06PrRace',
+      }),
+    });
+    const racun = (await registracija.json()) as { igracId: string };
+    const vrata = stvoriKontrolnaVrata();
+    let prijavaStigla!: () => void;
+    const stigla = new Promise<void>((resolve) => {
+      prijavaStigla = resolve;
+    });
+    nakonProvjereLozinkePrijave = async () => {
+      prijavaStigla();
+      await vrata.spremnost;
+    };
+
+    const prijava = fetch(`${adresa}/api/racuni/prijava`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA }),
+    });
+    await stigla;
+    const [verzija] = await baza
+      .select({ resetLozinkeVerzija: igraci.resetLozinkeVerzija })
+      .from(igraci)
+      .where(eq(igraci.id, racun.igracId));
+    const token = izdajTokenResetaLozinke(
+      racun.igracId,
+      verzija!.resetLozinkeVerzija,
+    );
+    const reset = await fetch(`${adresa}/api/racuni/resetiraj-lozinku`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        novaLozinka: 'nova-nakon-race-123',
+      }),
+    });
+    expect(reset.status).toBe(200);
+    vrata.otvori();
+
+    expect((await prijava).status).toBe(401);
+    expect(
+      await baza.select().from(sesije).where(eq(sesije.igracId, racun.igracId)),
+    ).toHaveLength(0);
+  });
+
   it('nepostojeći račun vraća istu generičku 401 poruku (ne otkriva postojanje)', async () => {
     const odgovor = await fetch(`${adresa}/api/racuni/prijava`, {
       method: 'POST',
@@ -525,6 +595,7 @@ describe('POST /racuni/odjava', () => {
 
     const odjava = await fetch(`${adresa}/api/racuni/odjava`, { method: 'POST', headers: zaglavlja });
     expect(odjava.status).toBe(200);
+    expect(odjava.headers.get('set-cookie')).toBeNull();
     expect((await fetch(`${adresa}/api/profil`, { headers: zaglavlja })).status).toBe(401);
 
     const ponovljena = await fetch(`${adresa}/api/racuni/odjava`, { method: 'POST', headers: zaglavlja });
@@ -558,6 +629,347 @@ describe('POST /racuni/odjava', () => {
     expect(
       (await fetch(`${adresa}/api/profil`, { headers: { authorization: `Bearer ${drugiToken}` } })).status,
     ).toBe(200);
+  });
+
+  it('cleanup zastarjele sesije ne briše noviji cookie druge sesije', async () => {
+    await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'N019Cln',
+      }),
+    });
+    const prijava = async () => {
+      const odgovor = await fetch(`${adresa}/api/racuni/prijava`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA }),
+      });
+      return ((await odgovor.json()) as { sesijskiToken: string }).sesijskiToken;
+    };
+    const zastarjeli = await prijava();
+    const noviji = await prijava();
+
+    const cleanup = await fetch(`${adresa}/api/racuni/sesija/opozovi-zastarjelu`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${zastarjeli}`,
+        cookie: `kaladont_sesija=${noviji}`,
+      },
+    });
+
+    expect(cleanup.status).toBe(200);
+    expect(cleanup.headers.get('set-cookie')).toBeNull();
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${zastarjeli}` },
+      })).status,
+    ).toBe(401);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${noviji}` },
+      })).status,
+    ).toBe(200);
+  });
+});
+
+describe('postavke i životni ciklus računa', () => {
+  it('mijenja lokalnu lozinku i čuva samo trenutnu sesiju', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06Lozinka',
+      }),
+    });
+    const racun = (await registracija.json()) as {
+      igracId: string;
+      sesijskiToken: string;
+    };
+    const prijava = await fetch(`${adresa}/api/racuni/prijava`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA }),
+    });
+    const druga = (await prijava.json()) as { sesijskiToken: string };
+    const [verzijaPrije] = await baza
+      .select({ verzija: igraci.resetLozinkeVerzija })
+      .from(igraci)
+      .where(eq(igraci.id, racun.igracId));
+
+    const profil = await fetch(`${adresa}/api/profil`, {
+      headers: { authorization: `Bearer ${racun.sesijskiToken}` },
+    });
+    expect(await profil.json()).toMatchObject({
+      autentikacija: {
+        imaLozinku: true,
+        googlePovezan: false,
+        nedavnaGoogleProvjera: false,
+      },
+    });
+
+    const pogresna = await fetch(`${adresa}/api/profil/lozinka`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${racun.sesijskiToken}`,
+      },
+      body: JSON.stringify({
+        trenutnaLozinka: 'pogresna-lozinka',
+        novaLozinka: 'nova-lozinka123',
+      }),
+    });
+    expect(pogresna.status).toBe(401);
+
+    const promjena = await fetch(`${adresa}/api/profil/lozinka`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${racun.sesijskiToken}`,
+      },
+      body: JSON.stringify({
+        trenutnaLozinka: LOZINKA,
+        novaLozinka: 'nova-lozinka123',
+      }),
+    });
+    expect(promjena.status).toBe(200);
+    expect((await promjena.json()).imaLozinku).toBe(true);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${racun.sesijskiToken}` },
+      })).status,
+    ).toBe(200);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${druga.sesijskiToken}` },
+      })).status,
+    ).toBe(401);
+
+    const [verzijaNakon] = await baza
+      .select({ verzija: igraci.resetLozinkeVerzija })
+      .from(igraci)
+      .where(eq(igraci.id, racun.igracId));
+    expect(verzijaNakon?.verzija).toBe((verzijaPrije?.verzija ?? 0) + 1);
+  });
+
+  it('Google-only račun dodaje lozinku, mijenja email i briše auth zapis atomarno', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06Google',
+      }),
+    });
+
+    const racun = (await registracija.json()) as {
+      igracId: string;
+      sesijskiToken: string;
+    };
+    try {
+      await baza
+        .update(igraci)
+        .set({
+          lozinkaHash: null,
+          emailPotvrdjen: true,
+          emailPotvrdaPoslanaAt: null,
+        })
+        .where(eq(igraci.id, racun.igracId));
+      const subject = `c06-${randomUUID()}`;
+      await poveziProviderIdentitet(racun.igracId, 'google', subject);
+      const sesija = await dohvatiSesiju(racun.sesijskiToken);
+      if (!sesija) throw new Error('Nedostaje testna sesija.');
+      await baza
+        .update(sesije)
+        .set({ googleReauthAt: new Date(Date.now() - 11 * 60_000) })
+        .where(eq(sesije.id, sesija.id));
+
+      const zastarjelaReauth = await fetch(`${adresa}/api/profil/lozinka`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({ novaLozinka: 'nova-google-lozinka' }),
+      });
+      expect(zastarjelaReauth.status).toBe(401);
+      expect(await zastarjelaReauth.json()).toMatchObject({
+        kod: 'POTREBNA_GOOGLE_REAUTENTIKACIJA',
+      });
+
+      await baza
+        .update(sesije)
+        .set({ googleReauthAt: new Date() })
+        .where(eq(sesije.id, sesija.id));
+      const dodatakLozinke = await fetch(`${adresa}/api/profil/lozinka`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({ novaLozinka: 'nova-google-lozinka' }),
+      });
+      expect(dodatakLozinke.status).toBe(200);
+
+      const noviEmail = `promjena-${randomUUID().slice(0, 8)}@example.com`;
+      const promjenaEmaila = await fetch(`${adresa}/api/profil/email`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({ noviEmail }),
+      });
+      expect(promjenaEmaila.status).toBe(200);
+      const ponovniEmail = await fetch(`${adresa}/api/profil/email`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({
+          noviEmail: `drugi-${randomUUID().slice(0, 8)}@example.com`,
+        }),
+      });
+      expect(ponovniEmail.status).toBe(429);
+      expect(await ponovniEmail.json()).toMatchObject({ kod: 'EMAIL_COOLDOWN' });
+      const [prijeBrisanja] = await baza
+        .select({
+          lozinkaHash: igraci.lozinkaHash,
+          emailNaCekanju: igraci.emailNaCekanju,
+          verzija: igraci.resetLozinkeVerzija,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, racun.igracId));
+      expect(prijeBrisanja?.lozinkaHash).toBeTruthy();
+      expect(prijeBrisanja?.emailNaCekanju).toBe(noviEmail);
+      const resetToken = izdajTokenResetaLozinke(
+        racun.igracId,
+        prijeBrisanja!.verzija,
+      );
+
+      const brisanje = await fetch(`${adresa}/api/profil/racun`, {
+        method: 'DELETE',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({ potvrdi: true }),
+      });
+      expect(brisanje.status).toBe(200);
+      expect(brisanje.headers.get('set-cookie')).toBeNull();
+      expect(
+        await baza
+          .select()
+          .from(autentikacijskiIdentiteti)
+          .where(eq(autentikacijskiIdentiteti.igracId, racun.igracId)),
+      ).toHaveLength(0);
+      expect(
+        await baza.select().from(sesije).where(eq(sesije.igracId, racun.igracId)),
+      ).toHaveLength(0);
+      const [obrisan] = await baza
+        .select()
+        .from(igraci)
+        .where(eq(igraci.id, racun.igracId));
+      expect(obrisan).toMatchObject({
+        obrisanAt: expect.any(Date),
+        email: null,
+        emailNaCekanju: null,
+        lozinkaHash: null,
+        avatarConfig: null,
+        potvrdaDob16: false,
+        uvjetiVerzija: null,
+      });
+      expect(
+        (await fetch(`${adresa}/api/profil`, {
+          headers: { authorization: `Bearer ${racun.sesijskiToken}` },
+        })).status,
+      ).toBe(401);
+      expect(
+        (await fetch(`${adresa}/api/racuni/resetiraj-lozinku`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            token: resetToken,
+            novaLozinka: 'reaktivacija-nije-dopustena',
+          }),
+        })).status,
+      ).toBe(400);
+    } finally {
+      await baza.delete(igraci).where(eq(igraci.id, racun.igracId));
+    }
+  });
+
+  it('odbija promjenu na email s aktivnom registracijom na čekanju', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'EmailKonflikt',
+      }),
+    });
+    const racun = (await registracija.json()) as {
+      igracId: string;
+      sesijskiToken: string;
+    };
+    const sesija = await dohvatiSesiju(racun.sesijskiToken);
+    if (!sesija) throw new Error('Nedostaje testna sesija.');
+    const zauzetEmail = `pending-${randomUUID().slice(0, 8)}@example.com`;
+    const [pending] = await baza
+      .insert(registracijeNaCekanju)
+      .values({
+        tokenHash: randomUUID(),
+        preglednikHash: randomUUID(),
+        metoda: 'email',
+        email: zauzetEmail,
+        lozinkaHash: 'testni-hash',
+        inicijalnaSesijaVrsta: 'registriran',
+        inicijalnaSesijaId: sesija.id,
+        inicijalniIgracId: racun.igracId,
+        istice: new Date(Date.now() + 60_000),
+      })
+      .returning({ id: registracijeNaCekanju.id });
+    try {
+      const promjena = await fetch(`${adresa}/api/profil/email`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({ noviEmail: zauzetEmail, lozinka: LOZINKA }),
+      });
+      expect(promjena.status).toBe(409);
+      const [igrac] = await baza
+        .select({
+          emailNaCekanju: igraci.emailNaCekanju,
+          emailPotvrdaPoslanaAt: igraci.emailPotvrdaPoslanaAt,
+        })
+        .from(igraci)
+        .where(eq(igraci.id, racun.igracId));
+      expect(igrac).toMatchObject({
+        emailNaCekanju: null,
+        emailPotvrdaPoslanaAt: null,
+      });
+    } finally {
+      await baza
+        .delete(registracijeNaCekanju)
+        .where(eq(registracijeNaCekanju.id, pending!.id));
+    }
   });
 });
 
@@ -604,6 +1016,37 @@ describe('potvrda emaila i reset lozinke', () => {
     expect(resend.status).toBe(429);
     const retci = await baza.select({ id: igraci.id }).from(igraci).where(eq(igraci.email, EMAIL));
     expect(retci).toHaveLength(1);
+  });
+
+  it('paralelni resend potvrde rezervira cooldown prije slanja', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'C06Resend',
+      }),
+    });
+    const racun = (await registracija.json()) as { sesijskiToken: string };
+    await baza
+      .update(igraci)
+      .set({ emailPotvrdaPoslanaAt: new Date(Date.now() - 10 * 60_000) })
+      .where(eq(igraci.email, EMAIL));
+
+    const zahtjev = () => fetch(
+      `${adresa}/api/racuni/ponovno-poslati-potvrdu`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+      },
+    );
+    const odgovori = await Promise.all([zahtjev(), zahtjev()]);
+    expect(odgovori.map((odgovor) => odgovor.status).sort()).toEqual([200, 429]);
   });
 
   it('resetira lozinku valjanim tokenom, opoziva stare sesije i dopušta novu prijavu', async () => {

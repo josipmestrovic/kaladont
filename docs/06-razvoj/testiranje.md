@@ -75,6 +75,15 @@ E2E koristi postojeću `.env` konfiguraciju i native PostgreSQL; u CI-ju se kori
 isti sintetički fixture kao za ostale provjere. `pnpm test` namjerno ne pokreće Chromium ni E2E
 testove, pa dodavanje browsera ne usporava svakodnevni testni ciklus.
 
+Auth E2E koristi testni poslužitelj `aplikacije/posluzitelj/test/e2e-posluzitelj.ts`: izričito
+odvojeni email sink i mock OIDC provider rade bez Resend/Google tajni. Vite proxy vodi `/api` i
+`/socket.io` na port `3001`, pa browser, HttpOnly cookieji i callback ostaju na jednom
+`127.0.0.1:5174` originu. Test-only `/api/__e2e/*` rute postoje isključivo u tom procesu i nisu
+dio produkcijskog poslužitelja. Suite pokriva eksplicitni POST potvrde, guest→registered isti ID,
+Gmail/vanjski Google email, poznati subject, email konflikt, cancel/error i legacy capability
+fallback. Ostali E2E testovi koji trebaju registriran račun koriste namjenski fixture umjesto starog
+legacy API-ja.
+
 CI dodatno pokreće `pnpm test:e2e:http` protiv izgrađenog imagea na portu 3000 s
 `POSLUZUJ_WEB=true`. Taj test provjerava direktan ulazak i refresh stranica na istom Fastify
 procesu koji poslužuje API i SvelteKit, uključujući razdvajanje `/api/...` ruta od URL-ova stranica.
@@ -292,7 +301,11 @@ Obvezni testovi i njihovi rizici:
 | `test/auth-onboarding-rate-limit.test.ts` | Onboarding start ima odvojene IP i HMAC-email bazene nakon parsiranja tijela. |
 | `test/google-oidc.test.ts` | `openid-client` + lokalni mock Google: signature/JWKS, rotacija ključa, issuer/audience/azp/nonce/expiry, PKCE/state, provider-dokazan `auth_time`, Gmail/Workspace trust politika i allowlista povratnih ruta. |
 | `test/google-migracija-0082.test.ts` | 0082: HMAC email limit metadata, session reauth proof + handoff CHECK dopušta samo potpuni Google linking proof ili sva-null varijantu. |
-| `test/google-rute.test.ts` | Same-origin start, known/new subject, Gmail/Workspace/external email, pending/finish, account linking/re-auth, password/reset race, replay, browser binding, jedan stvarni token exchange među paralelnim callbackovima, feature flag lifecycle i callback URL bez tajni. |
+| `test/google-rute.test.ts` | Same-origin start, known/new subject, Gmail/Workspace/external email, pending/finish, account linking/re-auth, linked password račun s recent Google proofom, password/reset race, replay, browser binding, jedan stvarni token exchange među paralelnim callbackovima, feature flag lifecycle i callback URL bez tajni. |
+| `test/racuni.test.ts` | C06: tri stanja capabilityja; promjena/dodavanje lozinke; opoziv drugih sesija; Google-only email/recovery proof; self-delete; stale reset; token-specific cleanup bez brisanja novijeg cookieja. |
+| `test/brisanje-racuna.test.ts` | Self-service/operativno soft-delete atomski uklanja provider identity, OAuth, pending, handoff, sesije i privatne agregate uz neutrali zapis i Socket.IO opoziv. |
+| `e2e/auth.spec.ts` | C05+C06: email/Google onboarding i login, explicitni link s lozinkom, Google-only postavke bez nepostojeće lozinke te stale HTTP/cross-tab zaštita. |
+| `web/src/lib/postavke-racuna.test.ts` | Čisti capability ugovor bira password ili recent Google proof samo za lokalni/Google-only/linked slučaj. |
 | `test/uvjeti-gate.test.ts` | Registracija bez 16+/Uvjeta odbijena; `POST /racuni/prihvati-uvjete` idempotentan; red/soba/trening vraćaju `UVJETI_NISU_PRIHVACENI` bez prihvata. |
 | `test/raspored-popune.test.ts` | Lani sat: granice 19 999/20 000, 29 999/30 000, 39 999/40 000 ms; drugi čovjek prije praga oslobađa bota; izlazak najstarijeg ponovno računa; iscrpljen fond čeka; neuspjeli start oslobađa; isključena zastavica; nikad partija bez čovjeka. |
 | `test/popuna-reda.test.ts` | Integracija s kratkim pragovima (`popunaBotovima` opcija poslužitelja): bot ulazi nakon praga, `partije.broj_botova = 1`, čekanje bota 0, isti javni obračun ljudima, fond oslobođen nakon spremanja; troboj i četveroboj prikazuju rezervirane botove u čekaonici; dva čovjeka prije praga igraju bez bota. |

@@ -4,8 +4,11 @@
  * Samo u browseru — bez SSR mutable singletona.
  */
 import { browser } from '$app/environment';
-import { api, ApiGreska } from '$lib/api.js';
-import { osvjeziGostSesijuNakon401 } from '$lib/identitet.js';
+import { apiSAuthTokenom, ApiGreska } from '$lib/api.js';
+import {
+  dohvatiAuthToken,
+  osvjeziGostSesijuNakon401,
+} from '$lib/identitet.js';
 import {
   stvoriProfilResurs,
   type ProfilResurs,
@@ -35,11 +38,16 @@ function osigurajResurs(): ProfilResurs | null {
   if (!browser) return null;
   if (!resurs) {
     resurs = stvoriProfilResurs({
-      api,
-      oporavi401: async () => {
-        await osvjeziGostSesijuNakon401({ emitirajIdentitet: false });
-      },
+      api: apiSAuthTokenom,
+      oporavi401: (ocekivaniToken) =>
+        osvjeziGostSesijuNakon401({
+          ocekivaniToken,
+          emitirajIdentitet: false,
+        }),
       jeApiGreska401: (greska) => greska instanceof ApiGreska && greska.status === 401,
+      dohvatiAuthTokenZa401: (greska) =>
+        greska instanceof ApiGreska ? greska.dohvatiAuthTokenZaZahtjev() : null,
+      dohvatiTrenutniAuthToken: dohvatiAuthToken,
     });
     resurs.pretplatiSe(sinkroniziraj);
     sinkroniziraj();

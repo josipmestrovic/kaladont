@@ -10,15 +10,22 @@ import type {
 
 export type StatusNaslovnice = 'prazno' | 'ucitavanje' | 'spreman' | 'greska';
 
+export type NaslovnicaApiOdgovor = {
+  tijelo: OdgovorNaslovnicaSazetka;
+  authToken: string;
+};
+
 export type NaslovnicaApi = (
   putanja: string,
   opcije?: RequestInit,
-) => Promise<OdgovorNaslovnicaSazetka>;
+) => Promise<NaslovnicaApiOdgovor>;
 
 export type NaslovnicaResursOvisnosti = {
   api: NaslovnicaApi;
-  oporavi401: () => Promise<void>;
+  oporavi401: (ocekivaniToken: string) => Promise<string | null>;
   jeApiGreska401: (greska: unknown) => boolean;
+  dohvatiAuthTokenZa401: (greska: unknown) => string | null;
+  dohvatiTrenutniAuthToken: () => string;
   /** Poziva se nakon uspješne primjene sažetka (hidracija profila/sandučića). */
   naPrimjenu?: (odgovor: OdgovorNaslovnicaSazetka) => void;
 };
@@ -73,8 +80,15 @@ export function stvoriNaslovnicaResurs(ovisnosti: NaslovnicaResursOvisnosti) {
     while (pokusaj < maxPokusaja) {
       if (mojaGeneracija !== generacija) return;
       try {
-        const odgovor = await ovisnosti.api('/naslovnica/sazetak');
+        const { tijelo: odgovor, authToken } = await ovisnosti.api('/naslovnica/sazetak');
         if (mojaGeneracija !== generacija) return;
+        if (ovisnosti.dohvatiTrenutniAuthToken() !== authToken) {
+          if (!sazetak) {
+            status = 'greska';
+            objavi();
+          }
+          return;
+        }
         if (ocekivaniIgracId && odgovor.igracId !== ocekivaniIgracId) return;
         primijeniOdgovor(odgovor, mojaGeneracija);
         return;
@@ -82,7 +96,27 @@ export function stvoriNaslovnicaResurs(ovisnosti: NaslovnicaResursOvisnosti) {
         if (mojaGeneracija !== generacija) return;
         if (!oporavakOdrađen && ovisnosti.jeApiGreska401(greska)) {
           oporavakOdrađen = true;
-          await ovisnosti.oporavi401().catch(() => {});
+          const ocekivaniToken = ovisnosti.dohvatiAuthTokenZa401(greska);
+          if (!ocekivaniToken) {
+            if (!sazetak) {
+              status = 'greska';
+              objavi();
+            }
+            return;
+          }
+          const noviToken = await ovisnosti
+            .oporavi401(ocekivaniToken)
+            .catch(() => null);
+          if (
+            !noviToken
+            || ovisnosti.dohvatiTrenutniAuthToken() !== noviToken
+          ) {
+            if (!sazetak) {
+              status = 'greska';
+              objavi();
+            }
+            return;
+          }
           if (mojaGeneracija !== generacija) return;
           // Novi gost token može imati drugi igracId — ne drži stari ocekivani ID.
           continue;

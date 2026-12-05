@@ -1,7 +1,7 @@
 /**
  * C03: feature-gated email onboarding (pending → potvrda → finish).
- * Legacy POST /racuni/registracija ostaje. Novi email start je 404 dok je flag false;
- * zajedničke pending rute i dalje dovršavaju već započet email/Google tok do isteka.
+ * Legacy POST /racuni/registracija dostupan je samo dok je flag false. Zajedničke
+ * pending rute i dalje dovršavaju već započet email/Google tok do isteka.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hash as argonHash } from '@node-rs/argon2';
@@ -16,11 +16,12 @@ import {
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { igraci } from '../baza/shema.js';
+import { konfiguracija } from '../konfiguracija.js';
 import { COOLDOWN_PENDING_RESEND_MS, MAKS_PENDING_RESEND_BROJ } from './auth-ishodi.js';
 import {
   dohvatiSesijuZahtjeva,
   dohvatiSiroviSesijskiToken,
-  dohvatiSveSesijskeTokene,
+  razrijesiSveSesijeZahtjeva,
 } from './autentikacija.js';
 import { normalizirajEmail } from './email.js';
 import { hashirajEmailZaAuthZastitu } from './auth-email-zastita.js';
@@ -51,7 +52,7 @@ import {
   preostaliResendCooldownMs,
   stvoriRegistracijuNaCekanju,
 } from './registracije-na-cekanju.js';
-import { jeGostSesijskiToken, jeSesijskiToken } from './sesije.js';
+import { jeGostSesijskiToken } from './sesije.js';
 import type { OpcijeAuthRateLimita } from './rute.js';
 import { posaljiPotvrduRegistracijeNaCekanju } from './registracija-potvrda-emaila.js';
 import { objaviOpozivSesije } from './sesija-opozivi.js';
@@ -82,7 +83,10 @@ type ZahtjevSaEmailLimitom = FastifyRequest & {
 };
 
 function onboardingOmogucen(): boolean {
-  return process.env.EMAIL_ONBOARDING_OMOGUCEN === 'true';
+  return (
+    process.env.EMAIL_ONBOARDING_OMOGUCEN
+    ?? konfiguracija.EMAIL_ONBOARDING_OMOGUCEN
+  ) === 'true';
 }
 
 function zaglavljaBezSpremanja(odgovor: import('fastify').FastifyReply): void {
@@ -90,10 +94,16 @@ function zaglavljaBezSpremanja(odgovor: import('fastify').FastifyReply): void {
   odgovor.header('Referrer-Policy', 'no-referrer');
 }
 
-function imaRegistriranuSesijuUZahtjevu(zahtjev: FastifyRequest): boolean {
-  return dohvatiSveSesijskeTokene(zahtjev).some(
-    (token) => jeSesijskiToken(token) && !jeGostSesijskiToken(token),
-  );
+export function maskirajEmailZaPrikaz(email: string): string {
+  const [lokalni, domena] = normalizirajEmail(email).split('@');
+  if (!lokalni || !domena) return '***';
+  const dijeloviDomene = domena.split('.');
+  const vrh = dijeloviDomene.at(-1) ?? '';
+  const nazivDomene = dijeloviDomene.slice(0, -1).join('.');
+  const prikazanaDomena = nazivDomene
+    ? `${nazivDomene.slice(0, 1)}***${vrh ? `.${vrh}` : ''}`
+    : `${domena.slice(0, 1)}***`;
+  return `${lokalni.slice(0, 1)}***@${prikazanaDomena}`;
 }
 
 function odgovorResendCooldown(
@@ -307,6 +317,7 @@ export async function registrirajOnboardingRegistracijeRute(
         aktivan: true,
         status: red.status,
         emailPotvrdjen: red.emailPotvrdjen,
+        maskiraniEmail: red.email ? maskirajEmailZaPrikaz(red.email) : null,
         istice: red.istice.toISOString(),
         smijeResendati: !red.emailPotvrdjen && cooldownMs === 0 && red.ponovnoSlanjeBroj < MAKS_PENDING_RESEND_BROJ,
         resendCooldownMs: cooldownMs,
@@ -412,7 +423,8 @@ export async function registrirajOnboardingRegistracijeRute(
       }
 
       // Registrirani cookie ima prednost nad zaostalim gost Bearerom — ne prepisuj tuđu sesiju.
-      if (imaRegistriranuSesijuUZahtjevu(zahtjev)) {
+      const aktivneSesije = await razrijesiSveSesijeZahtjeva(zahtjev);
+      if (aktivneSesije.some(({ igrac }) => igrac.vrsta !== 'gost')) {
         return odgovor.code(409).send({
           ok: false,
           kod: 'IDENTITET_NEODGOVARA',
@@ -426,7 +438,7 @@ export async function registrirajOnboardingRegistracijeRute(
           pendingToken,
           preglednikToken,
           trenutniSesijskiToken,
-          trenutniSesijskiTokeni: dohvatiSveSesijskeTokene(zahtjev),
+          trenutniSesijskiTokeni: aktivneSesije.map(({ token }) => token),
           nadimak: parsed.data.nadimak,
           potvrdaDob16: true,
           prihvacamUvjete: true,
