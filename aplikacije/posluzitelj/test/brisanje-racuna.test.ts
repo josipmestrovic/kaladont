@@ -32,6 +32,7 @@ import {
   zakljuciPartijuUBazi,
 } from '../src/igra/upis-partije.js';
 import { upsertPocetakIgre } from '../src/analitika/igre.js';
+import { dodijeliDoprinos } from '../src/dostignuca/dodjela.js';
 
 const EMAIL = `brisanje-${Date.now()}@example.com`;
 const LOZINKA = 'lozinka123';
@@ -254,6 +255,20 @@ describe('ručno brisanje računa', () => {
         .from(nizoviPobjedaIgraca)
         .where(eq(nizoviPobjedaIgraca.igracId, igracId)),
     ).toHaveLength(0);
+    const kasniDoprinos = await baza.transaction((tx) =>
+      dodijeliDoprinos(tx, {
+        igracId,
+        dostignuceId: 'privatnik',
+        dokaz: { vrsta: 'privatnik', partijaId },
+        zavrsenoU: new Date(),
+        izvor: 'brisanje-test',
+      })
+    );
+    expect(kasniDoprinos).toEqual({
+      doprinosUmetnut: false,
+      novaDostignuca: [],
+      noveObavijesti: [],
+    });
     await zakljuciPartijuUBazi(partijaId, igracId, [{
       igracId,
       plasman: 1,
