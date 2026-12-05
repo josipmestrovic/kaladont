@@ -9,6 +9,7 @@
     type StatusRegistracijeNaCekanju,
   } from '$lib/auth-klijent.js';
   import {
+    dohvatiAuthToken,
     imaRegistriraniSesijskiToken,
     prijediNaGostujucuSesiju,
     zapocniAuthPrijelaz,
@@ -143,10 +144,11 @@
     }
     saljeSe = true;
     greska = null;
+    const ocekivaniToken = dohvatiAuthToken();
     const zavrsiPrijelaz = zapocniAuthPrijelaz();
     try {
       await api('/racuni/odjava', { method: 'POST' });
-      const prebaceno = await prijediNaGostujucuSesiju();
+      const prebaceno = await prijediNaGostujucuSesiju(ocekivaniToken);
       if (!prebaceno) {
         throw new Error('Identitet je promijenjen u drugoj kartici. Osvježi ovu stranicu.');
       }

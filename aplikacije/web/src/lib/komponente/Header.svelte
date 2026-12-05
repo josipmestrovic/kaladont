@@ -5,7 +5,11 @@
   import { api } from '$lib/api.js';
   import { odlukaAplikacijskogPovratka } from '$lib/politika-povratka.js';
   import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
-  import { prijediNaGostujucuSesiju, zapocniAuthPrijelaz } from '$lib/identitet.js';
+  import {
+    dohvatiAuthToken,
+    prijediNaGostujucuSesiju,
+    zapocniAuthPrijelaz,
+  } from '$lib/identitet.js';
   import { osvjeziSocketIdentitet } from '$lib/socket.js';
   import {
     azurirajAvatarProfila,
@@ -61,12 +65,13 @@
   async function odjaviSe() {
     if (!confirm('Jeste li sigurni da se želite odjaviti?')) return;
     greskaOdjave = null;
+    const ocekivaniToken = dohvatiAuthToken();
     const zavrsiAuthPrijelaz = zapocniAuthPrijelaz();
     try {
       await api('/racuni/odjava', { method: 'POST' });
       zatvoriIzbornik();
       // Novi gost token prije socketa/profila — prazan Bearer ostavlja avatar/sandučic mrtvim.
-      const prebaceno = await prijediNaGostujucuSesiju();
+      const prebaceno = await prijediNaGostujucuSesiju(ocekivaniToken);
       if (!prebaceno) throw new Error('Drugi tab promijenio je identitet. Osvježi karticu.');
       void osvjeziSocketIdentitet().catch((greska) => {
         console.error('Osvježavanje socketa nakon odjave nije uspjelo.', greska);

@@ -54,7 +54,7 @@ import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { normalizirajEmail } from './email.js';
-import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
+import { postaviSesijskiKolacic } from './kolacici.js';
 import { objaviOpozivSesije, objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import { zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 
@@ -88,7 +88,7 @@ export function registrirajStariLinkPotvrdeEmaila(app: FastifyInstance): void {
   );
 }
 
-const COOLDOWN_PONOVNOG_SLanja_EMAILA_MS = 5 * 60 * 1000;
+export const COOLDOWN_PONOVNOG_SLanja_EMAILA_MS = 5 * 60 * 1000;
 
 const ShemaRegistracije = z.object({
   email: z.string().email(),
@@ -499,13 +499,12 @@ export async function registrirajRacuneRute(
     return { ok: true, igracId: korisnik.id, nadimak: korisnik.nadimak, emailPotvrdjen: korisnik.emailPotvrdjen, sesijskiToken: sesija.token };
   });
 
-  app.post('/racuni/odjava', async (zahtjev, odgovor) => {
+  app.post('/racuni/odjava', async (zahtjev) => {
     const sesija = await dohvatiSesijuZahtjeva(zahtjev);
     if (sesija) {
       await opozoviSesiju(sesija.id);
       await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
     }
-    obrisiSesijskiKolacic(odgovor);
     return { ok: true };
   });
 

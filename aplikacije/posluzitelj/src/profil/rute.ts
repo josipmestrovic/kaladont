@@ -82,7 +82,6 @@ import {
 } from 'zajednicko';
 import { jeUniqueViolacijaNadimka, zatraziLjudskiNadimak } from '../racuni/nadimak-servis.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
-import { obrisiSesijskiKolacic } from '../racuni/kolacici.js';
 import {
   dovrsiTop10NakonBrisanja,
   obrisiRacunPoId,
@@ -97,6 +96,7 @@ import {
   objaviOpozivSesije,
   objaviOpozivSesijaIgraca,
 } from '../racuni/sesija-opozivi.js';
+import { COOLDOWN_PONOVNOG_SLanja_EMAILA_MS } from '../racuni/rute.js';
 
 const ShemaAvatar = z.object({
   avatarId: z
@@ -1101,11 +1101,29 @@ export async function registrirajProfilRute(
         if (postojeci && postojeci.id !== igrac.id) {
           throw new Error('EMAIL_ZAUZET');
         }
+        const sada = new Date();
+        const posljednjeSlanje =
+          potvrden.igrac.emailPotvrdaPoslanaAt?.getTime() ?? 0;
+        const preostalo = COOLDOWN_PONOVNOG_SLanja_EMAILA_MS
+          - (sada.getTime() - posljednjeSlanje);
+        if (preostalo > 0) {
+          throw Object.assign(new Error('EMAIL_COOLDOWN'), {
+            preostaloMs: preostalo,
+          });
+        }
         await tx
           .update(igraci)
           .set(potvrden.igrac.emailPotvrdjen
-            ? { emailNaCekanju: normaliziraniEmail, emailPotvrdaZatrazenAt: new Date(), emailPotvrdaPoslanaAt: null }
-            : { email: normaliziraniEmail, emailPotvrdaZatrazenAt: new Date(), emailPotvrdaPoslanaAt: null })
+            ? {
+                emailNaCekanju: normaliziraniEmail,
+                emailPotvrdaZatrazenAt: sada,
+                emailPotvrdaPoslanaAt: sada,
+              }
+            : {
+                email: normaliziraniEmail,
+                emailPotvrdaZatrazenAt: sada,
+                emailPotvrdaPoslanaAt: sada,
+              })
           .where(eq(igraci.id, igrac.id));
       });
     } catch (greska) {
@@ -1124,6 +1142,21 @@ export async function registrirajProfilRute(
           .code(409)
           .send({ ok: false, greska: 'Ta email adresa je ve\u0107 registrirana.' });
       }
+      if (
+        greska instanceof Error
+        && greska.message === 'EMAIL_COOLDOWN'
+      ) {
+        const preostaloMs = Math.max(
+          0,
+          Number((greska as Error & { preostaloMs?: unknown }).preostaloMs ?? 0),
+        );
+        return odgovor.code(429).send({
+          ok: false,
+          kod: 'EMAIL_COOLDOWN',
+          greska: `Pričekaj ${Math.ceil(preostaloMs / 60_000)} min prije ponovnog slanja potvrde.`,
+          preostaloMs,
+        });
+      }
       throw greska;
     }
     const tokenPotvrde = izdajTokenPotvrdeEmaila(igrac.id, normaliziraniEmail);
@@ -1132,15 +1165,6 @@ export async function registrirajProfilRute(
       konfiguracija.JAVNA_ADRESA,
     ).toString();
     await pokusajPoslatiEmail(app.log, normaliziraniEmail, porukaPotvrdeEmaila(poveznica, true), `promjena-emaila:${igrac.id}`);
-    await baza
-      .update(igraci)
-      .set({ emailPotvrdaPoslanaAt: new Date() })
-      .where(
-        and(
-          eq(igraci.id, igrac.id),
-          sql`coalesce(${igraci.emailNaCekanju}, ${igraci.email}) = ${normaliziraniEmail}`,
-        ),
-      );
     return { ok: true };
   });
 
@@ -1251,7 +1275,6 @@ export async function registrirajProfilRute(
       }
 
       objaviOpozivSesijaIgraca(igrac.id);
-      obrisiSesijskiKolacic(odgovor);
       if (obrisano.osvjeziLjestvicu) {
         await dovrsiTop10NakonBrisanja();
       }

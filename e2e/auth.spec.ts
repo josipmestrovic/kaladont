@@ -270,6 +270,73 @@ test('neuspjela odjava zadržava valjanu sesiju i traži ponavljanje', async ({ 
   ).toBeVisible();
 });
 
+test('zakašnjela odjava ne prepisuje noviju prijavu druge kartice', async ({
+  context,
+  page,
+}) => {
+  const prvi = await stvoriE2ERegistriraniRacun(page, {
+    email: `logout-race-a-${Date.now()}@example.com`,
+  });
+  const drugi = await stvoriE2ERegistriraniRacun(page, {
+    email: `logout-race-b-${Date.now()}@example.com`,
+  });
+  await page.addInitScript((token) => {
+    localStorage.setItem('kaladont_sesijski_token', token);
+    localStorage.removeItem('kaladont_gost_token');
+  }, prvi.sesijskiToken);
+  let otpusti!: () => void;
+  const vrata = new Promise<void>((resolve) => {
+    otpusti = resolve;
+  });
+  let odjavaStigla!: () => void;
+  const stigla = new Promise<void>((resolve) => {
+    odjavaStigla = resolve;
+  });
+  await page.route('**/api/racuni/odjava', async (ruta) => {
+    const odgovor = await ruta.fetch();
+    odjavaStigla();
+    await vrata;
+    await ruta.fulfill({ response: odgovor });
+  });
+
+  await page.goto('/');
+  const profilGumb = page
+    .getByRole('banner')
+    .getByRole('button', { name: /Izbornik profila/ });
+  await expect(profilGumb).toBeVisible({ timeout: 20_000 });
+  await profilGumb.click();
+  page.once('dialog', (dijalog) => dijalog.accept());
+  const odjavaKlik = page
+    .getByRole('menu', { name: 'Profil i račun' })
+    .getByRole('menuitem', { name: 'Odjavi se' })
+    .click();
+  await stigla;
+  await odjavaKlik;
+
+  const druga = await context.newPage();
+  await druga.goto('/prijava');
+  await druga.getByLabel('Email').fill(drugi.email);
+  await druga.getByLabel('Lozinka').fill('lozinka123');
+  await druga.getByRole('button', { name: 'Prijavi se' }).click();
+  await expect(druga).toHaveURL('/');
+  const novijiToken = await druga.evaluate(() =>
+    localStorage.getItem('kaladont_sesijski_token'),
+  );
+  expect(novijiToken).toMatch(/^sesija\./);
+
+  otpusti();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('kaladont_sesijski_token')),
+    )
+    .toBe(novijiToken);
+  const profil = await page.request.get('/api/profil', {
+    headers: { authorization: `Bearer ${novijiToken}` },
+  });
+  expect(await profil.json()).toMatchObject({ igracId: drugi.igracId });
+  await druga.close();
+});
+
 test('stranica privatnosti prikazuje GDPR kontakt i postupak brisanja', async ({ page }) => {
   await page.goto('/privatnost');
   await expect(page.getByRole('heading', { name: 'Pravila privatnosti' })).toBeVisible();

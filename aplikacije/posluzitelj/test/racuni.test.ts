@@ -590,6 +590,7 @@ describe('POST /racuni/odjava', () => {
 
     const odjava = await fetch(`${adresa}/api/racuni/odjava`, { method: 'POST', headers: zaglavlja });
     expect(odjava.status).toBe(200);
+    expect(odjava.headers.get('set-cookie')).toBeNull();
     expect((await fetch(`${adresa}/api/profil`, { headers: zaglavlja })).status).toBe(401);
 
     const ponovljena = await fetch(`${adresa}/api/racuni/odjava`, { method: 'POST', headers: zaglavlja });
@@ -773,7 +774,11 @@ describe('postavke i životni ciklus računa', () => {
     try {
       await baza
         .update(igraci)
-        .set({ lozinkaHash: null, emailPotvrdjen: true })
+        .set({
+          lozinkaHash: null,
+          emailPotvrdjen: true,
+          emailPotvrdaPoslanaAt: null,
+        })
         .where(eq(igraci.id, racun.igracId));
       const subject = `c06-${randomUUID()}`;
       await poveziProviderIdentitet(racun.igracId, 'google', subject);
@@ -821,6 +826,18 @@ describe('postavke i životni ciklus računa', () => {
         body: JSON.stringify({ noviEmail }),
       });
       expect(promjenaEmaila.status).toBe(200);
+      const ponovniEmail = await fetch(`${adresa}/api/profil/email`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${racun.sesijskiToken}`,
+        },
+        body: JSON.stringify({
+          noviEmail: `drugi-${randomUUID().slice(0, 8)}@example.com`,
+        }),
+      });
+      expect(ponovniEmail.status).toBe(429);
+      expect(await ponovniEmail.json()).toMatchObject({ kod: 'EMAIL_COOLDOWN' });
       const [prijeBrisanja] = await baza
         .select({
           lozinkaHash: igraci.lozinkaHash,
@@ -845,7 +862,7 @@ describe('postavke i životni ciklus računa', () => {
         body: JSON.stringify({ potvrdi: true }),
       });
       expect(brisanje.status).toBe(200);
-      expect(brisanje.headers.get('set-cookie')).toContain('Max-Age=0');
+      expect(brisanje.headers.get('set-cookie')).toBeNull();
       expect(
         await baza
           .select()
