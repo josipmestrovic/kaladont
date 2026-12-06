@@ -231,6 +231,8 @@
     putanja: PutanjaNaredbePoteza;
   } | null>(null);
   let neZnamDijalog = $state(false);
+  /** Prvi click koji je otvorio dijalog ne smije odmah pogoditi overlay. */
+  let dijalogIgnoriraKlikDo = 0;
   let napustiDijalog = $state(false);
   /** In-app odredište nakon potvrđenog napuštanja; Back → '/'. */
   let pendingOdrediste = $state<PendingOdrediste | null>(null);
@@ -693,6 +695,7 @@
       predajaStamp = null;
     }
     neZnamDijalog = true;
+    dijalogIgnoriraKlikDo = performance.now() + 450;
   }
 
   /**
@@ -4785,7 +4788,7 @@
     {/if}
   </section>
   </div>
-  {#if potvrdenMobilni === true}
+  {#if potvrdenMobilni === true && !jeEliminiran}
     <div class="mobilni-unos-host" data-testid="mobilni-unos">
       <MobilniUnos
         bind:inputEl={unosInput}
@@ -4837,7 +4840,10 @@
     onkeydown={(e) => {
       if (e.key === 'Escape') neZnamDijalog = false;
     }}
-    onclick={() => (neZnamDijalog = false)}
+    onclick={() => {
+      if (performance.now() < dijalogIgnoriraKlikDo) return;
+      neZnamDijalog = false;
+    }}
   >
     <div
       class="dijalog potvrda-ne-znam"
@@ -5899,7 +5905,8 @@
       flex: 0 0 auto;
       width: 100%;
       margin: 0;
-      padding: 0;
+      padding-top: 0;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
       background: var(--boja-povrsina-3);
     }
   }

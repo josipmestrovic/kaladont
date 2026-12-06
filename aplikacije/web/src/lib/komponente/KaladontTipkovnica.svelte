@@ -98,11 +98,6 @@
     ];
   }
 
-  /** Dijalog se otvara nakon clicka, inače isti klik odmah pogodi overlay i zatvori ga. */
-  function predajNakonKlika() {
-    setTimeout(() => onPredaj(), 0);
-  }
-
   function onPointerDown(event: PointerEvent, tipkaId: string, znak: string, dopusteno: boolean) {
     if (event.button !== 0 || !dopusteno) return;
     event.preventDefault();
@@ -262,14 +257,10 @@
         data-testid="tipka-predaja"
         aria-label="Ne znam"
         disabled={!mozePredati}
-        onpointerdown={(event) => onPointerDownAkcija(event, 'predaja', mozePredati)}
-        onpointerup={(event) => onPointerUp(event, 'predaja', mozePredati, () => predajNakonKlika())}
-        onpointercancel={(event) => otkaziPointer(event.pointerId)}
-        onclick={() =>
-          onClickBezPointera('predaja', () => {
-            if (!mozePredati || !turnToken) return;
-            predajNakonKlika();
-          })}
+        onclick={() => {
+          if (!mozePredati || !turnToken) return;
+          onPredaj();
+        }}
       >
         <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
       </button>
@@ -310,7 +301,7 @@
   .kaladont-tipkovnica {
     box-sizing: border-box;
     width: 100%;
-    padding: 6px 4px 0;
+    padding: 6px 4px;
     border-radius: 12px 12px 0 0;
     background: var(--boja-povrsina-3);
     overflow: visible;
@@ -373,12 +364,9 @@
   .red-akcija {
     display: flex;
     align-items: stretch;
-    gap: 0;
-    box-sizing: border-box;
-    width: calc(100% + 8px);
-    height: calc(56px + env(safe-area-inset-bottom, 0px));
-    margin: 6px -4px 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    gap: var(--razmak-12);
+    height: 56px;
+    margin-top: 6px;
   }
 
   .enter,
@@ -388,7 +376,6 @@
     justify-content: center;
     height: 100%;
     padding: 0;
-    border-radius: 0;
   }
 
   .enter {

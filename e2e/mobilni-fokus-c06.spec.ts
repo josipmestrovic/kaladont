@@ -154,6 +154,16 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(8);
     await expect(stranica.getByTestId('mobilni-stol')).toHaveAttribute('data-stupci', '4');
 
+    await injektiraj(stranica, {
+      broj: 8,
+      naPotezuId: 'bot',
+      turnToken: 'tok-ispao',
+      eliminirajIndeksi: [0],
+    });
+    await expect(stranica.getByText('Ispao si')).toBeVisible();
+    await expect(stranica.getByTestId('kaladont-tipkovnica')).toHaveCount(0);
+    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(0);
+
     await stranica.setViewportSize({ width: 1280, height: 800 });
     await stranica.reload();
     await cekajIstuPartiju(igraci);
