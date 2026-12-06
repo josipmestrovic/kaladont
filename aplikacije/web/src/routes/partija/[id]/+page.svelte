@@ -161,7 +161,7 @@
     trebaPotiskivanjeProlaznihEfekata,
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
-  import { CircleAlert } from 'lucide-svelte';
+  import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -1358,6 +1358,9 @@
   const dokaz = $derived(stanje.dokaz);
   // HINT: Bruno koji čeka dokaz NIJE u eliminacije dok cekateljVecIspao=false.
   const jeEliminiran = $derived(stanje.eliminacije.some((e) => e.igracId === stanje.mojIgracId));
+  const osobniRazlogMrtvihSlova = $derived(
+    osobnaPorukaMrtvihSlova(stanje.eliminacije, stanje.mojIgracId),
+  );
   const gameplayZavrsen = $derived(
     jeGameplayZavrsen({
       partijaZavrsava: stanje.partijaZavrsava,
@@ -3691,6 +3694,12 @@
 
 <div class="sr-samo" aria-live="polite" aria-atomic="true">{porukaNaPotezu}</div>
 
+{#snippet osobniRazlogBlok()}
+  {#if osobniRazlogMrtvihSlova}
+    <p class="osobni-razlog-mrtvih-slova" role="status" data-testid="osobni-razlog-mrtvih-slova">{osobniRazlogMrtvihSlova}</p>
+  {/if}
+{/snippet}
+
 {#snippet objasnjenjeIspada(eliminacija: Eliminacija)}
   {#if potvrdenMobilni === true}
     {@const recena = recenaRijecIspada(eliminacija)}
@@ -4573,6 +4582,7 @@
   {/if}
   {#if potvrdenMobilni === true}
     <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
+      {@render osobniRazlogBlok()}
       {#if prikaziZavrsniSazetak}
         {@render zavrsniSazetakBlok()}
       {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
@@ -4642,8 +4652,11 @@
         </div>
       {/if}
 
-      {#if !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran}
+      {#if !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran && !osobniRazlogMrtvihSlova}
         <p class="unos-status-ispao" role="status">Ispao si</p>
+      {/if}
+      {#if potvrdenMobilni !== true}
+        {@render osobniRazlogBlok()}
       {/if}
 
       {#if prikaziUnosPoteza && potvrdenMobilni !== true}
@@ -6187,6 +6200,17 @@
     padding: 8px 0;
     background: var(--boja-pozadina-podloga);
     text-align: center;
+  }
+  .osobni-razlog-mrtvih-slova {
+    max-width: 36rem;
+    margin: 0 auto 8px;
+    color: var(--boja-akcent);
+    font-family: var(--font-naslov);
+    font-size: clamp(1.25rem, 4vw, 1.75rem);
+    font-weight: 800;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .sustav-bira-tko {
     max-width: 28ch;
