@@ -7,8 +7,14 @@
  * Ne izmišljati ulaske u zatvorenim razdobljima. Pad s ljestvice ne briše dokaz.
  *
  * Red zaključavanja:
- * 1. Transakcija koja mijenja poredak (javni završetak ili soft-delete) prvo odradi svoje
- *    retke, pa neposredno prije čitanja uzme pg_advisory_xact_lock moda.
+ * 0. Globalni snimka lock (pg_advisory_xact_lock klasa 872006) uzimaju sve transakcije koje
+ *    zaključavaju `igraci` FOR UPDATE i mogu se susresti s Top 10 snimkom: javni obračun,
+ *    soft-delete računa i prijave (riječi / igrača). Redoslijed: snimka → sortirani `igraci`
+ *    FOR UPDATE → (obračun) eventualno proširenje na Top 10 kandidate pod istim snimka lockom.
+ *    Bez snimke na prijavi A→B nastaje ciklus: obračun drži B, prijava drži A i čeka B,
+ *    Top 10 unutar obračuna traži A (40P01). Samo sortiranje unutar faze nije dovoljno.
+ * 1. Transakcija koja mijenja poredak (javni završetak ili soft-delete) pod snimka lockom
+ *    neposredno prije čitanja uzme i pg_advisory_xact_lock moda.
  *    Fiksni red modova: cetiri_igraca (1), dva_igraca (2), tri_igraca (3). Jedan završetak
  *    zaključava samo svoj mod; brisanje zaključava sva tri. U toj transakciji se ne diraju
  *    tuđa dostignuća.

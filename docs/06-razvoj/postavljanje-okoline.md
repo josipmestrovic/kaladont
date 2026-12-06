@@ -43,9 +43,14 @@ pnpm dev
 
 Nakon toga:
 
-- Web klijent: `http://localhost:5173`
-- Poslužitelj (HTTP + Socket.IO): `http://localhost:3000`
+- Web klijent: `http://localhost:5173` (HTTP API, Socket.IO i `/avatari/g` kroz Vite proxy)
+- Poslužitelj (direktno): `http://localhost:3000`
 - PostgreSQL: `localhost:5432` (native servis, podaci u standardnom PostgreSQL data direktoriju)
+
+Zadani lokalni frontend koristi **same-origin** adrese (prazan `VITE_ADRESA_POSLUZITELJA`), ne
+`http://localhost:3000`. Tako Google auth start prolazi `Sec-Fetch-Site: same-origin` bez slabljenja
+zaštite. Za direktni hit na :3000 postavi eksplicitni `VITE_ADRESA_POSLUZITELJA` (Google gumb tada
+dobiva 403). `JAVNA_ADRESA` lokalno ostaje `http://localhost:5173` radi OAuth redirect URI-ja.
 
 Lokalni web origin-i na portovima `5173` i `5174` dopušteni su za HTTP i Socket.IO. Razvojni
 poslužitelj ne vjeruje `X-Forwarded-*` zaglavljima; `trustProxy` se uključuje samo iza Caddyja na

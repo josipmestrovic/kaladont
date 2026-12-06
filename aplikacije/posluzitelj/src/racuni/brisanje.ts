@@ -71,6 +71,26 @@ import {
 
 export type IshodBrisanja = 'obrisan' | 'nije-pronaden' | 'vec-obrisan' | 'zasticen';
 
+type TransakcijaBrisanja = Parameters<Parameters<typeof baza.transaction>[0]>[0];
+
+/**
+ * Nulira samo polje koje odgovara obrisanom ID-u.
+ * Drugi igrač zadržava dokaz (Šalji dalje / Stara škola čitaju `uzrocnikId`).
+ */
+export async function anonimizirajUcinakPosebneRijeci(
+  transakcija: TransakcijaBrisanja,
+  igracId: string,
+): Promise<void> {
+  await transakcija
+    .update(ucinakPosebneRijeci)
+    .set({ uzrocnikId: null })
+    .where(eq(ucinakPosebneRijeci.uzrocnikId, igracId));
+  await transakcija
+    .update(ucinakPosebneRijeci)
+    .set({ zrtvaId: null })
+    .where(eq(ucinakPosebneRijeci.zrtvaId, igracId));
+}
+
 async function obrisiRacunUTransakciji(
   transakcija: Parameters<Parameters<typeof baza.transaction>[0]>[0],
   igrac: { id: string; obrisanAt: Date | null; vrsta: 'gost' | 'registriran' | 'admin'; upravljac: 'covjek' | 'bot' },
@@ -133,15 +153,7 @@ async function obrisiRacunUTransakciji(
   await transakcija
     .delete(dokaziDostignucaStaraSkola)
     .where(eq(dokaziDostignucaStaraSkola.igracId, igrac.id));
-  await transakcija
-    .update(ucinakPosebneRijeci)
-    .set({ uzrocnikId: null, zrtvaId: null })
-    .where(
-      or(
-        eq(ucinakPosebneRijeci.uzrocnikId, igrac.id),
-        eq(ucinakPosebneRijeci.zrtvaId, igrac.id),
-      ),
-    );
+  await anonimizirajUcinakPosebneRijeci(transakcija, igrac.id);
   await transakcija
     .update(eliminacijePoRijeci)
     .set({ zrtvaId: null })
@@ -226,8 +238,6 @@ async function obrisiRacunUTransakciji(
 
   return 'obrisan';
 }
-
-type TransakcijaBrisanja = Parameters<Parameters<typeof baza.transaction>[0]>[0];
 
 export interface RezultatBrisanjaRacuna {
   ishod: IshodBrisanja;
