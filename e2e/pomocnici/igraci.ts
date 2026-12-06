@@ -93,7 +93,7 @@ export async function odigrajRijec(stranica: Page, cijelaRijec: string): Promise
     await unos.fill('');
     await expect(unos).toHaveValue('');
   }
-  await stranica.getByRole('button', { name: 'Pošalji' }).click();
+  await stranica.getByRole('button', { name: /^Pošalji/ }).first().click();
   // Potez prihvaćen → forma nestaje (red prelazi).
   await expect(unos).toBeHidden({ timeout: 15_000 });
 }
@@ -120,7 +120,7 @@ export async function mojIgracId(stranica: Page): Promise<string> {
   return id;
 }
 
-/** Lokalna sjedala: kompaktni MobilniStol (2–4) ili legacy .igraci-red (desktop / 5+). */
+/** Lokalna sjedala: MobilniStol na mobitelu (2–8) ili .igraci-red na desktopu. */
 export function lokatorSjedalaPrikaza(stranica: Page) {
   const stol = stranica.getByTestId('mobilni-stol');
   const kompaktna = stranica.getByTestId('mobilno-sjedalo');

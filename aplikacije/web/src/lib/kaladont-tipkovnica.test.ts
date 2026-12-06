@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import {
+  istekaoPregled,
+  jeNiskiProfil,
+  makniPregledPointera,
+  pokaziPregled,
+  praznoStanjePregleda,
+  profilTipkovnice,
+  rasporedJeHrvatski,
+  RED_2,
+  rubTipke,
+  sirinaBackspace,
+  sirinaSlovneTipke,
+  smijePrimijenitiGestu,
+  sveSlovneTipke,
+} from './kaladont-tipkovnica.js';
+
+describe('raspored i širina', () => {
+  it('ima 27 hrvatskih slova u redovima 9/11/7, bez q/w/x/y', () => {
+    expect(rasporedJeHrvatski()).toBe(true);
+    expect(sveSlovneTipke()).toHaveLength(27);
+    expect(RED_2.at(-2)).toBe('č');
+    expect(RED_2.at(-1)).toBe('ć');
+    for (const slovo of ['q', 'w', 'x', 'y']) {
+      expect(sveSlovneTipke()).not.toContain(slovo);
+    }
+  });
+
+  it('širina na 360/375/390 i Backspace 2K+2, bez safe area u formuli', () => {
+    expect(sirinaSlovneTipke(360)).toBeCloseTo(30.1818, 2);
+    expect(sirinaBackspace(sirinaSlovneTipke(360))).toBeCloseTo(62.3636, 2);
+    expect(sirinaSlovneTipke(375)).toBeCloseTo(31.5455, 2);
+    expect(sirinaSlovneTipke(390)).toBeCloseTo(32.9091, 2);
+    expect(sirinaSlovneTipke(360)).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('visinski budžet', () => {
+  it('standardni i niski profil ostaju u stropu, odvojeno od safe area', () => {
+    const standard = profilTipkovnice(false);
+    const niski = profilTipkovnice(true);
+    expect(standard.visinaTipkovnice).toBe(190);
+    expect(standard.visinaSklopa).toBe(240);
+    expect(standard.visinaTipkovnice).toBeLessThanOrEqual(standard.stropTipkovnice);
+    expect(standard.visinaSklopa).toBeLessThanOrEqual(standard.stropSklopa);
+    expect(standard.visinaSklopa + 34).toBe(274);
+    expect(niski.visinaTipke).toBe(36);
+    expect(niski.visinaAkcije).toBe(40);
+    expect(niski.visinaTipkovnice).toBe(166);
+    expect(niski.visinaSklopa).toBe(210);
+    expect(niski.visinaTipkovnice).toBeLessThanOrEqual(niski.stropTipkovnice);
+    expect(niski.visinaSklopa).toBeLessThanOrEqual(niski.stropSklopa);
+  });
+
+  it('niski profil je ispod 400 px visine hosta', () => {
+    expect(jeNiskiProfil(399)).toBe(true);
+    expect(jeNiskiProfil(400)).toBe(false);
+    expect(jeNiskiProfil(null)).toBe(false);
+  });
+});
+
+describe('preview i gesta poteza', () => {
+  it('dva palca ostaju odvojena, a stari timeout ne gasi novi prikaz', () => {
+    let stanje = praznoStanjePregleda();
+    const lijevi = pokaziPregled(stanje, {
+      pointerId: 1,
+      tipkaId: 'a',
+      znak: 'a',
+      dopusteno: true,
+    });
+    stanje = lijevi.stanje;
+    const desni = pokaziPregled(stanje, {
+      pointerId: 2,
+      tipkaId: 'š',
+      znak: 'š',
+      dopusteno: true,
+    });
+    stanje = desni.stanje;
+    expect(stanje.zapisi).toHaveLength(2);
+    const ponovo = pokaziPregled(stanje, {
+      pointerId: 1,
+      tipkaId: 'a',
+      znak: 'a',
+      dopusteno: true,
+    });
+    stanje = istekaoPregled(ponovo.stanje, 1, lijevi.generacija!);
+    expect(stanje.zapisi.some((zapis) => zapis.pointerId === 1 && zapis.generacija === ponovo.generacija)).toBe(
+      true,
+    );
+    expect(stanje.zapisi.some((zapis) => zapis.pointerId === 2)).toBe(true);
+  });
+
+  it('disabled tipka i odlazak pointera ne ostavljaju preview', () => {
+    const stanje = praznoStanjePregleda();
+    expect(
+      pokaziPregled(stanje, { pointerId: 1, tipkaId: 'a', znak: 'a', dopusteno: false }).generacija,
+    ).toBeNull();
+    const pokazan = pokaziPregled(stanje, {
+      pointerId: 1,
+      tipkaId: 'a',
+      znak: 'a',
+      dopusteno: true,
+    }).stanje;
+    expect(makniPregledPointera(pokazan, 1).zapisi).toHaveLength(0);
+  });
+
+  it('gesta starog poteza ne smije proći u novi', () => {
+    expect(smijePrimijenitiGestu('tok-1', 'tok-1')).toBe(true);
+    expect(smijePrimijenitiGestu('tok-1', 'tok-2')).toBe(false);
+    expect(smijePrimijenitiGestu(null, 'tok-2')).toBe(false);
+  });
+
+  it('rubne tipke se prepoznaju', () => {
+    expect(rubTipke(0, 11)).toBe('lijevo');
+    expect(rubTipke(10, 11)).toBe('desno');
+    expect(rubTipke(4, 11)).toBe('sredina');
+  });
+});

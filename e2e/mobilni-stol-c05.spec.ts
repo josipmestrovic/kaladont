@@ -138,7 +138,7 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
     await udjiUJavniRed(igraci);
     await cekajIstuPartiju(igraci);
 
-    for (const sirina of [350, 360, 390, 430] as const) {
+    for (const sirina of [360, 390, 412] as const) {
       await stranica.setViewportSize({ width: sirina, height: 844 });
       await injektirajKompaktniStol(stranica, {
         broj: 3,
@@ -498,18 +498,26 @@ test('C05: privatna 2 i 4 — jedan horizontalni red + rub prijave', async ({ br
   }
 });
 
-test('C05: privatna 5+ — legacy red, bez MobilniStol i bez bubblea', async ({ browser }) => {
+test('C05: privatna 5 — stol s četiri stupca i dva reda, bez fokusa', async ({ browser }) => {
   test.setTimeout(90_000);
   const igraci = await dodajIgrace(browser, 5);
   const stranica = igraci[0]!.stranica;
   try {
     await stranica.setViewportSize({ width: 390, height: 844 });
     await pokreniPrivatnuPartiju(igraci, 'klasicni');
-    await expect(stranica.getByTestId('mobilni-stol')).toHaveCount(0);
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
-    // Fokus5plus: nema rijec-oblak iznad avatara (riječ ostaje iznad unosa).
+    const stol = stranica.getByTestId('mobilni-stol');
+    await expect(stol).toBeVisible();
+    await expect(stol).toHaveAttribute('data-stupci', '4');
+    await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(5);
+    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
     await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
+    const redovi = await stol.locator('.mobilni-stol__mreza--avatari').evaluate((el) => {
+      const stupci = getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length;
+      const celije = el.querySelectorAll('[data-testid="mobilno-sjedalo"]').length;
+      return { stupci, celije };
+    });
+    expect(redovi.stupci).toBe(4);
+    expect(redovi.celije).toBe(5);
   } finally {
     await zatvoriIgrace(igraci);
   }

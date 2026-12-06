@@ -6,6 +6,7 @@
   import MobilnaTrenutnaRijec from '$lib/komponente/MobilnaTrenutnaRijec.svelte';
   import MobilnoSjedalo from '$lib/komponente/MobilnoSjedalo.svelte';
   import {
+    brojStupacaMobilnogStola,
     dopuniCelijeSjedala,
     izvediUloguSjedala,
     type MobilnoSjedaloPodaci,
@@ -62,7 +63,7 @@
     pobjednikId = null,
   }: Props = $props();
 
-  const stupci = $derived(Math.min(4, Math.max(2, Math.floor(brojStupaca))) as 2 | 3 | 4);
+  const stupci = $derived(brojStupacaMobilnogStola(brojStupaca));
 
   const dimenzije = $derived.by(() => {
     if (stupci === 2) {
@@ -253,8 +254,8 @@
         mozePrijaviti={celija.mozePrijaviti}
         prijavaDisabled={celija.prijavaDisabled}
         prijavaLabela={celija.prijavaLabela}
-        rubLijevo={celija.indeks === 0}
-        rubDesno={celija.indeks === stupci - 1}
+        rubLijevo={celija.indeks % stupci === 0}
+        rubDesno={celija.indeks % stupci === stupci - 1}
         onOtvoriPrijavu={(event) => {
           if (celija.sjedalo) onOtvoriPrijavu(celija.sjedalo.igracId, event);
         }}

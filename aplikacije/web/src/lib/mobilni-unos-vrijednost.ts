@@ -346,6 +346,88 @@ export function odlukaSlanjaNakonIme(ulaz: {
   return { posalji: true, potrosiBlokadu: false, potrosiImeEnter: false };
 }
 
+export type RezultatUredivanjaNastavka = {
+  nastavak: string;
+  selectionStart: number;
+  selectionEnd: number;
+};
+
+function ograniceniIndeks(indeks: number | null, duljina: number, zadano: number): number {
+  if (indeks == null || !Number.isFinite(indeks)) return zadano;
+  return Math.min(duljina, Math.max(0, Math.trunc(indeks)));
+}
+
+/**
+ * Umetanje ili Backspace na logičkoj selekciji pune vrijednosti (prefiks + nastavak).
+ * Briše jedan zapisani znak (`nj` → `n`), ne grafem. Zaključani prefiks se ne dira.
+ * Vraća null kad uređivanje nije dopušteno ili bi potez ostao na prefiksu.
+ * Pozivatelj odmah sprema rezultat prije sljedeće tipke, bez čekanja DOM-a.
+ */
+export function primijeniUredivanjeNastavka(ulaz: {
+  prefiks: string;
+  nastavak: string;
+  selectionStart: number | null;
+  selectionEnd: number | null;
+  /** null = Backspace. Inače točno jedan znak. */
+  umetanje: string | null;
+  mozeUrediti: boolean;
+  maxlength: number;
+}): RezultatUredivanjaNastavka | null {
+  if (!ulaz.mozeUrediti) return null;
+  const prefiks = normalizirajNastavak(ulaz.prefiks);
+  const nastavak = normalizirajNastavak(ulaz.nastavak);
+  const puna = `${prefiks}${nastavak}`;
+  let start = ograniceniIndeks(ulaz.selectionStart, puna.length, puna.length);
+  let end = ograniceniIndeks(ulaz.selectionEnd, puna.length, start);
+  if (start > end) [start, end] = [end, start];
+  const granica = prefiks.length;
+
+  if (end <= granica) {
+    if (ulaz.umetanje == null) return null;
+    start = granica;
+    end = granica;
+  } else if (start < granica) {
+    start = granica;
+  }
+
+  const prije = puna.slice(0, start);
+  const poslije = puna.slice(end);
+  let sljedecaPuna: string;
+  let noviKursor: number;
+  if (ulaz.umetanje == null) {
+    if (start !== end) {
+      sljedecaPuna = `${prije}${poslije}`;
+      noviKursor = start;
+    } else if (start <= granica) {
+      return null;
+    } else {
+      const prijeZnakova = Array.from(prije);
+      prijeZnakova.pop();
+      const noviPrije = prijeZnakova.join('');
+      if (noviPrije.length < granica) return null;
+      sljedecaPuna = `${noviPrije}${poslije}`;
+      noviKursor = noviPrije.length;
+    }
+  } else {
+    const znak = normalizirajNastavak(ulaz.umetanje);
+    if (Array.from(znak).length !== 1) return null;
+    sljedecaPuna = `${prije}${znak}${poslije}`;
+    noviKursor = prije.length + znak.length;
+  }
+
+  if (!sljedecaPuna.startsWith(prefiks)) return null;
+  const kandidat = sljedecaPuna.slice(prefiks.length);
+  const prihvaceno = prihvatiIzmjenuNastavka({
+    mozeUrediti: true,
+    kandidat,
+    maxlength: ulaz.maxlength,
+  });
+  if (prihvaceno == null) return null;
+  const duljinaPuna = prefiks.length + prihvaceno.length;
+  const kursor = Math.min(Math.max(granica, noviKursor), duljinaPuna);
+  return { nastavak: prihvaceno, selectionStart: kursor, selectionEnd: kursor };
+}
+
 /** Printabilni / brisani tipkovnički unos (bez IME) smije skinuti residual. */
 export function jeLegitimniTipkovnickiZnak(ulaz: {
   key: string;

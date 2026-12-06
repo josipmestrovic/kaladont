@@ -14,6 +14,7 @@ import {
   odlukaUlazaNakonImeSesije,
   odlukaZastitePrefiksaPriUnosu,
   prihvatiIzmjenuNastavka,
+  primijeniUredivanjeNastavka,
   sastaviRijecUnosa,
   smijeZapocetiIme,
 } from './mobilni-unos-vrijednost.js';
@@ -605,5 +606,94 @@ describe('sekvenca: promjena poteza tijekom kompozicije', () => {
         izricitaAktivacijaGumba: false,
       }).posalji,
     ).toBe(false);
+  });
+});
+
+describe('primijeniUredivanjeNastavka', () => {
+  it('dva brza znaka čitaju novi kursor, ne stari draft', () => {
+    const prvi = primijeniUredivanjeNastavka({
+      prefiks: 'an',
+      nastavak: '',
+      selectionStart: 2,
+      selectionEnd: 2,
+      umetanje: 'N',
+      mozeUrediti: true,
+      maxlength: 20,
+    });
+    expect(prvi).toEqual({ nastavak: 'n', selectionStart: 3, selectionEnd: 3 });
+    const drugi = primijeniUredivanjeNastavka({
+      prefiks: 'an',
+      nastavak: prvi!.nastavak,
+      selectionStart: prvi!.selectionStart,
+      selectionEnd: prvi!.selectionEnd,
+      umetanje: 'J',
+      mozeUrediti: true,
+      maxlength: 20,
+    });
+    expect(drugi).toEqual({ nastavak: 'nj', selectionStart: 4, selectionEnd: 4 });
+  });
+
+  it('Backspace briše jedan zapis: nj → n, i ne dira prefiks', () => {
+    expect(
+      primijeniUredivanjeNastavka({
+        prefiks: '',
+        nastavak: 'nj',
+        selectionStart: 2,
+        selectionEnd: 2,
+        umetanje: null,
+        mozeUrediti: true,
+        maxlength: 20,
+      })?.nastavak,
+    ).toBe('n');
+    expect(
+      primijeniUredivanjeNastavka({
+        prefiks: 'an',
+        nastavak: 'nj',
+        selectionStart: 2,
+        selectionEnd: 2,
+        umetanje: null,
+        mozeUrediti: true,
+        maxlength: 20,
+      }),
+    ).toBeNull();
+  });
+
+  it('raspon u nastavku se briše, a raspon koji dira prefiks staje na granici', () => {
+    expect(
+      primijeniUredivanjeNastavka({
+        prefiks: 'an',
+        nastavak: 'kata',
+        selectionStart: 3,
+        selectionEnd: 5,
+        umetanje: null,
+        mozeUrediti: true,
+        maxlength: 20,
+      }),
+    ).toEqual({ nastavak: 'ka', selectionStart: 3, selectionEnd: 3 });
+    expect(
+      primijeniUredivanjeNastavka({
+        prefiks: 'an',
+        nastavak: 'kata',
+        selectionStart: 1,
+        selectionEnd: 4,
+        umetanje: null,
+        mozeUrediti: true,
+        maxlength: 20,
+      })?.nastavak,
+    ).toBe('ta');
+  });
+
+  it('odbija uređivanje kad nije dopušteno', () => {
+    expect(
+      primijeniUredivanjeNastavka({
+        prefiks: 'an',
+        nastavak: '',
+        selectionStart: 2,
+        selectionEnd: 2,
+        umetanje: 'a',
+        mozeUrediti: false,
+        maxlength: 20,
+      }),
+    ).toBeNull();
   });
 });

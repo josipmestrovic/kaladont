@@ -1,5 +1,15 @@
-<span class="cekanje-reda" aria-hidden="true">
-  <span>Čekaš red</span>
+<script lang="ts">
+  let {
+    tekst = 'Čekaš red',
+    animirajUvijek = false,
+  }: {
+    tekst?: string;
+    animirajUvijek?: boolean;
+  } = $props();
+</script>
+
+<span class="cekanje-reda" class:animiraj-uvijek={animirajUvijek} aria-hidden="true">
+  <span>{tekst}</span>
   <span class="cekanje-reda__tocke">
     <span class="cekanje-reda__tocka">.</span>
     <span class="cekanje-reda__tocka">.</span>
@@ -48,6 +58,19 @@
     .cekanje-reda__tocka {
       opacity: 1;
       animation: none;
+    }
+
+    .cekanje-reda.animiraj-uvijek .cekanje-reda__tocka {
+      opacity: 0;
+      animation: cekanje-reda-tocka 1.2s ease-in-out infinite;
+    }
+
+    .cekanje-reda.animiraj-uvijek .cekanje-reda__tocka:nth-child(2) {
+      animation-delay: 160ms;
+    }
+
+    .cekanje-reda.animiraj-uvijek .cekanje-reda__tocka:nth-child(3) {
+      animation-delay: 320ms;
     }
   }
 </style>

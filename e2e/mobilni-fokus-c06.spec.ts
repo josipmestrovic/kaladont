@@ -6,49 +6,15 @@ import {
   zatvoriIgrace,
 } from './pomocnici/igraci.js';
 
-async function postaviVv(stranica: Page, height: number, offsetTop = 0) {
-  await stranica.evaluate(
-    (g) => {
-      Object.assign(window.visualViewport!, {
-        height: g.height,
-        width: innerWidth,
-        offsetTop: g.offsetTop,
-        offsetLeft: 0,
-        scale: 1,
-      });
-      window.visualViewport!.dispatchEvent(new Event('resize'));
-      window.visualViewport!.dispatchEvent(new Event('scroll'));
-    },
-    { height, offsetTop },
-  );
-  await expect
-    .poll(async () =>
-      stranica.evaluate((g) => {
-        const el = document.querySelector(
-          '.mobilni-gameplay-host--aktivan',
-        ) as HTMLElement | null;
-        if (!el) return false;
-        const usable = parseFloat(el.style.getPropertyValue('--mg-usable-height'));
-        if (!Number.isFinite(usable)) return false;
-        const hostTop = el.getBoundingClientRect().top;
-        const ocekivano = Math.max(0, g.offsetTop + g.height - hostTop);
-        return Math.abs(usable - ocekivano) <= 2;
-      }, { height, offsetTop }),
-    )
-    .toBe(true);
-}
-
-async function injektiraj5Plus(
+async function injektiraj(
   stranica: Page,
   ulaz: {
     broj?: number;
     naPotezuId?: string | 'ja' | 'bot';
     trajanjePotezaSek?: number;
     istekPotezaIso?: string;
+    turnToken?: string;
     eliminirajIndeksi?: number[];
-    zadnjaRijec?: string;
-    zadnjaRijecIgracId?: string | 'ja' | 'zadnji' | null;
-    ponistenaPoruka?: string | null;
   } = {},
 ) {
   await stranica.evaluate(async (cfg) => {
@@ -65,9 +31,7 @@ async function injektiraj5Plus(
     const stanje = prozor.__KALADONT_E2E_STANJE__;
     const emitiraj = prozor.__KALADONT_E2E_EMIT__;
     if (!stanje || typeof emitiraj !== 'function') throw new Error('Nema E2E kuke stanja');
-    const baza = stanje.sjedala.find(
-      (s: { igracId: string }) => s.igracId === stanje.mojIgracId,
-    );
+    const baza = stanje.sjedala.find((s) => s.igracId === stanje.mojIgracId);
     if (!baza) throw new Error('Nema baznog sjedala');
     const broj = cfg.broj ?? 5;
     const sjedala = Array.from({ length: broj }, (_, i) => ({
@@ -80,11 +44,9 @@ async function injektiraj5Plus(
     const idZa = (t?: string | null) => {
       if (!t || t === 'ja') return stanje.mojIgracId;
       if (t === 'bot') return sjedala[1]!.igracId;
-      if (t === 'zadnji') return sjedala[broj - 1]!.igracId;
       return t;
     };
-    const indeksi = cfg.eliminirajIndeksi ?? [];
-    const eliminacije = indeksi
+    const eliminacije = (cfg.eliminirajIndeksi ?? [])
       .filter((i) => sjedala[i])
       .map((i) => ({
         igracId: sjedala[i]!.igracId,
@@ -97,320 +59,131 @@ async function injektiraj5Plus(
       cfg.istekPotezaIso ??
       (trajanje === 0 ? '' : new Date(Date.now() + 25_000).toISOString());
     emitiraj('partija:stanje', {
-        ...JSON.parse(JSON.stringify(stanje)),
-        partijaId: stanje.partijaId,
-        mojIgracId: stanje.mojIgracId,
-        turnToken: stanje.turnToken ?? 'e2e-sinteticki-potez',
-        sjedala,
-        naPotezuId: idZa(cfg.naPotezuId ?? 'ja'),
-        jePrivatna: true,
-        sustavBiraRijec: false,
-        faza: 'obican_potez',
-        fazaPocetka: null,
-        runda: 1,
-        zadnjaRijec: cfg.zadnjaRijec ?? 'slobodan',
-        zadnjaRijecIgracId:
-          cfg.zadnjaRijecIgracId === null
-            ? null
-            : idZa(cfg.zadnjaRijecIgracId ?? 'zadnji'),
-        zadnjaRijecVrsta: 'rijec',
-        trazenaSlova: 'an',
-        trajanjePotezaSek: trajanje,
-        istekPotezaIso: istek,
-        timerAktivan: trajanje > 0 && istek !== '',
-        eliminacije,
-        ponistenaPoruka: cfg.ponistenaPoruka ?? null,
-        statusSpremanja: 'nije_zavrsena',
-        // Visoka verzija: živi server eventi ne smiju pregaziti sintetičku snimku.
-        verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
+      ...JSON.parse(JSON.stringify(stanje)),
+      partijaId: stanje.partijaId,
+      mojIgracId: stanje.mojIgracId,
+      turnToken: cfg.turnToken ?? stanje.turnToken ?? 'e2e-sinteticki-potez',
+      sjedala,
+      naPotezuId: idZa(cfg.naPotezuId ?? 'ja'),
+      jePrivatna: true,
+      sustavBiraRijec: false,
+      faza: 'obican_potez',
+      fazaPocetka: null,
+      runda: 1,
+      zadnjaRijec: 'slobodan',
+      zadnjaRijecIgracId: sjedala[broj - 1]!.igracId,
+      zadnjaRijecVrsta: 'rijec',
+      trazenaSlova: 'an',
+      trajanjePotezaSek: trajanje,
+      istekPotezaIso: istek,
+      timerAktivan: trajanje > 0 && istek !== '',
+      eliminacije,
+      ponistenaPoruka: null,
+      statusSpremanja: 'nije_zavrsena',
+      verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
     });
   }, ulaz);
 }
 
-/**
- * C06: lazy fokus za privatne 5+.
- * Sintetički VV ≠ dokaz stvarne tipkovnice.
- */
-test('C06: fokus 5+ — histereza, isti input, timer XOR, 5→3, lifecycle', async ({
-  browser,
-}) => {
+test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', async ({ browser }) => {
   test.setTimeout(150_000);
   const igraci = await dodajIgrace(browser, 5);
   const stranica = igraci[0]!.stranica;
 
   try {
-    await stranica.setViewportSize({ width: 390, height: 844 });
-    await stranica.addInitScript(() => {
-      const viewport = Object.assign(new EventTarget(), {
-        width: innerWidth,
-        height: innerHeight,
-        offsetTop: 0,
-        offsetLeft: 0,
-        scale: 1,
-      });
-      Object.defineProperty(window, 'visualViewport', {
-        value: viewport,
-        configurable: true,
-      });
-    });
-
+    await stranica.setViewportSize({ width: 360, height: 640 });
     await pokreniPrivatnuPartiju(igraci, 'klasicni');
-    await injektiraj5Plus(stranica, { naPotezuId: 'ja', trajanjePotezaSek: 30 });
-    await expect(stranica.getByTestId('mobilni-stol')).toHaveCount(0);
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
+    await injektiraj(stranica, { broj: 5, naPotezuId: 'ja', turnToken: 'tok-ja-1' });
 
-    const mobilniUnos = stranica.getByTestId('mobilni-unos');
-    const unos = mobilniUnos.getByRole('textbox');
-    const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji' });
-    await expect(unos).toBeVisible();
+    const unosHost = stranica.getByTestId('mobilni-unos');
+    const unos = unosHost.getByRole('textbox');
     await unos.evaluate((el) => {
-      (el as HTMLInputElement).dataset.c06ref = 'isti';
+      (el as HTMLInputElement).dataset.stalni = 'isti';
     });
-
-    // Veliki usable → normalni 5+ (bez fokusa)
-    await postaviVv(stranica, 700);
+    await expect(unos).toHaveAttribute('inputmode', 'none');
+    await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
+    await expect(stranica.getByTestId('tipka-slovo')).toHaveCount(27);
+    await expect(stranica.getByTestId('tipka-backspace')).toBeVisible();
+    await expect(stranica.getByTestId('tipka-posalji')).toBeVisible();
     await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.locator('.timer-prsten')).toHaveCount(1);
-    await expect(stranica.locator('.timer-crta')).toHaveCount(0);
+    await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(5);
 
-    // Ulaz u fokus (usable ≤ 440)
-    await postaviVv(stranica, 360);
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toBeVisible();
-    await expect(stranica.locator('.mobilni-gameplay-host--aktivan')).toHaveClass(
-      /mg-fokus5plus/,
-    );
-    await expect(unos).toHaveAttribute('data-c06ref', 'isti');
-    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
-    await expect(stranica.getByTestId('mobilni-fokus5plus').locator('.timer-crta')).toHaveCount(
-      1,
-    );
-    await expect(stranica.locator('.timer-prsten')).toHaveCount(0);
-    await expect(stranica.getByText('TVOJ RED')).toBeVisible();
-    await expect(unos).toHaveAttribute('data-c06ref', 'isti');
+    const sirina = await stranica.getByTestId('tipka-slovo').first().evaluate((el) => el.getBoundingClientRect().width);
+    expect(sirina).toBeGreaterThanOrEqual(30);
+    const visinaTipkovnice = await stranica
+      .getByTestId('kaladont-tipkovnica')
+      .evaluate((el) => el.getBoundingClientRect().height);
+    expect(visinaTipkovnice).toBeLessThanOrEqual(200);
+    expect(visinaTipkovnice).toBeGreaterThan(150);
 
-    // Mala visina: input, riječ i Enter ostaju dostupni (host smije scrollati)
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
-    await expect(unos).toBeVisible();
-    await expect(posalji).toBeVisible();
-    await unos.fill('ab');
-    await expect(unos).toHaveValue('anab');
-    await expect(posalji).toBeEnabled();
-    const hostOverflow = await stranica.evaluate(() => {
-      const el = document.querySelector(
-        '.mobilni-gameplay-host--aktivan.mg-fokus5plus',
-      ) as HTMLElement | null;
-      return el ? getComputedStyle(el).overflowY : null;
+    await stranica.getByTestId('tipka-slovo').filter({ hasText: 'K' }).click();
+    await expect(unos).toHaveValue(/k$/i);
+
+    await injektiraj(stranica, { broj: 5, naPotezuId: 'bot', turnToken: 'tok-bot' });
+    await expect(unos).toHaveAttribute('data-stalni', 'isti');
+    await expect(unosHost.getByText('Čekaš svoj red')).toBeVisible();
+    await expect(unos).toHaveValue('');
+    await expect(stranica.getByTestId('tipka-posalji')).toBeDisabled();
+    await expect(unosHost.getByRole('button', { name: 'Pošalji', exact: true })).toBeDisabled();
+    await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
+
+    await stranica.emulateMedia({ reducedMotion: 'reduce' });
+    const animacijaCekanja = await unosHost.locator('.cekanje-reda__tocka').first().evaluate((el) => {
+      return getComputedStyle(el).animationName;
     });
-    expect(hostOverflow).not.toBe('hidden');
+    expect(animacijaCekanja).not.toBe('none');
 
-    // Untimed u fokusu — bez timer instance
-    await injektiraj5Plus(stranica, {
-      trajanjePotezaSek: 0,
-      istekPotezaIso: '',
-      naPotezuId: 'ja',
-    });
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toBeVisible();
-    await expect(stranica.locator('.timer-crta')).toHaveCount(0);
-    await expect(stranica.locator('.timer-prsten')).toHaveCount(0);
-    await expect(unos).toHaveAttribute('data-c06ref', 'isti');
-
-    // Vrati timed + tuđi red — TVOJ RED nestaje, unos ostaje
-    await injektiraj5Plus(stranica, {
-      trajanjePotezaSek: 30,
-      naPotezuId: 'bot',
-    });
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toBeVisible();
-    await expect(stranica.getByText('TVOJ RED')).toHaveCount(0);
-    await expect(stranica.getByTestId('mobilni-fokus5plus').locator('.timer-crta')).toHaveCount(
-      1,
-    );
-    await expect(posalji).toHaveCount(0);
-    await expect(unos).toHaveAttribute('aria-label', 'Čekaš red');
-
-    // Izlaz iz fokusa (usable ≥ 520) — isti DOM input; ne očekujemo auto-blur
-    await postaviVv(stranica, 640);
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
-    await expect(stranica.locator('.mobilni-gameplay-host--aktivan')).not.toHaveClass(
-      /mg-fokus5plus/,
-    );
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.locator('.timer-prsten')).toHaveCount(1);
-    await expect(stranica.locator('.timer-crta')).toHaveCount(0);
-    await expect(unos).toHaveAttribute('data-c06ref', 'isti');
-
-    // 5→3: pet sjedala ostaje, dva eliminirana
-    await injektiraj5Plus(stranica, {
-      broj: 5,
-      eliminirajIndeksi: [3, 4],
-      naPotezuId: 'ja',
-      trajanjePotezaSek: 30,
-    });
-    await expect(stranica.getByTestId('mobilni-stol')).toHaveCount(0);
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.locator('.igraci-red > li.eliminiran')).toHaveCount(2);
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
-    await expect(unos).toHaveValue('anab');
-
-    // Ponovno fokus, zatim lokalna eliminacija → fokus se gasi odmah
-    await postaviVv(stranica, 320);
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toBeVisible();
-    await injektiraj5Plus(stranica, {
-      broj: 5,
-      eliminirajIndeksi: [0, 4],
-      naPotezuId: 'bot',
-      trajanjePotezaSek: 30,
-    });
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
-    await expect(stranica.locator('.mobilni-gameplay-host--aktivan')).not.toHaveClass(
-      /mg-fokus5plus/,
-    );
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(0);
-
-    // Vrati aktivnog igrača, fokus, zatim terminal / završni sažetak
-    await injektiraj5Plus(stranica, {
+    await injektiraj(stranica, {
       broj: 5,
       naPotezuId: 'ja',
-      trajanjePotezaSek: 30,
+      turnToken: 'tok-ja-2',
+      eliminirajIndeksi: [3],
     });
-    await postaviVv(stranica, 320);
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toBeVisible();
-    await stranica.evaluate(async () => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
-      const lokalniId = stanje.mojIgracId;
-      stanje.partijaZavrsava = true;
-      stanje.kraj = {
-        partijaId: stanje.partijaId,
-        prikazRezultataOdIso: new Date(Date.now() + 60_000).toISOString(),
-        plasmani: stanje.sjedala.map(
-          (sjedalo: { igracId: string; nadimak: string }, indeks: number) => ({
-            igracId: sjedalo.igracId,
-            nadimak: sjedalo.nadimak,
-            plasman: sjedalo.igracId === lokalniId ? 1 : indeks + 2,
-            bodovi: sjedalo.igracId === lokalniId ? 3 : 0,
-            eliminacije: 0,
-          }),
-        ),
-        mojNoviProsjek: 1,
-        mojRang: null,
-        mojaOcjenaIgre: null,
-        bonusOcjenaIgre: 0,
-        novaDostignuca: [],
-        pohvale: [],
-        mojNiz: null,
-        mojaForma: null,
-        mojDnk: null,
-      };
-    });
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
-    await expect(stranica.getByTestId('zavrsni-sazetak')).toBeVisible();
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
+    await expect(unos).toHaveAttribute('data-stalni', 'isti');
+    await expect(unos).toHaveValue('an');
+    await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(5);
+    await expect(stranica.getByTestId('mobilni-stol')).toHaveAttribute('data-stupci', '4');
 
-    // Očisti kraj pa prihvaćena riječ — bez mobilnih bubbleova
-    await stranica.evaluate(async () => {
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
-      stanje.kraj = null;
-      stanje.partijaZavrsava = false;
-      stanje.zavrsniPrijelaz = null;
-      stanje.statusSpremanja = 'nije_zavrsena';
-    });
-    await injektiraj5Plus(stranica, {
-      broj: 5,
-      zadnjaRijec: 'kaladont',
-      zadnjaRijecIgracId: 'ja',
-      naPotezuId: 'bot',
-      trajanjePotezaSek: 30,
-    });
-    await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText('kaladont');
+    await stranica.setViewportSize({ width: 640, height: 360 });
+    await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
+    await expect(stranica.getByTestId('tipka-posalji')).toBeVisible();
 
-    // Refresh / reconnect snimka — roster i 5+ path
-    await stranica.reload();
-    await cekajIstuPartiju(igraci);
-    await expect(stranica.getByTestId('mobilni-stol')).toHaveCount(0);
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
-    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
+    await injektiraj(stranica, { broj: 8, naPotezuId: 'ja', turnToken: 'tok-osam' });
+    await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(8);
+    await expect(stranica.getByTestId('mobilni-stol')).toHaveAttribute('data-stupci', '4');
 
-    // Desktop regresija: bubble path očuvan
     await stranica.setViewportSize({ width: 1280, height: 800 });
     await stranica.reload();
     await cekajIstuPartiju(igraci);
     await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(0);
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
+    await expect(stranica.getByTestId('kaladont-tipkovnica')).toHaveCount(0);
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await stranica.evaluate(async () => {
-      const prozor = window as Window & {
-        __KALADONT_E2E_STANJE__?: {
-          mojIgracId: string | null;
-          verzijaStanja?: number;
-        };
-        __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
-      };
-      const stanje = prozor.__KALADONT_E2E_STANJE__;
-      if (!stanje || typeof prozor.__KALADONT_E2E_EMIT__ !== 'function') {
-        throw new Error('Nema E2E kuke stanja');
-      }
-      prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
-        ...JSON.parse(JSON.stringify(stanje)),
-        zadnjaRijec: 'desktopriječ',
-        zadnjaRijecIgracId: stanje.mojIgracId,
-        zadnjaRijecVrsta: 'rijec',
-        trazenaSlova: 'eč',
-        verzijaStanja: Math.max((stanje.verzijaStanja ?? 0) + 1, 90_000),
-      });
-    });
-    await expect(stranica.locator('.rijec-oblak')).toHaveCount(1);
+    const desktopUnos = stranica.locator('form.zona-poteza input');
+    await expect(desktopUnos).toHaveAttribute('inputmode', 'text');
+    await injektiraj(stranica, { broj: 5, naPotezuId: 'bot', turnToken: 'tok-desktop' });
+    await expect(stranica.locator('.desktop-cekanje-reda')).toContainText('Čekaš red');
+    await expect(stranica.locator('.desktop-cekanje-reda')).not.toContainText('Čekaš svoj red');
+    await stranica.emulateMedia({ reducedMotion: 'reduce' });
+    const desktopAnimacija = await stranica.locator('.desktop-cekanje-reda .cekanje-reda__tocka').first().evaluate(
+      (el) => getComputedStyle(el).animationName,
+    );
+    expect(desktopAnimacija).toBe('none');
   } finally {
     await zatvoriIgrace(igraci);
   }
 });
 
-test('C06: pad importa — igriv fallback uz vlastiti potez', async ({ browser }) => {
+test('breakpoint 999 ostaje mobilni, 1000 je desktop', async ({ browser }) => {
   test.setTimeout(90_000);
-  const igraci = await dodajIgrace(browser, 5);
+  const igraci = await dodajIgrace(browser, 2);
   const stranica = igraci[0]!.stranica;
-
   try {
-    await stranica.route('**/MobilniFokus5Plus*', async (ruta) => {
-      await ruta.abort();
-    });
-    await stranica.setViewportSize({ width: 390, height: 844 });
-    await stranica.addInitScript(() => {
-      const viewport = Object.assign(new EventTarget(), {
-        width: innerWidth,
-        height: innerHeight,
-        offsetTop: 0,
-        offsetLeft: 0,
-        scale: 1,
-      });
-      Object.defineProperty(window, 'visualViewport', {
-        value: viewport,
-        configurable: true,
-      });
-    });
-
+    await stranica.setViewportSize({ width: 999, height: 700 });
     await pokreniPrivatnuPartiju(igraci, 'klasicni');
-    await injektiraj5Plus(stranica, { naPotezuId: 'ja', trajanjePotezaSek: 0, istekPotezaIso: '' });
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
-    await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toBeVisible();
-
-    await postaviVv(stranica, 300);
-    await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
-    await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
-    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(1);
-    const unos = stranica.getByTestId('mobilni-unos').getByRole('textbox');
-    const posalji = stranica.getByTestId('mobilni-unos').getByRole('button', { name: 'Pošalji' });
-    await expect(unos).toBeVisible();
-    await expect(unos).toBeEnabled();
-    await unos.fill('test');
-    await expect(unos).toHaveValue('antest');
-    await expect(posalji).toBeEnabled();
+    await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
+    await stranica.setViewportSize({ width: 1000, height: 700 });
+    await expect(stranica.getByTestId('mobilni-unos')).toHaveCount(0);
+    await expect(stranica.locator('form.zona-poteza input')).toHaveAttribute('inputmode', 'text');
   } finally {
     await zatvoriIgrace(igraci);
   }

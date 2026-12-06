@@ -9,6 +9,7 @@ import {
   sljedeciDraftRev,
   smijeOcistitiDraftPoAck,
   smijePotvrditiPredaju,
+  stanjeMobilnogSklopa,
   trebaBumpDraftRev,
   xPredajaVidljiv,
 } from './mobilni-gameplay.js';
@@ -160,21 +161,16 @@ describe('odaberiMobilniGameplayLayout', () => {
     }
   });
 
-  it('C01: privatna točno 5 i 6+ → fokus5plus', () => {
-    expect(
-      odaberiMobilniGameplayLayout({
-        jeMobilni: true,
-        jePrivatna: true,
-        pocetniBrojSjedala: 5,
-      }),
-    ).toBe('fokus5plus');
-    expect(
-      odaberiMobilniGameplayLayout({
-        jeMobilni: true,
-        jePrivatna: true,
-        pocetniBrojSjedala: 6,
-      }),
-    ).toBe('fokus5plus');
+  it('privatna 5–8 ide na kompaktni stol, ne na fokus', () => {
+    for (const broj of [5, 6, 7, 8]) {
+      expect(
+        odaberiMobilniGameplayLayout({
+          jeMobilni: true,
+          jePrivatna: true,
+          pocetniBrojSjedala: broj,
+        }),
+      ).toBe('kompaktni');
+    }
   });
 
   it('C01: javna partija nikad fokus5plus', () => {
@@ -406,5 +402,70 @@ describe('draftRev / ACK clear / predaja stamp (#222 C04)', () => {
         aktualniTurnToken: 'tok-2',
       }),
     ).toBe(false);
+  });
+});
+
+describe('stanjeMobilnogSklopa', () => {
+  it('zadano je sivo i bez uređivanja; aktivno samo na vlastitom potezu', () => {
+    expect(
+      stanjeMobilnogSklopa({
+        vezaSpremna: true,
+        eliminiran: false,
+        mozeUrediti: false,
+        mozePoslati: false,
+        cekaTudiPotez: false,
+      }),
+    ).toEqual({ uredjivanje: false, slanje: false, siv: true, status: 'neaktivan' });
+    expect(
+      stanjeMobilnogSklopa({
+        vezaSpremna: true,
+        eliminiran: false,
+        mozeUrediti: true,
+        mozePoslati: true,
+        cekaTudiPotez: false,
+      }),
+    ).toEqual({ uredjivanje: true, slanje: true, siv: false, status: 'aktivan' });
+  });
+
+  it('pending slanje ne sivi sklop i gasi oba slanja', () => {
+    expect(
+      stanjeMobilnogSklopa({
+        vezaSpremna: true,
+        eliminiran: false,
+        mozeUrediti: true,
+        mozePoslati: false,
+        cekaTudiPotez: false,
+      }),
+    ).toEqual({ uredjivanje: true, slanje: false, siv: false, status: 'aktivan' });
+  });
+
+  it('tuđi potez, veza i ispadanje imaju odvojen status', () => {
+    expect(
+      stanjeMobilnogSklopa({
+        vezaSpremna: true,
+        eliminiran: false,
+        mozeUrediti: false,
+        mozePoslati: true,
+        cekaTudiPotez: true,
+      }).status,
+    ).toBe('cekas-red');
+    expect(
+      stanjeMobilnogSklopa({
+        vezaSpremna: false,
+        eliminiran: true,
+        mozeUrediti: false,
+        mozePoslati: false,
+        cekaTudiPotez: true,
+      }).status,
+    ).toBe('povezivanje');
+    expect(
+      stanjeMobilnogSklopa({
+        vezaSpremna: true,
+        eliminiran: true,
+        mozeUrediti: false,
+        mozePoslati: false,
+        cekaTudiPotez: true,
+      }).status,
+    ).toBe('ispao');
   });
 });

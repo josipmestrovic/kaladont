@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  brojStupacaMobilnogStola,
   dopuniCelijeSjedala,
   izvediUloguSjedala,
   jeValjaniIstekIsoZaMobilniPrikaz,
@@ -23,12 +24,31 @@ describe('jeValjaniIstekIsoZaMobilniPrikaz', () => {
   });
 });
 
+describe('brojStupacaMobilnogStola', () => {
+  it('2–4 ostaju jedan red, 5–8 idu u četiri stupca', () => {
+    expect(brojStupacaMobilnogStola(2)).toBe(2);
+    expect(brojStupacaMobilnogStola(3)).toBe(3);
+    expect(brojStupacaMobilnogStola(4)).toBe(4);
+    expect(brojStupacaMobilnogStola(5)).toBe(4);
+    expect(brojStupacaMobilnogStola(8)).toBe(4);
+  });
+});
+
 describe('dopuniCelijeSjedala', () => {
   it('ne pomiče postojeće id-eve — null samo na kraju', () => {
     expect(dopuniCelijeSjedala(['a', 'b'], 4)).toEqual(['a', 'b', null, null]);
     expect(dopuniCelijeSjedala(['a', 'b', 'c', 'd'], 4)).toEqual(['a', 'b', 'c', 'd']);
     // Rupa u sredini se ne „krpa” — to bi pomaknulo pozicije; roster mora ostati potpun.
     expect(dopuniCelijeSjedala(['a', 'c'], 3)).toEqual(['a', 'c', null]);
+  });
+
+  it('zaključana 3 stupca i dalje reže dulji sintetički roster, a 5–8 ostaju cijeli', () => {
+    expect(dopuniCelijeSjedala(['a', 'b', 'c', 'd'], 3)).toEqual(['a', 'b', 'c']);
+    const pet = ['a', 'b', 'c', 'd', 'e'];
+    const osam = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    expect(dopuniCelijeSjedala(pet, brojStupacaMobilnogStola(5))).toEqual(pet);
+    expect(dopuniCelijeSjedala(osam, brojStupacaMobilnogStola(8))).toEqual(osam);
+    expect(brojStupacaMobilnogStola(5)).toBe(4);
   });
 
   it('potpuni roster s eliminiranim u sredini zadržava indekse (null se ne ubacuje)', () => {

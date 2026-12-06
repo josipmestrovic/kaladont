@@ -1153,9 +1153,10 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
     });
     expect(prolazno.naPotezuId).toBeNull();
     expect(prolazno.zadnjaRijec).toBe('kaladont');
-    // Bez naPotezuId nema aktivnog poteza ni unosne zone; eliminacija sljedeća.
+    // Bez naPotezuId nema uređivanja; stalni mobilni sklop ostaje, ali je neaktivan.
     const mobilni = stranica.getByTestId('mobilni-unos');
-    await expect(mobilni).toHaveCount(0);
+    await expect(mobilni).toBeVisible();
+    await expect(mobilni.getByRole('textbox')).toBeDisabled();
 
     await stranica.evaluate(async (zrtvaId) => {
       const putanja = '/src/lib/socket.ts';
