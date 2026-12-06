@@ -538,14 +538,16 @@
     min-height: var(--kk-akcija, 44px);
     height: var(--kk-akcija, 44px);
     margin: 0;
-    padding: 0.55rem 0.7rem;
+    padding: 0.4rem 0.7rem 0.3rem;
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     border-radius: 0.55rem;
     background: color-mix(in srgb, Canvas 92%, transparent);
     color: inherit;
     font: inherit;
     font-weight: 600;
-    letter-spacing: 0.12em;
+    line-height: 1.4;
+    letter-spacing: var(--razmak-slova-rijeci);
+    text-transform: uppercase;
   }
 
   .mobilni-unos-cekanje {

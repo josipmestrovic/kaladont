@@ -5828,7 +5828,7 @@
     display: inline-block;
     box-sizing: border-box;
     margin: 0;
-    padding: 6px 14px;
+    padding: 8px 14px 6px;
     border: 2px solid var(--boja-kartica-rijeci-obrub);
     border-radius: var(--radijus-kontrola);
     background: var(--boja-kartica-rijeci-pozadina);
@@ -5836,8 +5836,10 @@
     font-family: var(--font-naslov);
     font-size: 27px;
     font-weight: 700;
-    line-height: 1.15;
-    letter-spacing: 0.12em;
+    line-height: 1.35;
+    letter-spacing: var(--razmak-slova-rijeci);
+    text-transform: uppercase;
+    white-space: nowrap;
   }
   .stol-trazena__tijelo {
     color: inherit;
@@ -5847,7 +5849,7 @@
     text-decoration: underline;
     text-decoration-color: var(--boja-kartica-rijeci-isticanje);
     text-decoration-thickness: from-font;
-    text-underline-offset: 0.08em;
+    text-underline-offset: 0.22em;
   }
   @keyframes stol-trazena-fade {
     from {
@@ -6881,7 +6883,7 @@
     box-sizing: border-box;
     width: max-content;
     max-width: 100%;
-    padding: 2px 6px;
+    padding: 4px 8px 3px;
     border: none;
     border-radius: var(--radijus-kontrola);
     background: #1a1815;
@@ -6890,7 +6892,8 @@
     /* Veći od reakcija-oblaka: trenutna riječ je glavni signal. */
     font-size: 22px;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.4;
+    text-transform: uppercase;
     text-align: center;
     transform: translateX(-50%);
     animation: rijec-oblak-dolazak 220ms ease-out both;
@@ -6899,6 +6902,7 @@
     color: var(--boja-krem);
     font-size: inherit;
     line-height: inherit;
+    letter-spacing: var(--razmak-slova-rijeci);
   }
   .rijec-oblak .trenutna-rijec-zavrsetak {
     color: var(--boja-zuta-krema);
@@ -6906,7 +6910,7 @@
     text-decoration-color: var(--boja-zuta-krema);
     text-decoration-thickness: from-font;
     text-underline-position: from-font;
-    text-underline-offset: 1px;
+    text-underline-offset: 0.22em;
   }
   .reakcija-oblak::after {
     content: '';

@@ -66,15 +66,16 @@
     box-sizing: border-box;
     max-width: 100%;
     margin: 0;
-    padding: 6px 14px;
+    padding: 8px 14px 6px;
     border: 2px solid var(--boja-kartica-rijeci-obrub);
     border-radius: var(--radijus-kontrola);
     background: var(--boja-kartica-rijeci-pozadina);
     font-family: var(--font-naslov);
     font-size: 25px;
     font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: 0.12em;
+    line-height: 1.35;
+    letter-spacing: var(--razmak-slova-rijeci);
+    text-transform: uppercase;
     color: var(--boja-kartica-rijeci-tekst);
     white-space: nowrap;
   }
@@ -88,6 +89,6 @@
     text-decoration: underline;
     text-decoration-color: var(--boja-kartica-rijeci-isticanje);
     text-decoration-thickness: from-font;
-    text-underline-offset: 1px;
+    text-underline-offset: 0.22em;
   }
 </style>

@@ -124,6 +124,7 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     await injektiraj(stranica, { broj: 5, naPotezuId: 'bot', turnToken: 'tok-bot' });
     await expect(unos).toHaveAttribute('data-stalni', 'isti');
     await expect(unosHost.getByText('Čekaš svoj red')).toBeVisible();
+    await expect(unosHost.locator('.mobilni-unos-cekanje')).toHaveCSS('text-transform', 'none');
     await expect(unos).toHaveValue('');
     await expect(stranica.getByTestId('tipka-enter')).toBeDisabled();
     await expect(unosHost.getByRole('button', { name: 'Pošalji', exact: true })).toBeDisabled();
@@ -175,6 +176,34 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     await injektiraj(stranica, { broj: 5, naPotezuId: 'bot', turnToken: 'tok-desktop' });
     await expect(stranica.locator('.desktop-cekanje-reda')).toContainText('Čekaš red');
     await expect(stranica.locator('.desktop-cekanje-reda')).not.toContainText('Čekaš svoj red');
+    await expect(stranica.locator('.desktop-cekanje-reda')).toHaveCSS('text-transform', 'none');
+    await expect(desktopUnos).toHaveCSS('text-transform', 'none');
+    const desktopRijec = stranica.locator('.stol-trazena__rijec');
+    await expect(desktopRijec).toHaveCSS('text-transform', 'uppercase');
+    await expect(desktopRijec).toHaveCSS('white-space', 'nowrap');
+    await expect(desktopRijec).toHaveText('slobodan');
+    const desktopNastavak = stranica.locator('.stol-trazena__zavrsetak');
+    await expect(desktopNastavak).toHaveText('an');
+    expect(
+      await desktopNastavak.evaluate((el) => parseFloat(getComputedStyle(el).textUnderlineOffset)),
+    ).toBeGreaterThanOrEqual(3);
+    const oblak = stranica.locator('.rijec-oblak');
+    await expect(oblak).toHaveCSS('text-transform', 'uppercase');
+    await expect(oblak).toHaveText('slobodan');
+    const oblakSlova = oblak.locator('.trenutna-rijec');
+    const razmakOblaka = await oblakSlova.evaluate((el) => {
+      const stil = getComputedStyle(el);
+      const token = getComputedStyle(document.documentElement)
+        .getPropertyValue('--razmak-slova-rijeci')
+        .trim();
+      const font = parseFloat(stil.fontSize);
+      return {
+        token,
+        blizu: Math.abs(parseFloat(stil.letterSpacing) - parseFloat(token) * font) < 0.35,
+      };
+    });
+    expect(razmakOblaka.token).toBe('0.09em');
+    expect(razmakOblaka.blizu).toBe(true);
     await stranica.emulateMedia({ reducedMotion: 'reduce' });
     const desktopAnimacija = await stranica.locator('.desktop-cekanje-reda .cekanje-reda__tocka').first().evaluate(
       (el) => getComputedStyle(el).animationName,

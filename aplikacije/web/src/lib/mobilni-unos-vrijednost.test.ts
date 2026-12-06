@@ -44,6 +44,36 @@ describe('zaštita prefiksa u jednoj vrijednosti inputa', () => {
     expect(sastaviRijecUnosa('ČA', 'ŠA')).toBe('čaša');
   });
 
+  it('velika slova su samo prikaz: sredina riječi, Backspace i poruka ostaju mala', () => {
+    expect(sastaviRijecUnosa('ča', 'ŠAČĆŽĐ')).toBe('čašačćžđ');
+    expect(sastaviRijecUnosa('č', 'ć')).toBe('čć');
+    expect(sastaviRijecUnosa('č', 'ć')).not.toBe(sastaviRijecUnosa('ć', 'ć'));
+
+    const sredina = primijeniUredivanjeNastavka({
+      prefiks: 'ča',
+      nastavak: 'šačćžđ',
+      selectionStart: 5,
+      selectionEnd: 5,
+      umetanje: null,
+      mozeUrediti: true,
+      maxlength: 31,
+    });
+    expect(sredina).toEqual({ nastavak: 'šaćžđ', selectionStart: 4, selectionEnd: 4 });
+    expect(sastaviRijecUnosa('ča', sredina?.nastavak ?? '')).toBe('čašaćžđ');
+
+    const umetanje = primijeniUredivanjeNastavka({
+      prefiks: 'ča',
+      nastavak: 'šaćžđ',
+      selectionStart: 4,
+      selectionEnd: 4,
+      umetanje: 'Č',
+      mozeUrediti: true,
+      maxlength: 31,
+    });
+    expect(umetanje).toEqual({ nastavak: 'šačćžđ', selectionStart: 5, selectionEnd: 5 });
+    expect(sastaviRijecUnosa('ča', umetanje?.nastavak ?? '')).toBe('čašačćžđ');
+  });
+
   it('uklanja prefiks iz cijele vrijednosti bez dupliranja', () => {
     expect(
       izdvojiNastavakIzVrijednostiUnosa({
