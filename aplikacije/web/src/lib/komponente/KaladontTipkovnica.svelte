@@ -147,9 +147,14 @@
   }
 
   function onPointerOut(event: PointerEvent) {
-    const gesta = geste.find((stavka) => stavka.pointerId === event.pointerId);
+    if (!geste.some((stavka) => stavka.pointerId === event.pointerId)) return;
+    otkaziPointer(event.pointerId);
+  }
+
+  function onEnterPointerLeave(event: PointerEvent) {
+    const gesta = geste.find((stavka) => stavka.pointerId === event.pointerId && stavka.tipkaId === 'enter');
     if (!gesta) return;
-    aktivacijePointera = zapamtiAktivacijuPointera(aktivacijePointera, gesta.tipkaId, performance.now());
+    aktivacijePointera = zapamtiAktivacijuPointera(aktivacijePointera, 'enter', performance.now());
     otkaziPointer(event.pointerId);
   }
 
@@ -279,7 +284,7 @@
       onpointerdown={(event) => onPointerDownAkcija(event, 'enter', mozePoslati)}
       onpointerup={(event) => onPointerUp(event, 'enter', mozePoslati, () => onPosalji())}
       onpointercancel={(event) => otkaziPointer(event.pointerId)}
-      onpointerleave={(event) => onPointerOut(event)}
+      onpointerleave={(event) => onEnterPointerLeave(event)}
       onclick={() =>
         onClickBezPointera('enter', () => {
           if (!mozePoslati || !turnToken) return;
