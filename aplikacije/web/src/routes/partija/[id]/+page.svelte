@@ -164,6 +164,7 @@
   } from '$lib/prolazni-efekti-gameplay.js';
   import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
   import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
+  import { CircleAlert } from 'lucide-svelte';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';

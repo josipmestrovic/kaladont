@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  cekajIgracaNaPotezu,
   cekajIstuPartiju,
   dodajIgrace,
   pokreniPrivatnuPartiju,
@@ -225,11 +226,13 @@ async function tapniSlovo(stranica: Page, slovo: string) {
 test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ browser }) => {
   test.setTimeout(150_000);
   const igraci = await dodajIgrace(browser, 2);
-  const stranica = igraci[0]!.stranica;
-
   try {
-    await stranica.setViewportSize({ width: 390, height: 844 });
+    for (const igrac of igraci) {
+      await igrac.stranica.setViewportSize({ width: 390, height: 844 });
+    }
     await pokreniPrivatnuPartiju(igraci, 'klasicni');
+    const naPotezu = await cekajIgracaNaPotezu(igraci);
+    const stranica = naPotezu.stranica;
     const { prefiks, pocetnaRijec } = await procitajPrefiksIPocetnu(stranica);
     const rijec = await pronadjiIgrivuRijec(prefiks, pocetnaRijec);
     const nastavak = rijec.slice(prefiks.length);

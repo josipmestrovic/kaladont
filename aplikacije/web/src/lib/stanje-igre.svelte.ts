@@ -1141,21 +1141,6 @@ export function pokreniSlusateljeIgre(): void {
     stanje.zadnjaNagrada = null;
     stanje.dokaz = null;
     stanje.faza = 'obican_potez';
-    // pocetak-partije ostaje. tvoj-red ide i na prvi potez, jednom po tokenu.
-    if (p.runda === 1) {
-      const partijaId = stanje.partijaId;
-      if (partijaId && odsviranPocetakZaPartijuId !== partijaId) {
-        odsviranPocetakZaPartijuId = partijaId;
-        pustiAudio('pocetak-partije');
-      }
-    }
-    if (p.naPotezuId === stanje.mojIgracId) brojOdbijenihNaPotezu = 0;
-    pustiZvukReda({
-      partijaId: p.partijaId ?? stanje.partijaId,
-      turnToken: p.turnToken ?? null,
-      naPotezuId: p.naPotezuId,
-      samoTvojRed: p.runda === 1,
-    });
     stanje.sustavBiraRijec = false;
     stanje.pocetakPartijeIso = null;
     stanje.istekIzboraIso = null;
@@ -1170,6 +1155,21 @@ export function pokreniSlusateljeIgre(): void {
     stanje.zadnjaRijec = p.rijec;
     stanje.zadnjaRijecIgracId = null;
     stanje.zadnjaRijecVrsta = 'sustav_rijec';
+    // Zvuk tek nakon stanja: pad audio asseta ne smije preskočiti predaju poteza.
+    if (p.runda === 1) {
+      const partijaId = stanje.partijaId;
+      if (partijaId && odsviranPocetakZaPartijuId !== partijaId) {
+        odsviranPocetakZaPartijuId = partijaId;
+        pustiAudio('pocetak-partije');
+      }
+    }
+    if (p.naPotezuId === stanje.mojIgracId) brojOdbijenihNaPotezu = 0;
+    pustiZvukReda({
+      partijaId: p.partijaId ?? stanje.partijaId,
+      turnToken: p.turnToken ?? null,
+      naPotezuId: p.naPotezuId,
+      samoTvojRed: p.runda === 1,
+    });
   });
 
   socket.on('partija:kraj', (p) => {
