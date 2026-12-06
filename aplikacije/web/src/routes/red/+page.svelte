@@ -48,7 +48,8 @@
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import type { ModPartije, PayloadGreska, PocetakPartije, PravilnikPartije, RundaOtvorena, StanjePartije, StanjeReda } from 'zajednicko';
-  import { BRZA_IGRA, formatirajNadimakBota, javnaSjedalaZaMod, ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
+  import { BRZA_IGRA, javnaSjedalaZaMod, ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
+  import { prikazImenaIgraca, PRIKAZ_BOTA } from '$lib/prikaz-imena.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
 
   let { data } = $props();
@@ -110,7 +111,7 @@
     }
     const sjedalo = igra.sjedala.find((s) => s.igracId === igracId);
     const nadimak = sjedalo
-      ? (sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak)
+      ? prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)
       : igracId;
     return tekstNajavePrvogIgraca({
       igracId,
@@ -559,7 +560,7 @@
           gost={mjesto.jeGost}
           velicina={84}
           vanjskaSlika={mjesto.jeBot ? putanjaBotAvatara({ jeBot: true, nadimak: mjesto.nadimak, igracId: mjesto.igracId }) : null}
-          opisSlike={mjesto.jeBot ? `Bot: ${formatirajNadimakBota(mjesto.nadimak)}` : null}
+          opisSlike={mjesto.jeBot ? PRIKAZ_BOTA : null}
         />
         <div class="podaci">
           <strong>

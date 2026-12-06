@@ -163,7 +163,8 @@
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
   import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
+  import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
   import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
@@ -1019,9 +1020,11 @@
   }
 
   function imeIgraca(igracId: string): string {
-    return stanje.sjedala.find((s) => s.igracId === igracId)?.nadimak
-      ?? stanje.kraj?.plasmani.find((p) => p.igracId === igracId)?.nadimak
-      ?? igracId;
+    const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
+    if (sjedalo) return prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak);
+    const plasman = stanje.kraj?.plasmani.find((p) => p.igracId === igracId);
+    if (plasman) return prikazImenaIgraca(plasman.jeBot, plasman.nadimak);
+    return igracId;
   }
 
   function ocistiTimerToastaNagrade(): void {
@@ -2257,7 +2260,7 @@
     }
     const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
     const nadimak = sjedalo
-      ? (sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak)
+      ? (prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak))
       : imeIgraca(igracId);
     return tekstNajavePrvogIgraca({
       igracId,
@@ -4398,7 +4401,7 @@
                   {/if}
                 </span>
               </span>
-              <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+              <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
                 <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4417,7 +4420,7 @@
                   {/if}
                 </span>
               </span>
-              <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+              <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
                 <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4451,7 +4454,7 @@
                   {/if}
                 </span>
               </span>
-              <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+              <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
                 <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4509,7 +4512,7 @@
                 {/if}
               </span>
             </span>
-            <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+            <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
               <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}</span>
               {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4530,7 +4533,7 @@
           <button
             type="button"
             class="tudje-sjedalo"
-            aria-label={`Opcije za ${sjedalo.nadimak}`}
+            aria-label={`Opcije za ${prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}`}
             aria-haspopup="menu"
             aria-expanded={izbornikPrijaveIgracaId === sjedalo.igracId}
             onclick={(event) => otvoriIzbornikPrijaveIgraca(sjedalo.igracId, event)}
@@ -4551,7 +4554,7 @@
                 {/if}
               </span>
             </span>
-            <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+            <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
               <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}</span>
               {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>

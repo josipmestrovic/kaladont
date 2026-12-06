@@ -21,6 +21,7 @@ import type {
   TreningNeaktivnost,
 } from 'zajednicko';
 import { odrediEfektPrihvacenogPoteza } from 'zajednicko';
+import { prikazImenaIgraca } from './prikaz-imena.js';
 import { pustiAudio, zaustaviSveZvukove, type AudioDogadaj } from './audio-manager.js';
 import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
@@ -594,7 +595,9 @@ function zapisiIshodDokaza(poruka: string): void {
 
 function nadimakIgraca(igracId: string | null | undefined): string {
   if (!igracId) return 'Igrač';
-  return stanje.sjedala.find((s) => s.igracId === igracId)?.nadimak ?? 'Igrač';
+  const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
+  if (!sjedalo) return 'Igrač';
+  return prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak);
 }
 
 /** Playwright: isti primijenitelj koji drži store stranice (ne drugi chunk). */
