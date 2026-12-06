@@ -161,7 +161,7 @@
     trebaPotiskivanjeProlaznihEfekata,
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
-  import { ArrowUp, CircleAlert } from 'lucide-svelte';
+  import { CircleAlert } from 'lucide-svelte';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -4778,12 +4778,6 @@
                   disabled={!jeNaPotezu || !vezaSpremna}
                 />
               </div>
-              {#if jeNaPotezu}
-                <p class="desktop-tvoj-red-hint" aria-hidden="true">
-                  <ArrowUp size={22} strokeWidth={2.5} />
-                  <span>Tvoj red, unesi riječ ovdje!</span>
-                </p>
-              {/if}
             </div>
             {#if jeNaPotezu}
               <div class="potez-gumbi">
@@ -6778,9 +6772,6 @@
   .desktop-unos-omot {
     display: contents;
   }
-  .desktop-tvoj-red-hint {
-    display: none;
-  }
   .mobilni-unos-greska {
     margin: 0 0 0.45rem;
     min-height: 2.75rem;
@@ -6829,54 +6820,32 @@
     }
     form .poruka-poteza-slot {
       grid-column: 1;
-      grid-row: 1;
-      align-self: end;
-      justify-content: center;
-      min-height: 0;
+      grid-row: 2;
+      align-self: start;
+      justify-content: flex-start;
+      min-height: 2.6em;
       padding-left: 0;
     }
     form .poruka-poteza {
-      justify-content: center;
-      text-align: center;
+      justify-content: flex-start;
+      text-align: left;
     }
-    /* Omot ostaje contents: input i gumbi dijele isti red, hint ide ispod inputa. */
+    /* Omot ostaje contents: input i gumbi dijele prvi red, poruka stoji ispod. */
     .desktop-unos-omot {
       display: contents;
     }
     form.zona-poteza .unos-rijeci {
       grid-column: 1;
-      grid-row: 2;
+      grid-row: 1;
       height: 56px;
     }
     form.zona-poteza .potez-gumbi {
       grid-column: 2;
-      grid-row: 2;
+      grid-row: 1;
       align-self: center;
       justify-content: flex-end;
       width: max-content;
       height: 56px;
-    }
-    .desktop-tvoj-red-hint {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      grid-column: 1;
-      grid-row: 3;
-      margin: 0;
-      color: var(--boja-uspjeh-tekst);
-      font-family: var(--font-naslov);
-      font-size: var(--tekst-baza);
-      font-weight: 700;
-      line-height: 1.25;
-      text-align: center;
-    }
-    .desktop-tvoj-red-hint :global(svg) {
-      flex: none;
-      color: var(--boja-isticanje-slova);
-    }
-    :global(.mobilni-potez) .desktop-tvoj-red-hint {
-      display: none;
     }
     .potez-gumbi {
       align-items: center;
