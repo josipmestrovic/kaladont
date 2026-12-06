@@ -115,7 +115,7 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     const visinaTipkovnice = await stranica
       .getByTestId('kaladont-tipkovnica')
       .evaluate((el) => el.getBoundingClientRect().height);
-    expect(visinaTipkovnice).toBeLessThanOrEqual(200);
+    expect(visinaTipkovnice).toBeLessThanOrEqual(220);
     expect(visinaTipkovnice).toBeGreaterThan(150);
 
     await stranica.getByTestId('tipka-slovo').filter({ hasText: 'K' }).click();

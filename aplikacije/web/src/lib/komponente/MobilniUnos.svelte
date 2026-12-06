@@ -510,6 +510,7 @@
     {niski}
     {xVidljiv}
     {mozePredati}
+    {nizBezGreske}
     onZnak={(znak, token) => primijeniTipku(znak, token)}
     onBackspace={(token) => primijeniTipku(null, token)}
     onPosalji={naKlikEnter}

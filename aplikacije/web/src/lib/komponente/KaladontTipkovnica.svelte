@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import IkonaPosalji from './IkonaPosalji.svelte';
   import {
     REDOVI_SLOVA,
     istekaoPregled,
@@ -23,6 +24,7 @@
     niski = false,
     xVidljiv,
     mozePredati,
+    nizBezGreske,
     onZnak,
     onBackspace,
     onPosalji,
@@ -34,6 +36,7 @@
     niski?: boolean;
     xVidljiv: boolean;
     mozePredati: boolean;
+    nizBezGreske: number;
     onZnak: (znak: string, turnTokenGesta: string) => void;
     onBackspace: (turnTokenGesta: string) => void;
     onPosalji: () => void;
@@ -41,6 +44,7 @@
   } = $props();
 
   const profil = $derived(profilTipkovnice(niski));
+  const brojVatri = $derived(nizBezGreske >= 20 ? 3 : nizBezGreske >= 10 ? 2 : 1);
 
   let pregled = $state<StanjePregleda>(praznoStanjePregleda());
   type Gesta = {
@@ -79,10 +83,23 @@
   function onPointerDownAkcija(event: PointerEvent, tipkaId: string, dopusteno: boolean) {
     if (event.button !== 0 || !dopusteno) return;
     event.preventDefault();
+    const cilj = event.currentTarget;
+    if (cilj instanceof HTMLElement) {
+      try {
+        cilj.setPointerCapture(event.pointerId);
+      } catch {
+        // Pokazivač je već uhvaćen.
+      }
+    }
     geste = [
       ...geste.filter((gesta) => gesta.pointerId !== event.pointerId),
       { pointerId: event.pointerId, tipkaId, turnToken, generacija: -1 },
     ];
+  }
+
+  /** Dijalog se otvara nakon clicka, inače isti klik odmah pogodi overlay i zatvori ga. */
+  function predajNakonKlika() {
+    setTimeout(() => onPredaj(), 0);
   }
 
   function onPointerDown(event: PointerEvent, tipkaId: string, znak: string, dopusteno: boolean) {
@@ -245,13 +262,12 @@
         aria-label="Ne znam"
         disabled={!mozePredati}
         onpointerdown={(event) => onPointerDownAkcija(event, 'predaja', mozePredati)}
-        onpointerup={(event) => onPointerUp(event, 'predaja', mozePredati, () => onPredaj())}
+        onpointerup={(event) => onPointerUp(event, 'predaja', mozePredati, () => predajNakonKlika())}
         onpointercancel={(event) => otkaziPointer(event.pointerId)}
-        onpointerleave={(event) => onPointerOut(event)}
         onclick={() =>
           onClickBezPointera('predaja', () => {
             if (!mozePredati || !turnToken) return;
-            onPredaj();
+            predajNakonKlika();
           })}
       >
         <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
@@ -266,14 +282,25 @@
       onpointerdown={(event) => onPointerDownAkcija(event, 'enter', mozePoslati)}
       onpointerup={(event) => onPointerUp(event, 'enter', mozePoslati, () => onPosalji())}
       onpointercancel={(event) => otkaziPointer(event.pointerId)}
-      onpointerleave={(event) => onPointerOut(event)}
       onclick={() =>
         onClickBezPointera('enter', () => {
           if (!mozePoslati || !turnToken) return;
           onPosalji();
         })}
     >
-      <img src="/ikone/enter-mobile.webp" alt="" draggable="false" />
+      <span class="enter-sadrzaj">
+        <IkonaPosalji varijanta="desktop" {nizBezGreske} />
+        {#if nizBezGreske > 0}
+          <span class="enter-streak" aria-hidden="true">
+            <span class="enter-vatre">
+              {#each Array(brojVatri) as _, indeks (indeks)}
+                <img src="/ikone/19-vatra.webp" alt="" draggable="false" />
+              {/each}
+            </span>
+            <strong>{nizBezGreske}</strong>
+          </span>
+        {/if}
+      </span>
     </button>
   </div>
 </div>
@@ -338,7 +365,7 @@
     display: flex;
     align-items: stretch;
     gap: var(--razmak-12);
-    height: var(--kk-akcija);
+    height: 56px;
     margin-top: 6px;
   }
 
@@ -359,18 +386,53 @@
   }
 
   .predaja {
-    flex: 0 0 var(--kk-akcija);
-    width: var(--kk-akcija);
+    flex: 0 0 56px;
+    width: 56px;
     background: var(--boja-poraz-pozadina);
   }
 
-  .enter img,
+  .enter-sadrzaj {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    pointer-events: none;
+  }
+
+  .enter-sadrzaj :global(.ikona-posalji--desktop) {
+    width: 8rem;
+    max-width: 100%;
+    height: 56px;
+  }
+
+  .enter-streak {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--boja-cta-tekst);
+    font-family: var(--font-naslov);
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  .enter-vatre {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .enter-vatre img,
   .predaja img {
     width: auto;
-    height: 70%;
+    height: 22px;
     object-fit: contain;
     pointer-events: none;
     user-select: none;
+  }
+
+  .predaja img {
+    height: 70%;
   }
 
   .tipka:active:not(:disabled),
