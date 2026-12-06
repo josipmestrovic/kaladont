@@ -44,9 +44,9 @@ export const TRAJANJE_IZBORA_SUSTAVA_MS = 5_000;
 /** Pauza do rezultata u javnoj / privatnoj partiji. */
 export const ODGODA_PRIKAZA_REZULTATA_MS = 5_000;
 /** Pauza do rezultata u Treningu. */
-export const ODGODA_PRIKAZA_REZULTATA_TRENING_MS = 3_000;
+export const ODGODA_PRIKAZA_REZULTATA_TRENING_MS = 5_000;
 /** Pauza do rezultata u Izazovu (uspjeh i neuspjeh). */
-export const ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS = 3_000;
+export const ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS = 5_000;
 
 export type KodRazlogaVeze = 'SESIJA_ISTEKLA' | 'NEVALJAN_TOKEN' | 'DRUGA_KARTICA' | 'SERVIS_NEDOSTUPAN';
 

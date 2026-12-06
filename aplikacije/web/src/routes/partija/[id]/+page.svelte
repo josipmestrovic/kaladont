@@ -1348,7 +1348,7 @@
       return `${rijec ? `Trenutna riječ: ${rijec}. ` : ''}Nema nastavka. ${ime} ispada.`;
     }
     const ime = imeIgraca(eliminacija.igracId);
-    if (eliminacija.razlog === 'ne_znam') return `${ime} je ispao jer ne zna.`;
+    if (eliminacija.razlog === 'ne_znam') return `${ime} je ispao jer ne zna nastavak.`;
     if (eliminacija.razlog === 'istek') return `${ime} je ispao jer je isteklo vrijeme.`;
     if (eliminacija.razlog === 'prekid') return `${ime} je ispao jer je izgubio vezu.`;
     return `${ime} je ispao. ${statusEliminacije(eliminacija)}.`;
