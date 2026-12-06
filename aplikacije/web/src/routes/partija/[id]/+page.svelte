@@ -168,7 +168,6 @@
   import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
   import MobilnaTrenutnaRijec from '$lib/komponente/MobilnaTrenutnaRijec.svelte';
   import OdbrojavanjeObavijesti from '$lib/komponente/OdbrojavanjeObavijesti.svelte';
-  import { jeNiskiProfil } from '$lib/kaladont-tipkovnica.js';
   import {
     azurirajZakljucaniBrojSjedala,
     mozePoslatiRijec,
@@ -1493,7 +1492,6 @@
       cekaTudiPotez,
     }),
   );
-  const mobilniNiskiProfil = $derived(jeNiskiProfil(zadnjaMobilniViewportSnimka?.usableHeight));
   const mobilniAriaLabela = $derived(
     mobilniSklop.status === 'povezivanje'
       ? 'Povezivanje'
@@ -4155,7 +4153,6 @@
   <div
     class="mobilni-gameplay-host"
     class:mobilni-gameplay-host--aktivan={potvrdenMobilni === true}
-    class:niski-profil={mobilniNiskiProfil}
     bind:this={mobilniGameplayHost}
   >
   <div class="mobilni-scroll">
@@ -4215,8 +4212,6 @@
         ? (pobjednikPartije()?.igracId ?? null)
         : null
     }
-    prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
-    trazenaSlova={stanje.trazenaSlova}
     timerKontekst={{
       istekIso: stanje.istekPotezaIso,
       serverVrijemeIso: stanje.serverVrijemeIso,
@@ -4462,6 +4457,14 @@
       </li>
     {/each}
   </ul>
+  {/if}
+  {#if potvrdenMobilni === true}
+    <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
+      <MobilnaTrenutnaRijec
+        rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
+        trazenaSlova={stanje.trazenaSlova}
+      />
+    </div>
   {/if}
   {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
     <section class="trening-neaktivnost" role="status" aria-live="polite">
@@ -4784,12 +4787,6 @@
   </div>
   {#if potvrdenMobilni === true}
     <div class="mobilni-unos-host" data-testid="mobilni-unos">
-      {#if !koristiKompaktniMobilniStol}
-        <MobilnaTrenutnaRijec
-          rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
-          trazenaSlova={stanje.trazenaSlova}
-        />
-      {/if}
       <MobilniUnos
         bind:inputEl={unosInput}
         nastavak={unosNastavkaRijeci}
@@ -4798,7 +4795,7 @@
         ariaLabel={mobilniAriaLabela}
         status={mobilniSklop.status}
         siv={mobilniSklop.siv}
-        niski={mobilniNiskiProfil}
+        niski={false}
         mozeUrediti={mobilniSklop.uredjivanje}
         mozePoslati={mobilniSklop.slanje}
         xVidljiv={mobilniXVidljiv}
@@ -5824,12 +5821,29 @@
       padding-bottom: 0;
     }
     .mobilni-scroll {
+      display: flex;
       flex: 1 1 auto;
+      flex-direction: column;
       min-height: 0;
-      overflow-x: clip;
-      overflow-y: auto;
+      overflow: hidden;
       overscroll-behavior: contain;
       padding-inline: 16px;
+    }
+    .mobilna-rijec-zona {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 0;
+      padding-inline: 8px;
+    }
+    .mobilni-gameplay-host--aktivan .bijela-zona-igre {
+      margin: 0;
+      padding: 0;
+    }
+    .mobilni-gameplay-host--aktivan .mobilni-stol {
+      flex: 0 0 auto;
     }
     :global(html:has(.mobilni-unos-host)),
     :global(body:has(.mobilni-unos-host)) {

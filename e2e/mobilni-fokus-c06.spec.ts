@@ -106,7 +106,7 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
     await expect(stranica.getByTestId('tipka-slovo')).toHaveCount(27);
     await expect(stranica.getByTestId('tipka-backspace')).toBeVisible();
-    await expect(stranica.getByTestId('tipka-posalji')).toBeVisible();
+    await expect(stranica.getByTestId('tipka-enter')).toBeVisible();
     await expect(stranica.getByTestId('mobilni-fokus5plus')).toHaveCount(0);
     await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(5);
 
@@ -125,7 +125,7 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     await expect(unos).toHaveAttribute('data-stalni', 'isti');
     await expect(unosHost.getByText('Čekaš svoj red')).toBeVisible();
     await expect(unos).toHaveValue('');
-    await expect(stranica.getByTestId('tipka-posalji')).toBeDisabled();
+    await expect(stranica.getByTestId('tipka-enter')).toBeDisabled();
     await expect(unosHost.getByRole('button', { name: 'Pošalji', exact: true })).toBeDisabled();
     await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
 
@@ -148,7 +148,7 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
 
     await stranica.setViewportSize({ width: 640, height: 360 });
     await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
-    await expect(stranica.getByTestId('tipka-posalji')).toBeVisible();
+    await expect(stranica.getByTestId('tipka-enter')).toBeVisible();
 
     await injektiraj(stranica, { broj: 8, naPotezuId: 'ja', turnToken: 'tok-osam' });
     await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(8);
@@ -205,7 +205,7 @@ test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ bro
       await tapniSlovo(stranica, slovo);
     }
     await expect(unos).toHaveValue(rijec);
-    await stranica.getByTestId('tipka-posalji').click();
+    await stranica.getByTestId('tipka-enter').click();
     await expect(stranica.getByTestId('mobilni-unos').getByText('Čekaš svoj red')).toBeVisible({
       timeout: 15_000,
     });
@@ -258,6 +258,91 @@ test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ bro
     await expect(unos).toHaveValue('an');
   } finally {
     await zatvoriIgrace(igraci);
+  }
+});
+
+/**
+ * Najmanja visina viewporta pri širini 360 px na kojoj dva reda sjedala,
+ * tražena riječ i dock stanu bez preklapanja i bez scrolla.
+ * Zbroj: rezerva obavijesti 50, stol 4×2 ~229, riječ ~44, dock (12+44+190) ~246, plus zaglavlje.
+ * Ispod toga se ništa ne skalira; riječ i dock se preklapaju.
+ */
+const NAJMANJA_VISINA_DVA_REDA = 640;
+
+async function izmjeriRaspored(stranica: Page) {
+  return stranica.evaluate(() => {
+    const host = document.querySelector('.mobilni-gameplay-host');
+    const skrol = document.querySelector('.mobilni-scroll');
+    const html = document.documentElement;
+    const stol = document.querySelector('[data-testid="mobilni-stol"]');
+    const rijec = document.querySelector('[data-testid="mobilna-trenutna-rijec"]');
+    const dock = document.querySelector('[data-testid="mobilni-unos"]');
+    if (!(host instanceof HTMLElement) || !(skrol instanceof HTMLElement) || !stol || !rijec || !dock) {
+      throw new Error('Nedostaje mobilni raspored');
+    }
+    const uklapa = (el: HTMLElement) => el.scrollHeight <= el.clientHeight + 1;
+    const a = stol.getBoundingClientRect();
+    const b = rijec.getBoundingClientRect();
+    const c = dock.getBoundingClientRect();
+    const vrhovi = [...document.querySelectorAll('[data-testid="mobilno-sjedalo"]')].map((el) =>
+      Math.round(el.getBoundingClientRect().top),
+    );
+    return {
+      bezScrolla: uklapa(host) && uklapa(skrol) && uklapa(html),
+      iznad: b.top - a.bottom,
+      ispod: c.top - b.bottom,
+      redovi: new Set(vrhovi).size,
+    };
+  });
+}
+
+test('mobilni stol i riječ stanu bez scrolla za 2, 5 i 8 sjedala', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const visine = [568, 667, 740, 844];
+
+  const par = await dodajIgrace(browser, 2);
+  try {
+    const stranica = par[0]!.stranica;
+    await stranica.setViewportSize({ width: 360, height: 844 });
+    await pokreniPrivatnuPartiju(par, 'klasicni');
+    await injektiraj(stranica, { broj: 2, naPotezuId: 'ja', turnToken: 'tok-dva' });
+    await expect(stranica.getByTestId('mobilni-stol')).toHaveAttribute('data-stupci', '2');
+    for (const visina of visine) {
+      await stranica.setViewportSize({ width: 360, height: visina });
+      const mjera = await izmjeriRaspored(stranica);
+      expect(mjera.redovi).toBe(1);
+      expect(mjera.bezScrolla).toBe(true);
+      expect(mjera.iznad).toBeGreaterThanOrEqual(-1);
+      expect(mjera.ispod).toBeGreaterThanOrEqual(-1);
+      expect(Math.abs(mjera.iznad - mjera.ispod)).toBeLessThanOrEqual(16);
+    }
+  } finally {
+    await zatvoriIgrace(par);
+  }
+
+  const osmorka = await dodajIgrace(browser, 8);
+  try {
+    const stranica = osmorka[0]!.stranica;
+    await stranica.setViewportSize({ width: 360, height: 844 });
+    await pokreniPrivatnuPartiju(osmorka, 'klasicni');
+    for (const broj of [5, 8]) {
+      await injektiraj(stranica, { broj, naPotezuId: 'ja', turnToken: `tok-${broj}` });
+      await expect(stranica.getByTestId('mobilni-stol')).toHaveAttribute('data-stupci', '4');
+      for (const visina of visine) {
+        await stranica.setViewportSize({ width: 360, height: visina });
+        const mjera = await izmjeriRaspored(stranica);
+        expect(mjera.redovi).toBe(2);
+        expect(mjera.redovi).toBeLessThanOrEqual(2);
+        if (visina >= NAJMANJA_VISINA_DVA_REDA) {
+          expect(mjera.bezScrolla).toBe(true);
+          expect(mjera.iznad).toBeGreaterThanOrEqual(-1);
+          expect(mjera.ispod).toBeGreaterThanOrEqual(-1);
+          expect(Math.abs(mjera.iznad - mjera.ispod)).toBeLessThanOrEqual(16);
+        }
+      }
+    }
+  } finally {
+    await zatvoriIgrace(osmorka);
   }
 });
 

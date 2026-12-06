@@ -1,6 +1,9 @@
 <script lang="ts">
   import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
 
+  const NAJVECI_FONT_PX = 25;
+  const NAJMANJI_FONT_PX = 14;
+
   /** Kompaktni prikaz trenutne riječi s autoritativnim nastavkom sa servera. */
   let {
     rijec = null,
@@ -11,11 +14,37 @@
   } = $props();
 
   const dijelovi = $derived(podijeliTrenutnuRijec(rijec, trazenaSlova));
+
+  /** Smanji font samo da duga riječ stane u jedan red. Visina ekrana ovo ne dira. */
+  function stisniNaSirinu(node: HTMLElement) {
+    const mjeri = () => {
+      const roditelj = node.parentElement;
+      if (!roditelj) return;
+      let velicina = NAJVECI_FONT_PX;
+      node.style.fontSize = `${velicina}px`;
+      const dostupno = roditelj.clientWidth;
+      while (velicina > NAJMANJI_FONT_PX && node.scrollWidth > dostupno) {
+        velicina -= 1;
+        node.style.fontSize = `${velicina}px`;
+      }
+    };
+    mjeri();
+    const promatrac = new ResizeObserver(mjeri);
+    if (node.parentElement) promatrac.observe(node.parentElement);
+    return {
+      update() {
+        mjeri();
+      },
+      destroy() {
+        promatrac.disconnect();
+      },
+    };
+  }
 </script>
 
 <div class="mobilna-trenutna-rijec" data-testid="mobilna-trenutna-rijec" aria-live="polite">
   {#if dijelovi.tijelo !== null}
-    <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined}><span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>{/if}</p>
+    <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined} use:stisniNaSirinu={rijec}><span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>{/if}</p>
   {/if}
 </div>
 
@@ -29,7 +58,7 @@
     min-width: 0;
     margin-block: 0;
     text-align: center;
-    padding: 14px 8px 8px;
+    padding: 0;
   }
 
   .mobilna-trenutna-rijec__rijec {
@@ -47,7 +76,7 @@
     line-height: 1.1;
     letter-spacing: 0.12em;
     color: var(--boja-kartica-rijeci-tekst);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
 
   .mobilna-trenutna-rijec__tijelo {
