@@ -240,6 +240,8 @@
   let potvrdenaNavigacijaUTijeku = $state(false);
   /** Host mobilne gameplay zone s vlastitim scrollom i VisualViewport geometrijom. */
   let mobilniGameplayHost = $state<HTMLElement | null>(null);
+  /** Visina tipkovnice, da donji blok ne skoči kad tipkovnica nestane. */
+  let visinaMobilnogDocka = $state(0);
   /** Zadnja VV snimka s hosta — dijalozi dijele istu geometriju (bez pratiMobilniUnos). */
   let zadnjaMobilniViewportSnimka = $state<MobilniViewportSnimka | null>(null);
   let dijalogOverlayEl = $state<HTMLElement | null>(null);
@@ -977,6 +979,22 @@
 
   function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
     napustiNakonZavrsetkaNaPutanju('/', event);
+  }
+
+  function pratiVisinuDocka(node: HTMLElement) {
+    const mjeri = () => {
+      if (!node.querySelector('[data-testid="kaladont-tipkovnica"]')) return;
+      const visina = node.offsetHeight;
+      if (visina > 0) visinaMobilnogDocka = visina;
+    };
+    mjeri();
+    const promatrac = new ResizeObserver(mjeri);
+    promatrac.observe(node);
+    return {
+      destroy() {
+        promatrac.disconnect();
+      },
+    };
   }
 
   function klikJeUnutar(cilj: EventTarget | null, cvor: Element | null | undefined): boolean {
@@ -4806,8 +4824,16 @@
     {/if}
   </section>
   </div>
-  {#if potvrdenMobilni === true && !jeEliminiran}
-    <div class="mobilni-unos-host" data-testid="mobilni-unos">
+  {#if potvrdenMobilni === true}
+    <div
+      class="mobilni-unos-host"
+      class:mobilni-promatrac={prikaziMobilnogPromatraca}
+      class:mobilni-dock-rezerva={jeEliminiran}
+      data-testid={jeEliminiran ? 'mobilni-dock-rezerva' : 'mobilni-unos'}
+      style:height={jeEliminiran ? `${visinaMobilnogDocka || 264}px` : undefined}
+      use:pratiVisinuDocka
+    >
+      {#if !jeEliminiran}
       <MobilniUnos
         bind:inputEl={unosInput}
         nastavak={unosNastavkaRijeci}
@@ -4835,12 +4861,11 @@
         onFokus={naFokusMobilnogUnosa}
         onGubitakFokusa={naGubitakFokusaMobilnogUnosa}
       />
-    </div>
-  {:else if prikaziMobilnogPromatraca}
-    <div class="mobilni-unos-host mobilni-promatrac" data-testid="mobilni-promatrac">
-      <aside class="promatranje-traka" aria-live="polite">
+      {:else if prikaziMobilnogPromatraca}
+      <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
         {@render promatracPoruka()}
       </aside>
+      {/if}
     </div>
   {/if}
   </div>
@@ -5927,15 +5952,22 @@
       bottom: 0;
       z-index: 2;
       flex: 0 0 auto;
+      box-sizing: border-box;
       width: 100%;
       margin: 0;
       padding-top: 0;
       padding-bottom: env(safe-area-inset-bottom, 0px);
       background: var(--boja-povrsina-3);
     }
+    .mobilni-dock-rezerva {
+      overflow: hidden;
+    }
     .mobilni-promatrac .promatranje-traka {
-      margin: 0;
+      align-items: flex-start;
+      box-sizing: border-box;
       width: 100%;
+      height: 100%;
+      margin: 0;
     }
   }
   .rijec-sadrzaj {
