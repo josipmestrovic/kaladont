@@ -1495,6 +1495,18 @@
       cekaTudiPotez,
     }),
   );
+  const prikaziMobilnogPromatraca = $derived(
+    potvrdenMobilni === true &&
+      !jeTrening &&
+      smijePrikazatiPromatraca({
+        jeEliminiran,
+        imaKraj: Boolean(stanje.kraj),
+        partijaZavrsava: stanje.partijaZavrsava,
+        zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+        statusSpremanja: stanje.statusSpremanja,
+        ponistena: Boolean(stanje.ponistenaPoruka),
+      }),
+  );
   const mobilniAriaLabela = $derived(
     mobilniSklop.status === 'povezivanje'
       ? 'Povezivanje'
@@ -3643,6 +3655,20 @@
 
 <div class="sr-samo" aria-live="polite" aria-atomic="true">{porukaNaPotezu}</div>
 
+{#snippet promatracPoruka()}
+  {#if stanje.obracunIskustva && !jeTrening}
+    <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
+    <p>Ako odmah izađeš, sve će i dalje biti spremljeno.</p>
+  {/if}
+  <div class="promatranje-akcije">
+    <span>Promatraš igru.</span>
+    <button type="button" onclick={napustiPartiju}>Izađi</button>
+  </div>
+  {#if !stanje.obracunIskustva || jeTrening}
+    <p>{#if jeTrening}Ovo je trening. Možeš slobodno izaći.{:else}Možeš slobodno izaći. Tvoj rezultat spremit će se kada igra završi.{/if}</p>
+  {/if}
+{/snippet}
+
 {#snippet trenutnaRijec(rijec: string)}
   {@const zavrsetak = zadnjaDva(rijec)}
   <strong class="trenutna-rijec">{rijec.slice(0, rijec.length - zavrsetak.length)}<span class="trenutna-rijec-zavrsetak">{zavrsetak}</span></strong>
@@ -4463,10 +4489,12 @@
   {/if}
   {#if potvrdenMobilni === true}
     <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
-      <MobilnaTrenutnaRijec
-        rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
-        trazenaSlova={stanje.trazenaSlova}
-      />
+      {#if !jeEliminiran}
+        <MobilnaTrenutnaRijec
+          rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
+          trazenaSlova={stanje.trazenaSlova}
+        />
+      {/if}
     </div>
   {/if}
   {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
@@ -4486,7 +4514,7 @@
         {#if jeIzazov}
           <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
         {:else if jeTrening && jeEliminiran}
-          <p class="pobjednik-sazetak">Trening je završen, igrač je eliminiran.</p>
+          <p class="pobjednik-sazetak">Igra je gotova.</p>
         {:else if pobjednikPartije()}
           <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
         {:else}
@@ -4771,19 +4799,9 @@
       zavrsniPrijelaz: stanje.zavrsniPrijelaz,
       statusSpremanja: stanje.statusSpremanja,
       ponistena: Boolean(stanje.ponistenaPoruka),
-    })}
+    }) && potvrdenMobilni !== true}
       <aside class="promatranje-traka" aria-live="polite">
-        {#if stanje.obracunIskustva && !jeTrening}
-          <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
-          <p>Ako odmah izađeš, sve će i dalje biti spremljeno.</p>
-        {/if}
-        <div class="promatranje-akcije">
-          <span>Promatraš igru.</span>
-          <button type="button" onclick={napustiPartiju}>Izađi</button>
-        </div>
-        {#if !stanje.obracunIskustva || jeTrening}
-          <p>{#if jeTrening}Ovo je trening. Možeš slobodno izaći.{:else}Možeš slobodno izaći. Tvoj rezultat spremit će se kada igra završi.{/if}</p>
-        {/if}
+        {@render promatracPoruka()}
       </aside>
     {/if}
   </section>
@@ -4817,6 +4835,12 @@
         onFokus={naFokusMobilnogUnosa}
         onGubitakFokusa={naGubitakFokusaMobilnogUnosa}
       />
+    </div>
+  {:else if prikaziMobilnogPromatraca}
+    <div class="mobilni-unos-host mobilni-promatrac" data-testid="mobilni-promatrac">
+      <aside class="promatranje-traka" aria-live="polite">
+        {@render promatracPoruka()}
+      </aside>
     </div>
   {/if}
   </div>
@@ -5908,6 +5932,10 @@
       padding-top: 0;
       padding-bottom: env(safe-area-inset-bottom, 0px);
       background: var(--boja-povrsina-3);
+    }
+    .mobilni-promatrac .promatranje-traka {
+      margin: 0;
+      width: 100%;
     }
   }
   .rijec-sadrzaj {
