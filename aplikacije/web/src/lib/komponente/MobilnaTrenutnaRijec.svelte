@@ -1,6 +1,9 @@
 <script lang="ts">
   import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
 
+  const NAJVECI_FONT_PX = 25;
+  const NAJMANJI_FONT_PX = 14;
+
   /** Kompaktni prikaz trenutne riječi s autoritativnim nastavkom sa servera. */
   let {
     rijec = null,
@@ -11,11 +14,41 @@
   } = $props();
 
   const dijelovi = $derived(podijeliTrenutnuRijec(rijec, trazenaSlova));
+
+  /** Smanji font samo da duga riječ stane u jedan red. Visina ekrana ovo ne dira. */
+  function stisniNaSirinu(node: HTMLElement, _rijec: string | null) {
+    const mjeri = () => {
+      const roditelj = node.parentElement;
+      if (!roditelj) return;
+      let velicina = NAJVECI_FONT_PX;
+      node.style.fontSize = `${velicina}px`;
+      const dostupno = roditelj.clientWidth;
+      while (velicina > NAJMANJI_FONT_PX && node.scrollWidth > dostupno) {
+        velicina -= 1;
+        node.style.fontSize = `${velicina}px`;
+      }
+    };
+    mjeri();
+    const promatrac = new ResizeObserver(mjeri);
+    if (node.parentElement) promatrac.observe(node.parentElement);
+    const fontovi = typeof document === 'undefined' ? null : document.fonts;
+    fontovi?.addEventListener('loadingdone', mjeri);
+    void fontovi?.ready.then(mjeri);
+    return {
+      update(_sljedeca: string | null) {
+        mjeri();
+      },
+      destroy() {
+        promatrac.disconnect();
+        fontovi?.removeEventListener('loadingdone', mjeri);
+      },
+    };
+  }
 </script>
 
 <div class="mobilna-trenutna-rijec" data-testid="mobilna-trenutna-rijec" aria-live="polite">
   {#if dijelovi.tijelo !== null}
-    <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined}><span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>{/if}</p>
+    <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined} use:stisniNaSirinu={rijec}><span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>{/if}</p>
   {/if}
 </div>
 
@@ -29,7 +62,7 @@
     min-width: 0;
     margin-block: 0;
     text-align: center;
-    padding: 14px 8px 8px;
+    padding: 0;
   }
 
   .mobilna-trenutna-rijec__rijec {
@@ -37,17 +70,18 @@
     box-sizing: border-box;
     max-width: 100%;
     margin: 0;
-    padding: 6px 14px;
+    padding: 8px 14px 6px;
     border: 2px solid var(--boja-kartica-rijeci-obrub);
     border-radius: var(--radijus-kontrola);
     background: var(--boja-kartica-rijeci-pozadina);
     font-family: var(--font-naslov);
     font-size: 25px;
     font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: 0.12em;
+    line-height: 1.35;
+    letter-spacing: var(--razmak-slova-rijeci);
+    text-transform: uppercase;
     color: var(--boja-kartica-rijeci-tekst);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
 
   .mobilna-trenutna-rijec__tijelo {
@@ -59,6 +93,6 @@
     text-decoration: underline;
     text-decoration-color: var(--boja-kartica-rijeci-isticanje);
     text-decoration-thickness: from-font;
-    text-underline-offset: 1px;
+    text-underline-offset: 0.22em;
   }
 </style>

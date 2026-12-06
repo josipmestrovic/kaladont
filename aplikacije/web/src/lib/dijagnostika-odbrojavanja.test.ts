@@ -190,8 +190,8 @@ describe('dijagnostika-odbrojavanja (klijent)', () => {
       maxCekanjeSpremnostiPocetkaMs: 5_000,
       medurundaIzborSustavaMs: 5_000,
       rezultatiJavnaPrivatnaMs: 5_000,
-      rezultatiTreningMs: 3_000,
-      rezultatiIzazovMs: 3_000,
+      rezultatiTreningMs: 5_000,
+      rezultatiIzazovMs: 5_000,
     });
   });
 });

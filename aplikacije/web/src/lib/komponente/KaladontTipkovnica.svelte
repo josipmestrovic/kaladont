@@ -1,14 +1,20 @@
 <script lang="ts">
+  import { Delete } from 'lucide-svelte';
   import { onDestroy } from 'svelte';
+  import IkonaPosalji from './IkonaPosalji.svelte';
   import {
     REDOVI_SLOVA,
     istekaoPregled,
     makniPregledPointera,
     pokaziPregled,
+    ponoviPotres,
     profilTipkovnice,
     praznoStanjePregleda,
     rubTipke,
     smijePrimijenitiGestu,
+    zapamtiAktivacijuPointera,
+    clickJeDuplikatPointera,
+    type AktivacijePointera,
     type RubTipke,
     type StanjePregleda,
   } from '$lib/kaladont-tipkovnica.js';
@@ -18,17 +24,28 @@
     mozePoslati,
     turnToken,
     niski = false,
+    xVidljiv,
+    mozePredati,
+    nizBezGreske,
+    potres = 0,
     onZnak,
     onBackspace,
     onPosalji,
+    onPredaj,
   }: {
     mozeUrediti: boolean;
     mozePoslati: boolean;
     turnToken: string | null;
     niski?: boolean;
+    xVidljiv: boolean;
+    mozePredati: boolean;
+    nizBezGreske: number;
+    /** Broj odbijanja dok je unos u grešci. 0 = nema potresa. */ 
+    potres?: number;
     onZnak: (znak: string, turnTokenGesta: string) => void;
     onBackspace: (turnTokenGesta: string) => void;
     onPosalji: () => void;
+    onPredaj: () => void;
   } = $props();
 
   const profil = $derived(profilTipkovnice(niski));
@@ -41,8 +58,8 @@
     generacija: number;
   };
   let geste: Gesta[] = [];
+  let aktivacijePointera: AktivacijePointera = {};
   const tajmeri: Record<string, ReturnType<typeof setTimeout>> = {};
-  let pointerJeAktivirao = false;
 
   function kljucTajmera(pointerId: number, generacija: number): string {
     return `${pointerId}:${generacija}`;
@@ -65,6 +82,23 @@
 
   function znakPregleda(tipkaId: string): string | null {
     return pregled.zapisi.find((zapis) => zapis.tipkaId === tipkaId)?.znak ?? null;
+  }
+
+  function onPointerDownAkcija(event: PointerEvent, tipkaId: string, dopusteno: boolean) {
+    if (event.button !== 0 || !dopusteno) return;
+    event.preventDefault();
+    const cilj = event.currentTarget;
+    if (cilj instanceof HTMLElement) {
+      try {
+        cilj.setPointerCapture(event.pointerId);
+      } catch {
+        // Pokazivač je već uhvaćen.
+      }
+    }
+    geste = [
+      ...geste.filter((gesta) => gesta.pointerId !== event.pointerId),
+      { pointerId: event.pointerId, tipkaId, turnToken, generacija: -1 },
+    ];
   }
 
   function onPointerDown(event: PointerEvent, tipkaId: string, znak: string, dopusteno: boolean) {
@@ -102,10 +136,7 @@
     );
     if (!gesta) return;
     geste = geste.filter((stavka) => stavka.pointerId !== event.pointerId);
-    pointerJeAktivirao = true;
-    const tajmerZastavice = setTimeout(() => {
-      pointerJeAktivirao = false;
-    }, 50);
+    aktivacijePointera = zapamtiAktivacijuPointera(aktivacijePointera, tipkaId, performance.now());
     if (!dopusteno || !smijePrimijenitiGestu(gesta.turnToken, turnToken) || !gesta.turnToken) {
       ocistiTajmer(event.pointerId, gesta.generacija);
       pregled = makniPregledPointera(pregled, event.pointerId);
@@ -116,15 +147,19 @@
   }
 
   function onPointerOut(event: PointerEvent) {
-    if (!geste.some((gesta) => gesta.pointerId === event.pointerId)) return;
+    if (!geste.some((stavka) => stavka.pointerId === event.pointerId)) return;
     otkaziPointer(event.pointerId);
   }
 
-  function onClickBezPointera(aktiviraj: () => void) {
-    if (pointerJeAktivirao) {
-      pointerJeAktivirao = false;
-      return;
-    }
+  function onEnterPointerLeave(event: PointerEvent) {
+    const gesta = geste.find((stavka) => stavka.pointerId === event.pointerId && stavka.tipkaId === 'enter');
+    if (!gesta) return;
+    aktivacijePointera = zapamtiAktivacijuPointera(aktivacijePointera, 'enter', performance.now());
+    otkaziPointer(event.pointerId);
+  }
+
+  function onClickBezPointera(tipkaId: string, aktiviraj: () => void) {
+    if (clickJeDuplikatPointera(aktivacijePointera, tipkaId, performance.now())) return;
     aktiviraj();
   }
 
@@ -182,7 +217,7 @@
             onpointercancel={(event) => otkaziPointer(event.pointerId)}
             onpointerleave={(event) => onPointerOut(event)}
             onclick={() =>
-              onClickBezPointera(() => {
+              onClickBezPointera(tipkaId, () => {
                 if (!mozeUrediti || !turnToken) return;
                 kratkiPregled(tipkaId, oznaka(slovo));
                 onZnak(slovo, turnToken);
@@ -209,13 +244,13 @@
             onpointercancel={(event) => otkaziPointer(event.pointerId)}
             onpointerleave={(event) => onPointerOut(event)}
             onclick={() =>
-              onClickBezPointera(() => {
+              onClickBezPointera('backspace', () => {
                 if (!mozeUrediti || !turnToken) return;
                 kratkiPregled('backspace', '⌫');
                 onBackspace(turnToken);
               })}
           >
-            ⌫
+            <Delete class="backspace-ikona" size={22} strokeWidth={2.25} aria-hidden="true" />
             {#if uvecano}
               <span class="pregled" aria-hidden="true">{uvecano}</span>
             {/if}
@@ -224,37 +259,50 @@
       </div>
     {/each}
   </div>
-  <button
-    type="button"
-    class="posalji"
-    data-testid="tipka-posalji"
-    aria-label="Pošalji riječ"
-    disabled={!mozePoslati}
-    onpointerdown={(event) => {
-      if (!mozePoslati || event.button !== 0) return;
-      event.preventDefault();
-      geste = [
-        ...geste.filter((gesta) => gesta.pointerId !== event.pointerId),
-        { pointerId: event.pointerId, tipkaId: 'posalji', turnToken, generacija: -1 },
-      ];
-    }}
-    onpointerup={(event) =>
-      onPointerUp(event, 'posalji', mozePoslati, () => onPosalji())}
-    onpointercancel={(event) => otkaziPointer(event.pointerId)}
-    onpointerleave={(event) => onPointerOut(event)}
-    onclick={() => onClickBezPointera(() => {
-      if (mozePoslati) onPosalji();
-    })}
-  >
-    Pošalji
-  </button>
+  <div class="red-akcija" data-testid="red-akcija">
+    {#if xVidljiv}
+      <button
+        type="button"
+        class="predaja"
+        data-testid="tipka-predaja"
+        aria-label="Ne znam"
+        disabled={!mozePredati}
+        onclick={() => {
+          if (!mozePredati || !turnToken) return;
+          onPredaj();
+        }}
+      >
+        <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
+      </button>
+    {/if}
+    <button
+      type="button"
+      class="enter"
+      data-testid="tipka-enter"
+      aria-label="Pošalji"
+      disabled={!mozePoslati}
+      onpointerdown={(event) => onPointerDownAkcija(event, 'enter', mozePoslati)}
+      onpointerup={(event) => onPointerUp(event, 'enter', mozePoslati, () => onPosalji())}
+      onpointercancel={(event) => otkaziPointer(event.pointerId)}
+      onpointerleave={(event) => onEnterPointerLeave(event)}
+      onclick={() =>
+        onClickBezPointera('enter', () => {
+          if (!mozePoslati || !turnToken) return;
+          onPosalji();
+        })}
+    >
+      <span class="enter-sadrzaj" class:potres={potres > 0} use:ponoviPotres={potres}>
+        <IkonaPosalji varijanta="desktop" {nizBezGreske} />
+      </span>
+    </button>
+  </div>
 </div>
 
 <style>
   .kaladont-tipkovnica {
     box-sizing: border-box;
     width: 100%;
-    padding: 6px 4px;
+    padding: 14px 12px 12px;
     border-radius: 12px 12px 0 0;
     background: var(--boja-povrsina-3);
     overflow: visible;
@@ -279,7 +327,8 @@
   }
 
   .tipka,
-  .posalji {
+  .enter,
+  .predaja {
     position: relative;
     box-sizing: border-box;
     margin: 0;
@@ -301,26 +350,108 @@
   }
 
   .backspace {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: calc(2 * ((100% - 20px) / 11) + 2px);
-    font-size: 20px;
+    padding: 0;
   }
 
-  .posalji {
-    width: 100%;
-    height: var(--kk-akcija);
-    margin-top: 6px;
-    background: var(--boja-cta-pozadina);
-    color: var(--boja-cta-tekst);
-    font-size: 18px;
+  .backspace :global(.backspace-ikona) {
+    display: block;
+    flex: 0 0 auto;
   }
 
-  .tipka:active:not(:disabled),
-  .posalji:active:not(:disabled) {
+  .red-akcija {
+    display: flex;
+    align-items: stretch;
+    gap: var(--razmak-12);
+    /* 56 px, ne --kk-akcija (44): desktop Enter ikona je visoka 39 px. */
+    height: 56px;
+    margin-top: 14px;
+  }
+
+  .enter,
+  .predaja {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 0;
+  }
+
+  .enter {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: var(--boja-mint);
+    color: var(--boja-tekst);
+  }
+
+  .predaja {
+    flex: 0 0 56px;
+    width: 56px;
+    background: var(--boja-poraz-pozadina);
+  }
+
+  .enter-sadrzaj {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    pointer-events: none;
+  }
+
+  .enter-sadrzaj.potres {
+    animation: potres-entera 320ms ease-in-out;
+  }
+
+  @keyframes potres-entera {
+    0%,
+    100% { transform: translateX(0); }
+    20% { transform: translateX(-3px); }
+    40% { transform: translateX(3px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+
+  /* Potres odbijene riječi ostaje i kad je reduced motion uključen. */
+  @media (prefers-reduced-motion: reduce) {
+    .enter-sadrzaj.potres {
+      animation: potres-entera 320ms ease-in-out;
+    }
+  }
+
+  .enter-sadrzaj :global(.ikona-posalji--desktop) {
+    width: 8rem;
+    max-width: 100%;
+    height: 39px;
+  }
+
+  .predaja img {
+    width: auto;
+    height: 70%;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .tipka:active:not(:disabled) {
     background: var(--boja-zuta-krema);
   }
 
+  .enter:active:not(:disabled) {
+    filter: brightness(1.12);
+  }
+
+  .predaja:active:not(:disabled) {
+    filter: brightness(1.12);
+  }
+
   .tipka:disabled,
-  .posalji:disabled {
+  .enter:disabled,
+  .predaja:disabled {
     opacity: 0.45;
     cursor: default;
   }

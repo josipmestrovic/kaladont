@@ -15,15 +15,15 @@ describe('prijelazna trajanja (#177 Commit 4–5)', () => {
     expect(MAX_CEKANJE_SPREMNOSTI_POCETKA_MS).toBe(5_000);
     expect(TRAJANJE_IZBORA_SUSTAVA_MS).toBe(5_000);
     expect(ODGODA_PRIKAZA_REZULTATA_MS).toBe(5_000);
-    expect(ODGODA_PRIKAZA_REZULTATA_TRENING_MS).toBe(3_000);
-    expect(ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS).toBe(3_000);
+    expect(ODGODA_PRIKAZA_REZULTATA_TRENING_MS).toBe(5_000);
+    expect(ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS).toBe(5_000);
   });
 
   it('odgodaPrikazaRezultataMs bira po kontekstu', () => {
     expect(odgodaPrikazaRezultataMs('javna')).toBe(5_000);
     expect(odgodaPrikazaRezultataMs('privatna')).toBe(5_000);
-    expect(odgodaPrikazaRezultataMs('trening')).toBe(3_000);
-    expect(odgodaPrikazaRezultataMs('izazov')).toBe(3_000);
+    expect(odgodaPrikazaRezultataMs('trening')).toBe(5_000);
+    expect(odgodaPrikazaRezultataMs('izazov')).toBe(5_000);
     expect(odgodaPrikazaRezultataMs(null)).toBe(5_000);
   });
 });

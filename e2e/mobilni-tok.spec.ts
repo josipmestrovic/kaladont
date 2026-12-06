@@ -89,6 +89,45 @@ for (const brojSjedala of [2, 3, 4, 8]) {
 
       await unos.fill('ŠAČĆŽĐ');
       await expect(unos).toHaveValue('čašačćžđ');
+      if (brojSjedala === 2) {
+        await expect(unos).toHaveCSS('text-transform', 'uppercase');
+        const prikazUnosa = await unos.evaluate((el) => {
+          const polje = el as HTMLInputElement;
+          const stil = getComputedStyle(polje);
+          const token = getComputedStyle(document.documentElement)
+            .getPropertyValue('--razmak-slova-rijeci')
+            .trim();
+          const font = parseFloat(stil.fontSize);
+          const razmak = parseFloat(stil.letterSpacing);
+          const linija = parseFloat(stil.lineHeight);
+          const visina = polje.getBoundingClientRect().height;
+          const padding = parseFloat(stil.paddingTop) + parseFloat(stil.paddingBottom);
+          const obrub = parseFloat(stil.borderTopWidth) + parseFloat(stil.borderBottomWidth);
+          return {
+            token,
+            transform: stil.textTransform,
+            razmakBlizu: Math.abs(razmak - parseFloat(token) * font) < 0.35,
+            kvaciceStaju: visina - padding - obrub + 0.5 >= linija,
+            vrijednost: polje.value,
+          };
+        });
+        expect(prikazUnosa.token).toBe('0.09em');
+        expect(prikazUnosa.transform).toBe('uppercase');
+        expect(prikazUnosa.razmakBlizu).toBe(true);
+        expect(prikazUnosa.kvaciceStaju).toBe(true);
+        expect(prikazUnosa.vrijednost).toBe('čašačćžđ');
+        expect(prikazUnosa.vrijednost).toContain('č');
+        expect(prikazUnosa.vrijednost).toContain('ć');
+
+        await unos.evaluate((el) => (el as HTMLInputElement).setSelectionRange(5, 5));
+        await stranica.getByTestId('tipka-backspace').evaluate((el) => {
+          (el as HTMLButtonElement).click();
+        });
+        await expect(unos).toHaveValue('čašaćžđ');
+        await expect.poll(async () => unos.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(4);
+        await unos.fill('ŠAČĆŽĐ');
+        await expect(unos).toHaveValue('čašačćžđ');
+      }
       // IME: compositionstart obavezan za MobilniUnos (inače compositionend odbaci residual).
       await unos.evaluate((element) => {
         element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
@@ -171,7 +210,10 @@ for (const brojSjedala of [2, 3, 4, 8]) {
               partijaId: string;
               requestId: string;
               turnToken: string;
+              rijec?: string;
             };
+            (window as Window & { __E2E_POSLANA_RIJEC__?: string }).__E2E_POSLANA_RIJEC__ =
+              payload.rijec;
             const ack = argumenti[argumenti.length - 1];
             if (typeof ack === 'function') {
               (ack as (e: Error | null, p?: unknown) => void)(null, {
@@ -197,6 +239,13 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await expect(unos).toBeFocused();
       await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
       await expect(unos).toHaveValue('čašačćžđ');
+      if (brojSjedala === 2) {
+        expect(
+          await stranica.evaluate(
+            () => (window as Window & { __E2E_POSLANA_RIJEC__?: string }).__E2E_POSLANA_RIJEC__,
+          ),
+        ).toBe('čašačćžđ');
+      }
       await expect(unos).toHaveAttribute('data-provjera', 'isti-input');
       await expect(posalji).toBeDisabled();
 
@@ -209,6 +258,17 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       await expect(stranica.getByTestId('mobilni-kontekst-rijec')).toHaveCount(0);
       const kontekst = stranica.getByTestId('mobilna-trenutna-rijec');
       await expect(kontekst).toContainText('prepoznavanje');
+      if (brojSjedala === 2) {
+        const kartica = stranica.locator('.mobilna-trenutna-rijec__rijec');
+        await expect(kartica).toHaveCSS('text-transform', 'uppercase');
+        await expect(kartica).toHaveCSS('white-space', 'nowrap');
+        expect(await kartica.evaluate((el) => el.textContent)).toBe('prepoznavanje');
+        const stanjeRijec = await stranica.evaluate(async () => {
+          const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
+          return dohvatiStanjeIgre().zadnjaRijec;
+        });
+        expect(stanjeRijec).toBe('prepoznavanje');
+      }
       await stranica.evaluate(async () => {
         const putanja = '/src/lib/stanje-igre.svelte.ts';
         const { dohvatiStanjeIgre } = await import(putanja);
@@ -222,11 +282,11 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         dohvatiStanjeIgre().zadnjaRijec = rijec;
       }, dugaRijec);
       await expect(kontekst).toContainText(dugaRijec);
-      expect(
-        await kontekst.evaluate(
-          (el) => el.scrollWidth <= el.clientWidth + 2 && el.getBoundingClientRect().right <= window.innerWidth + 1,
-        ),
-      ).toBe(true);
+      const jedanRed = await kontekst.locator('.mobilna-trenutna-rijec__rijec').evaluate((el) => {
+        const stil = getComputedStyle(el);
+        return stil.whiteSpace === 'nowrap' && el.getClientRects().length <= 1;
+      });
+      expect(jedanRed).toBe(true);
 
       await stranica.screenshot({ path: podaciTesta.outputPath('mobilni-unos.png') });
 
@@ -1420,7 +1480,7 @@ test('mobilni scroll partije ne drži avatare sticky preko zone igre', async ({
 
     const igracNaPotezu = await cekajIgracaNaPotezu(igraci);
     const stranica = igracNaPotezu.stranica;
-    const zona = stranica.locator('.bijela-zona-igre');
+    const zona = stranica.getByTestId('mobilna-rijec-zona');
     const stol = stranica.getByTestId('mobilni-stol');
     await expect(zona).toBeVisible();
     await expect(stol).toBeVisible();
@@ -1431,7 +1491,7 @@ test('mobilni scroll partije ne drži avatare sticky preko zone igre', async ({
 
     const rezultat = await stranica.evaluate(() => {
       const red = document.querySelector('[data-testid="mobilni-stol"]');
-      const zonaIgre = document.querySelector('.bijela-zona-igre');
+      const zonaIgre = document.querySelector('[data-testid="mobilna-rijec-zona"]');
       if (!red || !zonaIgre) return { sticky: true, preklapanje: true, horizontalno: true };
       const stil = getComputedStyle(red);
       const redBox = red.getBoundingClientRect();

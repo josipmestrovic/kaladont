@@ -168,7 +168,6 @@
   import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
   import MobilnaTrenutnaRijec from '$lib/komponente/MobilnaTrenutnaRijec.svelte';
   import OdbrojavanjeObavijesti from '$lib/komponente/OdbrojavanjeObavijesti.svelte';
-  import { jeNiskiProfil } from '$lib/kaladont-tipkovnica.js';
   import {
     azurirajZakljucaniBrojSjedala,
     mozePoslatiRijec,
@@ -232,6 +231,8 @@
     putanja: PutanjaNaredbePoteza;
   } | null>(null);
   let neZnamDijalog = $state(false);
+  /** Prvi click koji je otvorio dijalog ne smije odmah pogoditi overlay. */
+  let dijalogIgnoriraKlikDo = 0;
   let napustiDijalog = $state(false);
   /** In-app odredište nakon potvrđenog napuštanja; Back → '/'. */
   let pendingOdrediste = $state<PendingOdrediste | null>(null);
@@ -239,6 +240,8 @@
   let potvrdenaNavigacijaUTijeku = $state(false);
   /** Host mobilne gameplay zone s vlastitim scrollom i VisualViewport geometrijom. */
   let mobilniGameplayHost = $state<HTMLElement | null>(null);
+  /** Visina tipkovnice, da donji blok ne skoči kad tipkovnica nestane. */
+  let visinaMobilnogDocka = $state(0);
   /** Zadnja VV snimka s hosta — dijalozi dijele istu geometriju (bez pratiMobilniUnos). */
   let zadnjaMobilniViewportSnimka = $state<MobilniViewportSnimka | null>(null);
   let dijalogOverlayEl = $state<HTMLElement | null>(null);
@@ -694,6 +697,7 @@
       predajaStamp = null;
     }
     neZnamDijalog = true;
+    dijalogIgnoriraKlikDo = performance.now() + 450;
   }
 
   /**
@@ -975,6 +979,22 @@
 
   function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
     napustiNakonZavrsetkaNaPutanju('/', event);
+  }
+
+  function pratiVisinuDocka(node: HTMLElement) {
+    const mjeri = () => {
+      if (!node.querySelector('[data-testid="kaladont-tipkovnica"]')) return;
+      const visina = node.offsetHeight;
+      if (visina > 0) visinaMobilnogDocka = visina;
+    };
+    mjeri();
+    const promatrac = new ResizeObserver(mjeri);
+    promatrac.observe(node);
+    return {
+      destroy() {
+        promatrac.disconnect();
+      },
+    };
   }
 
   function klikJeUnutar(cilj: EventTarget | null, cvor: Element | null | undefined): boolean {
@@ -1296,6 +1316,20 @@
     return oznake[eliminacija.razlog];
   }
 
+  /** Zadnja izrečena riječ u trenutku ispada, da na mobitelu ostane vidljivo tko ju je rekao. */
+  function recenaRijecIspada(eliminacija: Eliminacija): { ime: string; rijec: string; sustav: boolean } | null {
+    if (eliminacija.rijecUzrok && eliminacija.bodZa) {
+      return { ime: imeIgraca(eliminacija.bodZa), rijec: eliminacija.rijecUzrok, sustav: false };
+    }
+    const rijec = prikazanaRijec?.rijec ?? stanje.zadnjaRijec;
+    if (!rijec) return null;
+    const sustav = prikazanaRijec?.vrsta === 'sustav_rijec' || stanje.zadnjaRijecVrsta === 'sustav_rijec';
+    if (sustav) return { ime: 'Igra', rijec, sustav: true };
+    const autor = prikazanaRijec?.igracId ?? stanje.zadnjaRijecIgracId;
+    if (!autor) return null;
+    return { ime: imeIgraca(autor), rijec, sustav: false };
+  }
+
   function sazetakEliminacije(eliminacija: Eliminacija): string {
     if (eliminacija.razlog === 'kaladont') {
       const ime = imeIgraca(eliminacija.igracId);
@@ -1313,7 +1347,11 @@
       if (slova) return `Na ‘${slova}’ nema dostupnog nastavka. ${ime} ispada.`;
       return `${rijec ? `Trenutna riječ: ${rijec}. ` : ''}Nema nastavka. ${ime} ispada.`;
     }
-    return `${statusEliminacije(eliminacija)}.`;
+    const ime = imeIgraca(eliminacija.igracId);
+    if (eliminacija.razlog === 'ne_znam') return `${ime} je ispao jer ne zna nastavak.`;
+    if (eliminacija.razlog === 'istek') return `${ime} je ispao jer je isteklo vrijeme.`;
+    if (eliminacija.razlog === 'prekid') return `${ime} je ispao jer je izgubio vezu.`;
+    return `${ime} je ispao. ${statusEliminacije(eliminacija)}.`;
   }
 
   const fazaDokaza = $derived(stanje.faza === 'dokaz_nastavka' && stanje.dokaz !== null);
@@ -1422,7 +1460,6 @@
   const mobilniLayout = $derived(
     odaberiMobilniGameplayLayout({
       jeMobilni: potvrdenMobilni,
-      jePrivatna: stanje.jePrivatna,
       pocetniBrojSjedala: zakljucaniBrojSjedala?.broj ?? null,
     }),
   );
@@ -1494,7 +1531,18 @@
       cekaTudiPotez,
     }),
   );
-  const mobilniNiskiProfil = $derived(jeNiskiProfil(zadnjaMobilniViewportSnimka?.usableHeight));
+  const prikaziMobilnogPromatraca = $derived(
+    potvrdenMobilni === true &&
+      !jeTrening &&
+      smijePrikazatiPromatraca({
+        jeEliminiran,
+        imaKraj: Boolean(stanje.kraj),
+        partijaZavrsava: stanje.partijaZavrsava,
+        zavrsniPrijelaz: stanje.zavrsniPrijelaz,
+        statusSpremanja: stanje.statusSpremanja,
+        ponistena: Boolean(stanje.ponistenaPoruka),
+      }),
+  );
   const mobilniAriaLabela = $derived(
     mobilniSklop.status === 'povezivanje'
       ? 'Povezivanje'
@@ -3643,6 +3691,68 @@
 
 <div class="sr-samo" aria-live="polite" aria-atomic="true">{porukaNaPotezu}</div>
 
+{#snippet objasnjenjeIspada(eliminacija: Eliminacija)}
+  {#if potvrdenMobilni === true}
+    {@const recena = recenaRijecIspada(eliminacija)}
+    {#if recena}
+      {@const zavrsetak = zadnjaDva(recena.rijec)}
+      <p class="sustav-bira-tko">
+        {#if recena.sustav}Igra je dodijelila{:else}{recena.ime} je rekao{/if}
+        <strong class="sustav-bira-rijec">{recena.rijec.slice(0, recena.rijec.length - zavrsetak.length)}<span class="sustav-bira-rijec-kraj">{zavrsetak}</span></strong>.
+      </p>
+    {/if}
+  {/if}
+  <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(eliminacija)}</p>
+{/snippet}
+
+{#snippet zavrsniSazetakBlok()}
+  <div class="zavrsni-sazetak" data-testid="zavrsni-sazetak">
+    {#if potvrdenMobilni === true && stanje.zadnjaEliminacija}
+      {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
+    {/if}
+    {#if jeIzazov}
+      <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
+    {:else if jeTrening && jeEliminiran}
+      <p class="pobjednik-sazetak">Igra je gotova.</p>
+    {:else if pobjednikPartije()}
+      <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
+    {:else}
+      <p class="pobjednik-sazetak">Igra je završena.</p>
+    {/if}
+    <p class="odbrojavanje-najava" aria-live="polite">
+      Rezultati za: <strong>{sekundeDoRezultata}</strong>
+    </p>
+  </div>
+{/snippet}
+
+{#snippet sustavBiraBlok()}
+  <div class="sustav-bira-inline" aria-live="polite">
+    {#if stanje.ishodDokazaPoruka}
+      <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
+    {:else if stanje.zadnjaEliminacija}
+      {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
+    {/if}
+    {#if tekstNajavePrvog}
+      <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
+    {/if}
+    <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
+  </div>
+{/snippet}
+
+{#snippet promatracPoruka()}
+  {#if stanje.obracunIskustva && !jeTrening}
+    <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
+    <p>Ako odmah izađeš, sve će i dalje biti spremljeno.</p>
+  {/if}
+  <div class="promatranje-akcije">
+    <span>Promatraš igru.</span>
+    <button type="button" onclick={napustiPartiju}>Izađi</button>
+  </div>
+  {#if !stanje.obracunIskustva || jeTrening}
+    <p>{#if jeTrening}Ovo je trening. Možeš slobodno izaći.{:else}Možeš slobodno izaći. Tvoj rezultat spremit će se kada igra završi.{/if}</p>
+  {/if}
+{/snippet}
+
 {#snippet trenutnaRijec(rijec: string)}
   {@const zavrsetak = zadnjaDva(rijec)}
   <strong class="trenutna-rijec">{rijec.slice(0, rijec.length - zavrsetak.length)}<span class="trenutna-rijec-zavrsetak">{zavrsetak}</span></strong>
@@ -4156,7 +4266,6 @@
   <div
     class="mobilni-gameplay-host"
     class:mobilni-gameplay-host--aktivan={potvrdenMobilni === true}
-    class:niski-profil={mobilniNiskiProfil}
     bind:this={mobilniGameplayHost}
   >
   <div class="mobilni-scroll">
@@ -4216,8 +4325,6 @@
         ? (pobjednikPartije()?.igracId ?? null)
         : null
     }
-    prikazanaRijecTekst={prikazanaRijec?.rijec ?? null}
-    trazenaSlova={stanje.trazenaSlova}
     timerKontekst={{
       istekIso: stanje.istekPotezaIso,
       serverVrijemeIso: stanje.serverVrijemeIso,
@@ -4464,6 +4571,20 @@
     {/each}
   </ul>
   {/if}
+  {#if potvrdenMobilni === true}
+    <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
+      {#if prikaziZavrsniSazetak}
+        {@render zavrsniSazetakBlok()}
+      {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
+        {@render sustavBiraBlok()}
+      {:else}
+        <MobilnaTrenutnaRijec
+          rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
+          trazenaSlova={stanje.trazenaSlova}
+        />
+      {/if}
+    </div>
+  {/if}
   {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
     <section class="trening-neaktivnost" role="status" aria-live="polite">
       <p>Trening će se zatvoriti nakon pet minuta neaktivnosti.</p>
@@ -4475,22 +4596,8 @@
     {#if stanje.ponistenaPoruka}
       <p class="obavijest-igre" role="alert">{stanje.ponistenaPoruka} <a href="/">Povratak</a></p>
     {/if}
-    {#if prikaziZavrsniSazetak}
-      <!-- Jedan stabilan sažetak: bez elim/dokaz copy i bez zamjene tekstova do otkrivanja rezultata. -->
-      <div class="zavrsni-sazetak" data-testid="zavrsni-sazetak">
-        {#if jeIzazov}
-          <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
-        {:else if jeTrening && jeEliminiran}
-          <p class="pobjednik-sazetak">Trening je završen, igrač je eliminiran.</p>
-        {:else if pobjednikPartije()}
-          <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
-        {:else}
-          <p class="pobjednik-sazetak">Igra je završena.</p>
-        {/if}
-        <p class="odbrojavanje-najava" aria-live="polite">
-          Rezultati za: <strong>{sekundeDoRezultata}</strong>
-        </p>
-      </div>
+    {#if prikaziZavrsniSazetak && potvrdenMobilni !== true}
+      {@render zavrsniSazetakBlok()}
     {:else}
       {#if smijePrikazatiSpremanje({
         imaKraj: Boolean(stanje.kraj),
@@ -4511,20 +4618,8 @@
           tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
           bind:cekanjeEl={pocetnoCekanjeEl}
         />
-      {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
-        <div class="sustav-bira-inline" aria-live="polite">
-          {#if stanje.ishodDokazaPoruka}
-            <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
-          {:else if stanje.zadnjaEliminacija}
-            <p class="sustav-bira-obrazlozenje">
-              {sazetakEliminacije(stanje.zadnjaEliminacija)}
-            </p>
-          {/if}
-          {#if tekstNajavePrvog}
-            <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
-          {/if}
-          <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
-        </div>
+      {:else if stanje.sustavBiraRijec && !gameplayZavrsen && potvrdenMobilni !== true}
+        {@render sustavBiraBlok()}
       {:else if fazaDokaza && dokaz && !gameplayZavrsen}
         <div class="dokaz-zona" aria-live="polite" data-testid="dokaz-zona">
           {#if jaDokazujem}
@@ -4766,31 +4861,23 @@
       zavrsniPrijelaz: stanje.zavrsniPrijelaz,
       statusSpremanja: stanje.statusSpremanja,
       ponistena: Boolean(stanje.ponistenaPoruka),
-    })}
+    }) && potvrdenMobilni !== true}
       <aside class="promatranje-traka" aria-live="polite">
-        {#if stanje.obracunIskustva && !jeTrening}
-          <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
-          <p>Ako odmah izađeš, sve će i dalje biti spremljeno.</p>
-        {/if}
-        <div class="promatranje-akcije">
-          <span>Promatraš igru.</span>
-          <button type="button" onclick={napustiPartiju}>Izađi</button>
-        </div>
-        {#if !stanje.obracunIskustva || jeTrening}
-          <p>{#if jeTrening}Ovo je trening. Možeš slobodno izaći.{:else}Možeš slobodno izaći. Tvoj rezultat spremit će se kada igra završi.{/if}</p>
-        {/if}
+        {@render promatracPoruka()}
       </aside>
     {/if}
   </section>
   </div>
   {#if potvrdenMobilni === true}
-    <div class="mobilni-unos-host" data-testid="mobilni-unos">
-      {#if !koristiKompaktniMobilniStol}
-        <MobilnaTrenutnaRijec
-          rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
-          trazenaSlova={stanje.trazenaSlova}
-        />
-      {/if}
+    <div
+      class="mobilni-unos-host"
+      class:mobilni-promatrac={prikaziMobilnogPromatraca}
+      class:mobilni-dock-rezerva={jeEliminiran}
+      data-testid={jeEliminiran ? 'mobilni-dock-rezerva' : 'mobilni-unos'}
+      style:height={jeEliminiran ? `${visinaMobilnogDocka || 264}px` : undefined}
+      use:pratiVisinuDocka
+    >
+      {#if !jeEliminiran}
       <MobilniUnos
         bind:inputEl={unosInput}
         nastavak={unosNastavkaRijeci}
@@ -4799,13 +4886,14 @@
         ariaLabel={mobilniAriaLabela}
         status={mobilniSklop.status}
         siv={mobilniSklop.siv}
-        niski={mobilniNiskiProfil}
+        niski={false}
         mozeUrediti={mobilniSklop.uredjivanje}
         mozePoslati={mobilniSklop.slanje}
         xVidljiv={mobilniXVidljiv}
         mozePredati={mobilniMozePredati}
         {slanjeUTijeku}
         ariaInvalid={unosImaGresku}
+        potres={unosImaGresku ? brojGreskeUnosa : 0}
         ariaDescribedBy={mobilnaGreska ? 'mobilna-greska-poteza-tekst' : undefined}
         partijaId={stanje.partijaId}
         turnToken={stanje.turnToken}
@@ -4818,6 +4906,11 @@
         onFokus={naFokusMobilnogUnosa}
         onGubitakFokusa={naGubitakFokusaMobilnogUnosa}
       />
+      {:else if prikaziMobilnogPromatraca}
+      <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
+        {@render promatracPoruka()}
+      </aside>
+      {/if}
     </div>
   {/if}
   </div>
@@ -4841,7 +4934,10 @@
     onkeydown={(e) => {
       if (e.key === 'Escape') neZnamDijalog = false;
     }}
-    onclick={() => (neZnamDijalog = false)}
+    onclick={() => {
+      if (performance.now() < dijalogIgnoriraKlikDo) return;
+      neZnamDijalog = false;
+    }}
   >
     <div
       class="dijalog potvrda-ne-znam"
@@ -5766,7 +5862,7 @@
     display: inline-block;
     box-sizing: border-box;
     margin: 0;
-    padding: 6px 14px;
+    padding: 8px 14px 6px;
     border: 2px solid var(--boja-kartica-rijeci-obrub);
     border-radius: var(--radijus-kontrola);
     background: var(--boja-kartica-rijeci-pozadina);
@@ -5774,8 +5870,10 @@
     font-family: var(--font-naslov);
     font-size: 27px;
     font-weight: 700;
-    line-height: 1.15;
-    letter-spacing: 0.12em;
+    line-height: 1.35;
+    letter-spacing: var(--razmak-slova-rijeci);
+    text-transform: uppercase;
+    white-space: nowrap;
   }
   .stol-trazena__tijelo {
     color: inherit;
@@ -5785,7 +5883,7 @@
     text-decoration: underline;
     text-decoration-color: var(--boja-kartica-rijeci-isticanje);
     text-decoration-thickness: from-font;
-    text-underline-offset: 0.08em;
+    text-underline-offset: 0.22em;
   }
   @keyframes stol-trazena-fade {
     from {
@@ -5816,6 +5914,8 @@
     .mobilni-gameplay-host--aktivan {
       display: flex;
       flex-direction: column;
+      justify-content: flex-end;
+      height: var(--mg-usable-height, auto);
       min-height: 0;
       max-height: var(--mg-usable-height, none);
       overflow: hidden;
@@ -5823,12 +5923,34 @@
       padding-bottom: 0;
     }
     .mobilni-scroll {
+      display: flex;
       flex: 1 1 auto;
+      flex-direction: column;
       min-height: 0;
-      overflow-x: clip;
-      overflow-y: auto;
+      overflow: hidden;
       overscroll-behavior: contain;
       padding-inline: 16px;
+    }
+    .mobilna-rijec-zona {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 0;
+      padding-inline: 8px;
+    }
+    .mobilni-gameplay-host--aktivan .bijela-zona-igre {
+      margin: 0;
+      padding: 0;
+    }
+    .mobilni-gameplay-host--aktivan .mobilni-stol {
+      flex: 0 0 auto;
+    }
+    :global(html:has(.mobilni-unos-host)),
+    :global(body:has(.mobilni-unos-host)) {
+      height: 100%;
+      overflow: hidden;
     }
     :global(.stranica:has(.mobilni-unos-host)) {
       padding-inline: 0;
@@ -5873,15 +5995,41 @@
       margin: 0;
     }
     .mobilni-unos-host {
-      position: static;
-      bottom: auto;
+      position: sticky;
+      bottom: 0;
       z-index: 2;
       flex: 0 0 auto;
+      box-sizing: border-box;
       width: 100%;
       margin: 0;
       padding-top: 0;
       padding-bottom: env(safe-area-inset-bottom, 0px);
       background: var(--boja-povrsina-3);
+    }
+    .mobilni-dock-rezerva {
+      overflow: hidden;
+    }
+    .mobilni-promatrac .promatranje-traka {
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 16px 20px;
+      text-align: center;
+    }
+    .mobilni-promatrac .promatranje-traka p {
+      max-width: 28ch;
+      line-height: 1.35;
+      text-align: center;
+    }
+    .mobilni-promatrac .promatranje-akcije {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
     }
   }
   .rijec-sadrzaj {
@@ -6045,6 +6193,28 @@
     padding: 8px 0;
     background: var(--boja-pozadina-podloga);
     text-align: center;
+  }
+  .sustav-bira-tko {
+    max-width: 28ch;
+    margin: 0 auto;
+    color: var(--boja-tekst-osnovni);
+    font-family: var(--font-naslov);
+    font-size: clamp(1.15rem, 3.4vw, 1.45rem);
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
+  }
+  .sustav-bira-rijec {
+    letter-spacing: var(--razmak-slova-rijeci);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .sustav-bira-rijec-kraj {
+    color: var(--boja-kartica-rijeci-isticanje);
+    text-decoration: underline;
+    text-decoration-color: var(--boja-kartica-rijeci-isticanje);
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.22em;
   }
   .sustav-bira-obrazlozenje {
     max-width: 620px;
@@ -6623,7 +6793,7 @@
   }
   .mobilni-unos-host {
     width: 100%;
-    margin-top: 0.5rem;
+    margin: 0;
   }
   @media (min-width: 1000px) {
     .igraci-red {
@@ -6784,7 +6954,7 @@
     box-sizing: border-box;
     width: max-content;
     max-width: 100%;
-    padding: 2px 6px;
+    padding: 4px 8px 3px;
     border: none;
     border-radius: var(--radijus-kontrola);
     background: #1a1815;
@@ -6793,7 +6963,8 @@
     /* Veći od reakcija-oblaka: trenutna riječ je glavni signal. */
     font-size: 22px;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.4;
+    text-transform: uppercase;
     text-align: center;
     transform: translateX(-50%);
     animation: rijec-oblak-dolazak 220ms ease-out both;
@@ -6802,6 +6973,7 @@
     color: var(--boja-krem);
     font-size: inherit;
     line-height: inherit;
+    letter-spacing: var(--razmak-slova-rijeci);
   }
   .rijec-oblak .trenutna-rijec-zavrsetak {
     color: var(--boja-zuta-krema);
@@ -6809,7 +6981,7 @@
     text-decoration-color: var(--boja-zuta-krema);
     text-decoration-thickness: from-font;
     text-underline-position: from-font;
-    text-underline-offset: 1px;
+    text-underline-offset: 0.22em;
   }
   .reakcija-oblak::after {
     content: '';

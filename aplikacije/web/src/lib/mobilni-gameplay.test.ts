@@ -112,21 +112,18 @@ describe('odaberiMobilniGameplayLayout', () => {
     expect(
       odaberiMobilniGameplayLayout({
         jeMobilni: null,
-        jePrivatna: true,
         pocetniBrojSjedala: 5,
       }),
     ).toBe('none');
     expect(
       odaberiMobilniGameplayLayout({
         jeMobilni: undefined,
-        jePrivatna: false,
         pocetniBrojSjedala: 2,
       }),
     ).toBe('none');
     expect(
       odaberiMobilniGameplayLayout({
         jeMobilni: false,
-        jePrivatna: true,
         pocetniBrojSjedala: 6,
       }),
     ).toBe('none');
@@ -136,51 +133,20 @@ describe('odaberiMobilniGameplayLayout', () => {
     expect(
       odaberiMobilniGameplayLayout({
         jeMobilni: true,
-        jePrivatna: true,
         pocetniBrojSjedala: null,
       }),
     ).toBe('none');
   });
 
-  it('C01: 2/3/4 → kompaktni', () => {
-    for (const broj of [2, 3, 4]) {
+  it('C01: 2–8 su kompaktni stol', () => {
+    for (const broj of [2, 3, 4, 5, 6, 7, 8]) {
       expect(
         odaberiMobilniGameplayLayout({
           jeMobilni: true,
-          jePrivatna: false,
-          pocetniBrojSjedala: broj,
-        }),
-      ).toBe('kompaktni');
-      expect(
-        odaberiMobilniGameplayLayout({
-          jeMobilni: true,
-          jePrivatna: true,
           pocetniBrojSjedala: broj,
         }),
       ).toBe('kompaktni');
     }
-  });
-
-  it('privatna 5–8 ide na kompaktni stol, ne na fokus', () => {
-    for (const broj of [5, 6, 7, 8]) {
-      expect(
-        odaberiMobilniGameplayLayout({
-          jeMobilni: true,
-          jePrivatna: true,
-          pocetniBrojSjedala: broj,
-        }),
-      ).toBe('kompaktni');
-    }
-  });
-
-  it('C01: javna partija nikad fokus5plus', () => {
-    expect(
-      odaberiMobilniGameplayLayout({
-        jeMobilni: true,
-        jePrivatna: false,
-        pocetniBrojSjedala: 4,
-      }),
-    ).toBe('kompaktni');
   });
 });
 

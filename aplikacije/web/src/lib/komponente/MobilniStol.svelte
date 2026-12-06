@@ -1,9 +1,8 @@
 <script lang="ts">
   /**
-   * Kompaktni mobilni stol (C05) — prezentacija sjedala, statusa i trenutne riječi.
+   * Kompaktni mobilni stol (C05) — prezentacija sjedala i statusa.
    * Bez storeova / socketa; roditelj šalje već lokalno poredana sjedala.
    */
-  import MobilnaTrenutnaRijec from '$lib/komponente/MobilnaTrenutnaRijec.svelte';
   import MobilnoSjedalo from '$lib/komponente/MobilnoSjedalo.svelte';
   import {
     brojStupacaMobilnogStola,
@@ -22,8 +21,6 @@
     aktivniIgracId: string | null;
     fazaAktivnogPrikaza: boolean;
     eliminiranIds: ReadonlySet<string> | readonly string[];
-    prikazanaRijecTekst: string | null;
-    trazenaSlova: string | null;
     timerKontekst: {
       istekIso: string | null;
       serverVrijemeIso: string;
@@ -49,8 +46,6 @@
     aktivniIgracId,
     fazaAktivnogPrikaza,
     eliminiranIds,
-    prikazanaRijecTekst,
-    trazenaSlova,
     timerKontekst,
     izbornikPrijaveIgracaId,
     prijavljeniIgraci,
@@ -266,8 +261,6 @@
       />
     {/each}
   </div>
-
-  <MobilnaTrenutnaRijec rijec={prikazanaRijecTekst} {trazenaSlova} />
 </div>
 
 <style>

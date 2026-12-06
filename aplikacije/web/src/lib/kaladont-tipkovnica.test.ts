@@ -11,8 +11,13 @@ import {
   rubTipke,
   sirinaBackspace,
   sirinaSlovneTipke,
+  sirineDonjegReda,
   smijePrimijenitiGestu,
   sveSlovneTipke,
+  zapamtiAktivacijuPointera,
+  clickJeDuplikatPointera,
+  PROZOR_KLIKA_NAKON_POINTERA_MS,
+  type AktivacijePointera,
 } from './kaladont-tipkovnica.js';
 
 describe('raspored i širina', () => {
@@ -27,11 +32,11 @@ describe('raspored i širina', () => {
   });
 
   it('širina na 360/375/390 i Backspace 2K+2, bez safe area u formuli', () => {
-    expect(sirinaSlovneTipke(360)).toBeCloseTo(30.1818, 2);
-    expect(sirinaBackspace(sirinaSlovneTipke(360))).toBeCloseTo(62.3636, 2);
-    expect(sirinaSlovneTipke(375)).toBeCloseTo(31.5455, 2);
-    expect(sirinaSlovneTipke(390)).toBeCloseTo(32.9091, 2);
-    expect(sirinaSlovneTipke(360)).toBeGreaterThanOrEqual(30);
+    expect(sirinaSlovneTipke(360)).toBeCloseTo(28.7273, 2);
+    expect(sirinaBackspace(sirinaSlovneTipke(360))).toBeCloseTo(59.4545, 2);
+    expect(sirinaSlovneTipke(375)).toBeCloseTo(30.0909, 2);
+    expect(sirinaSlovneTipke(390)).toBeCloseTo(31.4545, 2);
+    expect(sirinaSlovneTipke(360)).toBeGreaterThanOrEqual(28);
   });
 });
 
@@ -40,16 +45,25 @@ describe('visinski budžet', () => {
     const standard = profilTipkovnice(false);
     const niski = profilTipkovnice(true);
     expect(standard.visinaTipkovnice).toBe(190);
-    expect(standard.visinaSklopa).toBe(240);
+    expect(standard.visinaSklopa).toBe(252);
     expect(standard.visinaTipkovnice).toBeLessThanOrEqual(standard.stropTipkovnice);
     expect(standard.visinaSklopa).toBeLessThanOrEqual(standard.stropSklopa);
-    expect(standard.visinaSklopa + 34).toBe(274);
+    expect(standard.visinaSklopa + 34).toBe(286);
     expect(niski.visinaTipke).toBe(36);
     expect(niski.visinaAkcije).toBe(40);
     expect(niski.visinaTipkovnice).toBe(166);
-    expect(niski.visinaSklopa).toBe(210);
+    expect(niski.visinaSklopa).toBe(222);
     expect(niski.visinaTipkovnice).toBeLessThanOrEqual(niski.stropTipkovnice);
     expect(niski.visinaSklopa).toBeLessThanOrEqual(niski.stropSklopa);
+  });
+
+  it('donji red: X je kvadrat, Enter puni ostatak, a bez X-a Enter je cijeli red', () => {
+    const saX = sirineDonjegReda(360, true, 44);
+    expect(saX.x).toBe(44);
+    expect(saX.razmak).toBeGreaterThanOrEqual(12);
+    expect(saX.enter).toBe(360 - 44 - 12);
+    expect(saX.enter).toBeGreaterThan(saX.x);
+    expect(sirineDonjegReda(360, false, 44)).toEqual({ x: 0, razmak: 0, enter: 360 });
   });
 
   it('niski profil je ispod 400 px visine hosta', () => {
@@ -114,5 +128,65 @@ describe('preview i gesta poteza', () => {
     expect(rubTipke(0, 11)).toBe('lijevo');
     expect(rubTipke(10, 11)).toBe('desno');
     expect(rubTipke(4, 11)).toBe('sredina');
+  });
+});
+
+type DogadajTipke =
+  | { vrsta: 'pointerup'; tipkaId: string; vrijeme: number; primijeni: boolean }
+  | { vrsta: 'click'; tipkaId: string; vrijeme: number };
+
+/** Isti redoslijed kao komponenta: pointerup pamti tipku i upisuje samo valjanu gestu; click u prozoru se guta. */
+function primijeniDogadaje(dogadaji: readonly DogadajTipke[]): string[] {
+  let aktivacije: AktivacijePointera = {};
+  const upis: string[] = [];
+  for (const dogadaj of dogadaji) {
+    if (dogadaj.vrsta === 'pointerup') {
+      aktivacije = zapamtiAktivacijuPointera(aktivacije, dogadaj.tipkaId, dogadaj.vrijeme);
+      if (dogadaj.primijeni) upis.push(dogadaj.tipkaId);
+      continue;
+    }
+    if (!clickJeDuplikatPointera(aktivacije, dogadaj.tipkaId, dogadaj.vrijeme)) {
+      upis.push(dogadaj.tipkaId);
+    }
+  }
+  return upis;
+}
+
+describe('click nakon pointera', () => {
+  it('prozor je između 300 i 500 ms', () => {
+    expect(PROZOR_KLIKA_NAKON_POINTERA_MS).toBeGreaterThanOrEqual(300);
+    expect(PROZOR_KLIKA_NAKON_POINTERA_MS).toBeLessThanOrEqual(500);
+  });
+
+  it('pointerup pa zakašnjeli click iste tipke ne upisuje dvaput', () => {
+    const upis = primijeniDogadaje([
+      { vrsta: 'pointerup', tipkaId: 'slovo-k', vrijeme: 1_000, primijeni: true },
+      { vrsta: 'click', tipkaId: 'slovo-k', vrijeme: 1_000 + PROZOR_KLIKA_NAKON_POINTERA_MS },
+    ]);
+    expect(upis).toEqual(['slovo-k']);
+  });
+
+  it('čisti click bez pointera upisuje tipku', () => {
+    expect(primijeniDogadaje([{ vrsta: 'click', tipkaId: 'slovo-a', vrijeme: 1_000 }])).toEqual([
+      'slovo-a',
+    ]);
+  });
+
+  it('brzi dodir dviju različitih tipki upisuje obje', () => {
+    const upis = primijeniDogadaje([
+      { vrsta: 'pointerup', tipkaId: 'slovo-a', vrijeme: 1_000, primijeni: true },
+      { vrsta: 'pointerup', tipkaId: 'slovo-b', vrijeme: 1_030, primijeni: true },
+      { vrsta: 'click', tipkaId: 'slovo-a', vrijeme: 1_080 },
+      { vrsta: 'click', tipkaId: 'slovo-b', vrijeme: 1_090 },
+    ]);
+    expect(upis).toEqual(['slovo-a', 'slovo-b']);
+  });
+
+  it('odbijena gesta ne upisuje ništa, ni kad click stigne u novi potez', () => {
+    const upis = primijeniDogadaje([
+      { vrsta: 'pointerup', tipkaId: 'slovo-k', vrijeme: 1_000, primijeni: false },
+      { vrsta: 'click', tipkaId: 'slovo-k', vrijeme: 1_000 + PROZOR_KLIKA_NAKON_POINTERA_MS },
+    ]);
+    expect(upis).toEqual([]);
   });
 });

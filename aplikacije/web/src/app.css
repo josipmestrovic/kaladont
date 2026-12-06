@@ -177,6 +177,8 @@
   --razmak-24: 24px;
   --razmak-32: 32px;
   --razmak-48: 48px;
+  /* Razmak slova u prikazu riječi. Vrijednost u stanju i poruci ostaje mala. */
+  --razmak-slova-rijeci: 0.09em;
 
   /* Radijusi */
   --radijus-kartica: 16px;
