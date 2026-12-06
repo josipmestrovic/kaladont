@@ -768,7 +768,7 @@ for (const zaslon of [
             // C05: mobilni kompaktni stol — riječ u MobilnaTrenutnaRijec; desktop zadržava .rijec-oblak.
             const imaKompaktni = (await stranica.getByTestId('mobilni-stol').count()) > 0;
             if (imaKompaktni) {
-              await expect(stranica.getByTestId('mobilna-trenutna-rijec')).toContainText(rijec);
+              await expect(stranica.locator('.sustav-bira-rijec')).toContainText(rijec);
               await expect(stranica.locator('.rijec-oblak')).toHaveCount(0);
             } else {
               await expect(stranica.locator('.rijec-oblak')).toHaveText(rijec);

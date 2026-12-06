@@ -16,7 +16,7 @@
   const dijelovi = $derived(podijeliTrenutnuRijec(rijec, trazenaSlova));
 
   /** Smanji font samo da duga riječ stane u jedan red. Visina ekrana ovo ne dira. */
-  function stisniNaSirinu(node: HTMLElement) {
+  function stisniNaSirinu(node: HTMLElement, _rijec: string | null) {
     const mjeri = () => {
       const roditelj = node.parentElement;
       if (!roditelj) return;
@@ -35,7 +35,7 @@
     fontovi?.addEventListener('loadingdone', mjeri);
     void fontovi?.ready.then(mjeri);
     return {
-      update() {
+      update(_sljedeca: string | null) {
         mjeri();
       },
       destroy() {

@@ -162,6 +162,7 @@ export async function procitajPrefiksIPocetnu(stranica: Page): Promise<{
         '.sustav-dodijelio-rijec',
         '.stol-trazena__rijec',
         '.rijec-oblak .trenutna-rijec',
+        '.mobilna-trenutna-rijec__rijec',
         '.mobilna-trenutna-rijec .trenutna-rijec',
       ].join(', '),
     )

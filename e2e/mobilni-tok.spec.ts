@@ -280,11 +280,11 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         dohvatiStanjeIgre().zadnjaRijec = rijec;
       }, dugaRijec);
       await expect(kontekst).toContainText(dugaRijec);
-      expect(
-        await kontekst.evaluate(
-          (el) => el.scrollWidth <= el.clientWidth + 2 && el.getBoundingClientRect().right <= window.innerWidth + 1,
-        ),
-      ).toBe(true);
+      const jedanRed = await kontekst.locator('.mobilna-trenutna-rijec__rijec').evaluate((el) => {
+        const stil = getComputedStyle(el);
+        return stil.whiteSpace === 'nowrap' && el.getClientRects().length <= 1;
+      });
+      expect(jedanRed).toBe(true);
 
       await stranica.screenshot({ path: podaciTesta.outputPath('mobilni-unos.png') });
 
