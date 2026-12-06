@@ -1478,7 +1478,7 @@ test('mobilni scroll partije ne drži avatare sticky preko zone igre', async ({
 
     const igracNaPotezu = await cekajIgracaNaPotezu(igraci);
     const stranica = igracNaPotezu.stranica;
-    const zona = stranica.locator('.bijela-zona-igre');
+    const zona = stranica.getByTestId('mobilna-rijec-zona');
     const stol = stranica.getByTestId('mobilni-stol');
     await expect(zona).toBeVisible();
     await expect(stol).toBeVisible();
@@ -1489,7 +1489,7 @@ test('mobilni scroll partije ne drži avatare sticky preko zone igre', async ({
 
     const rezultat = await stranica.evaluate(() => {
       const red = document.querySelector('[data-testid="mobilni-stol"]');
-      const zonaIgre = document.querySelector('.bijela-zona-igre');
+      const zonaIgre = document.querySelector('[data-testid="mobilna-rijec-zona"]');
       if (!red || !zonaIgre) return { sticky: true, preklapanje: true, horizontalno: true };
       const stil = getComputedStyle(red);
       const redBox = red.getBoundingClientRect();
