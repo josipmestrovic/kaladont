@@ -3673,6 +3673,39 @@
 
 <div class="sr-samo" aria-live="polite" aria-atomic="true">{porukaNaPotezu}</div>
 
+{#snippet zavrsniSazetakBlok()}
+  <div class="zavrsni-sazetak" data-testid="zavrsni-sazetak">
+    {#if jeIzazov}
+      <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
+    {:else if jeTrening && jeEliminiran}
+      <p class="pobjednik-sazetak">Igra je gotova.</p>
+    {:else if pobjednikPartije()}
+      <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
+    {:else}
+      <p class="pobjednik-sazetak">Igra je završena.</p>
+    {/if}
+    <p class="odbrojavanje-najava" aria-live="polite">
+      Rezultati za: <strong>{sekundeDoRezultata}</strong>
+    </p>
+  </div>
+{/snippet}
+
+{#snippet sustavBiraBlok()}
+  <div class="sustav-bira-inline" aria-live="polite">
+    {#if stanje.ishodDokazaPoruka}
+      <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
+    {:else if stanje.zadnjaEliminacija}
+      <p class="sustav-bira-obrazlozenje">
+        {sazetakEliminacije(stanje.zadnjaEliminacija)}
+      </p>
+    {/if}
+    {#if tekstNajavePrvog}
+      <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
+    {/if}
+    <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
+  </div>
+{/snippet}
+
 {#snippet promatracPoruka()}
   {#if stanje.obracunIskustva && !jeTrening}
     <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
@@ -4507,7 +4540,11 @@
   {/if}
   {#if potvrdenMobilni === true}
     <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
-      {#if !jeEliminiran}
+      {#if prikaziZavrsniSazetak}
+        {@render zavrsniSazetakBlok()}
+      {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
+        {@render sustavBiraBlok()}
+      {:else if !jeEliminiran}
         <MobilnaTrenutnaRijec
           rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
           trazenaSlova={stanje.trazenaSlova}
@@ -4526,22 +4563,8 @@
     {#if stanje.ponistenaPoruka}
       <p class="obavijest-igre" role="alert">{stanje.ponistenaPoruka} <a href="/">Povratak</a></p>
     {/if}
-    {#if prikaziZavrsniSazetak}
-      <!-- Jedan stabilan sažetak: bez elim/dokaz copy i bez zamjene tekstova do otkrivanja rezultata. -->
-      <div class="zavrsni-sazetak" data-testid="zavrsni-sazetak">
-        {#if jeIzazov}
-          <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
-        {:else if jeTrening && jeEliminiran}
-          <p class="pobjednik-sazetak">Igra je gotova.</p>
-        {:else if pobjednikPartije()}
-          <p class="pobjednik-sazetak"><strong>{imeIgraca(pobjednikPartije()!.igracId)}</strong> je pobjednik/pobjednica!</p>
-        {:else}
-          <p class="pobjednik-sazetak">Igra je završena.</p>
-        {/if}
-        <p class="odbrojavanje-najava" aria-live="polite">
-          Rezultati za: <strong>{sekundeDoRezultata}</strong>
-        </p>
-      </div>
+    {#if prikaziZavrsniSazetak && potvrdenMobilni !== true}
+      {@render zavrsniSazetakBlok()}
     {:else}
       {#if smijePrikazatiSpremanje({
         imaKraj: Boolean(stanje.kraj),
@@ -4562,20 +4585,8 @@
           tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
           bind:cekanjeEl={pocetnoCekanjeEl}
         />
-      {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
-        <div class="sustav-bira-inline" aria-live="polite">
-          {#if stanje.ishodDokazaPoruka}
-            <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
-          {:else if stanje.zadnjaEliminacija}
-            <p class="sustav-bira-obrazlozenje">
-              {sazetakEliminacije(stanje.zadnjaEliminacija)}
-            </p>
-          {/if}
-          {#if tekstNajavePrvog}
-            <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
-          {/if}
-          <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
-        </div>
+      {:else if stanje.sustavBiraRijec && !gameplayZavrsen && potvrdenMobilni !== true}
+        {@render sustavBiraBlok()}
       {:else if fazaDokaza && dokaz && !gameplayZavrsen}
         <div class="dokaz-zona" aria-live="polite" data-testid="dokaz-zona">
           {#if jaDokazujem}
