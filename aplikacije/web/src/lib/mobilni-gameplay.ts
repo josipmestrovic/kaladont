@@ -44,7 +44,8 @@ export function azurirajZakljucaniBrojSjedala(ulaz: {
 /**
  * Odabir mobilnog layouta.
  * SSR / nepoznat breakpoint / nepoznat broj → 'none' (bez mobilnih interakcija).
- * Privatna s ≥5 početnih sudionika → fokus5plus; inače kompaktni.
+ * Svaki potvrđeni mobilni prikaz s poznatim brojem sjedala je kompaktni stol,
+ * uključujući privatne 5–8. `fokus5plus` se više ne bira (#229).
  */
 export function odaberiMobilniGameplayLayout(ulaz: {
   jeMobilni: boolean | null | undefined;
@@ -54,8 +55,38 @@ export function odaberiMobilniGameplayLayout(ulaz: {
   if (ulaz.jeMobilni !== true) return 'none';
   const broj = normalizirajPocetniBrojSjedala(ulaz.pocetniBrojSjedala);
   if (broj === null) return 'none';
-  if (ulaz.jePrivatna && broj >= 5) return 'fokus5plus';
   return 'kompaktni';
+}
+
+export type StatusMobilnogUnosa = 'aktivan' | 'cekas-red' | 'povezivanje' | 'ispao' | 'neaktivan';
+
+/**
+ * Vidljivost je odvojena (montaža u prikazu igre). Ovdje: uređivanje, slanje i sivilo.
+ * Sivo je zadano. Pending slanje ne sivi sklop — `siv` prati samo zabranu uređivanja.
+ * Veza ima prednost nad eliminacijom; „Čekaš svoj red” samo uz tuđi aktivni potez.
+ */
+export function stanjeMobilnogSklopa(ulaz: {
+  vezaSpremna: boolean;
+  eliminiran: boolean;
+  mozeUrediti: boolean;
+  mozePoslati: boolean;
+  cekaTudiPotez: boolean;
+}): {
+  uredjivanje: boolean;
+  slanje: boolean;
+  siv: boolean;
+  status: StatusMobilnogUnosa;
+} {
+  const uredjivanje = ulaz.mozeUrediti;
+  const slanje = uredjivanje && ulaz.mozePoslati;
+  const siv = !uredjivanje;
+  let status: StatusMobilnogUnosa;
+  if (!ulaz.vezaSpremna) status = 'povezivanje';
+  else if (ulaz.eliminiran) status = 'ispao';
+  else if (!uredjivanje && ulaz.cekaTudiPotez) status = 'cekas-red';
+  else if (!uredjivanje) status = 'neaktivan';
+  else status = 'aktivan';
+  return { uredjivanje, slanje, siv, status };
 }
 
 /** Monotona revizija drafta — nikad ne resetira na 0 tijekom rute. */

@@ -26,16 +26,26 @@ export type MobilnoSjedaloPodaci = {
   jeBot: boolean;
 };
 
+/** 2–4 ostaju jedan red; 5–8 idu u najviše četiri stupca i drugi red. */
+export function brojStupacaMobilnogStola(pocetniBrojSjedala: number): 2 | 3 | 4 {
+  const broj = Math.floor(pocetniBrojSjedala);
+  if (broj <= 2) return 2;
+  if (broj === 3) return 3;
+  return 4;
+}
+
 /**
- * Celije za grid: postojeći roster + null samo na kraju.
+ * Celije za grid: postojeći roster + null samo na kraju jednog reda.
  * Autoritativni `sjedala` tijekom partije ostaje potpun (eliminirani se ne brišu);
  * zato se ne popunjavaju „rupe” u sredini — to bi pomaknulo preostale igrače.
+ * Ako roster prelazi broj stupaca (5–8), vraćaju se sva sjedala i prelamaju se u sljedeći red.
  */
 export function dopuniCelijeSjedala<T>(
   sjedala: readonly T[],
   brojStupaca: number,
 ): Array<T | null> {
   const n = Math.max(0, Math.floor(brojStupaca));
+  if (n > 0 && sjedala.length > n) return sjedala.slice();
   const baza: Array<T | null> = sjedala.slice(0, n);
   while (baza.length < n) baza.push(null);
   return baza;

@@ -1441,8 +1441,7 @@
     potvrdenMobilni === true &&
       mobilniLayout === 'kompaktni' &&
       zakljucaniBrojSjedala !== null &&
-      zakljucaniBrojSjedala.broj >= 2 &&
-      zakljucaniBrojSjedala.broj <= 4,
+      zakljucaniBrojSjedala.broj >= 2,
   );
   /** C06: privatna 5+ — kandidat za lazy fokus chrome (stol ostaje dok fokus nije aktivan). */
   const koristiFokus5PlusPath = $derived(
