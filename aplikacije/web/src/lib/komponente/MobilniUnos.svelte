@@ -14,12 +14,16 @@
     odlukaZastitePrefiksaPriUnosu,
     normalizirajNastavak,
     prihvatiIzmjenuNastavka,
+    primijeniUredivanjeNastavka,
     smijeZapocetiIme,
     type ImeKontekst,
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
   import CekanjeReda from './CekanjeReda.svelte';
   import IkonaPosalji from './IkonaPosalji.svelte';
+  import KaladontTipkovnica from './KaladontTipkovnica.svelte';
+  import { profilTipkovnice } from '$lib/kaladont-tipkovnica.js';
+  import type { StatusMobilnogUnosa } from '$lib/mobilni-gameplay.js';
 
   /** Stalni mobilni unos riječi (#222 C02/C03). */
   let {
@@ -28,7 +32,9 @@
     prefiks,
     maxlength,
     ariaLabel,
-    cekaRed,
+    status,
+    siv,
+    niski = false,
     mozeUrediti,
     mozePoslati,
     xVidljiv,
@@ -50,7 +56,9 @@
     prefiks: string;
     maxlength: number;
     ariaLabel: string;
-    cekaRed: boolean;
+    status: StatusMobilnogUnosa;
+    siv: boolean;
+    niski?: boolean;
     mozeUrediti: boolean;
     mozePoslati: boolean;
     xVidljiv: boolean;
@@ -69,6 +77,29 @@
   } = $props();
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
+  const profil = $derived(profilTipkovnice(niski));
+  /** Lokalni nastavak prije nego roditelj potvrdi prop, da druga tipka ne čita stari draft. */
+  let prebrisaniNastavak = $state<string | null>(null);
+  let propPriPrebrisavanju = $state<string | null>(null);
+  let logickaSelekcija = $state<{ start: number; end: number } | null>(null);
+  const lokalniNastavak = $derived(
+    prebrisaniNastavak != null && propPriPrebrisavanju === nastavak
+      ? prebrisaniNastavak
+      : nastavak,
+  );
+
+  function zapamtiLokalniNastavak(vrijednost: string) {
+    prebrisaniNastavak = vrijednost;
+    propPriPrebrisavanju = nastavak;
+  }
+
+  function zapamtiSelekcijuIzInputa(el: HTMLInputElement) {
+    const puna = prefiksUnosa.length + lokalniNastavak.length;
+    logickaSelekcija = {
+      start: el.selectionStart ?? puna,
+      end: el.selectionEnd ?? el.selectionStart ?? puna,
+    };
+  }
 
   let imeKontekst = $state<ImeKontekst | null>(null);
   let odbaciRep = $state(false);
@@ -149,12 +180,17 @@
     const end = endInputa + razdvojeno.pomakSelekcije;
 
     if (prihvaceno === null) {
-      const vrijednost = `${prefiksUnosa}${nastavak}`;
+      const vrijednost = `${prefiksUnosa}${lokalniNastavak}`;
       el.value = vrijednost;
       vratiSelekciju(el, kandidat, vrijednost, start, end);
       return;
     }
 
+    zapamtiLokalniNastavak(prihvaceno);
+    logickaSelekcija = {
+      start: Math.max(0, start),
+      end: Math.max(0, end),
+    };
     onNastavak(prihvaceno);
     const vrijednost = `${prefiksUnosa}${prihvaceno}`;
     if (vrijednost !== kandidat) {
@@ -354,39 +390,81 @@
   function naPredaj() {
     if (mozePredati) onPredaj();
   }
+
+  function primijeniTipku(umetanje: string | null, turnTokenGesta: string) {
+    const aktualni = turnToken?.trim() || null;
+    if (!aktualni || aktualni !== turnTokenGesta.trim()) return;
+    const punaDuljina = prefiksUnosa.length + lokalniNastavak.length;
+    const selekcija = logickaSelekcija ?? { start: punaDuljina, end: punaDuljina };
+    const rezultat = primijeniUredivanjeNastavka({
+      prefiks: prefiksUnosa,
+      nastavak: lokalniNastavak,
+      selectionStart: selekcija.start,
+      selectionEnd: selekcija.end,
+      umetanje,
+      mozeUrediti,
+      maxlength,
+    });
+    if (!rezultat) return;
+    zapamtiLokalniNastavak(rezultat.nastavak);
+    logickaSelekcija = { start: rezultat.selectionStart, end: rezultat.selectionEnd };
+    onNastavak(rezultat.nastavak);
+    queueMicrotask(() => {
+      inputEl?.setSelectionRange(rezultat.selectionStart, rezultat.selectionEnd);
+    });
+  }
 </script>
 
-<form class="mobilni-unos" onsubmit={naSubmit}>
+<form
+  class="mobilni-unos"
+  class:sivo={siv}
+  style:--kk-akcija="{profil.visinaAkcije}px"
+  onsubmit={naSubmit}
+>
   <div class="mobilni-unos-red">
     <div class="mobilni-unos-polje">
-      {#if cekaRed}
+      {#if status === 'cekas-red'}
         <span class="mobilni-unos-cekanje">
-          <CekanjeReda />
+          <CekanjeReda tekst="Čekaš svoj red" animirajUvijek={true} />
         </span>
+      {:else if status === 'povezivanje'}
+        <span class="mobilni-unos-cekanje">Povezivanje…</span>
+      {:else if status === 'ispao'}
+        <span class="mobilni-unos-cekanje">Ispao si</span>
       {/if}
       <input
         bind:this={inputEl}
         type="text"
-        value={cekaRed ? '' : `${prefiksUnosa}${nastavak}`}
+        value={mozeUrediti ? `${prefiksUnosa}${lokalniNastavak}` : ''}
         autocomplete="off"
         autocapitalize="none"
         autocorrect="off"
-        spellcheck={true}
-        inputmode="text"
+        spellcheck={false}
+        inputmode="none"
         enterkeyhint="send"
         maxlength={prefiksUnosa.length + maxlength}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid}
         aria-busy={slanjeUTijeku}
-        disabled={cekaRed}
+        disabled={!mozeUrediti}
         onfocus={onFokus}
         onblur={onGubitakFokusa}
         onbeforeinput={naBeforeInput}
         onpointerdown={naPointerDownInput}
-        onpointerup={naPointerUpInput}
+        onpointerup={(event) => {
+          naPointerUpInput(event);
+          if (event.currentTarget instanceof HTMLInputElement) {
+            zapamtiSelekcijuIzInputa(event.currentTarget);
+          }
+        }}
         onkeydown={naKeyDown}
-        onkeyup={naKeyUp}
+        onkeyup={(event) => {
+          naKeyUp(event);
+          if (event.currentTarget instanceof HTMLInputElement) {
+            zapamtiSelekcijuIzInputa(event.currentTarget);
+          }
+        }}
         oninput={naInput}
         onpaste={naPaste}
         ondrop={naDrop}
@@ -394,40 +472,47 @@
         oncompositionend={naCompositionEnd}
       />
     </div>
-    {#if !cekaRed}
-      <div class="mobilni-unos-akcije">
-        {#if xVidljiv}
-          <button
-            type="button"
-            class="mobilni-unos-x"
-            aria-label="Ne znam"
-            disabled={!mozePredati}
-            onpointerdown={zadrziFokus}
-            onclick={naPredaj}
-          >
-            <img
-              class="mobilni-unos-ikona"
-              src="/ikone/predaja-x.webp"
-              alt=""
-              width="44"
-              height="44"
-              draggable="false"
-            />
-          </button>
-        {/if}
+    <div class="mobilni-unos-akcije">
+      {#if xVidljiv}
         <button
           type="button"
-          class="mobilni-unos-enter"
-          aria-label="Pošalji"
-          disabled={!mozePoslati}
+          class="mobilni-unos-x"
+          aria-label="Ne znam"
+          disabled={!mozePredati}
           onpointerdown={zadrziFokus}
-          onclick={naKlikEnter}
+          onclick={naPredaj}
         >
-          <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
+          <img
+            class="mobilni-unos-ikona"
+            src="/ikone/predaja-x.webp"
+            alt=""
+            width="44"
+            height="44"
+            draggable="false"
+          />
         </button>
-      </div>
-    {/if}
+      {/if}
+      <button
+        type="button"
+        class="mobilni-unos-enter"
+        aria-label="Pošalji"
+        disabled={!mozePoslati}
+        onpointerdown={zadrziFokus}
+        onclick={naKlikEnter}
+      >
+        <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
+      </button>
+    </div>
   </div>
+  <KaladontTipkovnica
+    {mozeUrediti}
+    {mozePoslati}
+    {turnToken}
+    {niski}
+    onZnak={(znak, token) => primijeniTipku(znak, token)}
+    onBackspace={(token) => primijeniTipku(null, token)}
+    onPosalji={naKlikEnter}
+  />
 </form>
 
 <style>
@@ -441,7 +526,7 @@
     justify-content: space-between;
     gap: 0.5rem;
     width: 100%;
-    min-height: 3.5rem;
+    min-height: var(--kk-akcija, 44px);
   }
 
   .mobilni-unos-polje {
@@ -454,7 +539,8 @@
   input {
     width: 100%;
     min-width: 0;
-    min-height: 2.75rem;
+    min-height: var(--kk-akcija, 44px);
+    height: var(--kk-akcija, 44px);
     margin: 0;
     padding: 0.55rem 0.7rem;
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
@@ -487,8 +573,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--kk-akcija, 44px);
+    height: var(--kk-akcija, 44px);
     margin: 0;
     padding: 0;
     border: 0;
@@ -521,8 +607,8 @@
     cursor: default;
   }
 
-  .mobilni-unos-enter {
-    width: 3.5rem;
-    height: 3.5rem;
+  .mobilni-unos.sivo input,
+  .mobilni-unos.sivo :global(.kaladont-tipkovnica) {
+    filter: saturate(0.55);
   }
 </style>
