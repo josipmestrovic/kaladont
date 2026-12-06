@@ -148,6 +148,14 @@ export function tekstRazlogaNeuspjeha(
   }
 }
 
+/** Rečenica ispod naslova dok traje odbrojavanje kraja izazova bez pogreške. */
+export function tekstUvjetaBezPogreske(
+  razlog: RazlogNeuspjehaIzazova | null | undefined,
+): string | null {
+  if (razlog !== 'nevaljana_rijec') return null;
+  return 'Prekršen je uvjet izazova: ne smiješ pogriješiti nijednu riječ.';
+}
+
 /** Kratki naslov za sažetak kraja partije (odbrojavanje do rezultata). */
 export function kratkiSazetakNeuspjehaIzazova(
   razlog: RazlogNeuspjehaIzazova | null | undefined,

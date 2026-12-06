@@ -49,6 +49,7 @@
   import {
     kratkiSazetakNeuspjehaIzazova,
     procitajZadnjiChallengeId,
+    tekstUvjetaBezPogreske,
   } from '$lib/izazovi-klijent.js';
   import {
     dohvatiBrojZaZavrsniSazetak,
@@ -3720,7 +3721,11 @@
       {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
     {/if}
     {#if jeIzazov}
+      {@const uvjetBezPogreske = tekstUvjetaBezPogreske(stanje.izazovTerminal?.reason)}
       <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
+      {#if uvjetBezPogreske}
+        <p class="izazov-uvjet-pogreske" data-testid="izazov-uvjet-bez-pogreske">{uvjetBezPogreske}</p>
+      {/if}
     {:else if jeTrening && jeEliminiran}
       <p class="pobjednik-sazetak">Igra je gotova.</p>
     {:else if pobjednikPartije()}
@@ -5104,6 +5109,16 @@
     font-size: clamp(1.45rem, 4.2vw, 2rem);
     font-weight: 800;
     line-height: 1.15;
+  }
+  .izazov-uvjet-pogreske {
+    max-width: 36rem;
+    margin: 0 auto 8px;
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .odbrojavanje-najava {
     margin: 8px 0 0;
