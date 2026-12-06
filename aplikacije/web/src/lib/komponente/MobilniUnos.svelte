@@ -77,8 +77,6 @@
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
   const profil = $derived(profilTipkovnice(niski));
-  const brojVatri = $derived(nizBezGreske >= 20 ? 3 : nizBezGreske >= 10 ? 2 : 1);
-  const vatreUgasene = $derived(nizBezGreske <= 0);
   let lokalniNastavak = $state('');
   let logickaSelekcija = $state<{ start: number; end: number } | null>(null);
   let cekaRoditelja = false;
@@ -496,11 +494,6 @@
         oncompositionstart={naCompositionStart}
         oncompositionend={naCompositionEnd}
       />
-      <span class="mobilni-unos-vatre" class:ugasen={vatreUgasene} aria-hidden="true">
-        {#each Array(brojVatri) as _, indeks (indeks)}
-          <img src="/ikone/19-vatra.webp" alt="" draggable="false" />
-        {/each}
-      </span>
     </div>
   </div>
   <KaladontTipkovnica
@@ -529,6 +522,7 @@
     align-items: center;
     width: 100%;
     min-height: var(--kk-akcija, 44px);
+    padding-inline: var(--razmak-12);
   }
 
   .mobilni-unos-polje {
@@ -544,7 +538,7 @@
     min-height: var(--kk-akcija, 44px);
     height: var(--kk-akcija, 44px);
     margin: 0;
-    padding: 0.55rem 62px 0.55rem 0.7rem;
+    padding: 0.55rem 0.7rem;
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     border-radius: 0.55rem;
     background: color-mix(in srgb, Canvas 92%, transparent);
@@ -560,7 +554,7 @@
     z-index: 1;
     display: flex;
     align-items: center;
-    padding: 0.55rem 62px 0.55rem 0.7rem;
+    padding: 0.55rem 0.7rem;
     color: var(--boja-tekst-sekundarni);
     font: inherit;
     font-weight: 600;
@@ -568,32 +562,7 @@
     pointer-events: none;
   }
 
-  .mobilni-unos-vatre {
-    position: absolute;
-    top: 0;
-    right: 8px;
-    bottom: 0;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 0;
-    width: 54px;
-    pointer-events: none;
-  }
-
-  .mobilni-unos-vatre img {
-    width: 18px;
-    height: 18px;
-    object-fit: contain;
-  }
-
-  .mobilni-unos-vatre.ugasen {
-    filter: grayscale(1);
-    opacity: 0.45;
-  }
-
   .mobilni-unos.sivo input,
-  .mobilni-unos.sivo .mobilni-unos-vatre,
   .mobilni-unos.sivo :global(.kaladont-tipkovnica) {
     filter: saturate(0.55);
   }

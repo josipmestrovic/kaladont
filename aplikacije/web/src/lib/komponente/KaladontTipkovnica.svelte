@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Delete } from 'lucide-svelte';
   import { onDestroy } from 'svelte';
   import IkonaPosalji from './IkonaPosalji.svelte';
   import {
@@ -244,7 +245,7 @@
                 onBackspace(turnToken);
               })}
           >
-            ⌫
+            <Delete class="backspace-ikona" size={22} strokeWidth={2.25} aria-hidden="true" />
             {#if uvecano}
               <span class="pregled" aria-hidden="true">{uvecano}</span>
             {/if}
@@ -357,8 +358,16 @@
   }
 
   .backspace {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: calc(2 * ((100% - 20px) / 11) + 2px);
-    font-size: 20px;
+    padding: 0;
+  }
+
+  .backspace :global(.backspace-ikona) {
+    display: block;
+    flex: 0 0 auto;
   }
 
   .red-akcija {
@@ -381,8 +390,8 @@
   .enter {
     flex: 1 1 auto;
     min-width: 0;
-    background: var(--boja-cta-pozadina);
-    color: var(--boja-cta-tekst);
+    background: var(--boja-mint);
+    color: var(--boja-tekst);
   }
 
   .predaja {
@@ -404,14 +413,14 @@
   .enter-sadrzaj :global(.ikona-posalji--desktop) {
     width: 8rem;
     max-width: 100%;
-    height: 56px;
+    height: 39px;
   }
 
   .enter-streak {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: var(--boja-cta-tekst);
+    color: var(--boja-tekst);
     font-family: var(--font-naslov);
     font-size: 18px;
     line-height: 1;
@@ -435,9 +444,12 @@
     height: 70%;
   }
 
-  .tipka:active:not(:disabled),
-  .enter:active:not(:disabled) {
+  .tipka:active:not(:disabled) {
     background: var(--boja-zuta-krema);
+  }
+
+  .enter:active:not(:disabled) {
+    filter: brightness(1.12);
   }
 
   .predaja:active:not(:disabled) {
