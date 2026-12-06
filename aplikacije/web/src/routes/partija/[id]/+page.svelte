@@ -1347,7 +1347,11 @@
       if (slova) return `Na ‘${slova}’ nema dostupnog nastavka. ${ime} ispada.`;
       return `${rijec ? `Trenutna riječ: ${rijec}. ` : ''}Nema nastavka. ${ime} ispada.`;
     }
-    return `${statusEliminacije(eliminacija)}.`;
+    const ime = imeIgraca(eliminacija.igracId);
+    if (eliminacija.razlog === 'ne_znam') return `${ime} je ispao jer ne zna.`;
+    if (eliminacija.razlog === 'istek') return `${ime} je ispao jer je isteklo vrijeme.`;
+    if (eliminacija.razlog === 'prekid') return `${ime} je ispao jer je izgubio vezu.`;
+    return `${ime} je ispao. ${statusEliminacije(eliminacija)}.`;
   }
 
   const fazaDokaza = $derived(stanje.faza === 'dokaz_nastavka' && stanje.dokaz !== null);
@@ -3687,8 +3691,25 @@
 
 <div class="sr-samo" aria-live="polite" aria-atomic="true">{porukaNaPotezu}</div>
 
+{#snippet objasnjenjeIspada(eliminacija: Eliminacija)}
+  {#if potvrdenMobilni === true}
+    {@const recena = recenaRijecIspada(eliminacija)}
+    {#if recena}
+      {@const zavrsetak = zadnjaDva(recena.rijec)}
+      <p class="sustav-bira-tko">
+        {#if recena.sustav}Igra je dodijelila{:else}{recena.ime} je rekao{/if}
+        <strong class="sustav-bira-rijec">{recena.rijec.slice(0, recena.rijec.length - zavrsetak.length)}<span class="sustav-bira-rijec-kraj">{zavrsetak}</span></strong>.
+      </p>
+    {/if}
+  {/if}
+  <p class="sustav-bira-obrazlozenje">{sazetakEliminacije(eliminacija)}</p>
+{/snippet}
+
 {#snippet zavrsniSazetakBlok()}
   <div class="zavrsni-sazetak" data-testid="zavrsni-sazetak">
+    {#if potvrdenMobilni === true && stanje.zadnjaEliminacija}
+      {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
+    {/if}
     {#if jeIzazov}
       <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
     {:else if jeTrening && jeEliminiran}
@@ -3709,19 +3730,7 @@
     {#if stanje.ishodDokazaPoruka}
       <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
     {:else if stanje.zadnjaEliminacija}
-      {#if potvrdenMobilni === true}
-        {@const recena = recenaRijecIspada(stanje.zadnjaEliminacija)}
-        {#if recena}
-          {@const zavrsetak = zadnjaDva(recena.rijec)}
-          <p class="sustav-bira-tko">
-            {#if recena.sustav}Igra je dodijelila{:else}{recena.ime} je rekao{/if}
-            <strong class="sustav-bira-rijec">{recena.rijec.slice(0, recena.rijec.length - zavrsetak.length)}<span class="sustav-bira-rijec-kraj">{zavrsetak}</span></strong>.
-          </p>
-        {/if}
-      {/if}
-      <p class="sustav-bira-obrazlozenje">
-        {sazetakEliminacije(stanje.zadnjaEliminacija)}
-      </p>
+      {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
     {/if}
     {#if tekstNajavePrvog}
       <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
