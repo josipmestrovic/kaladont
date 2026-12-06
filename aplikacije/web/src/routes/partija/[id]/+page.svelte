@@ -5815,6 +5815,8 @@
     .mobilni-gameplay-host--aktivan {
       display: flex;
       flex-direction: column;
+      justify-content: flex-end;
+      height: var(--mg-usable-height, auto);
       min-height: 0;
       max-height: var(--mg-usable-height, none);
       overflow: hidden;
@@ -5828,6 +5830,11 @@
       overflow-y: auto;
       overscroll-behavior: contain;
       padding-inline: 16px;
+    }
+    :global(html:has(.mobilni-unos-host)),
+    :global(body:has(.mobilni-unos-host)) {
+      height: 100%;
+      overflow: hidden;
     }
     :global(.stranica:has(.mobilni-unos-host)) {
       padding-inline: 0;
@@ -5872,8 +5879,8 @@
       margin: 0;
     }
     .mobilni-unos-host {
-      position: static;
-      bottom: auto;
+      position: sticky;
+      bottom: 0;
       z-index: 2;
       flex: 0 0 auto;
       width: 100%;
@@ -6622,7 +6629,7 @@
   }
   .mobilni-unos-host {
     width: 100%;
-    margin-top: 0.5rem;
+    margin: 0;
   }
   @media (min-width: 1000px) {
     .igraci-red {
