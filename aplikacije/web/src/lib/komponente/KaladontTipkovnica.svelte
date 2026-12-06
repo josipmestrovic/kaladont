@@ -225,7 +225,7 @@
     type="button"
     class="posalji"
     data-testid="tipka-posalji"
-    aria-label="Pošalji"
+    aria-label="Pošalji riječ"
     disabled={!mozePoslati}
     onpointerdown={(event) => {
       if (!mozePoslati || event.button !== 0) return;

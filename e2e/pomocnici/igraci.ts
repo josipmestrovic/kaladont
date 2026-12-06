@@ -120,7 +120,7 @@ export async function mojIgracId(stranica: Page): Promise<string> {
   return id;
 }
 
-/** Lokalna sjedala: kompaktni MobilniStol (2–4) ili legacy .igraci-red (desktop / 5+). */
+/** Lokalna sjedala: MobilniStol na mobitelu (2–8) ili .igraci-red na desktopu. */
 export function lokatorSjedalaPrikaza(stranica: Page) {
   const stol = stranica.getByTestId('mobilni-stol');
   const kompaktna = stranica.getByTestId('mobilno-sjedalo');
