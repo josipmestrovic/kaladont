@@ -95,16 +95,26 @@
   });
 
   function zapamtiLokalniNastavak(vrijednost: string) {
-    cekaRoditelja = true;
+    if (vrijednost === lokalniNastavak && vrijednost === nastavak) return;
+    cekaRoditelja = vrijednost !== nastavak;
     lokalniNastavak = vrijednost;
   }
 
-  function zapamtiSelekcijuIzInputa(el: HTMLInputElement) {
+  let logickaSvjeza = false;
+
+  function trenutnaSelekcija(): { start: number; end: number } {
     const puna = prefiksUnosa.length + lokalniNastavak.length;
-    logickaSelekcija = {
-      start: el.selectionStart ?? puna,
-      end: el.selectionEnd ?? el.selectionStart ?? puna,
-    };
+    const el = inputEl;
+    if (
+      !logickaSvjeza &&
+      el &&
+      typeof document !== 'undefined' &&
+      document.activeElement === el &&
+      el.selectionStart != null
+    ) {
+      return { start: el.selectionStart, end: el.selectionEnd ?? el.selectionStart };
+    }
+    return logickaSelekcija ?? { start: puna, end: puna };
   }
 
   let imeKontekst = $state<ImeKontekst | null>(null);
@@ -397,11 +407,19 @@
     if (mozePredati) onPredaj();
   }
 
+  function zapamtiSelekcijuIzInputa(el: HTMLInputElement) {
+    const puna = prefiksUnosa.length + lokalniNastavak.length;
+    logickaSvjeza = false;
+    logickaSelekcija = {
+      start: el.selectionStart ?? puna,
+      end: el.selectionEnd ?? el.selectionStart ?? puna,
+    };
+  }
+
   function primijeniTipku(umetanje: string | null, turnTokenGesta: string) {
     const aktualni = turnToken?.trim() || null;
     if (!aktualni || aktualni !== turnTokenGesta.trim()) return;
-    const punaDuljina = prefiksUnosa.length + lokalniNastavak.length;
-    const selekcija = logickaSelekcija ?? { start: punaDuljina, end: punaDuljina };
+    const selekcija = trenutnaSelekcija();
     const rezultat = primijeniUredivanjeNastavka({
       prefiks: prefiksUnosa,
       nastavak: lokalniNastavak,
@@ -413,9 +431,11 @@
     });
     if (!rezultat) return;
     zapamtiLokalniNastavak(rezultat.nastavak);
+    logickaSvjeza = true;
     logickaSelekcija = { start: rezultat.selectionStart, end: rezultat.selectionEnd };
     onNastavak(rezultat.nastavak);
     queueMicrotask(() => {
+      logickaSvjeza = false;
       inputEl?.setSelectionRange(rezultat.selectionStart, rezultat.selectionEnd);
     });
   }
@@ -445,7 +465,7 @@
         autocomplete="off"
         autocapitalize="none"
         autocorrect="off"
-        spellcheck={false}
+        spellcheck={true}
         inputmode="none"
         enterkeyhint="send"
         maxlength={prefiksUnosa.length + maxlength}
@@ -460,6 +480,8 @@
         onpointerdown={naPointerDownInput}
         onpointerup={(event) => {
           naPointerUpInput(event);
+        }}
+        onclick={(event) => {
           if (event.currentTarget instanceof HTMLInputElement) {
             zapamtiSelekcijuIzInputa(event.currentTarget);
           }

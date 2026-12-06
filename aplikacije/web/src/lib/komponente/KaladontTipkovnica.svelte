@@ -101,9 +101,14 @@
       (stavka) => stavka.pointerId === event.pointerId && stavka.tipkaId === tipkaId,
     );
     if (!gesta) return;
-    pointerJeAktivirao = true;
     geste = geste.filter((stavka) => stavka.pointerId !== event.pointerId);
+    pointerJeAktivirao = true;
+    const tajmerZastavice = setTimeout(() => {
+      pointerJeAktivirao = false;
+    }, 50);
     if (!dopusteno || !smijePrimijenitiGestu(gesta.turnToken, turnToken) || !gesta.turnToken) {
+      clearTimeout(tajmerZastavice);
+      pointerJeAktivirao = false;
       ocistiTajmer(event.pointerId, gesta.generacija);
       pregled = makniPregledPointera(pregled, event.pointerId);
       return;

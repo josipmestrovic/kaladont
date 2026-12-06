@@ -69,13 +69,13 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       const host = stranica.locator('.mobilni-gameplay-host--aktivan');
       const mobilniUnos = stranica.getByTestId('mobilni-unos');
       const unos = mobilniUnos.getByRole('textbox', { name: 'Dovrši riječ na ČA' });
-      const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji' });
+      const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji', exact: true });
 
       await expect(host).toBeVisible();
       await expect(mobilniUnos).toBeVisible();
       await expect(unos).toBeVisible();
-      // Programski fokus pri lokalnom potezu; stabilni MobilniUnos (bez legacy zone).
-      await expect(unos).toBeFocused();
+      await expect(unos).toHaveAttribute('inputmode', 'none');
+      await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
       await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
       await expect(stranica.getByTestId('postavka-autofokus-poteza')).toHaveCount(0);
       await expect(unos).toHaveAttribute('autocapitalize', 'none');
@@ -343,11 +343,11 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
 
     const mobilniUnos = stranica.getByTestId('mobilni-unos');
     const unos = mobilniUnos.getByRole('textbox', { name: 'Dovrši riječ na DA' });
-    const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji' });
+    const posalji = mobilniUnos.getByRole('button', { name: 'Pošalji', exact: true });
     const greska = stranica.getByTestId('mobilna-greska-poteza');
 
     await expect(unos).toBeVisible();
-    await expect(unos).toBeFocused();
+    await expect(unos).not.toBeFocused();
     await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
     // TODO(C04): mobilni header/timer vizualne tvrdnje — čeka C04/C05 layout.
     await expect(stranica.locator('.mobilni-zaglavlje')).toHaveCount(0);
@@ -1477,10 +1477,10 @@ test('mobilni prekid mreže zaključava potez i reconnect vraća stanje partije'
     await expect(vlasnik).toHaveURL(/\/partija\/[0-9a-f-]+$/);
 
     const igrac = await cekajIgracaNaPotezu(igraci);
-    await expect(igrac.stranica.getByRole('button', { name: 'Pošalji' })).toBeVisible();
+    await expect(igrac.stranica.getByRole('button', { name: 'Pošalji', exact: true })).toBeVisible();
     await igrac.kontekst.setOffline(true);
     await expect(igrac.stranica.getByText('Veza je prekinuta.')).toBeVisible();
-    await expect(igrac.stranica.getByRole('button', { name: 'Pošalji' })).toBeDisabled();
+    await expect(igrac.stranica.getByRole('button', { name: 'Pošalji', exact: true })).toBeDisabled();
 
     await igrac.kontekst.setOffline(false);
     await expect(igrac.stranica.getByText('Veza je prekinuta.')).toBeHidden({ timeout: 15_000 });

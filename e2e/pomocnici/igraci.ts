@@ -93,7 +93,7 @@ export async function odigrajRijec(stranica: Page, cijelaRijec: string): Promise
     await unos.fill('');
     await expect(unos).toHaveValue('');
   }
-  await stranica.getByRole('button', { name: 'Pošalji' }).click();
+  await stranica.getByRole('button', { name: 'Pošalji', exact: true }).click();
   // Potez prihvaćen → forma nestaje (red prelazi).
   await expect(unos).toBeHidden({ timeout: 15_000 });
 }
