@@ -1422,7 +1422,6 @@
   const mobilniLayout = $derived(
     odaberiMobilniGameplayLayout({
       jeMobilni: potvrdenMobilni,
-      jePrivatna: stanje.jePrivatna,
       pocetniBrojSjedala: zakljucaniBrojSjedala?.broj ?? null,
     }),
   );

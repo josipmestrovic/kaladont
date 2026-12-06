@@ -3,7 +3,7 @@
  * Ne posjeduje store, kontroler ni socket — prima izvedene činjenice.
  */
 
-export type MobilniGameplayLayout = 'kompaktni' | 'fokus5plus' | 'none';
+export type MobilniGameplayLayout = 'kompaktni' | 'none';
 
 export interface ZakljucaniBrojSjedala {
   partijaId: string;
@@ -44,12 +44,10 @@ export function azurirajZakljucaniBrojSjedala(ulaz: {
 /**
  * Odabir mobilnog layouta.
  * SSR / nepoznat breakpoint / nepoznat broj → 'none' (bez mobilnih interakcija).
- * Svaki potvrđeni mobilni prikaz s poznatim brojem sjedala je kompaktni stol,
- * uključujući privatne 5–8. `fokus5plus` se više ne bira (#229).
+ * Svaki potvrđeni mobilni prikaz s poznatim brojem sjedala je kompaktni stol.
  */
 export function odaberiMobilniGameplayLayout(ulaz: {
   jeMobilni: boolean | null | undefined;
-  jePrivatna: boolean;
   pocetniBrojSjedala: number | null | undefined;
 }): MobilniGameplayLayout {
   if (ulaz.jeMobilni !== true) return 'none';

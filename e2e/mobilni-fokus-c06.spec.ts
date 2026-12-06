@@ -3,8 +3,10 @@ import {
   cekajIstuPartiju,
   dodajIgrace,
   pokreniPrivatnuPartiju,
+  procitajPrefiksIPocetnu,
   zatvoriIgrace,
 } from './pomocnici/igraci.js';
+import { pronadjiIgrivuRijec } from './pomocnici/rjecnik.js';
 
 async function injektiraj(
   stranica: Page,
@@ -168,6 +170,92 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
       (el) => getComputedStyle(el).animationName,
     );
     expect(desktopAnimacija).toBe('none');
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
+
+function tipkaSlova(stranica: Page, slovo: string) {
+  return stranica.locator(`[data-testid="tipka-slovo"][data-slovo="${slovo}"]`);
+}
+
+async function tapniSlovo(stranica: Page, slovo: string) {
+  await tipkaSlova(stranica, slovo).click();
+}
+
+test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const igraci = await dodajIgrace(browser, 2);
+  const stranica = igraci[0]!.stranica;
+
+  try {
+    await stranica.setViewportSize({ width: 390, height: 844 });
+    await pokreniPrivatnuPartiju(igraci, 'klasicni');
+    const { prefiks, pocetnaRijec } = await procitajPrefiksIPocetnu(stranica);
+    const rijec = await pronadjiIgrivuRijec(prefiks, pocetnaRijec);
+    const nastavak = rijec.slice(prefiks.length);
+    expect(nastavak.length).toBeGreaterThan(0);
+
+    const unos = stranica.getByTestId('mobilni-unos').getByRole('textbox');
+    await tapniSlovo(stranica, nastavak[0]!);
+    await tapniSlovo(stranica, 'e');
+    await stranica.getByTestId('tipka-backspace').click();
+    await expect(unos).toHaveValue(`${prefiks}${nastavak[0]}`);
+    for (const slovo of [...nastavak].slice(1)) {
+      await tapniSlovo(stranica, slovo);
+    }
+    await expect(unos).toHaveValue(rijec);
+    await stranica.getByTestId('tipka-posalji').click();
+    await expect(stranica.getByTestId('mobilni-unos').getByText('Čekaš svoj red')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // CI gasi serverski timer. Klijent i dalje mora očistiti draft kad snimka s timerom
+    // zamijeni potez, a pointer koji je počeo na starom tokenu ne smije upisati u novi.
+    await injektiraj(stranica, {
+      broj: 2,
+      naPotezuId: 'ja',
+      turnToken: 'tok-timer-1',
+      trajanjePotezaSek: 30,
+    });
+    const unosHost = stranica.getByTestId('mobilni-unos');
+    await expect(unosHost.getByRole('button', { name: 'Ne znam' })).toHaveCount(0);
+    await tapniSlovo(stranica, 'k');
+    await expect(unos).toHaveValue(/k$/i);
+
+    const tipkaM = tipkaSlova(stranica, 'm');
+    await tipkaM.evaluate((el) => {
+      el.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 7,
+          pointerType: 'touch',
+        }),
+      );
+    });
+    await injektiraj(stranica, {
+      broj: 2,
+      naPotezuId: 'ja',
+      turnToken: 'tok-timer-2',
+      trajanjePotezaSek: 30,
+      istekPotezaIso: new Date(Date.now() - 1_000).toISOString(),
+    });
+    await expect(unos).toHaveValue('an');
+    await tipkaM.evaluate((el) => {
+      el.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 7,
+          pointerType: 'touch',
+        }),
+      );
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    await expect(unos).toHaveValue('an');
   } finally {
     await zatvoriIgrace(igraci);
   }
