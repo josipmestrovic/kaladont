@@ -21,17 +21,23 @@
     mozePoslati,
     turnToken,
     niski = false,
+    xVidljiv,
+    mozePredati,
     onZnak,
     onBackspace,
     onPosalji,
+    onPredaj,
   }: {
     mozeUrediti: boolean;
     mozePoslati: boolean;
     turnToken: string | null;
     niski?: boolean;
+    xVidljiv: boolean;
+    mozePredati: boolean;
     onZnak: (znak: string, turnTokenGesta: string) => void;
     onBackspace: (turnTokenGesta: string) => void;
     onPosalji: () => void;
+    onPredaj: () => void;
   } = $props();
 
   const profil = $derived(profilTipkovnice(niski));
@@ -68,6 +74,15 @@
 
   function znakPregleda(tipkaId: string): string | null {
     return pregled.zapisi.find((zapis) => zapis.tipkaId === tipkaId)?.znak ?? null;
+  }
+
+  function onPointerDownAkcija(event: PointerEvent, tipkaId: string, dopusteno: boolean) {
+    if (event.button !== 0 || !dopusteno) return;
+    event.preventDefault();
+    geste = [
+      ...geste.filter((gesta) => gesta.pointerId !== event.pointerId),
+      { pointerId: event.pointerId, tipkaId, turnToken, generacija: -1 },
+    ];
   }
 
   function onPointerDown(event: PointerEvent, tipkaId: string, znak: string, dopusteno: boolean) {
@@ -221,30 +236,46 @@
       </div>
     {/each}
   </div>
-  <button
-    type="button"
-    class="posalji"
-    data-testid="tipka-posalji"
-    aria-label="Pošalji riječ"
-    disabled={!mozePoslati}
-    onpointerdown={(event) => {
-      if (!mozePoslati || event.button !== 0) return;
-      event.preventDefault();
-      geste = [
-        ...geste.filter((gesta) => gesta.pointerId !== event.pointerId),
-        { pointerId: event.pointerId, tipkaId: 'posalji', turnToken, generacija: -1 },
-      ];
-    }}
-    onpointerup={(event) =>
-      onPointerUp(event, 'posalji', mozePoslati, () => onPosalji())}
-    onpointercancel={(event) => otkaziPointer(event.pointerId)}
-    onpointerleave={(event) => onPointerOut(event)}
-    onclick={() => onClickBezPointera('posalji', () => {
-      if (mozePoslati) onPosalji();
-    })}
-  >
-    Pošalji
-  </button>
+  <div class="red-akcija" data-testid="red-akcija">
+    {#if xVidljiv}
+      <button
+        type="button"
+        class="predaja"
+        data-testid="tipka-predaja"
+        aria-label="Ne znam"
+        disabled={!mozePredati}
+        onpointerdown={(event) => onPointerDownAkcija(event, 'predaja', mozePredati)}
+        onpointerup={(event) => onPointerUp(event, 'predaja', mozePredati, () => onPredaj())}
+        onpointercancel={(event) => otkaziPointer(event.pointerId)}
+        onpointerleave={(event) => onPointerOut(event)}
+        onclick={() =>
+          onClickBezPointera('predaja', () => {
+            if (!mozePredati || !turnToken) return;
+            onPredaj();
+          })}
+      >
+        <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
+      </button>
+    {/if}
+    <button
+      type="button"
+      class="enter"
+      data-testid="tipka-enter"
+      aria-label="Pošalji"
+      disabled={!mozePoslati}
+      onpointerdown={(event) => onPointerDownAkcija(event, 'enter', mozePoslati)}
+      onpointerup={(event) => onPointerUp(event, 'enter', mozePoslati, () => onPosalji())}
+      onpointercancel={(event) => otkaziPointer(event.pointerId)}
+      onpointerleave={(event) => onPointerOut(event)}
+      onclick={() =>
+        onClickBezPointera('enter', () => {
+          if (!mozePoslati || !turnToken) return;
+          onPosalji();
+        })}
+    >
+      <img src="/ikone/enter-mobile.webp" alt="" draggable="false" />
+    </button>
+  </div>
 </div>
 
 <style>
@@ -276,7 +307,8 @@
   }
 
   .tipka,
-  .posalji {
+  .enter,
+  .predaja {
     position: relative;
     box-sizing: border-box;
     margin: 0;
@@ -302,22 +334,57 @@
     font-size: 20px;
   }
 
-  .posalji {
-    width: 100%;
+  .red-akcija {
+    display: flex;
+    align-items: stretch;
+    gap: var(--razmak-12);
     height: var(--kk-akcija);
     margin-top: 6px;
+  }
+
+  .enter,
+  .predaja {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 0;
+  }
+
+  .enter {
+    flex: 1 1 auto;
+    min-width: 0;
     background: var(--boja-cta-pozadina);
     color: var(--boja-cta-tekst);
-    font-size: 18px;
+  }
+
+  .predaja {
+    flex: 0 0 var(--kk-akcija);
+    width: var(--kk-akcija);
+    background: var(--boja-poraz-pozadina);
+  }
+
+  .enter img,
+  .predaja img {
+    width: auto;
+    height: 70%;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
   }
 
   .tipka:active:not(:disabled),
-  .posalji:active:not(:disabled) {
+  .enter:active:not(:disabled) {
     background: var(--boja-zuta-krema);
   }
 
+  .predaja:active:not(:disabled) {
+    filter: brightness(1.12);
+  }
+
   .tipka:disabled,
-  .posalji:disabled {
+  .enter:disabled,
+  .predaja:disabled {
     opacity: 0.45;
     cursor: default;
   }

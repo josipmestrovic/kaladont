@@ -11,6 +11,7 @@ import {
   rubTipke,
   sirinaBackspace,
   sirinaSlovneTipke,
+  sirineDonjegReda,
   smijePrimijenitiGestu,
   sveSlovneTipke,
   zapamtiAktivacijuPointera,
@@ -44,16 +45,25 @@ describe('visinski budžet', () => {
     const standard = profilTipkovnice(false);
     const niski = profilTipkovnice(true);
     expect(standard.visinaTipkovnice).toBe(190);
-    expect(standard.visinaSklopa).toBe(240);
+    expect(standard.visinaSklopa).toBe(252);
     expect(standard.visinaTipkovnice).toBeLessThanOrEqual(standard.stropTipkovnice);
     expect(standard.visinaSklopa).toBeLessThanOrEqual(standard.stropSklopa);
-    expect(standard.visinaSklopa + 34).toBe(274);
+    expect(standard.visinaSklopa + 34).toBe(286);
     expect(niski.visinaTipke).toBe(36);
     expect(niski.visinaAkcije).toBe(40);
     expect(niski.visinaTipkovnice).toBe(166);
-    expect(niski.visinaSklopa).toBe(210);
+    expect(niski.visinaSklopa).toBe(222);
     expect(niski.visinaTipkovnice).toBeLessThanOrEqual(niski.stropTipkovnice);
     expect(niski.visinaSklopa).toBeLessThanOrEqual(niski.stropSklopa);
+  });
+
+  it('donji red: X je kvadrat, Enter puni ostatak, a bez X-a Enter je cijeli red', () => {
+    const saX = sirineDonjegReda(360, true, 44);
+    expect(saX.x).toBe(44);
+    expect(saX.razmak).toBeGreaterThanOrEqual(12);
+    expect(saX.enter).toBe(360 - 44 - 12);
+    expect(saX.enter).toBeGreaterThan(saX.x);
+    expect(sirineDonjegReda(360, false, 44)).toEqual({ x: 0, razmak: 0, enter: 360 });
   });
 
   it('niski profil je ispod 400 px visine hosta', () => {

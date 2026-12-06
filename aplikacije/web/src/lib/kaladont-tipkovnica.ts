@@ -42,7 +42,14 @@ export type ProfilTipkovnice = {
   stropSklopa: number;
 };
 
-/** Visine prije safe area. Safe area se dodaje jednom ispod Pošalji i nije u ovim brojevima. */
+/** Razmak između X i Entera u donjem redu. Ujedno padding iznad inputa. */
+export const RAZMAK_DONJEG_REDA_PX = 12;
+
+/**
+ * Visine prije safe area. Safe area se dodaje jednom ispod donjeg reda i nije u ovim brojevima.
+ * Sklop uključuje padding iznad inputa (`RAZMAK_DONJEG_REDA_PX`).
+ * Donji red (X + Enter) ima istu visinu kao nekadašnji Pošalji.
+ */
 export function profilTipkovnice(niski: boolean): ProfilTipkovnice {
   if (niski) {
     return {
@@ -51,9 +58,9 @@ export function profilTipkovnice(niski: boolean): ProfilTipkovnice {
       visinaAkcije: 40,
       velicinaOznake: 22,
       visinaTipkovnice: 166,
-      visinaSklopa: 210,
+      visinaSklopa: 222,
       stropTipkovnice: 175,
-      stropSklopa: 220,
+      stropSklopa: 240,
     };
   }
   return {
@@ -62,10 +69,23 @@ export function profilTipkovnice(niski: boolean): ProfilTipkovnice {
     visinaAkcije: 44,
     velicinaOznake: 22,
     visinaTipkovnice: 190,
-    visinaSklopa: 240,
+    visinaSklopa: 252,
     stropTipkovnice: 200,
-    stropSklopa: 250,
+    stropSklopa: 270,
   };
+}
+
+/** Širine donjeg reda. Bez X-a Enter zauzima cijeli red; X je kvadrat visine akcije. */
+export function sirineDonjegReda(
+  sirinaReda: number,
+  xVidljiv: boolean,
+  visinaAkcije: number,
+): { x: number; razmak: number; enter: number } {
+  const sirina = Math.max(0, sirinaReda);
+  if (!xVidljiv) return { x: 0, razmak: 0, enter: sirina };
+  const x = Math.min(sirina, Math.max(0, visinaAkcije));
+  const razmak = sirina > x ? Math.min(RAZMAK_DONJEG_REDA_PX, sirina - x) : 0;
+  return { x, razmak, enter: Math.max(0, sirina - x - razmak) };
 }
 
 export function jeNiskiProfil(usableHeight: number | null | undefined): boolean {

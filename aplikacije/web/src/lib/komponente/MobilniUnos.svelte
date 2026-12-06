@@ -20,7 +20,6 @@
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
   import CekanjeReda from './CekanjeReda.svelte';
-  import IkonaPosalji from './IkonaPosalji.svelte';
   import KaladontTipkovnica from './KaladontTipkovnica.svelte';
   import { profilTipkovnice } from '$lib/kaladont-tipkovnica.js';
   import type { StatusMobilnogUnosa } from '$lib/mobilni-gameplay.js';
@@ -78,6 +77,8 @@
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
   const profil = $derived(profilTipkovnice(niski));
+  const brojVatri = $derived(nizBezGreske >= 20 ? 3 : nizBezGreske >= 10 ? 2 : 1);
+  const vatreUgasene = $derived(nizBezGreske <= 0);
   let lokalniNastavak = $state('');
   let logickaSelekcija = $state<{ start: number; end: number } | null>(null);
   let cekaRoditelja = false;
@@ -132,10 +133,6 @@
         zamjenjujeCijeluVrijednost: boolean;
       }
     | null = null;
-
-  function zadrziFokus(event: PointerEvent) {
-    event.preventDefault();
-  }
 
   function skiniImeZastitePouzdaniGestom() {
     const odluka = odlukaPouzdanogGestaZaImeReset({
@@ -499,37 +496,11 @@
         oncompositionstart={naCompositionStart}
         oncompositionend={naCompositionEnd}
       />
-    </div>
-    <div class="mobilni-unos-akcije">
-      {#if xVidljiv}
-        <button
-          type="button"
-          class="mobilni-unos-x"
-          aria-label="Ne znam"
-          disabled={!mozePredati}
-          onpointerdown={zadrziFokus}
-          onclick={naPredaj}
-        >
-          <img
-            class="mobilni-unos-ikona"
-            src="/ikone/predaja-x.webp"
-            alt=""
-            width="44"
-            height="44"
-            draggable="false"
-          />
-        </button>
-      {/if}
-      <button
-        type="button"
-        class="mobilni-unos-enter"
-        aria-label="Pošalji"
-        disabled={!mozePoslati}
-        onpointerdown={zadrziFokus}
-        onclick={naKlikEnter}
-      >
-        <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
-      </button>
+      <span class="mobilni-unos-vatre" class:ugasen={vatreUgasene} aria-hidden="true">
+        {#each Array(brojVatri) as _, indeks (indeks)}
+          <img src="/ikone/19-vatra.webp" alt="" draggable="false" />
+        {/each}
+      </span>
     </div>
   </div>
   <KaladontTipkovnica
@@ -537,22 +508,24 @@
     {mozePoslati}
     {turnToken}
     {niski}
+    {xVidljiv}
+    {mozePredati}
     onZnak={(znak, token) => primijeniTipku(znak, token)}
     onBackspace={(token) => primijeniTipku(null, token)}
     onPosalji={naKlikEnter}
+    onPredaj={naPredaj}
   />
 </form>
 
 <style>
   .mobilni-unos {
     width: 100%;
+    padding-top: var(--razmak-12);
   }
 
   .mobilni-unos-red {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
     width: 100%;
     min-height: var(--kk-akcija, 44px);
   }
@@ -570,7 +543,7 @@
     min-height: var(--kk-akcija, 44px);
     height: var(--kk-akcija, 44px);
     margin: 0;
-    padding: 0.55rem 0.7rem;
+    padding: 0.55rem 62px 0.55rem 0.7rem;
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     border-radius: 0.55rem;
     background: color-mix(in srgb, Canvas 92%, transparent);
@@ -586,7 +559,7 @@
     z-index: 1;
     display: flex;
     align-items: center;
-    padding: 0.55rem 0.7rem;
+    padding: 0.55rem 62px 0.55rem 0.7rem;
     color: var(--boja-tekst-sekundarni);
     font: inherit;
     font-weight: 600;
@@ -594,48 +567,32 @@
     pointer-events: none;
   }
 
-  .mobilni-unos-x,
-  .mobilni-unos-enter {
-    flex: 0 0 auto;
-    box-sizing: border-box;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--kk-akcija, 44px);
-    height: var(--kk-akcija, 44px);
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0.55rem;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-
-  .mobilni-unos-akcije {
+  .mobilni-unos-vatre {
+    position: absolute;
+    top: 0;
+    right: 8px;
+    bottom: 0;
+    z-index: 2;
     display: flex;
-    flex: 0 0 auto;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.125rem;
-  }
-
-  .mobilni-unos-ikona {
-    display: block;
-    width: 2.75rem;
-    height: 2.75rem;
-    object-fit: contain;
+    gap: 0;
+    width: 54px;
     pointer-events: none;
-    user-select: none;
   }
 
-  .mobilni-unos-x:disabled,
-  .mobilni-unos-enter:disabled {
+  .mobilni-unos-vatre img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+  }
+
+  .mobilni-unos-vatre.ugasen {
+    filter: grayscale(1);
     opacity: 0.45;
-    cursor: default;
   }
 
   .mobilni-unos.sivo input,
+  .mobilni-unos.sivo .mobilni-unos-vatre,
   .mobilni-unos.sivo :global(.kaladont-tipkovnica) {
     filter: saturate(0.55);
   }
