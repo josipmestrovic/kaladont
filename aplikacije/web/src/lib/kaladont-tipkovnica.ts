@@ -22,6 +22,26 @@ export function rasporedJeHrvatski(): boolean {
   return RED_2.length === 11 && RED_1.length === 9 && RED_3.length === 7;
 }
 
+/**
+ * Ponovno pokreće CSS animaciju na elementu kad broj poraste.
+ * Namjerno ne čita prefers-reduced-motion: potres odbijene riječi ostaje.
+ */
+export function ponoviPotres(node: HTMLElement, broj: number) {
+  let zadnji = broj;
+  const pokreni = () => {
+    node.style.animation = 'none';
+    void node.offsetWidth;
+    node.style.animation = '';
+  };
+  if (broj > 0) pokreni();
+  return {
+    update(novi: number) {
+      if (novi > 0 && novi !== zadnji) pokreni();
+      zadnji = novi;
+    },
+  };
+}
+
 /** W je širina nakon bočnih safe-area rubova. 24 = padding 12+12, 20 = deset razmaka po 2 px. */
 export function sirinaSlovneTipke(sirinaNakonSafeArea: number): number {
   return (sirinaNakonSafeArea - 24 - 20) / 11;

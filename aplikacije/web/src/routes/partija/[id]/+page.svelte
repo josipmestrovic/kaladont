@@ -4860,6 +4860,7 @@
         mozePredati={mobilniMozePredati}
         {slanjeUTijeku}
         ariaInvalid={unosImaGresku}
+        potres={unosImaGresku ? brojGreskeUnosa : 0}
         ariaDescribedBy={mobilnaGreska ? 'mobilna-greska-poteza-tekst' : undefined}
         partijaId={stanje.partijaId}
         turnToken={stanje.turnToken}

@@ -7,6 +7,7 @@
     istekaoPregled,
     makniPregledPointera,
     pokaziPregled,
+    ponoviPotres,
     profilTipkovnice,
     praznoStanjePregleda,
     rubTipke,
@@ -26,6 +27,7 @@
     xVidljiv,
     mozePredati,
     nizBezGreske,
+    potres = 0,
     onZnak,
     onBackspace,
     onPosalji,
@@ -38,6 +40,8 @@
     xVidljiv: boolean;
     mozePredati: boolean;
     nizBezGreske: number;
+    /** Broj odbijanja dok je unos u grešci. 0 = nema potresa. */ 
+    potres?: number;
     onZnak: (znak: string, turnTokenGesta: string) => void;
     onBackspace: (turnTokenGesta: string) => void;
     onPosalji: () => void;
@@ -279,7 +283,7 @@
           onPosalji();
         })}
     >
-      <span class="enter-sadrzaj">
+      <span class="enter-sadrzaj" class:potres={potres > 0} use:ponoviPotres={potres}>
         <IkonaPosalji varijanta="desktop" {nizBezGreske} />
       </span>
     </button>
@@ -388,6 +392,26 @@
     min-width: 0;
     max-width: 100%;
     pointer-events: none;
+  }
+
+  .enter-sadrzaj.potres {
+    animation: potres-entera 320ms ease-in-out;
+  }
+
+  @keyframes potres-entera {
+    0%,
+    100% { transform: translateX(0); }
+    20% { transform: translateX(-3px); }
+    40% { transform: translateX(3px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+
+  /* Potres odbijene riječi ostaje i kad je reduced motion uključen. */
+  @media (prefers-reduced-motion: reduce) {
+    .enter-sadrzaj.potres {
+      animation: potres-entera 320ms ease-in-out;
+    }
   }
 
   .enter-sadrzaj :global(.ikona-posalji--desktop) {

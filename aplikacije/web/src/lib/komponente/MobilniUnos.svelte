@@ -21,7 +21,7 @@
   } from '$lib/mobilni-unos-vrijednost.js';
   import CekanjeReda from './CekanjeReda.svelte';
   import KaladontTipkovnica from './KaladontTipkovnica.svelte';
-  import { profilTipkovnice } from '$lib/kaladont-tipkovnica.js';
+  import { ponoviPotres, profilTipkovnice } from '$lib/kaladont-tipkovnica.js';
   import type { StatusMobilnogUnosa } from '$lib/mobilni-gameplay.js';
 
   /** Stalni mobilni unos riječi (#222 C02/C03). */
@@ -41,6 +41,7 @@
     slanjeUTijeku,
     nizBezGreske,
     ariaInvalid,
+    potres = 0,
     ariaDescribedBy,
     partijaId,
     turnToken,
@@ -65,6 +66,8 @@
     slanjeUTijeku: boolean;
     nizBezGreske: number;
     ariaInvalid: boolean;
+    /** Broj odbijanja dok unos pokazuje grešku. 0 gasi crvenilo i potres. */
+    potres?: number;
     ariaDescribedBy?: string | undefined;
     partijaId: string | null;
     turnToken: string | null;
@@ -467,6 +470,7 @@
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid}
+        use:ponoviPotres={potres}
         aria-busy={slanjeUTijeku}
         disabled={!mozeUrediti}
         onfocus={onFokus}
@@ -504,6 +508,7 @@
     {xVidljiv}
     {mozePredati}
     {nizBezGreske}
+    {potres}
     onZnak={(znak, token) => primijeniTipku(znak, token)}
     onBackspace={(token) => primijeniTipku(null, token)}
     onPosalji={naKlikEnter}
@@ -548,6 +553,28 @@
     line-height: 1.4;
     letter-spacing: var(--razmak-slova-rijeci);
     text-transform: uppercase;
+  }
+
+  input[aria-invalid='true'] {
+    border-color: var(--boja-crvena);
+    background: color-mix(in srgb, var(--boja-crvena) 18%, #100e0c);
+    animation: potres-unosa 320ms ease-in-out;
+  }
+
+  @keyframes potres-unosa {
+    0%,
+    100% { transform: translateX(0); }
+    20% { transform: translateX(-3px); }
+    40% { transform: translateX(3px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+
+  /* Potres odbijene riječi ostaje i kad je reduced motion uključen. */
+  @media (prefers-reduced-motion: reduce) {
+    input[aria-invalid='true'] {
+      animation: potres-unosa 320ms ease-in-out;
+    }
   }
 
   .mobilni-unos-cekanje {
