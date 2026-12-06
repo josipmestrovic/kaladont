@@ -45,7 +45,6 @@
   } = $props();
 
   const profil = $derived(profilTipkovnice(niski));
-  const brojVatri = $derived(nizBezGreske >= 20 ? 3 : nizBezGreske >= 10 ? 2 : 1);
 
   let pregled = $state<StanjePregleda>(praznoStanjePregleda());
   type Gesta = {
@@ -282,16 +281,6 @@
     >
       <span class="enter-sadrzaj">
         <IkonaPosalji varijanta="desktop" {nizBezGreske} />
-        {#if nizBezGreske > 0}
-          <span class="enter-streak" aria-hidden="true">
-            <span class="enter-vatre">
-              {#each Array(brojVatri) as _, indeks (indeks)}
-                <img src="/ikone/19-vatra.webp" alt="" draggable="false" />
-              {/each}
-            </span>
-            <strong>{nizBezGreske}</strong>
-          </span>
-        {/if}
       </span>
     </button>
   </div>
@@ -407,32 +396,12 @@
     height: 39px;
   }
 
-  .enter-streak {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--boja-tekst);
-    font-family: var(--font-naslov);
-    font-size: 18px;
-    line-height: 1;
-  }
-
-  .enter-vatre {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .enter-vatre img,
   .predaja img {
     width: auto;
-    height: 22px;
+    height: 70%;
     object-fit: contain;
     pointer-events: none;
     user-select: none;
-  }
-
-  .predaja img {
-    height: 70%;
   }
 
   .tipka:active:not(:disabled) {
