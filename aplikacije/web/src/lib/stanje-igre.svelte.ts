@@ -21,6 +21,8 @@ import type {
   TreningNeaktivnost,
 } from 'zajednicko';
 import { odrediEfektPrihvacenogPoteza } from 'zajednicko';
+import { prikazImenaIgraca } from './prikaz-imena.js';
+import { kljucZvukaReda, odlukaZvukaReda } from './odluka-zvuka-reda.js';
 import { pustiAudio, zaustaviSveZvukove, type AudioDogadaj } from './audio-manager.js';
 import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
@@ -191,6 +193,8 @@ let pokrenuto = false;
 let napustioPartiju = false;
 /** Dedupe: runda-otvorena (runda 1) može stići više puta; pocetak-partije samo jednom po partiji. */
 let odsviranPocetakZaPartijuId: string | null = null;
+/** Jedan tvoj-red / promjena-reda po paru partija + turnToken. */
+let zadnjiKljucZvukaReda: string | null = null;
 /** HINT PR14 reconnect: ne sviraj elim SFX ponovo za isti izazovId. */
 let zadnjiDokazIzazovId: string | null = null;
 let brojOdbijenihNaPotezu = 0;
@@ -577,10 +581,12 @@ function primijeniDokazZatrazen(p: DokazZatrazen): void {
   stanje.serverVrijemeIso = p.serverVrijemeIso;
   stanje.trazenaSlova = p.trazenaSlova;
   if (p.trajanjePotezaSek !== undefined) stanje.trajanjePotezaSek = p.trajanjePotezaSek;
-  if (p.naPotezuId === stanje.mojIgracId) {
-    brojOdbijenihNaPotezu = 0;
-    pustiAudio('tvoj-red');
-  }
+  pustiZvukReda({
+    partijaId: stanje.partijaId,
+    turnToken: p.turnToken,
+    naPotezuId: p.naPotezuId,
+    samoTvojRed: true,
+  });
 }
 
 function zapisiIshodDokaza(poruka: string): void {
@@ -592,9 +598,36 @@ function zapisiIshodDokaza(poruka: string): void {
   }, MIN_PRIKAZ_ISHODA_MS);
 }
 
+function pustiZvukReda(ulaz: {
+  partijaId: string | null;
+  turnToken: string | null;
+  naPotezuId: string | null;
+  prijelazBezPoteza?: boolean;
+  samoTvojRed?: boolean;
+}): void {
+  const kljuc = ulaz.partijaId && ulaz.turnToken
+    ? kljucZvukaReda(ulaz.partijaId, ulaz.turnToken)
+    : null;
+  const odluka = odlukaZvukaReda({
+    partijaId: ulaz.partijaId,
+    turnToken: ulaz.turnToken,
+    mojIgracId: stanje.mojIgracId,
+    naPotezuId: ulaz.naPotezuId,
+    prijelazBezPoteza: ulaz.prijelazBezPoteza === true,
+    vecOdsvirano: kljuc !== null && kljuc === zadnjiKljucZvukaReda,
+    samoTvojRed: ulaz.samoTvojRed === true,
+  });
+  if (!odluka || !kljuc) return;
+  zadnjiKljucZvukaReda = kljuc;
+  if (odluka === 'tvoj-red') brojOdbijenihNaPotezu = 0;
+  pustiAudio(odluka);
+}
+
 function nadimakIgraca(igracId: string | null | undefined): string {
   if (!igracId) return 'Igrač';
-  return stanje.sjedala.find((s) => s.igracId === igracId)?.nadimak ?? 'Igrač';
+  const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
+  if (!sjedalo) return 'Igrač';
+  return prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak);
 }
 
 /** Playwright: isti primijenitelj koji drži store stranice (ne drugi chunk). */
@@ -675,6 +708,7 @@ export function pokreniSlusateljeIgre(): void {
     if (odluka === 'nova_partija') {
       const stariId = stanje.partijaId ?? undefined;
       odsviranPocetakZaPartijuId = null;
+      zadnjiKljucZvukaReda = null;
       zadnjiDokazIzazovId = null;
       brojOdbijenihNaPotezu = 0;
       resetirajSatPartije();
@@ -845,9 +879,6 @@ export function pokreniSlusateljeIgre(): void {
       trajanjePotezaSek: p.trajanjePotezaSek ?? stanje.trajanjePotezaSek ?? 0,
       istekPotezaIso: rok,
     });
-    // Red na mene = id match; prijelazBezPoteza samo sprečava lažni tvoj-red na ubojitoj riječi.
-    const redDolaziNaMene = p.sljedeciId === stanje.mojIgracId;
-    const mojSljedeciRed = redDolaziNaMene && !prijelazBezPoteza;
     stanje.zadnjaEliminacija = null;
     stanje.turnToken = p.turnToken ?? stanje.turnToken;
     // Prazan istek = ubojita riječ / prijelaz runde: nemoj ostaviti lažni aktivan potez.
@@ -890,18 +921,17 @@ export function pokreniSlusateljeIgre(): void {
 
     // State se mora primijeniti prije zvuka: nepostojeći ili blokirani audio
     // asset ne smije zaustaviti prijelaz reda ili ažuriranje streaka.
-    // Autor: potvrda. Sljedeći: tvoj-red. Ostali: promjena-reda.
-    // redDolaziNaMene + prijelazBezPoteza (ubojita) → tišina (slijedi eliminacija).
-    // Vrijedi i u 1. rundi — jedini izuzetak je samo otvaranje partije (vidi runda-otvorena).
+    // Autor: potvrda. Sljedeći vlastiti potez: tvoj-red, jednom po tokenu.
+    // Tuđi potez: promjena-reda. Prijelaz bez poteza ostaje tih.
     if (!dozvvoliEfekt) return;
-    if (mojPotez) {
-      if (!kaladontAplauz) pustiAudio('potez-prihvacen');
-    } else if (mojSljedeciRed) {
-      brojOdbijenihNaPotezu = 0;
-      pustiAudio('tvoj-red');
-    } else if (!redDolaziNaMene) {
-      pustiAudio('promjena-reda');
-    }
+    if (mojPotez && !kaladontAplauz) pustiAudio('potez-prihvacen');
+    pustiZvukReda({
+      partijaId: p.partijaId ?? stanje.partijaId,
+      turnToken: p.turnToken ?? null,
+      naPotezuId: prijelazBezPoteza ? null : (p.sljedeciId ?? null),
+      prijelazBezPoteza,
+      samoTvojRed: mojPotez,
+    });
   });
 
   socket.on('potez:odbijen', (p) => {
@@ -1111,21 +1141,6 @@ export function pokreniSlusateljeIgre(): void {
     stanje.zadnjaNagrada = null;
     stanje.dokaz = null;
     stanje.faza = 'obican_potez';
-    // Jedini izvor pocetak-partije (red/zagrijavanje/soba) — ne ovisi o countdown goto raceu.
-    // Na rundi 1 ne sviraj tvoj-red/promjena-reda da se ne preklopi s početkom.
-    if (p.runda === 1) {
-      const partijaId = stanje.partijaId;
-      if (partijaId && odsviranPocetakZaPartijuId !== partijaId) {
-        odsviranPocetakZaPartijuId = partijaId;
-        pustiAudio('pocetak-partije');
-      }
-      if (p.naPotezuId === stanje.mojIgracId) brojOdbijenihNaPotezu = 0;
-    } else if (p.naPotezuId === stanje.mojIgracId) {
-      brojOdbijenihNaPotezu = 0;
-      pustiAudio('tvoj-red');
-    } else if (p.naPotezuId) {
-      pustiAudio('promjena-reda');
-    }
     stanje.sustavBiraRijec = false;
     stanje.pocetakPartijeIso = null;
     stanje.istekIzboraIso = null;
@@ -1140,6 +1155,21 @@ export function pokreniSlusateljeIgre(): void {
     stanje.zadnjaRijec = p.rijec;
     stanje.zadnjaRijecIgracId = null;
     stanje.zadnjaRijecVrsta = 'sustav_rijec';
+    // Zvuk tek nakon stanja: pad audio asseta ne smije preskočiti predaju poteza.
+    if (p.runda === 1) {
+      const partijaId = stanje.partijaId;
+      if (partijaId && odsviranPocetakZaPartijuId !== partijaId) {
+        odsviranPocetakZaPartijuId = partijaId;
+        pustiAudio('pocetak-partije');
+      }
+    }
+    if (p.naPotezuId === stanje.mojIgracId) brojOdbijenihNaPotezu = 0;
+    pustiZvukReda({
+      partijaId: p.partijaId ?? stanje.partijaId,
+      turnToken: p.turnToken ?? null,
+      naPotezuId: p.naPotezuId,
+      samoTvojRed: p.runda === 1,
+    });
   });
 
   socket.on('partija:kraj', (p) => {
@@ -1333,6 +1363,7 @@ function spremiPendingReakciju(partijaId: string, igracId: string, poruka: BrzaP
 export function napustiLokalnuPartiju(): void {
   napustioPartiju = true;
   odsviranPocetakZaPartijuId = null;
+  zadnjiKljucZvukaReda = null;
   const stariId = stanje.partijaId ?? undefined;
   resetirajSatPartije();
   resetirajOdbrojavanjeZvukoveZaPartiju(stariId);

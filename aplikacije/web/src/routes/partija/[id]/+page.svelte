@@ -49,6 +49,7 @@
   import {
     kratkiSazetakNeuspjehaIzazova,
     procitajZadnjiChallengeId,
+    tekstUvjetaBezPogreske,
   } from '$lib/izazovi-klijent.js';
   import {
     dohvatiBrojZaZavrsniSazetak,
@@ -161,8 +162,10 @@
     trebaPotiskivanjeProlaznihEfekata,
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
-  import { ArrowUp, CircleAlert } from 'lucide-svelte';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, formatirajNadimakBota, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
+  import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
+  import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
+  import { CircleAlert } from 'lucide-svelte';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
   import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
@@ -1018,9 +1021,11 @@
   }
 
   function imeIgraca(igracId: string): string {
-    return stanje.sjedala.find((s) => s.igracId === igracId)?.nadimak
-      ?? stanje.kraj?.plasmani.find((p) => p.igracId === igracId)?.nadimak
-      ?? igracId;
+    const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
+    if (sjedalo) return prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak);
+    const plasman = stanje.kraj?.plasmani.find((p) => p.igracId === igracId);
+    if (plasman) return prikazImenaIgraca(plasman.jeBot, plasman.nadimak);
+    return igracId;
   }
 
   function ocistiTimerToastaNagrade(): void {
@@ -1358,6 +1363,9 @@
   const dokaz = $derived(stanje.dokaz);
   // HINT: Bruno koji čeka dokaz NIJE u eliminacije dok cekateljVecIspao=false.
   const jeEliminiran = $derived(stanje.eliminacije.some((e) => e.igracId === stanje.mojIgracId));
+  const osobniRazlogMrtvihSlova = $derived(
+    osobnaPorukaMrtvihSlova(stanje.eliminacije, stanje.mojIgracId),
+  );
   const gameplayZavrsen = $derived(
     jeGameplayZavrsen({
       partijaZavrsava: stanje.partijaZavrsava,
@@ -2253,7 +2261,7 @@
     }
     const sjedalo = stanje.sjedala.find((s) => s.igracId === igracId);
     const nadimak = sjedalo
-      ? (sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak)
+      ? (prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak))
       : imeIgraca(igracId);
     return tekstNajavePrvogIgraca({
       igracId,
@@ -3691,6 +3699,12 @@
 
 <div class="sr-samo" aria-live="polite" aria-atomic="true">{porukaNaPotezu}</div>
 
+{#snippet osobniRazlogBlok()}
+  {#if osobniRazlogMrtvihSlova}
+    <p class="osobni-razlog-mrtvih-slova" role="status" data-testid="osobni-razlog-mrtvih-slova">{osobniRazlogMrtvihSlova}</p>
+  {/if}
+{/snippet}
+
 {#snippet objasnjenjeIspada(eliminacija: Eliminacija)}
   {#if potvrdenMobilni === true}
     {@const recena = recenaRijecIspada(eliminacija)}
@@ -3711,7 +3725,11 @@
       {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
     {/if}
     {#if jeIzazov}
+      {@const uvjetBezPogreske = tekstUvjetaBezPogreske(stanje.izazovTerminal?.reason)}
       <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
+      {#if uvjetBezPogreske}
+        <p class="izazov-uvjet-pogreske" data-testid="izazov-uvjet-bez-pogreske">{uvjetBezPogreske}</p>
+      {/if}
     {:else if jeTrening && jeEliminiran}
       <p class="pobjednik-sazetak">Igra je gotova.</p>
     {:else if pobjednikPartije()}
@@ -4384,7 +4402,7 @@
                   {/if}
                 </span>
               </span>
-              <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+              <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
                 <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4403,7 +4421,7 @@
                   {/if}
                 </span>
               </span>
-              <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+              <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
                 <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4437,7 +4455,7 @@
                   {/if}
                 </span>
               </span>
-              <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+              <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
                 <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4495,7 +4513,7 @@
                 {/if}
               </span>
             </span>
-            <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+            <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
               <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}</span>
               {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4516,7 +4534,7 @@
           <button
             type="button"
             class="tudje-sjedalo"
-            aria-label={`Opcije za ${sjedalo.nadimak}`}
+            aria-label={`Opcije za ${prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}`}
             aria-haspopup="menu"
             aria-expanded={izbornikPrijaveIgracaId === sjedalo.igracId}
             onclick={(event) => otvoriIzbornikPrijaveIgraca(sjedalo.igracId, event)}
@@ -4537,7 +4555,7 @@
                 {/if}
               </span>
             </span>
-            <span class="ime-igraca" class:aktivno={aktivno} title={sjedalo.jeBot ? formatirajNadimakBota(sjedalo.nadimak) : sjedalo.nadimak}>
+            <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
               <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}</span>
               {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
@@ -4573,6 +4591,7 @@
   {/if}
   {#if potvrdenMobilni === true}
     <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
+      {@render osobniRazlogBlok()}
       {#if prikaziZavrsniSazetak}
         {@render zavrsniSazetakBlok()}
       {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
@@ -4642,8 +4661,11 @@
         </div>
       {/if}
 
-      {#if !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran}
+      {#if !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran && !osobniRazlogMrtvihSlova}
         <p class="unos-status-ispao" role="status">Ispao si</p>
+      {/if}
+      {#if potvrdenMobilni !== true}
+        {@render osobniRazlogBlok()}
       {/if}
 
       {#if prikaziUnosPoteza && potvrdenMobilni !== true}
@@ -4778,12 +4800,6 @@
                   disabled={!jeNaPotezu || !vezaSpremna}
                 />
               </div>
-              {#if jeNaPotezu}
-                <p class="desktop-tvoj-red-hint" aria-hidden="true">
-                  <ArrowUp size={22} strokeWidth={2.5} />
-                  <span>Tvoj red, unesi riječ ovdje!</span>
-                </p>
-              {/if}
             </div>
             {#if jeNaPotezu}
               <div class="potez-gumbi">
@@ -5097,6 +5113,16 @@
     font-size: clamp(1.45rem, 4.2vw, 2rem);
     font-weight: 800;
     line-height: 1.15;
+  }
+  .izazov-uvjet-pogreske {
+    max-width: 36rem;
+    margin: 0 auto 8px;
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .odbrojavanje-najava {
     margin: 8px 0 0;
@@ -6194,6 +6220,17 @@
     background: var(--boja-pozadina-podloga);
     text-align: center;
   }
+  .osobni-razlog-mrtvih-slova {
+    max-width: 36rem;
+    margin: 0 auto 8px;
+    color: var(--boja-akcent);
+    font-family: var(--font-naslov);
+    font-size: clamp(1.25rem, 4vw, 1.75rem);
+    font-weight: 800;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
   .sustav-bira-tko {
     max-width: 28ch;
     margin: 0 auto;
@@ -6778,9 +6815,6 @@
   .desktop-unos-omot {
     display: contents;
   }
-  .desktop-tvoj-red-hint {
-    display: none;
-  }
   .mobilni-unos-greska {
     margin: 0 0 0.45rem;
     min-height: 2.75rem;
@@ -6829,54 +6863,32 @@
     }
     form .poruka-poteza-slot {
       grid-column: 1;
-      grid-row: 1;
-      align-self: end;
-      justify-content: center;
-      min-height: 0;
+      grid-row: 2;
+      align-self: start;
+      justify-content: flex-start;
+      min-height: 2.6em;
       padding-left: 0;
     }
     form .poruka-poteza {
-      justify-content: center;
-      text-align: center;
+      justify-content: flex-start;
+      text-align: left;
     }
-    /* Omot ostaje contents: input i gumbi dijele isti red, hint ide ispod inputa. */
+    /* Omot ostaje contents: input i gumbi dijele prvi red, poruka stoji ispod. */
     .desktop-unos-omot {
       display: contents;
     }
     form.zona-poteza .unos-rijeci {
       grid-column: 1;
-      grid-row: 2;
+      grid-row: 1;
       height: 56px;
     }
     form.zona-poteza .potez-gumbi {
       grid-column: 2;
-      grid-row: 2;
+      grid-row: 1;
       align-self: center;
       justify-content: flex-end;
       width: max-content;
       height: 56px;
-    }
-    .desktop-tvoj-red-hint {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      grid-column: 1;
-      grid-row: 3;
-      margin: 0;
-      color: var(--boja-uspjeh-tekst);
-      font-family: var(--font-naslov);
-      font-size: var(--tekst-baza);
-      font-weight: 700;
-      line-height: 1.25;
-      text-align: center;
-    }
-    .desktop-tvoj-red-hint :global(svg) {
-      flex: none;
-      color: var(--boja-isticanje-slova);
-    }
-    :global(.mobilni-potez) .desktop-tvoj-red-hint {
-      display: none;
     }
     .potez-gumbi {
       align-items: center;

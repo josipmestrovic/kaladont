@@ -2,6 +2,7 @@
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import Header from '$lib/komponente/Header.svelte';
+  import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
   import { pokaziUspjeh } from '$lib/uspjeh-obavijest.svelte.js';
 
   interface Plasman {
@@ -119,7 +120,9 @@
         <article class="plasman-red">
           <strong class="plasman-broj">{igrac.plasman}.</strong>
           <div class="igrac-podaci">
-            {#if igrac.javniProfil}
+            {#if igrac.jeBot}
+              <span>{prikazImenaIgraca(true, igrac.nadimak)}</span>
+            {:else if igrac.javniProfil}
               <a href={`/profil/javni/${igrac.igracId}`}>{igrac.nadimak}</a>
             {:else}
               <span>{igrac.nadimak}</span>

@@ -7,6 +7,7 @@
     type PotezPozadine,
     type StanjePozadinskePartije,
   } from '$lib/pozadinski-kaladont/simulator.js';
+  import { odgodaSljedeceRijeciMs, trajanjePadanjaSekundi } from './padajuce-rijeci-tempo.js';
 
   interface PadajucaRijec {
     id: number;
@@ -57,6 +58,7 @@
   let zadnjiTick = 0;
   let aktivan = false;
   let putanjaPx = $state(1100);
+  let vrijemeZadnjeRijeci = 0;
 
   function slucajni(min: number, max: number): number {
     return min + Math.random() * (max - min);
@@ -96,12 +98,12 @@
       velicinaFonta: velicina,
       debljinaFonta: Math.round(slucajni(400, 600) / 100) * 100,
       rotacija: slucajni(-3, 3),
-      pomak: slucajni(uskaZona ? -4 : -8, uskaZona ? 4 : 8),
+      pomak: 0,
       opacity: opacityZaIndeks(indeksOdKraja, aktivna, potez.posebnaRijec),
       posebnaRijec: potez.posebnaRijec,
       aktivna,
       odgodaSekundi,
-      trajanjeSekundi: putanja / brzinaPxPoSekundi,
+      trajanjeSekundi: trajanjePadanjaSekundi(putanja, brzinaPxPoSekundi),
       putanjaPx: putanja,
     };
   }
@@ -121,6 +123,12 @@
 
   function ukloniRijec(id: number) {
     rijeci = osvjeziOpacity(rijeci.filter((r) => r.id !== id));
+  }
+
+  function zakaziNakonRazmaka(najmanjeMs = 0) {
+    if (!aktivan || pauzirano) return;
+    const proteklo = performance.now() - vrijemeZadnjeRijeci;
+    zakaziSljedeci(Math.max(odgodaSljedeceRijeciMs(proteklo, intervalMs), najmanjeMs));
   }
 
   function zakaziSljedeci(odgodaMs: number) {
@@ -157,6 +165,7 @@
 
     putanjaPx = izracunajPutanju();
     const vizual = vizualIzPoteza(potez, 0, 0, true);
+    vrijemeZadnjeRijeci = performance.now();
     rijeci = osvjeziOpacity([...rijeci, vizual].slice(-MAKS_VIDLJIVIH));
 
     if (potez.posebnaRijec && potez.zavrsavaPartiju) {
@@ -169,7 +178,7 @@
       return;
     }
 
-    zakaziSljedeci(intervalMs);
+    zakaziNakonRazmaka();
   }
 
   function inicijaliziraj() {
@@ -179,7 +188,7 @@
     stanje = novoStanje;
     idPartije = novoStanje.idPartije;
 
-    const trajanje = putanjaPx / brzinaPxPoSekundi;
+    const trajanje = trajanjePadanjaSekundi(putanjaPx, brzinaPxPoSekundi);
     const razmakSekundi = intervalMs / 1000;
     const vizuali: PadajucaRijec[] = [];
     for (let i = 0; i < potezi.length; i += 1) {
@@ -189,11 +198,12 @@
       vizuali.push(vizualIzPoteza(potezi[i]!, odgoda, starost, starost === 0));
     }
     rijeci = osvjeziOpacity(vizuali);
+    vrijemeZadnjeRijeci = performance.now();
 
     if (stanje.zavrsena) {
       zapocniNovuPartiju(true);
     } else {
-      zakaziSljedeci(intervalMs);
+      zakaziNakonRazmaka();
     }
   }
 
@@ -228,13 +238,19 @@
     inicijaliziraj();
 
     const naResize = () => {
-      putanjaPx = izracunajPutanju();
+      const nova = izracunajPutanju();
+      const smanjena = nova + 1 < putanjaPx;
+      putanjaPx = nova;
+      if (smanjena && rijeci.length > 0) zakaziNakonRazmaka(intervalMs);
     };
     window.addEventListener('resize', naResize);
     const observer =
       typeof ResizeObserver !== 'undefined' && zonaEl
         ? new ResizeObserver(() => {
-            putanjaPx = izracunajPutanju();
+            const nova = izracunajPutanju();
+            const smanjena = nova + 1 < putanjaPx;
+            putanjaPx = nova;
+            if (smanjena && rijeci.length > 0) zakaziNakonRazmaka(intervalMs);
           })
         : null;
     if (observer && zonaEl) observer.observe(zonaEl);
@@ -264,15 +280,16 @@
 >
   {#each rijeci as rijec, indeks (rijec.id)}
     {@const prethodna = indeks > 0 ? rijeci[indeks - 1] : null}
-    <span
-      class="rijec"
-      class:rijec--kaladont={rijec.posebnaRijec}
-      class:rijec--aktivna={rijec.aktivna}
-      style={`--velicina:${rijec.velicinaFonta}px;--debljina:${rijec.debljinaFonta};--rotacija:${rijec.rotacija}deg;--pomak:${rijec.pomak}px;--odgoda:${rijec.odgodaSekundi}s;--trajanje:${rijec.trajanjeSekundi}s;--putanja:${rijec.putanjaPx}px;--njihanje:${2.8 + (rijec.id % 5) * 0.35}s;--neprozirnost:${rijec.opacity};`}
-      onanimationend={(e) => {
-        if (e.animationName.includes('dizanje-partije')) ukloniRijec(rijec.id);
-      }}
-    >
+    <span class="rijec-sidro">
+      <span
+        class="rijec"
+        class:rijec--kaladont={rijec.posebnaRijec}
+        class:rijec--aktivna={rijec.aktivna}
+        style={`--velicina:${rijec.velicinaFonta}px;--debljina:${rijec.debljinaFonta};--rotacija:${rijec.rotacija}deg;--odgoda:${rijec.odgodaSekundi}s;--trajanje:${rijec.trajanjeSekundi}s;--putanja:${rijec.putanjaPx}px;--njihanje:${2.8 + (rijec.id % 5) * 0.35}s;--neprozirnost:${rijec.opacity};`}
+        onanimationend={(e) => {
+          if (e.animationName.includes('dizanje-partije')) ukloniRijec(rijec.id);
+        }}
+      >
       <span class="rijec-njihanje">
         {#if rijec.posebnaRijec}
           {rijec.rijec}
@@ -288,6 +305,7 @@
           ><span class="grafem grafem--sredina">{rijec.rijec.slice(rijec.pocetak.length)}</span>
         {/if}
       </span>
+      </span>
     </span>
   {/each}
 </div>
@@ -298,7 +316,7 @@
     top: 0;
     bottom: 0;
     /* Sigurnosni razmak od središnjeg sadržaja (24–32px). */
-    width: max(0px, calc((100% - var(--sirina-grida, 980px)) / 2 - 28px));
+    width: max(0px, calc((100% - var(--sirina-grida, 980px)) / 2 - 56px));
     overflow: hidden;
     pointer-events: none;
     z-index: 0;
@@ -306,11 +324,11 @@
   }
 
   .zona--lijevo {
-    left: 0;
+    left: 28px;
   }
 
   .zona--desno {
-    right: 0;
+    right: 28px;
   }
 
   .zona--pauza .rijec,
@@ -318,9 +336,17 @@
     animation-play-state: paused;
   }
 
-  .rijec {
+  .rijec-sidro {
     position: absolute;
     top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  .rijec {
+    display: block;
+    position: relative;
     font-family: var(--font-naslov);
     font-size: var(--velicina);
     font-weight: var(--debljina);
@@ -329,18 +355,7 @@
     opacity: var(--neprozirnost);
     color: var(--boja-tekst-sekundarni);
     animation: dizanje-partije var(--trajanje) linear var(--odgoda) forwards;
-    /* Bez left:50% — poravnato uz vanjski rub zone (ne prema sredini ekrana). */
-    transform: translate3d(var(--pomak), var(--putanja), 0) rotate(var(--rotacija));
-  }
-
-  .zona--lijevo .rijec {
-    left: 12%;
-    right: auto;
-  }
-
-  .zona--desno .rijec {
-    left: auto;
-    right: 12%;
+    transform: translate3d(0, var(--putanja), 0) rotate(var(--rotacija));
   }
 
   .rijec-njihanje {
@@ -372,10 +387,10 @@
 
   @keyframes dizanje-partije {
     0% {
-      transform: translate3d(var(--pomak), var(--putanja), 0) rotate(var(--rotacija));
+      transform: translate3d(0, var(--putanja), 0) rotate(var(--rotacija));
     }
     100% {
-      transform: translate3d(var(--pomak), -40px, 0) rotate(calc(var(--rotacija) * -1));
+      transform: translate3d(0, -40px, 0) rotate(calc(var(--rotacija) * -1));
     }
   }
 

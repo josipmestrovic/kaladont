@@ -43,4 +43,11 @@
       transform: scaleX(0);
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .odbrojavanje-obavijesti__traka {
+      animation: none;
+      transform: scaleX(1);
+    }
+  }
 </style>

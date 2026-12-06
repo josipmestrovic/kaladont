@@ -6,7 +6,7 @@
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import TimerPrsten from '$lib/komponente/TimerPrsten.svelte';
   import type { MobilnoSjedaloPodaci, UlogaSjedala } from '$lib/mobilni-stol.js';
-  import { formatirajNadimakBota } from 'zajednicko';
+  import { prikazImenaIgraca, PRIKAZ_BOTA } from '$lib/prikaz-imena.js';
 
   interface Props {
     uloga: UlogaSjedala;
@@ -54,9 +54,7 @@
 
   const puniNadimak = $derived(
     sjedalo
-      ? sjedalo.jeBot
-        ? formatirajNadimakBota(sjedalo.nadimak)
-        : sjedalo.nadimak
+      ? prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)
       : '',
   );
 
@@ -93,7 +91,7 @@
           velicina={velicinaAvatar}
           {prikaziRangBorder}
           {vanjskaSlika}
-          opisSlike={sjedalo.jeBot ? `Bot: ${puniNadimak}` : null}
+          opisSlike={sjedalo.jeBot ? PRIKAZ_BOTA : null}
         />
       {/if}
       {#if prikaziTimer && timer}

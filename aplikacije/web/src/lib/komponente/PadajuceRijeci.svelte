@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import PadajucaPartija from './PadajucaPartija.svelte';
+  import { BRZINA_BOCNIH_RIJECI_PX_S, INTERVAL_BOCNIH_RIJECI_MS } from './padajuce-rijeci-tempo.js';
 
   /** Širina središnjeg sadržaja naslovnice — usklađena s --sirina-grida. */
   const SIRINA_SREDISTA = 980;
@@ -37,15 +38,15 @@
   <div class="pozadina-rijeci" aria-hidden="true" data-testid="pozadina-rijeci">
     <PadajucaPartija
       strana="lijevo"
-      brzinaPxPoSekundi={32}
-      intervalMs={3500}
+      brzinaPxPoSekundi={BRZINA_BOCNIH_RIJECI_PX_S}
+      intervalMs={INTERVAL_BOCNIH_RIJECI_MS}
       {pauzirano}
       {uskaZona}
     />
     <PadajucaPartija
       strana="desno"
-      brzinaPxPoSekundi={26}
-      intervalMs={4500}
+      brzinaPxPoSekundi={BRZINA_BOCNIH_RIJECI_PX_S}
+      intervalMs={INTERVAL_BOCNIH_RIJECI_MS}
       {pauzirano}
       {uskaZona}
     />

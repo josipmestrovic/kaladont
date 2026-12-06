@@ -1,33 +1,22 @@
 <script lang="ts">
-  import { dijeloviNadimkaBota, formatirajNadimakBota } from 'zajednicko';
+  import { PRIKAZ_BOTA } from '$lib/prikaz-imena.js';
 
   let {
-    nadimak,
+    nadimak: _nadimak,
     class: className = '',
   }: {
+    /** Interni nadimak ostaje u pozivu; korisnik vidi samo BOT. */
     nadimak: string;
     class?: string;
   } = $props();
-
-  const dijelovi = $derived(dijeloviNadimkaBota(nadimak));
-  const prikaz = $derived(formatirajNadimakBota(nadimak));
 </script>
 
-{#if dijelovi}
-  <span class="nadimak-bota {className}" title={prikaz}>
-    {#if dijelovi.prije}<span class="bot-ostatak">{dijelovi.prije}</span>{/if}<span class="bot-oznaka">BOT</span>{#if dijelovi.poslije}<span class="bot-ostatak">{dijelovi.poslije}</span>{/if}
-  </span>
-{:else}
-  <span class={className} title={nadimak}>{nadimak}</span>
-{/if}
+<span class="nadimak-bota {className}" title={PRIKAZ_BOTA}>{PRIKAZ_BOTA}</span>
 
 <style>
   .nadimak-bota {
-    white-space: nowrap;
-  }
-
-  .bot-oznaka {
     color: var(--boja-bot-oznaka);
     font-weight: 700;
+    white-space: nowrap;
   }
 </style>
