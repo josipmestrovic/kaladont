@@ -8,6 +8,7 @@ import { baza } from '../baza/klijent.js';
 import { igraci, partije, potezi, prijave, prijaveIgraca, sudioniciPartije } from '../baza/shema.js';
 import { zahtijevajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
 import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
+import { zakljucajSnimkuTop10 } from '../dostignuca/top10.js';
 
 const ShemaPrijave = z
   .object({
@@ -79,6 +80,8 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
 
     try {
       await baza.transaction(async (tx) => {
+        // Isti snimka lock kao obračun/brisanje: sprječava ciklus s Top 10 proširenjem skupa.
+        await zakljucajSnimkuTop10(tx);
         const aktivni = await zakljucajAktivneIgrace(tx, [igrac.id]);
         const redIgraca = aktivni.get(igrac.id);
         if (
@@ -205,6 +208,8 @@ export async function registrirajPrijaveRute(app: FastifyInstance): Promise<void
 
     try {
       await baza.transaction(async (tx) => {
+        // Snimka prije FOR UPDATE igrača: bez toga A→B prijava + obračun(B)+Top10(A) mogu 40P01.
+        await zakljucajSnimkuTop10(tx);
         const aktivni = await zakljucajAktivneIgrace(
           tx,
           [prijavitelj.id, rezultat.data.prijavljeniIgracId],
