@@ -42,14 +42,13 @@ describe('dopuniCelijeSjedala', () => {
     expect(dopuniCelijeSjedala(['a', 'c'], 3)).toEqual(['a', 'c', null]);
   });
 
-  it('5–8 sjedala ostaju cijela i prelamaju se, eliminirani ne mijenjaju stupce', () => {
+  it('zaključana 3 stupca i dalje reže dulji sintetički roster, a 5–8 ostaju cijeli', () => {
+    expect(dopuniCelijeSjedala(['a', 'b', 'c', 'd'], 3)).toEqual(['a', 'b', 'c']);
     const pet = ['a', 'b', 'c', 'd', 'e'];
     const osam = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     expect(dopuniCelijeSjedala(pet, brojStupacaMobilnogStola(5))).toEqual(pet);
     expect(dopuniCelijeSjedala(osam, brojStupacaMobilnogStola(8))).toEqual(osam);
-    const nakonIspadanja = pet;
     expect(brojStupacaMobilnogStola(5)).toBe(4);
-    expect(dopuniCelijeSjedala(nakonIspadanja, 4)).toEqual(pet);
   });
 
   it('potpuni roster s eliminiranim u sredini zadržava indekse (null se ne ubacuje)', () => {

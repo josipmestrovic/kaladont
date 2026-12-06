@@ -107,8 +107,6 @@
       pointerJeAktivirao = false;
     }, 50);
     if (!dopusteno || !smijePrimijenitiGestu(gesta.turnToken, turnToken) || !gesta.turnToken) {
-      clearTimeout(tajmerZastavice);
-      pointerJeAktivirao = false;
       ocistiTajmer(event.pointerId, gesta.generacija);
       pregled = makniPregledPointera(pregled, event.pointerId);
       return;

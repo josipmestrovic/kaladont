@@ -45,7 +45,7 @@ export function dopuniCelijeSjedala<T>(
   brojStupaca: number,
 ): Array<T | null> {
   const n = Math.max(0, Math.floor(brojStupaca));
-  if (n > 0 && sjedala.length > n) return sjedala.slice();
+  if (n >= 4 && sjedala.length > n) return sjedala.slice();
   const baza: Array<T | null> = sjedala.slice(0, n);
   while (baza.length < n) baza.push(null);
   return baza;
