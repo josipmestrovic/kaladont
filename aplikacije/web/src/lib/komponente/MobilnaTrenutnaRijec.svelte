@@ -31,12 +31,16 @@
     mjeri();
     const promatrac = new ResizeObserver(mjeri);
     if (node.parentElement) promatrac.observe(node.parentElement);
+    const fontovi = typeof document === 'undefined' ? null : document.fonts;
+    fontovi?.addEventListener('loadingdone', mjeri);
+    void fontovi?.ready.then(mjeri);
     return {
       update() {
         mjeri();
       },
       destroy() {
         promatrac.disconnect();
+        fontovi?.removeEventListener('loadingdone', mjeri);
       },
     };
   }

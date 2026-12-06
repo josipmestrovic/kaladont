@@ -4577,7 +4577,7 @@
         {@render zavrsniSazetakBlok()}
       {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
         {@render sustavBiraBlok()}
-      {:else if !jeEliminiran}
+      {:else}
         <MobilnaTrenutnaRijec
           rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
           trazenaSlova={stanje.trazenaSlova}

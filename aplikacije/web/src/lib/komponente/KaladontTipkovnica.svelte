@@ -147,7 +147,9 @@
   }
 
   function onPointerOut(event: PointerEvent) {
-    if (!geste.some((gesta) => gesta.pointerId === event.pointerId)) return;
+    const gesta = geste.find((stavka) => stavka.pointerId === event.pointerId);
+    if (!gesta) return;
+    aktivacijePointera = zapamtiAktivacijuPointera(aktivacijePointera, gesta.tipkaId, performance.now());
     otkaziPointer(event.pointerId);
   }
 
@@ -277,6 +279,7 @@
       onpointerdown={(event) => onPointerDownAkcija(event, 'enter', mozePoslati)}
       onpointerup={(event) => onPointerUp(event, 'enter', mozePoslati, () => onPosalji())}
       onpointercancel={(event) => otkaziPointer(event.pointerId)}
+      onpointerleave={(event) => onPointerOut(event)}
       onclick={() =>
         onClickBezPointera('enter', () => {
           if (!mozePoslati || !turnToken) return;
@@ -358,6 +361,7 @@
     display: flex;
     align-items: stretch;
     gap: var(--razmak-12);
+    /* 56 px, ne --kk-akcija (44): desktop Enter ikona je visoka 39 px. */
     height: 56px;
     margin-top: 14px;
   }

@@ -303,10 +303,11 @@ test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ bro
 /**
  * Najmanja visina viewporta pri širini 360 px na kojoj dva reda sjedala,
  * tražena riječ i dock stanu bez preklapanja i bez scrolla.
- * Zbroj: rezerva obavijesti 50, stol 4×2 ~229, riječ ~44, dock (12+44+190) ~246, plus zaglavlje.
+ * Zbroj: rezerva obavijesti 50, stol 4×2 ~229, riječ ~44, dock (12+56+190) ~258, plus zaglavlje.
+ * Donji red je 56 px da stane desktop Enter ikona, ne 44 px profila.
  * Ispod toga se ništa ne skalira; riječ i dock se preklapaju.
  */
-const NAJMANJA_VISINA_DVA_REDA = 640;
+const NAJMANJA_VISINA_DVA_REDA = 652;
 
 async function izmjeriRaspored(stranica: Page) {
   return stranica.evaluate(() => {
