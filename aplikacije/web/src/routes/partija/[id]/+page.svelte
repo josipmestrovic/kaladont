@@ -1316,6 +1316,20 @@
     return oznake[eliminacija.razlog];
   }
 
+  /** Zadnja izrečena riječ u trenutku ispada, da na mobitelu ostane vidljivo tko ju je rekao. */
+  function recenaRijecIspada(eliminacija: Eliminacija): { ime: string; rijec: string; sustav: boolean } | null {
+    if (eliminacija.rijecUzrok && eliminacija.bodZa) {
+      return { ime: imeIgraca(eliminacija.bodZa), rijec: eliminacija.rijecUzrok, sustav: false };
+    }
+    const rijec = prikazanaRijec?.rijec ?? stanje.zadnjaRijec;
+    if (!rijec) return null;
+    const sustav = prikazanaRijec?.vrsta === 'sustav_rijec' || stanje.zadnjaRijecVrsta === 'sustav_rijec';
+    if (sustav) return { ime: 'Igra', rijec, sustav: true };
+    const autor = prikazanaRijec?.igracId ?? stanje.zadnjaRijecIgracId;
+    if (!autor) return null;
+    return { ime: imeIgraca(autor), rijec, sustav: false };
+  }
+
   function sazetakEliminacije(eliminacija: Eliminacija): string {
     if (eliminacija.razlog === 'kaladont') {
       const ime = imeIgraca(eliminacija.igracId);
@@ -3695,6 +3709,16 @@
     {#if stanje.ishodDokazaPoruka}
       <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
     {:else if stanje.zadnjaEliminacija}
+      {#if potvrdenMobilni === true}
+        {@const recena = recenaRijecIspada(stanje.zadnjaEliminacija)}
+        {#if recena}
+          {@const zavrsetak = zadnjaDva(recena.rijec)}
+          <p class="sustav-bira-tko">
+            {#if recena.sustav}Igra je dodijelila{:else}{recena.ime} je rekao{/if}
+            <strong class="sustav-bira-rijec">{recena.rijec.slice(0, recena.rijec.length - zavrsetak.length)}<span class="sustav-bira-rijec-kraj">{zavrsetak}</span></strong>.
+          </p>
+        {/if}
+      {/if}
       <p class="sustav-bira-obrazlozenje">
         {sazetakEliminacije(stanje.zadnjaEliminacija)}
       </p>
@@ -6160,6 +6184,28 @@
     padding: 8px 0;
     background: var(--boja-pozadina-podloga);
     text-align: center;
+  }
+  .sustav-bira-tko {
+    max-width: 28ch;
+    margin: 0 auto;
+    color: var(--boja-tekst-osnovni);
+    font-family: var(--font-naslov);
+    font-size: clamp(1.15rem, 3.4vw, 1.45rem);
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
+  }
+  .sustav-bira-rijec {
+    letter-spacing: var(--razmak-slova-rijeci);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .sustav-bira-rijec-kraj {
+    color: var(--boja-kartica-rijeci-isticanje);
+    text-decoration: underline;
+    text-decoration-color: var(--boja-kartica-rijeci-isticanje);
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.22em;
   }
   .sustav-bira-obrazlozenje {
     max-width: 620px;
