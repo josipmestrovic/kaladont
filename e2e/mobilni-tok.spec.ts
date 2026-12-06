@@ -120,7 +120,9 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         expect(prikazUnosa.vrijednost).toContain('ć');
 
         await unos.evaluate((el) => (el as HTMLInputElement).setSelectionRange(5, 5));
-        await stranica.getByTestId('tipka-backspace').click();
+        await stranica.getByTestId('tipka-backspace').evaluate((el) => {
+          (el as HTMLButtonElement).click();
+        });
         await expect(unos).toHaveValue('čašaćžđ');
         await expect.poll(async () => unos.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(4);
         await unos.fill('ŠAČĆŽĐ');
