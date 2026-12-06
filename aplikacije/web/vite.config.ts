@@ -46,6 +46,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           ws: true,
         },
+        // Generirani avatari žive na poslužitelju; botovi/dijelovi ostaju u web/static.
+        '/avatari/g': {
+          target: proxyCilj,
+          changeOrigin: true,
+        },
       },
     },
   };
