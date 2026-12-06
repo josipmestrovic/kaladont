@@ -5977,11 +5977,26 @@
       overflow: hidden;
     }
     .mobilni-promatrac .promatranje-traka {
-      align-items: flex-start;
+      align-items: center;
+      justify-content: center;
       box-sizing: border-box;
       width: 100%;
       height: 100%;
       margin: 0;
+      padding: 16px 20px;
+      text-align: center;
+    }
+    .mobilni-promatrac .promatranje-traka p {
+      max-width: 28ch;
+      line-height: 1.35;
+      text-align: center;
+    }
+    .mobilni-promatrac .promatranje-akcije {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
     }
   }
   .rijec-sadrzaj {
