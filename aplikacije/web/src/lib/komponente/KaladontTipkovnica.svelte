@@ -9,6 +9,9 @@
     praznoStanjePregleda,
     rubTipke,
     smijePrimijenitiGestu,
+    zapamtiAktivacijuPointera,
+    clickJeDuplikatPointera,
+    type AktivacijePointera,
     type RubTipke,
     type StanjePregleda,
   } from '$lib/kaladont-tipkovnica.js';
@@ -41,8 +44,8 @@
     generacija: number;
   };
   let geste: Gesta[] = [];
+  let aktivacijePointera: AktivacijePointera = {};
   const tajmeri: Record<string, ReturnType<typeof setTimeout>> = {};
-  let pointerJeAktivirao = false;
 
   function kljucTajmera(pointerId: number, generacija: number): string {
     return `${pointerId}:${generacija}`;
@@ -102,10 +105,7 @@
     );
     if (!gesta) return;
     geste = geste.filter((stavka) => stavka.pointerId !== event.pointerId);
-    pointerJeAktivirao = true;
-    const tajmerZastavice = setTimeout(() => {
-      pointerJeAktivirao = false;
-    }, 50);
+    aktivacijePointera = zapamtiAktivacijuPointera(aktivacijePointera, tipkaId, performance.now());
     if (!dopusteno || !smijePrimijenitiGestu(gesta.turnToken, turnToken) || !gesta.turnToken) {
       ocistiTajmer(event.pointerId, gesta.generacija);
       pregled = makniPregledPointera(pregled, event.pointerId);
@@ -120,11 +120,8 @@
     otkaziPointer(event.pointerId);
   }
 
-  function onClickBezPointera(aktiviraj: () => void) {
-    if (pointerJeAktivirao) {
-      pointerJeAktivirao = false;
-      return;
-    }
+  function onClickBezPointera(tipkaId: string, aktiviraj: () => void) {
+    if (clickJeDuplikatPointera(aktivacijePointera, tipkaId, performance.now())) return;
     aktiviraj();
   }
 
@@ -182,7 +179,7 @@
             onpointercancel={(event) => otkaziPointer(event.pointerId)}
             onpointerleave={(event) => onPointerOut(event)}
             onclick={() =>
-              onClickBezPointera(() => {
+              onClickBezPointera(tipkaId, () => {
                 if (!mozeUrediti || !turnToken) return;
                 kratkiPregled(tipkaId, oznaka(slovo));
                 onZnak(slovo, turnToken);
@@ -209,7 +206,7 @@
             onpointercancel={(event) => otkaziPointer(event.pointerId)}
             onpointerleave={(event) => onPointerOut(event)}
             onclick={() =>
-              onClickBezPointera(() => {
+              onClickBezPointera('backspace', () => {
                 if (!mozeUrediti || !turnToken) return;
                 kratkiPregled('backspace', '⌫');
                 onBackspace(turnToken);
@@ -242,7 +239,7 @@
       onPointerUp(event, 'posalji', mozePoslati, () => onPosalji())}
     onpointercancel={(event) => otkaziPointer(event.pointerId)}
     onpointerleave={(event) => onPointerOut(event)}
-    onclick={() => onClickBezPointera(() => {
+    onclick={() => onClickBezPointera('posalji', () => {
       if (mozePoslati) onPosalji();
     })}
   >

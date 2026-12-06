@@ -139,3 +139,34 @@ export function smijePrimijenitiGestu(
   const aktualni = aktualniTurnToken?.trim() || null;
   return pocetni != null && pocetni === aktualni;
 }
+
+/**
+ * Koliko dugo click iste tipke nakon pointerup-a nije novi unos.
+ * Spori Android zna click poslati i nakon 50 ms; prozor mora pokriti taj zaostatak,
+ * a da brzi dodir dviju različitih tipki i dalje upiše obje.
+ */
+export const PROZOR_KLIKA_NAKON_POINTERA_MS = 400;
+
+/** Zadnje vrijeme pointer aktivacije po tipki. Click bez zapisa i dalje vrijedi. */
+export type AktivacijePointera = Readonly<Record<string, number>>;
+
+export function zapamtiAktivacijuPointera(
+  aktivacije: AktivacijePointera,
+  tipkaId: string,
+  vrijemeMs: number,
+): AktivacijePointera {
+  return { ...aktivacije, [tipkaId]: vrijemeMs };
+}
+
+/** Click iste tipke unutar prozora je eho pointera, uključujući odbijenu gestu. */
+export function clickJeDuplikatPointera(
+  aktivacije: AktivacijePointera,
+  tipkaId: string,
+  vrijemeMs: number,
+  prozorMs = PROZOR_KLIKA_NAKON_POINTERA_MS,
+): boolean {
+  const pocetak = aktivacije[tipkaId];
+  if (pocetak == null || !Number.isFinite(pocetak) || !Number.isFinite(vrijemeMs)) return false;
+  const proteklo = vrijemeMs - pocetak;
+  return proteklo >= 0 && proteklo <= prozorMs;
+}
