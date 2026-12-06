@@ -5828,6 +5828,10 @@
       overflow-x: clip;
       overflow-y: auto;
       overscroll-behavior: contain;
+      padding-inline: 16px;
+    }
+    :global(.stranica:has(.mobilni-unos-host)) {
+      padding-inline: 0;
     }
     /* Obavijest prekriva oznaku načina igre, a rezervirani slot čuva prostor prije sjedala. */
     .mobilna-greska-slot {
