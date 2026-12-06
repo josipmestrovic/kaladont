@@ -5899,8 +5899,7 @@
       flex: 0 0 auto;
       width: 100%;
       margin: 0;
-      padding-top: 0;
-      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding: 0;
       background: var(--boja-povrsina-3);
     }
   }

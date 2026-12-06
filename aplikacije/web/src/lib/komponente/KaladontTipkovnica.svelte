@@ -310,7 +310,7 @@
   .kaladont-tipkovnica {
     box-sizing: border-box;
     width: 100%;
-    padding: 6px 4px;
+    padding: 6px 4px 0;
     border-radius: 12px 12px 0 0;
     background: var(--boja-povrsina-3);
     overflow: visible;
@@ -373,9 +373,12 @@
   .red-akcija {
     display: flex;
     align-items: stretch;
-    gap: var(--razmak-12);
-    height: 56px;
-    margin-top: 6px;
+    gap: 0;
+    box-sizing: border-box;
+    width: calc(100% + 8px);
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    margin: 6px -4px 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .enter,
@@ -385,6 +388,7 @@
     justify-content: center;
     height: 100%;
     padding: 0;
+    border-radius: 0;
   }
 
   .enter {
