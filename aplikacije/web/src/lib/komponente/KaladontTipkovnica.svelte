@@ -290,7 +290,7 @@
   .kaladont-tipkovnica {
     box-sizing: border-box;
     width: 100%;
-    padding: 6px 4px;
+    padding: 14px 12px 6px;
     border-radius: 12px 12px 0 0;
     background: var(--boja-povrsina-3);
     overflow: visible;
@@ -355,7 +355,7 @@
     align-items: stretch;
     gap: var(--razmak-12);
     height: 56px;
-    margin-top: 6px;
+    margin-top: 14px;
   }
 
   .enter,

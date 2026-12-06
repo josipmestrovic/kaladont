@@ -22,9 +22,9 @@ export function rasporedJeHrvatski(): boolean {
   return RED_2.length === 11 && RED_1.length === 9 && RED_3.length === 7;
 }
 
-/** W je širina nakon bočnih safe-area rubova. 8 = padding 4+4, 20 = deset razmaka po 2 px. */
+/** W je širina nakon bočnih safe-area rubova. 24 = padding 12+12, 20 = deset razmaka po 2 px. */
 export function sirinaSlovneTipke(sirinaNakonSafeArea: number): number {
-  return (sirinaNakonSafeArea - 8 - 20) / 11;
+  return (sirinaNakonSafeArea - 24 - 20) / 11;
 }
 
 export function sirinaBackspace(sirinaSlova: number): number {

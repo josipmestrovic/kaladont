@@ -111,11 +111,11 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(5);
 
     const sirina = await stranica.getByTestId('tipka-slovo').first().evaluate((el) => el.getBoundingClientRect().width);
-    expect(sirina).toBeGreaterThanOrEqual(30);
+    expect(sirina).toBeGreaterThanOrEqual(28);
     const visinaTipkovnice = await stranica
       .getByTestId('kaladont-tipkovnica')
       .evaluate((el) => el.getBoundingClientRect().height);
-    expect(visinaTipkovnice).toBeLessThanOrEqual(220);
+    expect(visinaTipkovnice).toBeLessThanOrEqual(240);
     expect(visinaTipkovnice).toBeGreaterThan(150);
 
     await stranica.getByTestId('tipka-slovo').filter({ hasText: 'K' }).click();

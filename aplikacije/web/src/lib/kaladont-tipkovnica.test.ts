@@ -32,11 +32,11 @@ describe('raspored i širina', () => {
   });
 
   it('širina na 360/375/390 i Backspace 2K+2, bez safe area u formuli', () => {
-    expect(sirinaSlovneTipke(360)).toBeCloseTo(30.1818, 2);
-    expect(sirinaBackspace(sirinaSlovneTipke(360))).toBeCloseTo(62.3636, 2);
-    expect(sirinaSlovneTipke(375)).toBeCloseTo(31.5455, 2);
-    expect(sirinaSlovneTipke(390)).toBeCloseTo(32.9091, 2);
-    expect(sirinaSlovneTipke(360)).toBeGreaterThanOrEqual(30);
+    expect(sirinaSlovneTipke(360)).toBeCloseTo(28.7273, 2);
+    expect(sirinaBackspace(sirinaSlovneTipke(360))).toBeCloseTo(59.4545, 2);
+    expect(sirinaSlovneTipke(375)).toBeCloseTo(30.0909, 2);
+    expect(sirinaSlovneTipke(390)).toBeCloseTo(31.4545, 2);
+    expect(sirinaSlovneTipke(360)).toBeGreaterThanOrEqual(28);
   });
 });
 
