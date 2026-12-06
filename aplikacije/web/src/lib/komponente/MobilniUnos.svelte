@@ -78,19 +78,25 @@
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
   const profil = $derived(profilTipkovnice(niski));
-  /** Lokalni nastavak prije nego roditelj potvrdi prop, da druga tipka ne čita stari draft. */
-  let prebrisaniNastavak = $state<string | null>(null);
-  let propPriPrebrisavanju = $state<string | null>(null);
+  let lokalniNastavak = $state('');
   let logickaSelekcija = $state<{ start: number; end: number } | null>(null);
-  const lokalniNastavak = $derived(
-    prebrisaniNastavak != null && propPriPrebrisavanju === nastavak
-      ? prebrisaniNastavak
-      : nastavak,
-  );
+  let cekaRoditelja = false;
+
+  $effect(() => {
+    const roditelj = nastavak;
+    if (cekaRoditelja) {
+      if (roditelj === lokalniNastavak) cekaRoditelja = false;
+      return;
+    }
+    if (roditelj === lokalniNastavak) return;
+    lokalniNastavak = roditelj;
+    const kraj = prefiksUnosa.length + roditelj.length;
+    logickaSelekcija = { start: kraj, end: kraj };
+  });
 
   function zapamtiLokalniNastavak(vrijednost: string) {
-    prebrisaniNastavak = vrijednost;
-    propPriPrebrisavanju = nastavak;
+    cekaRoditelja = true;
+    lokalniNastavak = vrijednost;
   }
 
   function zapamtiSelekcijuIzInputa(el: HTMLInputElement) {
