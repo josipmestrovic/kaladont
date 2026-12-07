@@ -9,12 +9,13 @@ test('dva igrača stvaraju privatnu sobu i pokreću partiju', async ({ browser }
 
     await vlasnik.goto('/soba/kreiraj');
     await expect(vlasnik.getByRole('heading', { name: 'Nova privatna soba' })).toBeVisible();
-    await expect(vlasnik.getByRole('heading', { name: 'Vrste riječi' })).toBeVisible();
+    await expect(vlasnik.getByRole('button', { name: /Dodatne postavke/ })).toHaveAttribute('aria-expanded', 'false');
+    await vlasnik.getByRole('button', { name: /Dodatne postavke/ }).click();
+    await vlasnik.getByRole('button', { name: 'Prilagođeno' }).click();
 
     const imenice = vlasnik.getByRole('checkbox', { name: 'Imenice' });
     await expect(imenice).toBeChecked();
     await expect(imenice).toBeDisabled();
-
     await expect(vlasnik.getByText(/Imenice su uvijek uključene/)).toBeVisible();
     await expect(vlasnik.getByRole('heading', { name: 'Sažetak sobe' })).toBeVisible();
 

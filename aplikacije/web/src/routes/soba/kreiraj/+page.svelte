@@ -6,8 +6,6 @@
     Check,
     ClipboardList,
     Crown,
-    Info,
-    Lock,
     Play,
     Timer,
   } from 'lucide-svelte';
@@ -50,6 +48,8 @@
 
   let trajanjePotezaSek = $state(30);
   let eliminacijskiBodovi = $state(true);
+  let dodatneOtvorene = $state(false);
+  let editorVrstaOtvoren = $state(false);
   // ?pravila= iz queryja; inače prvi u redu (lijevo).
   let pravilnik = $state<PravilnikPartije>((() => {
     const izQuery = $page.url.searchParams.get('pravila');
@@ -87,12 +87,22 @@
     sveVrsteOdabrane ? 'Sve' : samoImenice ? 'Samo imenice' : `${odabraneVrste.size} odabrano`,
   );
 
+  const opisDodatnih = $derived(
+    `${sveVrsteOdabrane ? 'Sve riječi' : samoImenice ? 'Samo imenice' : 'Prilagođeno'} · bodovi za izbacivanje ${eliminacijskiBodovi ? 'uključeni' : 'isključeni'}`,
+  );
+
   function ukljuciSve() {
     odabraneVrste = new Set(SVE_VRSTE_RIJECI);
+    editorVrstaOtvoren = false;
   }
 
-  function iskljuciSve() {
+  function samoImeniceOdabir() {
     odabraneVrste = new Set(['imenica']);
+    editorVrstaOtvoren = false;
+  }
+
+  function otvoriPrilagodeno() {
+    editorVrstaOtvoren = true;
   }
 
   function preklopiVrstu(v: VrstaRijeci) {
@@ -217,32 +227,10 @@
         <span class="grupa-ikona" aria-hidden="true">
           <Timer size={22} strokeWidth={2.2} />
         </span>
-        <h2 id="naslov-postavke">Postavke igre</h2>
+        <h2 id="naslov-postavke">Vrijeme za potez</h2>
       </div>
 
       <div class="postavka-blok">
-        <label class="prekidac-redak">
-          <span class="prekidac-tekst">
-            <strong>Bodovi za izbacivanje</strong>
-            <small>+1 bod kada tvoja riječ izbaci protivnika.</small>
-          </span>
-          <span class="prekidac-omot">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="Bodovi za izbacivanje"
-              bind:checked={eliminacijskiBodovi}
-            />
-            <span class="prekidac" aria-hidden="true"><span></span></span>
-          </span>
-        </label>
-      </div>
-
-      <div class="postavka-blok">
-        <div class="tajmer-zaglavlje">
-          <strong class="sub-naslov">Vrijeme za potez</strong>
-          <span class="tajmer-hint">Standardno: 30 sekundi</span>
-        </div>
         <div class="opcije-gumbi opcije-gumbi--tajmer" role="radiogroup" aria-label="Vrijeme za potez">
           {#each OPCIJE_TAJMERA as opcija (opcija.sek)}
             <button
@@ -263,76 +251,60 @@
       </div>
     </section>
 
-    <section class="grupa" aria-labelledby="naslov-vrste">
-      <div class="grupa-glava">
-        <span class="grupa-ikona grupa-ikona--slova" aria-hidden="true">
-          <span>A</span><span>B</span>
+    <section class="grupa" aria-labelledby="naslov-dodatne">
+      <button
+        type="button"
+        class="dodatne-gumb"
+        aria-expanded={dodatneOtvorene}
+        aria-controls="dodatne-sadrzaj"
+        onclick={() => (dodatneOtvorene = !dodatneOtvorene)}
+      >
+        <span>
+          <strong id="naslov-dodatne">Dodatne postavke</strong>
+          <small>{opisDodatnih}</small>
         </span>
-        <h2 id="naslov-vrste">Vrste riječi</h2>
-      </div>
-
-      <div class="opcije-gumbi opcije-gumbi--brze" role="group" aria-label="Brzi odabir vrsta">
-        <button
-          type="button"
-          class="odabir-gumb"
-          class:odabran={sveVrsteOdabrane}
-          aria-pressed={sveVrsteOdabrane}
-          onclick={ukljuciSve}
-        >
-          {#if sveVrsteOdabrane}
-            <Check size={16} strokeWidth={2.6} aria-hidden="true" />
-          {/if}
-          Sve riječi
-        </button>
-        <button
-          type="button"
-          class="odabir-gumb"
-          class:odabran={samoImenice}
-          aria-pressed={samoImenice}
-          onclick={iskljuciSve}
-        >
-          {#if samoImenice}
-            <Check size={16} strokeWidth={2.6} aria-hidden="true" />
-          {/if}
-          Samo imenice
-        </button>
-      </div>
-
-      <div class="vrste-mrezica">
-        {#each SVE_VRSTE_RIJECI as vrsta (vrsta)}
-          <label
-            class="vrsta-labela"
-            class:aktivno={odabraneVrste.has(vrsta)}
-            class:zakljucano={vrsta === 'imenica'}
-            title={vrsta === 'imenica' ? 'Imenice su uvijek uključene.' : undefined}
-          >
-            {#if vrsta === 'imenica'}
-              <span class="vrsta-oznaka" aria-hidden="true">
-                <Lock size={14} strokeWidth={2.4} />
-              </span>
+        <span aria-hidden="true">{dodatneOtvorene ? '▴' : '▾'}</span>
+      </button>
+      {#if dodatneOtvorene}
+        <div id="dodatne-sadrzaj">
+          <label class="prekidac-redak">
+            <span class="prekidac-tekst">
+              <strong>Bodovi za izbacivanje</strong>
+              <small>+1 bod kada tvoja riječ izbaci protivnika.</small>
+            </span>
+            <span class="prekidac-omot">
               <input
                 type="checkbox"
-                checked
-                disabled
-                aria-label="Imenice"
+                role="switch"
+                aria-label="Bodovi za izbacivanje"
+                bind:checked={eliminacijskiBodovi}
               />
-              <span>Imenice <em>(obavezno)</em></span>
-            {:else}
-              <input
-                type="checkbox"
-                checked={odabraneVrste.has(vrsta)}
-                onchange={() => preklopiVrstu(vrsta)}
-              />
-              <span>{OZNACI_VRSTA[vrsta]}</span>
-            {/if}
+              <span class="prekidac" aria-hidden="true"><span></span></span>
+            </span>
           </label>
-        {/each}
-      </div>
-
-      <p class="info-napomena">
-        <Info size={16} strokeWidth={2.2} aria-hidden="true" />
-        <span>Imenice su uvijek uključene kako bi bilo dovoljno mogućih nastavaka.</span>
-      </p>
+          <div class="opcije-gumbi opcije-gumbi--brze" role="group" aria-label="Brzi odabir vrsta">
+            <button type="button" class="odabir-gumb" class:odabran={sveVrsteOdabrane && !editorVrstaOtvoren} aria-pressed={sveVrsteOdabrane && !editorVrstaOtvoren} onclick={ukljuciSve}>Sve riječi</button>
+            <button type="button" class="odabir-gumb" class:odabran={samoImenice && !editorVrstaOtvoren} aria-pressed={samoImenice && !editorVrstaOtvoren} onclick={samoImeniceOdabir}>Samo imenice</button>
+            <button type="button" class="odabir-gumb" class:odabran={editorVrstaOtvoren} aria-pressed={editorVrstaOtvoren} onclick={otvoriPrilagodeno}>Prilagođeno</button>
+          </div>
+          {#if editorVrstaOtvoren}
+            <div class="vrste-mrezica">
+              {#each SVE_VRSTE_RIJECI as vrsta (vrsta)}
+                <label class="vrsta-labela" class:aktivno={odabraneVrste.has(vrsta)} class:zakljucano={vrsta === 'imenica'}>
+                  {#if vrsta === 'imenica'}
+                    <input type="checkbox" checked disabled aria-label="Imenice" />
+                    <span>Imenice <em>(obavezno)</em></span>
+                  {:else}
+                    <input type="checkbox" checked={odabraneVrste.has(vrsta)} onchange={() => preklopiVrstu(vrsta)} />
+                    <span>{OZNACI_VRSTA[vrsta]}</span>
+                  {/if}
+                </label>
+              {/each}
+            </div>
+            <p class="info-napomena">Imenice su uvijek uključene kako bi bilo dovoljno mogućih nastavaka.</p>
+          {/if}
+        </div>
+      {/if}
     </section>
 
     <section class="grupa sazetak" aria-labelledby="naslov-sazetak">
@@ -405,6 +377,38 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  @media (min-width: 1000px) {
+    form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      align-items: start;
+    }
+    .sazetak {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+    }
+  }
+
+  .dodatne-gumb {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .dodatne-gumb small {
+    display: block;
+    color: var(--boja-tekst-sekundarni);
   }
 
   .grupa {
