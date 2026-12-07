@@ -760,8 +760,8 @@ function rijesiAgresivnostIShield(
     ctx.konfig.vjerojatnostAgresivnosti,
     ctx.rng,
   );
-  const agresivno = ctx.ulaz.zabraniAgresivnePoolove ? false : agresivnoBezZabrane;
-  if (ctx.ulaz.zabraniAgresivnePoolove) {
+  const agresivno = mekiPocetakAktivan(ctx.ulaz) ? false : agresivnoBezZabrane;
+  if (mekiPocetakAktivan(ctx.ulaz)) {
     ctx.ulaz.debugTrag?.zapisiPrelazak('agresivnost preskočena, prva dva poteza');
   }
   const shield = ctx.shield ?? (ctx.brojAktivnih === 2 && odlukaShieldaZaToken(
@@ -955,7 +955,7 @@ function odaberiIzKonteksta(ctx: KontekstOdabira): OdlukaBota {
   const pripremljeno = pripremiObicnePoznate(ctx);
   let poznati = pripremljeno.poznati;
   let klasifikacija = pripremljeno.klasifikacija;
-  if (ulaz.zabraniAgresivnePoolove) {
+  if (mekiPocetakAktivan(ulaz)) {
     poznati = filtrirajSLegalnimNastavkom(poznati, ctx);
     klasifikacija = { ...klasifikacija, poznateRijeci: poznati };
     if (poznati.length === 0) {
@@ -995,6 +995,10 @@ function kljucAnalizeNastavka(
 ): string {
   const vrste = dopusteneVrste ? JSON.stringify([...dopusteneVrste].sort()) : '';
   return `${pravila}|${faza}|${prefiks}|${JSON.stringify([...hipotetskeGrupe].sort())}|${vrste}`;
+}
+
+function mekiPocetakAktivan(ulaz: UlazOdabira): boolean {
+  return ulaz.zabraniAgresivnePoolove === true && ulaz.faza !== 'dokaz_nastavka';
 }
 
 function filtrirajSLegalnimNastavkom(poznati: readonly string[], ctx: KontekstOdabira): string[] {

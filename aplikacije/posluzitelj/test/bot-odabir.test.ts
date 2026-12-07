@@ -1104,6 +1104,15 @@ describe('Botovi V8 Commit 10 — agresivnost i shield', () => {
       zabraniAgresivnePoolove: true,
     }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
     expect(ka).toMatchObject({ vrsta: 'rijec', rijec: 'kaladont' });
+
+    const dokaz = odaberiPotez({
+      ...baza,
+      faza: 'dokaz_nastavka',
+      turnToken: 't-dokaz',
+      zabraniAgresivnePoolove: true,
+      imaSlobodnuRijecNa: () => false,
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(dokaz).toMatchObject({ vrsta: 'rijec', rijec: 'madrac', izPoola: true });
   });
 
   it('pool odabir isključuje odbijene riječi', () => {
