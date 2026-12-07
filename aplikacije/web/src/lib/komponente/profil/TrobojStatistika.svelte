@@ -35,7 +35,7 @@
 
 <style>
   .troboj { display: grid; gap: 12px; }
-  h2 { margin: 0; font-family: var(--font-naslov); font-size: 1.35rem; }
+  h2 { margin: 0; font-family: var(--font-naslov); font-size: 1.7rem; }
   .mreza {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -4,9 +4,13 @@
   import {
     NAZIVI_PROFILA_BOTA,
     PROFILI_BOTA_IZAZOVA,
-    ZADANI_PROFIL_TRENINGA,
+    iskustvoPobjedeProtivBotova,
     type ProfilBotaIzazova,
   } from 'zajednicko';
+  import {
+    KLJUC_POSTAVKI_TRENINGA,
+    procitajPostavkeTreninga,
+  } from '$lib/trening-postavke.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import { dohvatiSocket } from '$lib/socket.js';
@@ -23,10 +27,12 @@
   ];
 
   const igra = dohvatiStanjeIgre();
-  let profil = $state<ProfilBotaIzazova>(ZADANI_PROFIL_TRENINGA);
-  let brojBotova = $state<1 | 2 | 3>(OPCIJE_BOTOVA[0]!.broj);
+  let profil = $state<ProfilBotaIzazova>('iskusni');
+  let brojBotova = $state<1 | 2 | 3>(1);
   let pokretanjeUTijeku = $state(false);
   let poruka = $state<string | null>(null);
+  let tablicaOtvorena = $state(false);
+  const bonusPobjede = $derived(iskustvoPobjedeProtivBotova(profil, brojBotova));
 
   const kontroler = stvoriPokretanjeTreninga({
     dohvatiSocket: () => dohvatiSocket() as unknown as TreningSocket,
@@ -43,6 +49,11 @@
 
   function zapocni() {
     if (pokretanjeUTijeku) return;
+    try {
+      localStorage.setItem(KLJUC_POSTAVKI_TRENINGA, JSON.stringify({ profil, brojBotova }));
+    } catch {
+      /* spremanje nije uvjet za start */
+    }
     zagrijGameplayZvukove();
     aktivirajAudio();
     kontroler.zapocni({
@@ -65,6 +76,13 @@
   }
 
   onMount(() => {
+    const spremljeno = procitajPostavkeTreninga(
+      typeof localStorage === 'undefined' ? null : localStorage.getItem(KLJUC_POSTAVKI_TRENINGA),
+    );
+    if (spremljeno) {
+      profil = spremljeno.profil;
+      brojBotova = spremljeno.brojBotova;
+    }
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
@@ -84,7 +102,24 @@
 <main class="trening-setup" data-testid="trening-setup">
   <header class="uvod">
     <h1 class="page-title">Trening</h1>
-    <p class="podnaslov">Odaberi težinu i broj botova. Pobjeda donosi XP: Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 (1/2/3 bota).</p>
+    <p class="podnaslov">Bonus za pobjedu: +{bonusPobjede} XP</p>
+    <button
+      type="button"
+      class="xp-otkrivanje"
+      aria-expanded={tablicaOtvorena}
+      onclick={() => (tablicaOtvorena = !tablicaOtvorena)}
+    >
+      Sve XP nagrade
+    </button>
+    {#if tablicaOtvorena}
+      <ul class="xp-tablica">
+        {#each PROFILI_BOTA_IZAZOVA as tezina (tezina)}
+          {#each [1, 2, 3] as broj (broj)}
+            <li>{NAZIVI_PROFILA_BOTA[tezina]}, {broj === 1 ? '1 bot' : `${broj} bota`}: +{iskustvoPobjedeProtivBotova(tezina, broj)} XP</li>
+          {/each}
+        {/each}
+      </ul>
+    {/if}
   </header>
 
   <div class="postavke" aria-busy={pokretanjeUTijeku}>
@@ -229,12 +264,36 @@
 
   .opcije-gumbi {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
 
   .opcije-gumbi--botovi {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (min-width: 720px) {
+    .opcije-gumbi { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+
+  .glavni-gumb { width: 100%; }
+  .xp-otkrivanje {
+    align-self: flex-start;
+    min-height: 44px;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: var(--boja-tekst-sekundarni);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .xp-tablica {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-mali);
   }
 
   .odabir-gumb {
@@ -305,11 +364,5 @@
     font-weight: 700;
     cursor: pointer;
     text-decoration: none;
-  }
-
-  @media (max-width: 520px) {
-    .opcije-gumbi--botovi {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

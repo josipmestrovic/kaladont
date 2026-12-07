@@ -1867,12 +1867,22 @@ export function stvoriUpraviteljPartija(
       socket?.join(SOBA_PARTIJE(partijaId));
     }
     // Čekanje se mjeri samo ljudima; botov ulazak u stol nije čekanje.
-    const cekanjeMsPoIgracu = new Map(izmjesano.map((s) => [s.igracId, s.upravljac === 'bot' ? 0 : sat.sada() - s.usaoU]));
+    // Trening i izazov bilježe ulazak zidnim satom, a motor igraćim. Negativna ili
+    // prevelika razlika (kontrolirani sat) ne smije srušiti integer stupac cekanje_ms.
+    const cekanjeZaUpis = (usaoU: number, jeBot: boolean) => {
+      if (jeBot) return 0;
+      const delta = sat.sada() - usaoU;
+      if (!Number.isFinite(delta) || delta <= 0) return 0;
+      return Math.min(Math.floor(delta), 2_147_483_647);
+    };
+    const cekanjeMsPoIgracu = new Map(
+      izmjesano.map((s) => [s.igracId, cekanjeZaUpis(s.usaoU, s.upravljac === 'bot')]),
+    );
     const ljudi = sudionici.filter((s) => s.upravljac === 'covjek');
     // Javni botovi imaju redak u bazi; privremeno Računalo (trening/izazov) nema UUID u igraci.
     const jePrivremeniRacunalo = (igracId: string) => igracId.startsWith('racunalo-');
     const ljudskiSudionici = sudionici.filter((s) => s.upravljac === 'covjek' && !jePrivremeniRacunalo(s.igracId));
-    // Povijest partije (javna/izazov/privatna): svi trajni sudionici. Trening ne upisuje partiju.
+    // Povijest partije: trajni sudionici. Privremeni botovi (racunalo-*) nemaju red u igraci.
     const sudioniciUBazi = politika.zapisujePovijest
       ? sudionici.filter((s) => !jePrivremeniRacunalo(s.igracId))
       : [];
@@ -2148,6 +2158,9 @@ export function stvoriUpraviteljPartija(
       pokreniSpremanjeRezultata(
         stanje,
         async () => {
+          // Isti zatvarač kao izazov: završena partija + marker izvan javne ljestvice.
+          // Bez javnog obračuna bodova, ranga, DNK-a i forme.
+          await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, new Date(sat.sada()));
           // Word XP + bonus pobjede vs botova prije Zagrijan/misija.
           dodajXpPobjedeProtivBotova(stanje, pobjednikId);
           const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'trening', zavrsenoU);

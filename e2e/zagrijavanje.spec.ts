@@ -34,6 +34,13 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await potvrda.getByRole('button', { name: 'Da' }).click();
 
   await expect(page.getByRole('heading', { name: 'Kraj treninga' })).toBeVisible({ timeout: 20_000 });
+  // Panel je već otvoren; klik na zaglavlje bi ga zatvorio.
+  await expect(page.getByRole('button', { name: 'Prijavi riječ' })).toHaveAttribute('aria-expanded', 'true');
+  const prijava = page.getByRole('button', { name: 'Prijavi', exact: true }).first();
+  await expect(prijava).toBeVisible({ timeout: 15_000 });
+  await prijava.click();
+  await expect(page.getByRole('button', { name: 'Prijavljeno' }).first()).toBeVisible();
+  await expect(page.locator('.uspjeh-obavijest')).toContainText('Hvala');
   await expect(page.getByTestId('trening-obavijest')).toContainText('nije natjecateljska igra');
   await expect(page.getByRole('heading', { name: 'Forma' })).toHaveCount(0);
   // Gost je odmah odustao — bez novih riječi nema sekcije kolekcije ni XP obračuna.

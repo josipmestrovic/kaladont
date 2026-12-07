@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { Pencil } from 'lucide-svelte';
   import Avatar from '$lib/komponente/Avatar.svelte';
-  import DostignucaIstaknuta from '$lib/komponente/DostignucaIstaknuta.svelte';
   import StilIgrePojasnjenje from '$lib/komponente/StilIgrePojasnjenje.svelte';
   import { type JavniDioProfila } from './tipovi.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -23,7 +22,7 @@
   onMount(() => {
     const prilagodi = () => {
       const sirina = window.innerWidth;
-      if (sirina >= 1000) velicinaAvatara = 120;
+      if (sirina >= 1000) velicinaAvatara = 160;
       else if (sirina < 380) velicinaAvatara = 72;
       else velicinaAvatara = 88;
     };
@@ -88,10 +87,6 @@
       </div>
       <StilIgrePojasnjenje stilIgre={profil.stilIgre} id={stilId} />
     </div>
-
-    <div class="profil-sazetak">
-      <DostignucaIstaknuta dostignuca={profil.dostignuca.dostignuca} />
-    </div>
   </div>
 </div>
 
@@ -99,7 +94,7 @@
   .profil-zaglavlje-red { min-width: 0; }
   .zaglavlje-profila {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) minmax(220px, 0.9fr);
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: 16px;
     min-width: 0;
@@ -158,7 +153,7 @@
     font-size: var(--tekst-sitni);
   }
   .traka-iskustva {
-    width: min(220px, 100%);
+    width: 100%;
     max-width: 100%;
     height: 8px;
     overflow: hidden;
@@ -170,36 +165,12 @@
     height: 100%;
     background: var(--boja-isticanje-slova);
   }
-  .profil-sazetak {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-    min-width: 0;
-    padding-top: 2px;
-  }
 
   @media (max-width: 999px) {
     .zaglavlje-profila {
       grid-template-columns: auto minmax(0, 1fr);
-      grid-template-rows: auto auto;
       column-gap: 12px;
-      row-gap: 12px;
     }
-    .avatar-uredivanje, .avatar-omotac { grid-column: 1; grid-row: 1; }
-    .profil-identitet { grid-column: 2; grid-row: 1; }
-    .profil-sazetak {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      align-items: stretch;
-    }
-    .profil-sazetak :global(.dostignuca-istaknuta) {
-      width: 100%;
-      margin-left: 0;
-    }
-    .profil-sazetak :global(.popis) {
-      justify-content: start;
-      max-width: none;
-    }
+    .traka-iskustva { width: min(220px, 100%); }
   }
 </style>

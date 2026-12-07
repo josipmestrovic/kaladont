@@ -31,9 +31,9 @@
     parsirajLevelIzUrl,
     porukaZaKodIzazova,
     spremiZadnjiChallengeId,
-    tekstRazlogaZakljucavanja,
     zadaniLevelIzazova,
   } from '$lib/izazovi-klijent.js';
+  import { Lock } from 'lucide-svelte';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   let startPokusaj = 0;
@@ -88,7 +88,6 @@
   let levelObavijest = $state<string | null>(null);
   let startUTijeku = $state(false);
   let startPoruka = $state<string | null>(null);
-  let zakljucanPopup = $state<string | null>(null);
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -225,17 +224,9 @@
     return uvjeti;
   }
 
-  function klikNaKarticu(kartica: StavkaKatalogaIzazovaDto) {
-    if (startUTijeku) return;
-    if (kartica.status === 'zakljucan') {
-      zakljucanPopup = tekstRazlogaZakljucavanja(kartica.razlogZakljucavanja);
-      return;
-    }
+  function pokreniKarticu(kartica: StavkaKatalogaIzazovaDto) {
+    if (startUTijeku || kartica.status === 'zakljucan') return;
     zapocni(kartica.id);
-  }
-
-  function zatvoriZakljucanPopup() {
-    zakljucanPopup = null;
   }
 
   function zapocni(challengeId: IdIzazova) {
@@ -299,14 +290,6 @@
     socket.emit('izazov:zapocni', { challengeId, requestId: noviRequestIdIzazova() }, potvrda);
   }
 
-  function tipkaNaKartici(dogadaj: KeyboardEvent, kartica: StavkaKatalogaIzazovaDto) {
-    if (dogadaj.key !== 'Enter' && dogadaj.key !== ' ') return;
-    // Tooltip gumbi unutar kartice imaju vlastiti Enter — ne pokreći izazov.
-    if (dogadaj.target !== dogadaj.currentTarget) return;
-    dogadaj.preventDefault();
-    klikNaKarticu(kartica);
-  }
-
   function nastaviAktivni() {
     if (!aktivni?.partijaId) {
       void ucitaj();
@@ -331,7 +314,7 @@
             odabraniLevel = stavka.level;
             sinkronizirajUrl(stavka.level, true);
           }
-          klikNaKarticu(stavka);
+          pokreniKarticu(stavka);
         }
       }
     });
@@ -408,7 +391,7 @@
 <main class="izazovi-stranica">
   <header class="naslov">
     <h1 class="page-title">Izazovi</h1>
-    <p class="podnaslov">Pobijedi izazove i otključaj nove razine. Pobjeda protiv botova donosi XP (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota), neovisno o posebnom uvjetu.</p>
+    <p class="podnaslov">Pobijedi izazove i otključaj nove razine, dostignuća i nagrade.</p>
   </header>
 
   {#if odgovor && !omogucen}
@@ -433,30 +416,6 @@
 
   {#if startPoruka}
     <p class="banner-info" role="status" data-testid="izazov-start-poruka">{startPoruka}</p>
-  {/if}
-
-  {#if zakljucanPopup}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-      class="zakljucan-podloga"
-      role="presentation"
-      data-testid="izazov-zakljucan-popup"
-      onclick={zatvoriZakljucanPopup}
-      onkeydown={(e) => e.key === 'Escape' && zatvoriZakljucanPopup()}
-    >
-      <div
-        class="zakljucan-dijalog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="izazov-zakljucan-naslov"
-        tabindex="-1"
-        onclick={(e) => e.stopPropagation()}
-      >
-        <h2 id="izazov-zakljucan-naslov">Zaključano</h2>
-        <p>{zakljucanPopup}</p>
-        <button type="button" class="primarni-gumb" onclick={zatvoriZakljucanPopup}>U redu</button>
-      </div>
-    </div>
   {/if}
 
   {#if ucitava && !odgovor}
@@ -496,7 +455,11 @@
           onclick={() => odaberiLevel(L.level)}
         >
           <span class="tab-naziv">{L.naziv}</span>
-          <span class="tab-meta">{L.zavrseno}/{L.ukupno}</span>
+          {#if L.status === 'zakljucan'}
+            <span class="tab-meta tab-zakljucano"><Lock size={14} aria-hidden="true" /> Zaključano</span>
+          {:else}
+            <span class="tab-meta">{L.zavrseno}/{L.ukupno}</span>
+          {/if}
         </button>
       {/each}
     </nav>
@@ -525,33 +488,22 @@
         <div class="mreza">
           {#each sekcija.kartice as kartica (kartica.id)}
             {@const uvjeti = posebniUvjeti(kartica)}
-            <div
+            <article
               class="kartica"
               class:zakljucan={kartica.status === 'zakljucan'}
               class:zavrsen={kartica.status === 'zavrsen'}
               class:dostupan={kartica.status === 'dostupan'}
-              role="button"
-              tabindex="0"
               data-testid={`izazov-kartica-${kartica.id}`}
               data-status={kartica.status}
-              aria-label={`Izazov ${kartica.redoslijedUFormatu}, ${statusAria(kartica.status)}`}
-              onclick={() => klikNaKarticu(kartica)}
-              onkeydown={(e) => tipkaNaKartici(e, kartica)}
             >
               <span class="kartica-glava">
                 <strong class="kartica-broj">{kartica.redoslijedUFormatu}</strong>
                 {#if kartica.status === 'zavrsen'}
                   <span class="kvacica" aria-hidden="true" title="Završeno">✓</span>
                 {:else if kartica.status === 'zakljucan'}
-                  <span class="brava" aria-hidden="true" title="Zaključan">
-                    <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
-                      <path
-                        d="M8 1a3 3 0 0 0-3 3v2H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-1V4a3 3 0 0 0-3-3Zm1.5 5h-3V4a1.5 1.5 0 1 1 3 0v2Z"
-                      />
-                    </svg>
+                  <span class="brava" aria-hidden="true" title="Zaključano">
+                    <Lock size={16} />
                   </span>
-                {:else}
-                  <span class="kartica-strelica" aria-hidden="true" title="Dostupan">›</span>
                 {/if}
               </span>
               <span class="kartica-uvjeti">
@@ -570,12 +522,27 @@
                         id={`izazov-uvjet-${kartica.id}-${uvjet.kljuc}`}
                         ariaLabel={`Što znači ${uvjet.naziv}?`}
                         pozicioniranje="uz-okidac"
+                        hoverNaUredaju={true}
                       />
                     {/each}
                   </span>
                 {/if}
               </span>
-            </div>
+              {#if kartica.status === 'zakljucan'}
+                <span class="zakljucano-oznaka">Zaključano</span>
+              {:else}
+                <button
+                  type="button"
+                  class="igraj"
+                  data-testid={`izazov-igraj-${kartica.id}`}
+                  disabled={startUTijeku || !omogucen}
+                  aria-label={`Igraj izazov ${kartica.redoslijedUFormatu}, ${statusAria(kartica.status)}`}
+                  onclick={() => pokreniKarticu(kartica)}
+                >
+                  Igraj
+                </button>
+              {/if}
+            </article>
           {/each}
         </div>
       </section>
@@ -813,15 +780,37 @@
     border-radius: 12px;
     background: var(--boja-povrsina);
     color: inherit;
-    cursor: pointer;
+    cursor: default;
     overflow: visible;
     transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
   }
 
-  .kartica:hover:not(:disabled),
-  .kartica:focus-visible:not(:disabled) {
-    border-color: var(--boja-isticanje-tekst);
+  .kartica:hover,
+  .kartica:focus-visible {
+    border-color: var(--boja-obrub);
     outline: none;
+  }
+  .igraj {
+    margin-top: auto;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--boja-pozadina-primarna);
+    color: var(--boja-tekst-na-tamnom, #fff);
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .igraj:disabled { opacity: 0.6; cursor: default; }
+  .zakljucano-oznaka {
+    margin-top: auto;
+    color: var(--boja-tekst-sekundarni);
+    font-weight: 700;
+  }
+  .tab-zakljucano {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
 
   .kartica.zakljucan {

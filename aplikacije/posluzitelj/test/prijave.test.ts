@@ -114,6 +114,21 @@ describe('POST /prijave', () => {
     expect(dodavanje).toHaveLength(3);
   });
 
+  it('dopušta prijavu i nakon završetka, a odbija nepostojeću igru', async () => {
+    await baza.update(partije).set({ status: 'zavrsena', kraj: new Date(), pobjednikId: igracId }).where(eq(partije.id, partijaId));
+    const zavrsena = await prijaviBrisanje(potezIds[0]!);
+    expect(zavrsena.statusCode).toBe(200);
+
+    const nestala = await app.inject({
+      url: '/api/prijave',
+      method: 'POST',
+      headers: { authorization: `Bearer ${sesijskiToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ partijaId: randomUUID(), tip: 'za_dodavanje', rijec: 'nestala' }),
+    });
+    expect(nestala.statusCode).toBe(404);
+    expect(nestala.json()).toMatchObject({ greska: 'Igra ne postoji ili nije dostupna za prijavu.' });
+  });
+
   it('ne dopušta potez iz druge partije ni nesudionika', async () => {
     const drugi = await stvoriGostSesiju();
     igracIds.push(drugi.igracId);

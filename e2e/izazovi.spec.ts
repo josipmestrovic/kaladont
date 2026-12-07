@@ -20,11 +20,12 @@ test('naslovnica vodi na mapu; level tabovi i zaključani finale', async ({ page
   await expect(dv01).toHaveAttribute('data-status', 'dostupan');
   await expect(dv05).toHaveAttribute('data-status', 'zakljucan');
 
-  // Klik na broj kartice — izbjegava PojamPomoc gumbe koji stopPropagation.
+  // Klik na zaključanu karticu ne otvara popup i ne pokreće izazov.
   await dv05.locator('.kartica-broj').click();
   await expect(page.getByTestId('izazov-detalj')).toHaveCount(0);
-  await expect(page.getByTestId('izazov-zakljucan-popup')).toBeVisible();
-  await expect(page.getByTestId('izazov-zakljucan-popup')).toContainText(/Otključava|dovrši/i);
+  await expect(page.getByTestId('izazov-zakljucan-popup')).toHaveCount(0);
+  await expect(dv05.getByText('Zaključano')).toBeVisible();
+  await expect(page).toHaveURL(/\/izazovi/);
 });
 
 test('zaključani ?level= fallback + obavijest', async ({ page }) => {
@@ -34,9 +35,16 @@ test('zaključani ?level= fallback + obavijest', async ({ page }) => {
   await expect(page).toHaveURL(/level=1/);
 });
 
+test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
+  await otvoriMapu(page);
+  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').locator('.kartica-broj').click();
+  await expect(page).toHaveURL(/\/izazovi/);
+  await expect(page.getByTestId('rezultat-izazova')).toHaveCount(0);
+});
+
 test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async ({ page }) => {
   await otvoriMapu(page);
-  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').click();
+  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Igraj' }).click();
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 25_000 });
   await expect(page.getByTestId('izazov-ciljevi')).toBeVisible({ timeout: 15_000 });
@@ -50,7 +58,8 @@ test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async (
   await potvrda.getByRole('button', { name: 'Da' }).click();
 
   await expect(page.getByTestId('rezultat-izazova')).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByRole('heading', { name: /Izazov nije završen|Izazov je prekinut|Rezultat izazova/ })).toBeVisible();
+  await expect(page.locator('#rezultat-izazova-naslov')).toHaveText(/Izazov nije završen|Izazov je prekinut/);
+  await expect(page.getByTestId('izazov-rezultat-partije').getByRole('heading', { name: 'Rezultat izazova' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Završni poredak' })).toHaveCount(0);
   await expect(page.getByTestId('izazov-rezultat-partije')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Forma' })).toHaveCount(0);

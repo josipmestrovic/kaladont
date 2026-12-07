@@ -22,7 +22,11 @@ export interface PolitikaUcinkaPartije {
 const POLITIKE: Record<KontekstPartije, PolitikaUcinkaPartije> = {
   javna: { kontekst: 'javna', zapisujePovijest: true, dajeNapredak: true, dajeDostignucaIKolekcije: true, zapisujeKolekcijuTreninga: false },
   privatna: { kontekst: 'privatna', zapisujePovijest: true, dajeNapredak: true, dajeDostignucaIKolekcije: true, zapisujeKolekcijuTreninga: false },
-  trening: { kontekst: 'trening', zapisujePovijest: false, dajeNapredak: true, dajeDostignucaIKolekcije: true, zapisujeKolekcijuTreninga: false },
+  /**
+   * Povijest partije i poteza treba prijavi riječi (FK), kao izazov.
+   * Završni marker privatna_gamifikacija i dalje isključuje rang, DNK i formu.
+   */
+  trening: { kontekst: 'trening', zapisujePovijest: true, dajeNapredak: true, dajeDostignucaIKolekcije: true, zapisujeKolekcijuTreninga: false },
   /**
    * Pokušaji/završeci Izazova su autoritet za challenge XP (PR04); riječi dodaju i profilni XP.
    * zapisujePovijest: partije+potezi radi prijave riječi (FK).

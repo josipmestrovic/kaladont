@@ -5,12 +5,10 @@
     KrajPartije,
     LevelIzazova,
     PlasmanPartije,
-    PravilnikPartije,
   } from 'zajednicko';
   import {
     dohvatiDefinicijuDostignuca,
     jeIdIzazova,
-    NAZIVI_FORMATA_IZAZOVA,
     pokusajDefinicijuIzazova,
     PRAG_DUGE_RIJECI_IZAZOVA,
     tekstZavrsnogSazetka,
@@ -27,6 +25,8 @@
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import NapredakMisijaPartije from '$lib/komponente/NapredakMisijaPartije.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
+  import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
 
   let {
     kraj,
@@ -76,18 +76,6 @@
     levelOdigranog != null ? `/izazovi?level=${levelOdigranog}` : '/izazovi',
   );
 
-  const metaLinija = $derived((() => {
-    if (!definicija) return null;
-    const dijelovi = [
-      NAZIVI_FORMATA_IZAZOVA[definicija.format],
-      nazivPravilnika(definicija.pravila),
-    ];
-    if (definicija.turnDurationMs > 0 && definicija.turnDurationMs !== 30_000) {
-      dijelovi.push(`${definicija.turnDurationMs / 1000} s po potezu`);
-    }
-    return dijelovi.join(' · ');
-  })());
-
   const sortPlasmani = $derived(
     [...(kraj.plasmani ?? [])].sort((a, b) => a.plasman - b.plasman),
   );
@@ -121,7 +109,7 @@
     if (terminalReason === 'cilj_neispunjen') {
       return 'Pobijedio si u partiji, ali nisi ispunio sve uvjete.';
     }
-    if (terminalReason === 'eliminiran') return 'Ispao si prije pobjede.';
+    if (terminalReason === 'eliminiran') return null;
     if (terminalReason === 'nevaljana_rijec') {
       const r = odbijenaRijec?.normalize('NFC').trim();
       return r
@@ -144,11 +132,12 @@
     }
     if (terminalReason === 'eliminiran' || gameWon === false) return 'Ispao si iz igre.';
     if (gameWonBezCilja) return 'Pobijedio si u partiji.';
-    return 'Rezultat partije.';
+    return null;
   })());
 
   let sljedeci = $state<{ id: IdIzazova; naziv: string; level: LevelIzazova } | null>(null);
   let navigacijaUTijeku = $state(false);
+  let ostvarenost = $state<Record<string, number | null>>({});
 
   $effect(() => {
     if (!uspjeh || !challengeId || !jeIdIzazova(challengeId)) {
@@ -174,6 +163,21 @@
   });
 
   $effect(() => {
+    const stavke = novaDostignuca.map((dostignuce) => ({ id: dostignuce.id, razina: dostignuce.novaRazina }));
+    if (stavke.length === 0) {
+      ostvarenost = {};
+      return;
+    }
+    let otkazano = false;
+    void ucitajOstvarenost(stavke).then((mapa) => {
+      if (!otkazano) ostvarenost = mapa;
+    });
+    return () => {
+      otkazano = true;
+    };
+  });
+
+  $effect(() => {
     const id = kraj.partijaId;
     if (!id || !naslovEl || scrollZaPartijuId === id) return;
     scrollZaPartijuId = id;
@@ -193,13 +197,6 @@
   const bogatiXp = $derived(
     xp.ukupno > 0 || Boolean(xp.konacno) || Boolean(kraj.mojeIskustvo) || Boolean(kraj.ukupnoIskustvo),
   );
-
-  function nazivPravilnika(pravila: PravilnikPartije): string {
-    if (pravila === 'klasicni') return 'Klasična pravila';
-    if (pravila === 'ka_zna') return 'KA-ZNA';
-    if (pravila === 'dokazi_nastavak') return 'Dokaži nastavak';
-    return pravila;
-  }
 
   function dedupDostignuca(
     lista: { id: string; novaRazina: number; maksimalnaRazina: number }[],
@@ -246,23 +243,16 @@
 
 <section class="rezultat-izazova" aria-labelledby="rezultat-izazova-naslov" data-testid="rezultat-izazova">
   <header class="zaglavlje">
-    {#if definicija}
-      <p class="identitet" data-testid="izazov-identitet">IZAZOVI · LVL {definicija.level}</p>
-      <p class="naziv-izazova">{definicija.naziv}</p>
-      {#if metaLinija}
-        <p class="meta">{metaLinija}</p>
-      {/if}
-    {:else}
-      <p class="identitet">IZAZOVI</p>
-    {/if}
     <h2 id="rezultat-izazova-naslov" tabindex="-1" bind:this={naslovEl}>{naslov}</h2>
-    <p
-      class="opis"
-      class:cilj-neispunjen={gameWonBezCilja}
-      data-testid={gameWonBezCilja ? 'izazov-cilj-neispunjen' : undefined}
-    >
-      {opis}
-    </p>
+    {#if opis}
+      <p
+        class="opis"
+        class:cilj-neispunjen={gameWonBezCilja}
+        data-testid={gameWonBezCilja ? 'izazov-cilj-neispunjen' : undefined}
+      >
+        {opis}
+      </p>
+    {/if}
   </header>
 
   {#if prikaziPuniPoredak}
@@ -293,9 +283,9 @@
       </ol>
     </section>
   {:else}
-    <section class="sazetak-partije" aria-label="Rezultat partije" data-testid="izazov-rezultat-partije">
-      <h3>Rezultat partije</h3>
-      <p>{sazetakPartije}</p>
+    <section class="sazetak-partije" aria-label="Rezultat izazova" data-testid="izazov-rezultat-partije">
+      <h3>Rezultat izazova</h3>
+      {#if sazetakPartije}<p>{sazetakPartije}</p>{/if}
     </section>
   {/if}
 
@@ -499,6 +489,7 @@
                 <span class="zavrsno-dostignuce-status">Otključano</span>
               </div>
               <p>{detalji.opis}</p>
+              <OstvarenostGlobalno postotak={ostvarenost[`${dostignuce.id}:${dostignuce.novaRazina}`]} />
               <small>Razina {dostignuce.novaRazina} / {dostignuce.maksimalnaRazina}</small>
             </div>
           </article>
@@ -574,24 +565,6 @@
     display: grid;
     gap: 6px;
   }
-  .identitet {
-    margin: 0;
-    font-size: var(--tekst-mali);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--boja-tekst-sekundarni);
-  }
-  .naziv-izazova {
-    margin: 0;
-    font-weight: 700;
-    font-size: var(--tekst-baza);
-  }
-  .meta {
-    margin: 0;
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-mali);
-  }
   h2 {
     margin: 4px 0 0;
     font-family: var(--font-naslov);
@@ -608,9 +581,10 @@
   .poredak h3,
   .sazetak-partije h3,
   .uvjeti-naslov,
-  .zavrsna-dostignuca h3 {
+  .zavrsna-dostignuca h3,
+  .poredak h3 {
     margin: 0 0 10px;
-    font-size: var(--tekst-baza);
+    font-size: 1.2rem;
     font-weight: 800;
   }
   .zavrsna-kolekcija {
@@ -742,9 +716,12 @@
     gap: 6px 10px;
     min-width: 0;
   }
+  .uvjet-tekst strong {
+    font-size: 1.05rem;
+  }
   .uvjet-status,
   .uvjet-broj {
-    font-size: var(--tekst-mali);
+    font-size: 0.95rem;
     color: var(--boja-tekst-sekundarni);
   }
   .uvjeti-lista li.met {
@@ -921,7 +898,8 @@
   .gost {
     display: grid;
     gap: 10px;
-    padding-top: 4px;
+    margin-top: 16px;
+    padding-top: 16px;
     border-top: 1px solid var(--boja-obrub);
   }
   .gost-cta {

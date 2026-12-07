@@ -163,6 +163,8 @@
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
   import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
+  import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
+  import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
   import { CircleAlert } from 'lucide-svelte';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
@@ -471,8 +473,23 @@
   let imaJosPotezaPrijava = $state(false);
   let ucitavanjePotezaPrijava = $state(false);
   let greskaPotezaPrijava = $state<string | null>(null);
+  let ostvarenostZavrsetka = $state<Record<string, number | null>>({});
   let ucitavanjePovijesti = $state(false);
   let greskaPovijesti = $state<string | null>(null);
+  $effect(() => {
+    const stavke = stanje.kraj?.novaDostignuca ?? [];
+    if (stavke.length === 0) {
+      ostvarenostZavrsetka = {};
+      return;
+    }
+    let otkazano = false;
+    void ucitajOstvarenost(stavke.map((dostignuce) => ({ id: dostignuce.id, razina: dostignuce.novaRazina }))).then((mapa) => {
+      if (!otkazano) ostvarenostZavrsetka = mapa;
+    });
+    return () => {
+      otkazano = true;
+    };
+  });
   let prikazanaRijec = $state<{ id: number; rijec: string | null; igracId: string | null; vrsta: string; redniBroj: number; trazenaSlova: string | null; vrijeme: string } | null>(null);
   let prethodnaRijecStola = $state<string | null>(null);
   let prethodnoIzgovorenaRijec: { id: number; rijec: string } | null = null;
@@ -3388,14 +3405,7 @@
 
   async function ucitajPotezeZaPrijavu(ucitajJos = false) {
     if (ucitavanjePotezaPrijava || !partijaId) return;
-    // Trening namjerno ne zapisuje poteze u bazu — lokalni/session popis je autoritet.
-    if (jeTrening) {
-      ucitajPrihvaceneZaPrijavuIzSpremnika(partijaId);
-      imaJosPotezaPrijava = false;
-      cursorPotezaPrijava = null;
-      greskaPotezaPrijava = null;
-      return;
-    }
+    // Trening sada ima retke poteza. Prazan odgovor i dalje ostavlja lokalni popis.
     if (ucitajJos && !cursorPotezaPrijava) return;
     ucitavanjePotezaPrijava = true;
     greskaPotezaPrijava = null;
@@ -3880,6 +3890,7 @@
     {#if PanelPrijavaRijeciKomponenta}
       <PanelPrijavaRijeciKomponenta
         partijaId={partijaId!}
+        istaknutoZaglavlje={true}
         potezi={lokalniPoteziZaPrijavu}
         {odbijeneRijeci}
         bind:prijavljeneOdbijene={prijavljeneOdbijeneRijeci}
@@ -4060,6 +4071,7 @@
                 <span class="zavrsno-dostignuce-status">Otključano</span>
               </div>
               <p>{detalji.opis}</p>
+              <OstvarenostGlobalno postotak={ostvarenostZavrsetka[`${dostignuce.id}:${dostignuce.novaRazina}`]} />
               <small>Razina {dostignuce.novaRazina} / {dostignuce.maksimalnaRazina}</small>
             </div>
           </article>
