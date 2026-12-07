@@ -25,6 +25,8 @@
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import NapredakMisijaPartije from '$lib/komponente/NapredakMisijaPartije.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
+  import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
 
   let {
     kraj,
@@ -135,6 +137,7 @@
 
   let sljedeci = $state<{ id: IdIzazova; naziv: string; level: LevelIzazova } | null>(null);
   let navigacijaUTijeku = $state(false);
+  let ostvarenost = $state<Record<string, number | null>>({});
 
   $effect(() => {
     if (!uspjeh || !challengeId || !jeIdIzazova(challengeId)) {
@@ -154,6 +157,21 @@
       .catch(() => {
         /* zadrži optimistic (bez finala) */
       });
+    return () => {
+      otkazano = true;
+    };
+  });
+
+  $effect(() => {
+    const stavke = novaDostignuca.map((dostignuce) => ({ id: dostignuce.id, razina: dostignuce.novaRazina }));
+    if (stavke.length === 0) {
+      ostvarenost = {};
+      return;
+    }
+    let otkazano = false;
+    void ucitajOstvarenost(stavke).then((mapa) => {
+      if (!otkazano) ostvarenost = mapa;
+    });
     return () => {
       otkazano = true;
     };
@@ -471,6 +489,7 @@
                 <span class="zavrsno-dostignuce-status">Otključano</span>
               </div>
               <p>{detalji.opis}</p>
+              <OstvarenostGlobalno postotak={ostvarenost[`${dostignuce.id}:${dostignuce.novaRazina}`]} />
               <small>Razina {dostignuce.novaRazina} / {dostignuce.maksimalnaRazina}</small>
             </div>
           </article>
