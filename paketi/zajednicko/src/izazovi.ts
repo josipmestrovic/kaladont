@@ -1,6 +1,6 @@
 /**
  * Katalog Izazova v3 — matrica 4 levela × 3 formata × 5 varijanti (60).
- * Bez dokazi_nastavak; duge riječi + ne-završi-na-ka na finalu; timer skaliran po levelu.
+ * Bez dokazi_nastavak; finale ima duge riječi i bez pogreške; timer skaliran po levelu.
  */
 import { PRAGOVI_DULJINE } from './nagrada-za-rijec.js';
 import type { ModPartije, PravilnikPartije } from './katalog-partije.js';
@@ -288,10 +288,9 @@ function predlozakVarijante(varijanta: VarijantaIzazova, level: LevelIzazova): {
         ciljevi: {
           bezPogreske: true,
           dugeRijeci: duge,
-          bezZavrsavanjaNaKa: true,
         },
         opisCilja:
-          `Pobijedi bez pogreške i bez završetka na ka (${brziSek} s). ${opisDugihRijeci(duge)}`,
+          `Pobijedi bez pogreške (${brziSek} s). ${opisDugihRijeci(duge)}`,
       };
   }
 }

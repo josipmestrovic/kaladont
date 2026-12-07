@@ -90,7 +90,7 @@ describe('katalog izazova v3', () => {
     expect(finale.pravila).toBe('klasicni');
     expect(finale.turnDurationMs).toBe(13_000);
     expect(finale.ciljevi.bezPogreske).toBe(true);
-    expect(finale.ciljevi.bezZavrsavanjaNaKa).toBe(true);
+    expect(finale.ciljevi.bezZavrsavanjaNaKa).toBeUndefined();
     expect(finale.ciljevi.dugeRijeci).toBe(2);
     expect(finale.ciljevi.uspjesanDokaz).toBeUndefined();
     expect(finale.profileId).toBe('iskusni');

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import type {
@@ -33,7 +33,8 @@
     spremiZadnjiChallengeId,
     zadaniLevelIzazova,
   } from '$lib/izazovi-klijent.js';
-  import { Lock } from 'lucide-svelte';
+  import { ChevronLeft, ChevronRight } from 'lucide-svelte';
+  import { povuciScroll } from '$lib/povuci-klizac.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   let startPokusaj = 0;
@@ -60,9 +61,16 @@
   const UKUPNO_IZAZOVA = 60;
 
   type UvjetKartice = {
-    kljuc: 'duge_rijeci' | 'bez_pogreske' | 'bez_ka' | 'brzi_timer';
+    kljuc: 'duge_rijeci' | 'bez_pogreske' | 'brzi_timer';
     naziv: string;
     opis: string;
+    ikona: string;
+  };
+
+  const IKONE_UVJETA: Record<UvjetKartice['kljuc'], string> = {
+    brzi_timer: '/ikone/izazovi-vremensko-ogranicenje-stoperica.webp',
+    duge_rijeci: '/ikone/izazovi-duga-rijec-nasmijano-ravnalo.webp',
+    bez_pogreske: '/ikone/izazovi-bez-pogreske-stit-s-kvacicom.webp',
   };
 
   /** Opisi posebnih uvjeta na karticama. */
@@ -73,8 +81,6 @@
         : `Moraš odigrati ${broj} riječi od najmanje ${PRAG_DUGE_RIJECI_IZAZOVA} slova.`,
     bez_pogreske:
       'Ne smiješ pogriješiti nijednu riječ. Prva pogrešna riječ završava izazov — moraš pobijediti bez greške.',
-    bez_ka:
-      'Ne smiješ završiti riječ na ka. Ako odigraš riječ koja završava na ka, izazov odmah završava.',
     brzi_timer: (sek: number) =>
       `Na svom potezu imaš samo ${sek} sekundi za odgovor umjesto uobičajenih 30.`,
   } as const;
@@ -85,7 +91,44 @@
   let ucitava = $state(true);
   let greska = $state<string | null>(null);
   let odabraniLevel = $state<LevelIzazova>(1);
+  let indeksKlizaca = $state(0);
+  let klizac = $state<HTMLDivElement | undefined>(undefined);
+  /** Dok traje programski pomak, međupoložaji scrolla ne mijenjaju razinu. */
+  let ciljPomaka: number | null = null;
+  /** Prst ili miš drži klizač; scrollend tijekom povlačenja ne bira razinu. */
+  let korisnikDrziKlizac = false;
+  /** Nakon otpuštanja čekamo snap, da međupoložaj ne upiše URL. */
+  let cekaKrajGesta = false;
+  let tajmerCilja: ReturnType<typeof setTimeout> | null = null;
+  let tajmerGesta: ReturnType<typeof setTimeout> | null = null;
   let levelObavijest = $state<string | null>(null);
+
+  /** Kratki prikaz protivnika po razini. Ne otkriva unutarnje postotke. */
+  const OPISI_PROTIVNIKA: Record<LevelIzazova, string> = {
+    1: 'Često ne zna nastavak i ostavlja lakše riječi.',
+    2: 'Igra pouzdano, ali još zna zastati.',
+    3: 'Rijetko griješi i teže ga je istjerati.',
+    4: 'Gotovo uvijek zna odgovor i zatvara puteve.',
+  };
+  const LOKATIV_RAZINE: Record<LevelIzazova, string> = {
+    1: 'Početniku',
+    2: 'Iskusnom',
+    3: 'Majstoru',
+    4: 'Velemajstora',
+  };
+  const AVATARI_RAZINE: Record<LevelIzazova, string> = {
+    1: '/ikone/izazovi-pocetnik-tuba-s-klicom.webp',
+    2: '/ikone/izazovi-iskusni-tuba-sa-zvjezdicom.webp',
+    3: '/ikone/izazovi-majstor-tuba-s-krunom.webp',
+    4: '/ikone/izazovi-velemajstor-tuba-s-lovorom.webp',
+  };
+  const NAZIVI_REDOSLEDA: Record<1 | 2 | 3 | 4 | 5, string> = {
+    1: 'Zagrijavanje',
+    2: 'Skraćeno vrijeme',
+    3: 'Duge riječi',
+    4: 'Perfekcionizam',
+    5: 'Sve odjednom',
+  };
   let startUTijeku = $state(false);
   let startPoruka = $state<string | null>(null);
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
@@ -94,7 +137,15 @@
   const aktivni = $derived(odgovor?.napredak.aktivniPokusaj ?? null);
   const omogucen = $derived(odgovor?.omogucen === true);
   const leveli = $derived(odgovor?.napredak.leveli ?? []);
-  const aktivniAgregat = $derived(leveli.find((L) => L.level === odabraniLevel) ?? null);
+  const prikazani = $derived(leveli[indeksKlizaca] ?? null);
+  const prikazaniLevel = $derived(prikazani?.level ?? odabraniLevel);
+  const prikazZakljucan = $derived(prikazani?.status === 'zakljucan');
+  const prethodnaRazina = $derived(
+    prikazani && prikazani.level > 1
+      ? (prikazani.level - 1) as LevelIzazova
+      : null,
+  );
+  const aktivniAgregat = $derived(leveli.find((L) => L.level === prikazaniLevel) ?? null);
   const ukupnoZavrseno = $derived(odgovor?.napredak.zavrseniChallengeIds.length ?? 0);
   const ukupnoPostotak = $derived(Math.round((ukupnoZavrseno / UKUPNO_IZAZOVA) * 100));
 
@@ -109,7 +160,7 @@
     return FORMATI_IZAZOVA.map((format) => {
       const agregat = agregati.find((f) => f.format === format);
       const kartice = katalog
-        .filter((s) => s.level === odabraniLevel && s.format === format)
+        .filter((s) => s.level === prikazaniLevel && s.format === format)
         .sort((a, b) => a.redoslijedUFormatu - b.redoslijedUFormatu);
       return {
         format,
@@ -147,18 +198,127 @@
     if (zatrazeni && levelJeOtkljucan(zatrazeni, lista)) {
       odabraniLevel = zatrazeni;
       levelObavijest = null;
+      uskladiKlizac(zatrazeni, lista);
       sinkronizirajUrl(zatrazeni, false);
       return;
     }
     if (zatrazeni && !levelJeOtkljucan(zatrazeni, lista)) {
       odabraniLevel = zadani;
       levelObavijest = `Level ${zatrazeni} još nije otključan — prikazujem ${NAZIVI_LEVELA_IZAZOVA[zadani]}.`;
+      uskladiKlizac(zadani, lista);
       sinkronizirajUrl(zadani, true);
       return;
     }
     odabraniLevel = zadani;
     levelObavijest = null;
+    uskladiKlizac(zadani, lista);
     sinkronizirajUrl(zadani, true);
+  }
+
+  function uskladiKlizac(level: LevelIzazova, lista: AgregatLevelaIzazovaDto[]) {
+    const i = lista.findIndex((L) => L.level === level);
+    indeksKlizaca = i >= 0 ? i : 0;
+    void poravnajKlizac(indeksKlizaca, false);
+  }
+
+  async function poravnajKlizac(indeks: number, glatko: boolean) {
+    await tick();
+    if (!klizac?.clientWidth) {
+      ciljPomaka = null;
+      otkaziTajmerCilja();
+      return;
+    }
+    const lijevo = indeks * klizac.clientWidth;
+    if (Math.abs(klizac.scrollLeft - lijevo) < 2) {
+      ciljPomaka = null;
+      otkaziTajmerCilja();
+      return;
+    }
+    ciljPomaka = indeks;
+    zakaziOtpustanjeCilja(indeks);
+    klizac.scrollTo({
+      left: lijevo,
+      behavior: glatko && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
+    });
+  }
+
+  function otkaziTajmerCilja() {
+    if (tajmerCilja) clearTimeout(tajmerCilja);
+    tajmerCilja = null;
+  }
+
+  /** Ako se glatki pomak prekine, zastavica ne smije ostati zauvijek. */
+  function zakaziOtpustanjeCilja(cilj: number) {
+    otkaziTajmerCilja();
+    tajmerCilja = setTimeout(() => {
+      tajmerCilja = null;
+      if (ciljPomaka !== cilj || korisnikDrziKlizac) return;
+      ciljPomaka = null;
+    }, 800);
+  }
+
+  function uskladiIndeksIzScrolla() {
+    if (!klizac?.clientWidth) return;
+    const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
+    if (i === indeksKlizaca || i < 0 || i >= leveli.length) return;
+    indeksKlizaca = i;
+    const level = leveli[i];
+    if (level && level.status !== 'zakljucan') odaberiLevel(level.level);
+  }
+
+  function pomakniLevel(smjer: -1 | 1) {
+    const cilj = indeksKlizaca + smjer;
+    if (cilj < 0 || cilj >= leveli.length) return;
+    indeksKlizaca = cilj;
+    const level = leveli[cilj];
+    if (level && level.status !== 'zakljucan') odaberiLevel(level.level);
+    void poravnajKlizac(cilj, true);
+  }
+
+  function naPritisakKlizaca() {
+    korisnikDrziKlizac = true;
+    cekaKrajGesta = false;
+    otkaziTajmerCilja();
+    ciljPomaka = null;
+  }
+
+  function naOtpustanjeKlizaca() {
+    if (!korisnikDrziKlizac) return;
+    korisnikDrziKlizac = false;
+    cekaKrajGesta = true;
+    const lijevo = klizac?.scrollLeft ?? 0;
+    if (tajmerGesta) clearTimeout(tajmerGesta);
+    tajmerGesta = setTimeout(() => {
+      tajmerGesta = null;
+      if (!cekaKrajGesta || !klizac) return;
+      if (Math.abs(klizac.scrollLeft - lijevo) < 2) {
+        cekaKrajGesta = false;
+        uskladiIndeksIzScrolla();
+      }
+    }, 80);
+  }
+
+  function naScrollKlizaca() {
+    if (!klizac?.clientWidth || korisnikDrziKlizac || cekaKrajGesta) return;
+    const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
+    if (ciljPomaka !== null) {
+      if (i !== ciljPomaka) return;
+      otkaziTajmerCilja();
+      ciljPomaka = null;
+    }
+    uskladiIndeksIzScrolla();
+  }
+
+  function naKrajScrollaKlizaca() {
+    if (korisnikDrziKlizac || !klizac?.clientWidth) return;
+    const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
+    if (ciljPomaka !== null && i !== ciljPomaka) return;
+    cekaKrajGesta = false;
+    if (ciljPomaka !== null) {
+      otkaziTajmerCilja();
+      ciljPomaka = null;
+    }
+    uskladiIndeksIzScrolla();
   }
 
   function sinkronizirajUrl(level: LevelIzazova, replace: boolean) {
@@ -197,6 +357,7 @@
           ? `1× ≥${PRAG_DUGE_RIJECI_IZAZOVA} slova`
           : `${duge}× ≥${PRAG_DUGE_RIJECI_IZAZOVA} slova`,
         opis: OPISI_UVJETA.duge_rijeci(duge),
+        ikona: IKONE_UVJETA.duge_rijeci,
       });
     }
     if (kartica.ciljevi.bezPogreske) {
@@ -204,13 +365,7 @@
         kljuc: 'bez_pogreske',
         naziv: 'Bez pogreške',
         opis: OPISI_UVJETA.bez_pogreske,
-      });
-    }
-    if (kartica.ciljevi.bezZavrsavanjaNaKa) {
-      uvjeti.push({
-        kljuc: 'bez_ka',
-        naziv: 'Ne završi na ka',
-        opis: OPISI_UVJETA.bez_ka,
+        ikona: IKONE_UVJETA.bez_pogreske,
       });
     }
     if (kartica.turnDurationMs < 30_000) {
@@ -219,6 +374,7 @@
         kljuc: 'brzi_timer',
         naziv: `${sek} s`,
         opis: OPISI_UVJETA.brzi_timer(sek),
+        ikona: IKONE_UVJETA.brzi_timer,
       });
     }
     return uvjeti;
@@ -312,6 +468,7 @@
         if (stavka) {
           if (levelJeOtkljucan(stavka.level, odgovor.napredak.leveli)) {
             odabraniLevel = stavka.level;
+            uskladiKlizac(stavka.level, odgovor.napredak.leveli);
             sinkronizirajUrl(stavka.level, true);
           }
           pokreniKarticu(stavka);
@@ -374,6 +531,9 @@
     if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
     timeoutPotvrde = null;
     if (pollTimer) clearInterval(pollTimer);
+    otkaziTajmerCilja();
+    if (tajmerGesta) clearTimeout(tajmerGesta);
+    tajmerGesta = null;
     // Invalidiraj zakašnjele ACK/socket handlere. Uspješan odlazak na partiju
     // ne gasi pending kroz cleanup (goto već u tijeku / gotov).
     startPokusaj += 1;
@@ -390,7 +550,7 @@
 
 <main class="izazovi-stranica">
   <header class="naslov">
-    <h1 class="page-title">Izazovi</h1>
+    <h1>Izazovi</h1>
     <p class="podnaslov">Pobijedi izazove i otključaj nove razine, dostignuća i nagrade.</p>
   </header>
 
@@ -443,31 +603,80 @@
       </div>
     </section>
 
-    <nav class="pogled-tabovi" aria-label="Leveli izazova" data-testid="izazov-level-tabovi">
-      {#each leveli as L (L.level)}
-        <button
-          type="button"
-          class:aktivan={L.level === odabraniLevel}
-          class:zakljucan={L.status === 'zakljucan'}
-          data-testid={`izazov-level-${L.level}`}
-          aria-pressed={L.level === odabraniLevel}
-          disabled={L.status === 'zakljucan'}
-          onclick={() => odaberiLevel(L.level)}
-        >
-          <span class="tab-naziv">{L.naziv}</span>
-          {#if L.status === 'zakljucan'}
-            <span class="tab-meta tab-zakljucano"><Lock size={14} aria-hidden="true" /> Zaključano</span>
-          {:else}
-            <span class="tab-meta">{L.zavrseno}/{L.ukupno}</span>
-          {/if}
-        </button>
-      {/each}
-    </nav>
+    <section
+      class="level-klizac"
+      aria-roledescription="klizač"
+      aria-label="Razine izazova"
+      data-testid="izazov-level-tabovi"
+    >
+      <button
+        type="button"
+        class="level-strelica level-strelica--lijevo"
+        aria-label="Prethodna razina"
+        title={indeksKlizaca === 0 ? 'Nema prethodne razine' : 'Prethodna razina'}
+        disabled={indeksKlizaca === 0}
+        data-testid="izazov-level-lijevo"
+        onclick={() => pomakniLevel(-1)}
+      >
+        <ChevronLeft size={22} aria-hidden="true" />
+      </button>
+      <div
+        class="klizac"
+        role="group"
+        bind:this={klizac}
+        use:povuciScroll={{ jedanKorak: true }}
+        onscroll={naScrollKlizaca}
+        onscrollend={naKrajScrollaKlizaca}
+        onpointerdown={naPritisakKlizaca}
+        onpointerup={naOtpustanjeKlizaca}
+        onpointercancel={naOtpustanjeKlizaca}
+      >
+        {#each leveli as L, i (L.level)}
+          <article
+            class="level-slajd"
+            class:zakljucan={L.status === 'zakljucan'}
+            data-testid={`izazov-level-${L.level}`}
+            aria-hidden={i !== indeksKlizaca}
+            aria-current={i === indeksKlizaca ? 'true' : undefined}
+          >
+            <p class="tab-naziv">
+              {L.naziv}
+              <img class="level-avatar" src={AVATARI_RAZINE[L.level]} alt="" width="77" height="77" />
+            </p>
+            <p class="level-opis">{OPISI_PROTIVNIKA[L.level]}</p>
+            {#if L.status === 'zakljucan'}
+              <p class="tab-meta tab-zakljucano"><img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="28" height="28" /> Zaključano</p>
+            {:else}
+              <p class="tab-meta">{L.zavrseno} / {L.ukupno} riješenih izazova na ovoj razini</p>
+            {/if}
+          </article>
+        {/each}
+      </div>
+      <button
+        type="button"
+        class="level-strelica level-strelica--desno"
+        aria-label="Sljedeća razina"
+        title={indeksKlizaca >= leveli.length - 1 ? 'Nema sljedeće razine' : 'Sljedeća razina'}
+        disabled={leveli.length === 0 || indeksKlizaca >= leveli.length - 1}
+        data-testid="izazov-level-desno"
+        onclick={() => pomakniLevel(1)}
+      >
+        <ChevronRight size={22} aria-hidden="true" />
+      </button>
+    </section>
 
     {#if levelObavijest}
       <p class="banner-info" role="status" data-testid="izazov-level-obavijest">{levelObavijest}</p>
     {/if}
 
+    {#if prikazZakljucan}
+      <div class="level-zakljucan" role="status" data-testid="izazov-level-zakljucan">
+        <img class="ikona-lokot ikona-lokot--velika" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="96" height="96" />
+        <p>
+          Prvo pređi sve izazove u {prethodnaRazina ? LOKATIV_RAZINE[prethodnaRazina] : 'prethodnoj razini'}.
+        </p>
+      </div>
+    {:else}
     {#each karticePoFormatu as sekcija (sekcija.format)}
       <section
         class="format-sekcija"
@@ -475,12 +684,12 @@
         data-testid={`izazov-format-${sekcija.format}`}
       >
         <div class="format-glava">
-          <h2 id={`format-${sekcija.format}`}>
+          <h3 id={`format-${sekcija.format}`}>
             {sekcija.naziv}
             <span class="format-meta">· {sekcija.zavrseno}/5</span>
-          </h2>
+          </h3>
           <div class="format-tocke" aria-hidden="true">
-            {#each Array.from({ length: 5 }, (_, i) => i < sekcija.zavrseno) as gotovo}
+            {#each Array.from({ length: 5 }, (_, i) => i < sekcija.zavrseno) as gotovo, i (i)}
               <span class="format-tocka" class:gotovo></span>
             {/each}
           </div>
@@ -490,32 +699,36 @@
             {@const uvjeti = posebniUvjeti(kartica)}
             <article
               class="kartica"
+              class:kartica--zavrsna={kartica.redoslijedUFormatu === 5}
               class:zakljucan={kartica.status === 'zakljucan'}
               class:zavrsen={kartica.status === 'zavrsen'}
               class:dostupan={kartica.status === 'dostupan'}
               data-testid={`izazov-kartica-${kartica.id}`}
               data-status={kartica.status}
             >
-              <span class="kartica-glava">
-                <strong class="kartica-broj">{kartica.redoslijedUFormatu}</strong>
+              {#if kartica.redoslijedUFormatu === 5 && kartica.status === 'zakljucan'}
+                <div class="kartica-samo-lokot">
+                  <img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="51" height="51" />
+                  <p>Za otključavanje pobjedi sva 4 prethodna izazova.</p>
+                </div>
+              {:else}
+              <div class="kartica-glava">
+                <h4 class="kartica-broj">{NAZIVI_REDOSLEDA[kartica.redoslijedUFormatu]}</h4>
                 {#if kartica.status === 'zavrsen'}
                   <span class="kvacica" aria-hidden="true" title="Završeno">✓</span>
                 {:else if kartica.status === 'zakljucan'}
                   <span class="brava" aria-hidden="true" title="Zaključano">
-                    <Lock size={16} />
+                    <img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="26" height="26" />
                   </span>
                 {/if}
-              </span>
+              </div>
               <span class="kartica-uvjeti">
-                <span class="kartica-uvjeti-oznaka">Posebni uvjet:</span>
                 {#if uvjeti.length === 0}
-                  <span class="kartica-uvjet-nema">nema</span>
+                  <p class="kartica-uvjet-prazno">Pobjedi, bez posebnih uvjeta.</p>
                 {:else}
-                  <span class="kartica-uvjeti-lista">
-                    {#each uvjeti as uvjet, i (uvjet.kljuc)}
-                      {#if i > 0}
-                        <span class="kartica-uvjet-razdjelnik" aria-hidden="true">|</span>
-                      {/if}
+                  {#each uvjeti as uvjet (uvjet.kljuc)}
+                    <span class="kartica-uvjet-red">
+                      <img class="uvjet-ikona uvjet-ikona--{uvjet.kljuc}" src={uvjet.ikona} alt="" />
                       <PojamPomoc
                         tekst={uvjet.naziv}
                         opis={uvjet.opis}
@@ -524,8 +737,8 @@
                         pozicioniranje="uz-okidac"
                         hoverNaUredaju={true}
                       />
-                    {/each}
-                  </span>
+                    </span>
+                  {/each}
                 {/if}
               </span>
               {#if kartica.status === 'zakljucan'}
@@ -533,20 +746,25 @@
               {:else}
                 <button
                   type="button"
-                  class="igraj"
+                  class="igraj-red"
                   data-testid={`izazov-igraj-${kartica.id}`}
                   disabled={startUTijeku || !omogucen}
-                  aria-label={`Igraj izazov ${kartica.redoslijedUFormatu}, ${statusAria(kartica.status)}`}
+                  aria-label={`${kartica.status === 'zavrsen' ? 'Ponovi izazov' : 'Prihvati izazov'}, ${NAZIVI_REDOSLEDA[kartica.redoslijedUFormatu]}`}
                   onclick={() => pokreniKarticu(kartica)}
                 >
-                  Igraj
+                  <span class="igraj-natpis">
+                    {kartica.status === 'zavrsen' ? 'Ponovi izazov' : 'Prihvati izazov'}
+                  </span>
+                  <img class="igraj" src="/ikone/ui-pokreni-igru-trokut-u-mint-krugu.webp" alt="" width="67" height="67" />
                 </button>
+              {/if}
               {/if}
             </article>
           {/each}
         </div>
       </section>
     {/each}
+    {/if}
   {/if}
 
   <p class="povratak"><a href="/">← Povratak na naslovnu</a></p>
@@ -554,9 +772,23 @@
 
 <style>
   .izazovi-stranica {
-    max-width: 960px;
+    width: 100%;
+    max-width: none;
     margin: 0 auto;
-    padding: 16px 16px 48px;
+    padding: 16px 0 48px;
+  }
+
+  /* Header na desktopu nema unutarnji padding, a .stranica ima 16px. Izvuci sadržaj na istu širinu. */
+  @media (min-width: 1000px) {
+    .izazovi-stranica {
+      width: calc(100% + 32px);
+      margin-inline: -16px;
+    }
+  }
+
+  .naslov h1 {
+    margin: 0;
+    line-height: 1.15;
   }
 
   .podnaslov {
@@ -626,51 +858,174 @@
     margin: 0;
   }
 
-  .pogled-tabovi {
+  .level-klizac {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
-    margin: 16px 0 0;
-  }
-
-  @media (min-width: 640px) {
-    .pogled-tabovi {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-
-  .pogled-tabovi button {
     min-width: 0;
-    padding: 10px 12px;
+    margin: 16px 0 0;
+    align-items: center;
+  }
+
+  .klizac {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .level-strelica--lijevo {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .level-strelica--desno {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  @media (min-width: 1000px) {
+    .level-klizac {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 12px;
+    }
+
+    .level-strelica--lijevo,
+    .level-strelica--desno,
+    .klizac {
+      grid-row: 1;
+    }
+
+    .level-strelica--lijevo { grid-column: 1; }
+    .klizac { grid-column: 2; }
+    .level-strelica--desno { grid-column: 3; }
+  }
+
+  .level-strelica {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     border: 1px solid var(--boja-obrub);
-    border-radius: 10px;
+    border-radius: var(--radijus-kontrola);
     background: var(--boja-povrsina-2);
     color: var(--boja-tekst-osnovni);
-    font: inherit;
-    font-size: var(--tekst-sitni);
-    font-weight: 700;
     cursor: pointer;
+  }
+
+  .level-strelica:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .klizac {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    width: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+  }
+
+  .klizac::-webkit-scrollbar {
+    display: none;
+  }
+
+  .klizac:global(.povlace) {
+    scroll-snap-type: none;
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  .level-slajd {
+    position: relative;
+    min-width: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 16px;
+    scroll-snap-align: start;
+    overflow: visible;
+    border: 1px solid var(--boja-obrub);
+    border-radius: 12px;
+    background: var(--boja-povrsina-2);
+    text-align: center;
+  }
+
+  .level-slajd.zakljucan {
+    opacity: 0.72;
+  }
+
+  .tab-naziv {
+    position: relative;
+    display: inline-block;
+    margin: 0;
+    max-width: 100%;
+    font-family: var(--font-naslov);
+    font-size: var(--naslov-2);
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .level-avatar {
+    position: absolute;
+    left: calc(100% + 4px);
+    top: 50%;
+    z-index: 3;
+    display: block;
+    width: 1.62em;
+    height: 1.62em;
+    transform: translateY(-50%);
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  .level-opis {
+    margin: 0;
+    max-width: 36rem;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-mali);
+    line-height: 1.4;
+  }
+
+  .level-zakljucan {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 16px;
+    width: 100%;
+    min-height: 280px;
+    margin-top: 24px;
+    padding: 40px 16px;
+    border: 1px solid var(--boja-obrub);
+    border-radius: 12px;
+    background: var(--boja-povrsina-2);
+    color: var(--boja-tekst-sekundarni);
+    text-align: center;
   }
 
-  .pogled-tabovi button.aktivan {
-    border-color: var(--boja-cta-pozadina);
-    background: var(--boja-cta-pozadina);
-    color: var(--boja-cta-tekst);
-  }
-
-  .pogled-tabovi button.zakljucan,
-  .pogled-tabovi button:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
+  .level-zakljucan p {
+    margin: 0;
+    max-width: 28rem;
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-baza);
+    font-weight: 700;
+    line-height: 1.4;
   }
 
   .tab-meta {
+    margin: 0;
     font-weight: 600;
+    font-size: var(--tekst-sitni);
     opacity: 0.85;
   }
 
@@ -682,11 +1037,8 @@
     margin: 0 0 12px;
   }
 
-  .format-sekcija h2 {
+  .format-sekcija h3 {
     margin: 0;
-    font-size: 1.25rem;
-    font-weight: 800;
-    color: var(--boja-tekst-osnovni);
     display: flex;
     align-items: baseline;
     gap: 6px;
@@ -720,6 +1072,8 @@
   .mreza {
     display: grid;
     grid-template-columns: 1fr;
+    grid-auto-rows: 1fr;
+    align-items: stretch;
     gap: 10px;
   }
 
@@ -727,14 +1081,36 @@
     .mreza {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+
+    .kartica--zavrsna {
+      grid-column: span 2;
+    }
+  }
+
+  @media (max-width: 719px) {
+    .kartica--zavrsna:not(.zakljucan) {
+      height: auto;
+      min-height: 0;
+      padding-bottom: 84px;
+    }
+
+    .kartica--zavrsna:not(.zakljucan) .kartica-uvjeti {
+      position: static;
+      inset: auto;
+      width: 100%;
+      flex: 1;
+      padding: 12px 0 4px;
+    }
   }
 
   .kartica {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
-    min-height: 104px;
+    height: 100%;
+    min-height: 248px;
     padding: 14px;
     text-align: left;
     border: 1px solid var(--boja-obrub);
@@ -751,27 +1127,78 @@
     border-color: var(--boja-obrub);
     outline: none;
   }
-  .igraj {
-    margin-top: auto;
-    min-height: 44px;
-    padding: 0 16px;
+  .igraj-red {
+    position: absolute;
+    right: 10px;
+    bottom: 4px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
     border: 0;
-    border-radius: 8px;
-    background: var(--boja-pozadina-primarna);
-    color: var(--boja-tekst-na-primarnoj);
-    font-weight: 800;
+    background: transparent;
     cursor: pointer;
+    font: inherit;
   }
-  .igraj:disabled { opacity: 0.6; cursor: default; }
+  .igraj-natpis {
+    font-size: var(--tekst-mali);
+    font-weight: 700;
+    color: var(--boja-tekst-sekundarni);
+    line-height: 1.3;
+  }
+  .igraj {
+    display: block;
+    width: 67.2px;
+    height: 67.2px;
+  }
+  .igraj-red:disabled { opacity: 0.6; cursor: default; }
+  .ikona-lokot {
+    display: block;
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+  }
+  .brava .ikona-lokot {
+    width: 25.6px;
+    height: 25.6px;
+  }
+  .ikona-lokot--velika {
+    width: 96px;
+    height: 96px;
+  }
   .zakljucano-oznaka {
     margin-top: auto;
     color: var(--boja-tekst-sekundarni);
     font-weight: 700;
   }
+  .kartica-samo-lokot {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    text-align: center;
+  }
+  .kartica-samo-lokot .ikona-lokot {
+    width: 51.2px;
+    height: 51.2px;
+  }
+  .kartica-samo-lokot p {
+    margin: 0;
+    max-width: 16rem;
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-mali);
+    font-weight: 700;
+    line-height: 1.4;
+  }
   .tab-zakljucano {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
   }
 
   .kartica.zakljucan {
@@ -789,6 +1216,8 @@
   }
 
   .kartica-glava {
+    position: relative;
+    z-index: 1;
     display: flex;
     width: 100%;
     align-items: center;
@@ -797,9 +1226,13 @@
   }
 
   .kartica-broj {
-    font-size: 1.35rem;
-    line-height: 1.1;
-    font-weight: 800;
+    margin: 0;
+    min-width: 0;
+    font-family: var(--font-naslov);
+    font-size: var(--tekst-baza);
+    line-height: 1.15;
+    font-weight: 700;
+    color: var(--boja-tekst-naslov);
   }
 
   .kvacica {
@@ -813,36 +1246,62 @@
   }
 
   .kartica-uvjeti {
+    position: absolute;
+    inset: 0;
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 6px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: auto;
+    min-width: 0;
     font-size: var(--tekst-mali);
     color: var(--boja-tekst-sekundarni);
-    line-height: 1.45;
+    line-height: 1.3;
     overflow: visible;
+    text-align: center;
   }
 
-  .kartica-uvjeti-oznaka {
+  .kartica-uvjet-prazno {
+    margin: 0;
+    font-size: var(--tekst-mali);
     font-weight: 700;
-  }
-
-  .kartica-uvjet-nema {
-    font-weight: 600;
-  }
-
-  .kartica-uvjeti-lista {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 6px;
-  }
-
-  .kartica-uvjet-razdjelnik {
     color: var(--boja-tekst-sekundarni);
-    opacity: 0.7;
-    font-weight: 600;
   }
+
+  .kartica-uvjet-red {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 56px;
+  }
+
+  @media (min-width: 720px) {
+    .kartica--zavrsna .kartica-uvjeti {
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+
+    .kartica--zavrsna .kartica-uvjet-red {
+      flex: 0 1 auto;
+      max-width: none;
+    }
+  }
+
+  .uvjet-ikona {
+    flex: 0 0 auto;
+    object-fit: contain;
+  }
+
+  /* Isti vidljivi crtež: štit puni datoteku više od ravnala i štoperice. */
+  .uvjet-ikona--duge_rijeci { width: 54.4px; height: 54.4px; }
+  .uvjet-ikona--brzi_timer { width: 49.6px; height: 49.6px; margin-right: -6.4px; }
+  .uvjet-ikona--bez_pogreske { width: 44.8px; height: 44.8px; }
 
   .kartica-uvjeti :global(.pojam-gumb) {
     color: var(--boja-tekst-sekundarni);

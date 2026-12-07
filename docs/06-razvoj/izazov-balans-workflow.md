@@ -10,7 +10,7 @@ Kratki postupak za usporedbu težine izazova nakon promjene. **Nema automatske t
 - Pravilnik u katalogu: **samo `klasicni`** (nema `dokazi_nastavak` / `ka_zna` kao pravilnik).
 - Varijante po formatu: 01 obični → 02 brzi → 03 duge riječi → 04 bez pogreške → 05 završni.
 - Skaliranje po levelu (Početnik→Velemajstor): brzi/finale timer **15 − 2×(L−1)** s; duge riječi = **L** (≥10 grafema).
-- Završni: `bezPogreske` + `dugeRijeci` + `bezZavrsavanjaNaKa` (prihvaćena riječ na „ka” → `zavrsio_na_ka`).
+- Završni: `bezPogreske` + `dugeRijeci`. Završetak riječi na „ka” nije cilj izazova.
 - Bot uvijek 30 s. Uspjeh = pobjeda + svi ciljevi.
 
 ## Tijek
