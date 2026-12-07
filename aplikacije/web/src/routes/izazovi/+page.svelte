@@ -35,6 +35,7 @@
   } from '$lib/izazovi-klijent.js';
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
   import { povuciScroll } from '$lib/povuci-klizac.js';
+  import { pratiKrajGesteScrolla, type PratiteljScrolla } from '$lib/kraj-geste-klizaca.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   let startPokusaj = 0;
@@ -97,10 +98,10 @@
   let ciljPomaka: number | null = null;
   /** Prst ili miš drži klizač; scrollend tijekom povlačenja ne bira razinu. */
   let korisnikDrziKlizac = false;
-  /** Nakon otpuštanja čekamo snap, da međupoložaj ne upiše URL. */
+  /** Nakon otpuštanja čekamo da se scroll umiri, da međupoložaj ne upiše URL. */
   let cekaKrajGesta = false;
   let tajmerCilja: ReturnType<typeof setTimeout> | null = null;
-  let tajmerGesta: ReturnType<typeof setTimeout> | null = null;
+  let pratiteljGesta: PratiteljScrolla | null = null;
   let levelObavijest = $state<string | null>(null);
 
   /** Kratki prikaz protivnika po razini. Ne otkriva unutarnje postotke. */
@@ -115,12 +116,6 @@
     2: 'Iskusnom',
     3: 'Majstoru',
     4: 'Velemajstora',
-  };
-  const AVATARI_RAZINE: Record<LevelIzazova, string> = {
-    1: '/ikone/izazovi-pocetnik-tuba-s-klicom.webp',
-    2: '/ikone/izazovi-iskusni-tuba-sa-zvjezdicom.webp',
-    3: '/ikone/izazovi-majstor-tuba-s-krunom.webp',
-    4: '/ikone/izazovi-velemajstor-tuba-s-lovorom.webp',
   };
   const NAZIVI_REDOSLEDA: Record<1 | 2 | 3 | 4 | 5, string> = {
     1: 'Zagrijavanje',
@@ -275,9 +270,15 @@
     void poravnajKlizac(cilj, true);
   }
 
+  function otkaziPratiteljaGesta() {
+    pratiteljGesta?.otkazi();
+    pratiteljGesta = null;
+  }
+
   function naPritisakKlizaca() {
     korisnikDrziKlizac = true;
     cekaKrajGesta = false;
+    otkaziPratiteljaGesta();
     otkaziTajmerCilja();
     ciljPomaka = null;
   }
@@ -285,17 +286,19 @@
   function naOtpustanjeKlizaca() {
     if (!korisnikDrziKlizac) return;
     korisnikDrziKlizac = false;
+    if (!klizac) {
+      cekaKrajGesta = false;
+      return;
+    }
     cekaKrajGesta = true;
-    const lijevo = klizac?.scrollLeft ?? 0;
-    if (tajmerGesta) clearTimeout(tajmerGesta);
-    tajmerGesta = setTimeout(() => {
-      tajmerGesta = null;
-      if (!cekaKrajGesta || !klizac) return;
-      if (Math.abs(klizac.scrollLeft - lijevo) < 2) {
-        cekaKrajGesta = false;
-        uskladiIndeksIzScrolla();
-      }
-    }, 80);
+    otkaziPratiteljaGesta();
+    const element = klizac;
+    pratiteljGesta = pratiKrajGesteScrolla(() => element.scrollLeft, () => {
+      pratiteljGesta = null;
+      if (!cekaKrajGesta) return;
+      cekaKrajGesta = false;
+      uskladiIndeksIzScrolla();
+    });
   }
 
   function naScrollKlizaca() {
@@ -310,7 +313,8 @@
   }
 
   function naKrajScrollaKlizaca() {
-    if (korisnikDrziKlizac || !klizac?.clientWidth) return;
+    // Gesta čeka umiren scroll. Rani scrollend ne smije upisati međupoložaj.
+    if (korisnikDrziKlizac || cekaKrajGesta || !klizac?.clientWidth) return;
     const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
     if (ciljPomaka !== null && i !== ciljPomaka) return;
     cekaKrajGesta = false;
@@ -532,8 +536,7 @@
     timeoutPotvrde = null;
     if (pollTimer) clearInterval(pollTimer);
     otkaziTajmerCilja();
-    if (tajmerGesta) clearTimeout(tajmerGesta);
-    tajmerGesta = null;
+    otkaziPratiteljaGesta();
     // Invalidiraj zakašnjele ACK/socket handlere. Uspješan odlazak na partiju
     // ne gasi pending kroz cleanup (goto već u tijeku / gotov).
     startPokusaj += 1;
@@ -639,10 +642,7 @@
             aria-hidden={i !== indeksKlizaca}
             aria-current={i === indeksKlizaca ? 'true' : undefined}
           >
-            <p class="tab-naziv">
-              {L.naziv}
-              <img class="level-avatar" src={AVATARI_RAZINE[L.level]} alt="" width="77" height="77" />
-            </p>
+            <p class="tab-naziv">{L.naziv}</p>
             <p class="level-opis">{OPISI_PROTIVNIKA[L.level]}</p>
             {#if L.status === 'zakljucan'}
               <p class="tab-meta tab-zakljucano"><img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="28" height="28" /> Zaključano</p>
@@ -964,7 +964,6 @@
   }
 
   .tab-naziv {
-    position: relative;
     display: inline-block;
     margin: 0;
     max-width: 100%;
@@ -973,19 +972,6 @@
     font-weight: 700;
     line-height: 1.15;
     text-align: center;
-  }
-
-  .level-avatar {
-    position: absolute;
-    left: calc(100% + 4px);
-    top: 50%;
-    z-index: 3;
-    display: block;
-    width: 1.62em;
-    height: 1.62em;
-    transform: translateY(-50%);
-    object-fit: contain;
-    pointer-events: none;
   }
 
   .level-opis {
@@ -1088,6 +1074,42 @@
   }
 
   @media (max-width: 719px) {
+    .mreza {
+      grid-auto-rows: auto;
+    }
+
+    .kartica:not(.kartica--zavrsna) {
+      height: 172px;
+      min-height: 172px;
+    }
+
+    .kartica:not(.kartica--zavrsna):has(.kartica-uvjet-red) {
+      height: 204px;
+      min-height: 204px;
+    }
+
+    .kartica:not(.kartica--zavrsna) .kartica-uvjeti {
+      position: absolute;
+      inset: 0;
+      align-items: flex-start;
+      justify-content: center;
+      text-align: left;
+      width: auto;
+      padding: 0 14px;
+    }
+
+    .kartica--zavrsna.zakljucan {
+      height: auto;
+      min-height: 0;
+    }
+
+    .kartica--zavrsna.zakljucan .kartica-samo-lokot {
+      flex: 0 0 auto;
+      align-items: flex-start;
+      text-align: left;
+      padding: 10px 0 6px;
+    }
+
     .kartica--zavrsna:not(.zakljucan) {
       height: auto;
       min-height: 0;
@@ -1097,8 +1119,11 @@
     .kartica--zavrsna:not(.zakljucan) .kartica-uvjeti {
       position: static;
       inset: auto;
+      align-items: flex-start;
+      justify-content: flex-start;
+      text-align: left;
       width: 100%;
-      flex: 1;
+      flex: 0 0 auto;
       padding: 12px 0 4px;
     }
   }
