@@ -85,6 +85,7 @@ import type { KaladontIo, KaladontSocket } from '../server.js';
 import { baza } from '../baza/klijent.js';
 import { igraci, napredakDostignucaIgraca, otkljucaneGrupeIgraca, otkljucaneRijeciIgraca } from '../baza/shema.js';
 import type { StavkaReda } from '../red/red-cekanja.js';
+import { noviBrojacRedovnihPoteza, zabiljeziZavrsenRedovniPotez, zavrseniRedovniPotezi, type BrojacRedovnihPoteza } from './redovni-potezi.js';
 import { osigurajUpiseEliminacijaPoRijeci, osigurajUpisePoteza, osigurajUpiseUcinakaPosebneRijeci, ponistiPartijeUTijekuUBazi, spremiRaniPorazUBazi, upisiKolekcijuIDostignucaRijeci, zapisiEliminacijuPoRijeci, zapisiPocetakPartije, zapisiPotez, zapisiUcinakPosebneRijeci, zakljuciPartijuUBazi, zakljuciPovijestIzazovaUBazi, type IshodGamifikacijeRijeci, type KontekstMisijaZavrseneIgre, type ZapisEliminacijePoRijeci, type ZapisPoteza, type ZapisStatistikeRijeci, type ZapisUcinakPosebneRijeci } from './upis-partije.js';
 import type { ProvjeriOgranicenjeDogadaja } from '../sigurnost/socket-ogranicenja.js';
 import { politikaZaKontekst, type DogadajPoteza, type PolitikaUcinkaPartije, type RezultatNaredbe, type RezultatPokretanja } from './politika-ucinka.js';
@@ -340,6 +341,8 @@ interface StanjeStola {
    * // PR05: pri rotaciji u dokaz_nastavka dodijeli svjež token (bot PR07 smije ponovno odigrati).
    */
   turnToken: string;
+  /** Razriješeni redovni potezi po igraču. Isti token ne povećava broj dvaput. */
+  brojacRedovnihPoteza: BrojacRedovnihPoteza;
   /** Monotona verzija kanonskog stanja (#142). */
   verzijaStanja: number;
   /** Ograničeni cache ACK ishoda po igraču (#142). */
@@ -550,6 +553,10 @@ export function stvoriUpraviteljPartija(
     };
   }
 
+  function oznaciZavrsenRedovniPotez(stanje: StanjeStola, igracId: string): void {
+    zabiljeziZavrsenRedovniPotez(stanje.brojacRedovnihPoteza, igracId, stanje.turnToken);
+  }
+
   function snimkaPoteza(stanje: StanjeStola): import('./politika-ucinka.js').DogadajPoteza {
     const trajanjeMs = trajanjePotezaMsZaStol(stanje);
     const imaTimer = !timerOnemogucenZaStol(stanje) && trajanjeMs > 0 && !stanje.izborUToku && !stanje.zavrsena;
@@ -570,6 +577,7 @@ export function stvoriUpraviteljPartija(
         trajanjePotezaMs: trajanjeMs,
         iskoristeneGrupe: stanje.iskoristeneGrupe,
         dopusteneVrste: stanje.dopusteneVrste,
+        zavrseniRedovniPoteziBota: zavrseniRedovniPotezi(stanje.brojacRedovnihPoteza, stanje.zavrsena ? null : stanje.naPotezuId),
         sudionici: stanje.sudionici.map((s) => ({ igracId: s.igracId, upravljac: s.upravljac, aktivan: stanje.aktivni.has(s.igracId) })),
         dokaz: stanje.dokaz
           ? {
@@ -1116,6 +1124,7 @@ export function stvoriUpraviteljPartija(
     if (!jeRokPotezaDosegnut(stanje, token)) return false;
     if (obradjeniIsteciPoPartiji.get(stanje.partijaId) === token) return false;
     obradjeniIsteciPoPartiji.set(stanje.partijaId, token);
+    oznaciZavrsenRedovniPotez(stanje, stanje.naPotezuId);
     if (stanje.timerHandle) {
       sat.otkazi(stanje.timerHandle);
       stanje.timerHandle = null;
@@ -1781,6 +1790,7 @@ export function stvoriUpraviteljPartija(
       aktivni: new Set(sudionici.map((s) => s.igracId)),
       eliminirani: [],
       turnToken: randomUUID(),
+      brojacRedovnihPoteza: noviBrojacRedovnihPoteza(),
       verzijaStanja: 1,
       cacheIshodaNaredbi: stvoriCacheIshodaNaredbi(),
       naPotezuId: prviIgracId,
@@ -3201,6 +3211,7 @@ export function stvoriUpraviteljPartija(
     igracId: string,
     kontekstPrekida: Pick<PrekidUTijeku, 'bioNaPotezu' | 'napadacId'>,
   ): void {
+    if (kontekstPrekida.bioNaPotezu) oznaciZavrsenRedovniPotez(stanje, igracId);
     // Autor dokazuje pa napušta → neuspjeh (Bruno ostaje ako je aktivan).
     if (stanje.dokaz && igracId === stanje.dokaz.autorId) {
       zakljuciDokazNeuspjehom(stanje, 'prekid');
@@ -3309,6 +3320,7 @@ export function stvoriUpraviteljPartija(
     izvorniSocket?: KaladontSocket,
   ): void {
     const trazenaSlovaZaOvajPotez = stanje.trazenaSlova!;
+    oznaciZavrsenRedovniPotez(stanje, igracId);
     const trajanjeMs = sat.sada() - stanje.vrijemePocetkaPotezaMs;
     const prethodniNapadacId = stanje.napadacId;
     const sudionik = stanje.sudionici.find((stavka) => stavka.igracId === igracId);
@@ -3852,6 +3864,7 @@ export function stvoriUpraviteljPartija(
     }
     if (stanje.izborUToku) return { ishod: 'ignoriran', razlog: 'sustav_bira' };
     if (stanje.naPotezuId !== igracId) return { ishod: 'ignoriran', razlog: 'nije_na_potezu' };
+    oznaciZavrsenRedovniPotez(stanje, igracId);
 
     // PR05: u dokazu Anin „Ne znam” = neuspjeh dokaza (Bruno ostaje, bez kredita).
     if (stanje.dokaz) {
@@ -4591,6 +4604,7 @@ export function stvoriUpraviteljPartija(
       aktivni: new Set(sudionici.map((s) => s.igracId)),
       eliminirani: [],
       turnToken: randomUUID(),
+      brojacRedovnihPoteza: noviBrojacRedovnihPoteza(),
       verzijaStanja: 1,
       cacheIshodaNaredbi: stvoriCacheIshodaNaredbi(),
       naPotezuId: prviIgracId,

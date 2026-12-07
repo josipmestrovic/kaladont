@@ -68,6 +68,8 @@ export interface DogadajPoteza {
   trajanjePotezaMs: number;
   iskoristeneGrupe: ReadonlySet<string>;
   dopusteneVrste?: ReadonlySet<import('zajednicko').VrstaRijeci>;
+  /** Koliko je redovnih poteza igrač na redu već razriješio u ovoj partiji. */
+  zavrseniRedovniPoteziBota?: number;
   sudionici: readonly { igracId: string; upravljac: 'covjek' | 'bot'; aktivan: boolean }[];
   /** PR05: tko dokazuje / tko čeka — bot ne emitira ispadanje čekača prije potvrde. */
   dokaz?: {
