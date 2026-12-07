@@ -7,6 +7,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
+import { sqlBezPrivatneGamifikacije } from '../red/prosjek-cekanja.js';
 
 export interface RedakCekanjaPoDanu extends Record<string, unknown> {
   dan: string;
@@ -50,6 +51,7 @@ export async function izracunajStatistikuCekanja(dani: number, sada = new Date()
       join sudionici_partije s on s.partija_id = p.id
       join igraci i on i.id = s.igrac_id
       where p.status = 'zavrsena' and p.pocetak >= ${od.toISOString()}::timestamptz and p.pocetak < ${sada.toISOString()}::timestamptz
+        and ${sqlBezPrivatneGamifikacije}
         and i.upravljac = 'covjek'
     ),
     po_partiji as (
@@ -77,6 +79,7 @@ export async function izracunajStatistikuCekanja(dani: number, sada = new Date()
     from partije p
     left join igraci i on i.id = p.pobjednik_id
     where p.status = 'zavrsena' and p.pocetak >= ${od.toISOString()}::timestamptz and p.pocetak < ${sada.toISOString()}::timestamptz
+      and ${sqlBezPrivatneGamifikacije}
     group by p.mod, p.broj_botova
     order by p.mod, p.broj_botova
   `);
@@ -86,6 +89,7 @@ export async function izracunajStatistikuCekanja(dani: number, sada = new Date()
     join igraci i on i.id = s.igrac_id
     join partije p on p.id = s.partija_id
     where i.upravljac = 'bot' and p.status = 'zavrsena' and p.pocetak >= ${od.toISOString()}::timestamptz and p.pocetak < ${sada.toISOString()}::timestamptz
+      and ${sqlBezPrivatneGamifikacije}
     group by s.nacin_ispadanja
     order by "broj" desc
   `);

@@ -11,8 +11,8 @@
   const postotak = $derived(odigrane > 0 ? Math.round((100 * pobjede) / odigrane) : null);
 </script>
 
-<section class="troboj" aria-labelledby="troboj-naslov">
-  <h2 id="troboj-naslov">Brza igra</h2>
+<section class="troboj" aria-labelledby="troboj-statistika">
+  <h3 id="troboj-statistika">Statistika</h3>
   <div class="mreza">
     <article class="kartica">
       <strong class="vrijednost">{odigrane}</strong>
@@ -35,7 +35,7 @@
 
 <style>
   .troboj { display: grid; gap: 12px; }
-  h2 { margin: 0; font-family: var(--font-naslov); font-size: 1.7rem; }
+  h3 { margin: 0; font-family: var(--font-naslov); font-size: 1.1rem; }
   .mreza {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

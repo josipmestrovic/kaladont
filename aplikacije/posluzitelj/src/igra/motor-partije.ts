@@ -85,6 +85,7 @@ import type { KaladontIo, KaladontSocket } from '../server.js';
 import { baza } from '../baza/klijent.js';
 import { igraci, napredakDostignucaIgraca, otkljucaneGrupeIgraca, otkljucaneRijeciIgraca } from '../baza/shema.js';
 import type { StavkaReda } from '../red/red-cekanja.js';
+import { noviBrojacRedovnihPoteza, zabiljeziZavrsenRedovniPotez, zavrseniRedovniPotezi, type BrojacRedovnihPoteza } from './redovni-potezi.js';
 import { osigurajUpiseEliminacijaPoRijeci, osigurajUpisePoteza, osigurajUpiseUcinakaPosebneRijeci, ponistiPartijeUTijekuUBazi, spremiRaniPorazUBazi, upisiKolekcijuIDostignucaRijeci, zapisiEliminacijuPoRijeci, zapisiPocetakPartije, zapisiPotez, zapisiUcinakPosebneRijeci, zakljuciPartijuUBazi, zakljuciPovijestIzazovaUBazi, type IshodGamifikacijeRijeci, type KontekstMisijaZavrseneIgre, type ZapisEliminacijePoRijeci, type ZapisPoteza, type ZapisStatistikeRijeci, type ZapisUcinakPosebneRijeci } from './upis-partije.js';
 import type { ProvjeriOgranicenjeDogadaja } from '../sigurnost/socket-ogranicenja.js';
 import { politikaZaKontekst, type DogadajPoteza, type PolitikaUcinkaPartije, type RezultatNaredbe, type RezultatPokretanja } from './politika-ucinka.js';
@@ -340,6 +341,8 @@ interface StanjeStola {
    * // PR05: pri rotaciji u dokaz_nastavka dodijeli svjež token (bot PR07 smije ponovno odigrati).
    */
   turnToken: string;
+  /** Razriješeni redovni potezi po igraču. Isti token ne povećava broj dvaput. */
+  brojacRedovnihPoteza: BrojacRedovnihPoteza;
   /** Monotona verzija kanonskog stanja (#142). */
   verzijaStanja: number;
   /** Ograničeni cache ACK ishoda po igraču (#142). */
@@ -550,6 +553,10 @@ export function stvoriUpraviteljPartija(
     };
   }
 
+  function oznaciZavrsenRedovniPotez(stanje: StanjeStola, igracId: string): void {
+    zabiljeziZavrsenRedovniPotez(stanje.brojacRedovnihPoteza, igracId, stanje.turnToken);
+  }
+
   function snimkaPoteza(stanje: StanjeStola): import('./politika-ucinka.js').DogadajPoteza {
     const trajanjeMs = trajanjePotezaMsZaStol(stanje);
     const imaTimer = !timerOnemogucenZaStol(stanje) && trajanjeMs > 0 && !stanje.izborUToku && !stanje.zavrsena;
@@ -570,6 +577,7 @@ export function stvoriUpraviteljPartija(
         trajanjePotezaMs: trajanjeMs,
         iskoristeneGrupe: stanje.iskoristeneGrupe,
         dopusteneVrste: stanje.dopusteneVrste,
+        zavrseniRedovniPoteziBota: zavrseniRedovniPotezi(stanje.brojacRedovnihPoteza, stanje.zavrsena ? null : stanje.naPotezuId),
         sudionici: stanje.sudionici.map((s) => ({ igracId: s.igracId, upravljac: s.upravljac, aktivan: stanje.aktivni.has(s.igracId) })),
         dokaz: stanje.dokaz
           ? {
@@ -1116,6 +1124,7 @@ export function stvoriUpraviteljPartija(
     if (!jeRokPotezaDosegnut(stanje, token)) return false;
     if (obradjeniIsteciPoPartiji.get(stanje.partijaId) === token) return false;
     obradjeniIsteciPoPartiji.set(stanje.partijaId, token);
+    oznaciZavrsenRedovniPotez(stanje, stanje.naPotezuId);
     if (stanje.timerHandle) {
       sat.otkazi(stanje.timerHandle);
       stanje.timerHandle = null;
@@ -1781,6 +1790,7 @@ export function stvoriUpraviteljPartija(
       aktivni: new Set(sudionici.map((s) => s.igracId)),
       eliminirani: [],
       turnToken: randomUUID(),
+      brojacRedovnihPoteza: noviBrojacRedovnihPoteza(),
       verzijaStanja: 1,
       cacheIshodaNaredbi: stvoriCacheIshodaNaredbi(),
       naPotezuId: prviIgracId,
@@ -1867,8 +1877,10 @@ export function stvoriUpraviteljPartija(
       socket?.join(SOBA_PARTIJE(partijaId));
     }
     // Čekanje se mjeri samo ljudima; botov ulazak u stol nije čekanje.
-    // Trening i izazov bilježe ulazak zidnim satom, a motor igraćim. Negativna ili
-    // prevelika razlika (kontrolirani sat) ne smije srušiti integer stupac cekanje_ms.
+    // Javni red koristi isti sat kao ulazak, pa pozitivan delta ostaje stvarno čekanje.
+    // Trening i izazov bilježe ulazak zidnim satom. Negativna ili prevelika razlika
+    // (kontrolirani sat) ne smije srušiti integer stupac cekanje_ms; tada se upisuje 0.
+    // Stezaljka vrijedi za sve kontekste, ne samo trening.
     const cekanjeZaUpis = (usaoU: number, jeBot: boolean) => {
       if (jeBot) return 0;
       const delta = sat.sada() - usaoU;
@@ -2154,23 +2166,23 @@ export function stvoriUpraviteljPartija(
 
     if (stanje.kontekst === 'trening') {
       const pobjednik = stanje.sudionici.find((sudionik) => sudionik.igracId === pobjednikId);
-      const zavrsenoU = new Date(prikazRezultataOdIso);
+      const vrijemeNagrade = new Date(prikazRezultataOdIso);
       pokreniSpremanjeRezultata(
         stanje,
         async () => {
-          // Isti zatvarač kao izazov: završena partija + marker izvan javne ljestvice.
+          // Isti zatvarač i isto vrijeme završetka kao izazov.
           // Bez javnog obračuna bodova, ranga, DNK-a i forme.
-          await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, new Date(sat.sada()));
+          await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, zavrsenoU);
           // Word XP + bonus pobjede vs botova prije Zagrijan/misija.
           dodajXpPobjedeProtivBotova(stanje, pobjednikId);
-          const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'trening', zavrsenoU);
+          const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'trening', vrijemeNagrade);
           type NagradaTreninga = Awaited<ReturnType<typeof zabiljeziPobjeduTreninga>>;
           let nagrada: NagradaTreninga = null;
           if (pobjednik?.upravljac === 'covjek') {
             try {
               const statistika = stanje.statistikeRijeci.get(pobjednikId);
               const profilTreninga = stanje.analitikaBotSnimka.profilBotova;
-              nagrada = await zabiljeziPobjeduTreninga(stanje.partijaId, pobjednikId, zavrsenoU, {
+              nagrada = await zabiljeziPobjeduTreninga(stanje.partijaId, pobjednikId, vrijemeNagrade, {
                 mod: stanje.mod,
                 plasman: 1,
                 nacinIspadanja: 'pobjednik',
@@ -3199,6 +3211,7 @@ export function stvoriUpraviteljPartija(
     igracId: string,
     kontekstPrekida: Pick<PrekidUTijeku, 'bioNaPotezu' | 'napadacId'>,
   ): void {
+    if (kontekstPrekida.bioNaPotezu) oznaciZavrsenRedovniPotez(stanje, igracId);
     // Autor dokazuje pa napušta → neuspjeh (Bruno ostaje ako je aktivan).
     if (stanje.dokaz && igracId === stanje.dokaz.autorId) {
       zakljuciDokazNeuspjehom(stanje, 'prekid');
@@ -3307,6 +3320,7 @@ export function stvoriUpraviteljPartija(
     izvorniSocket?: KaladontSocket,
   ): void {
     const trazenaSlovaZaOvajPotez = stanje.trazenaSlova!;
+    oznaciZavrsenRedovniPotez(stanje, igracId);
     const trajanjeMs = sat.sada() - stanje.vrijemePocetkaPotezaMs;
     const prethodniNapadacId = stanje.napadacId;
     const sudionik = stanje.sudionici.find((stavka) => stavka.igracId === igracId);
@@ -3850,6 +3864,7 @@ export function stvoriUpraviteljPartija(
     }
     if (stanje.izborUToku) return { ishod: 'ignoriran', razlog: 'sustav_bira' };
     if (stanje.naPotezuId !== igracId) return { ishod: 'ignoriran', razlog: 'nije_na_potezu' };
+    oznaciZavrsenRedovniPotez(stanje, igracId);
 
     // PR05: u dokazu Anin „Ne znam” = neuspjeh dokaza (Bruno ostaje, bez kredita).
     if (stanje.dokaz) {
@@ -4589,6 +4604,7 @@ export function stvoriUpraviteljPartija(
       aktivni: new Set(sudionici.map((s) => s.igracId)),
       eliminirani: [],
       turnToken: randomUUID(),
+      brojacRedovnihPoteza: noviBrojacRedovnihPoteza(),
       verzijaStanja: 1,
       cacheIshodaNaredbi: stvoriCacheIshodaNaredbi(),
       naPotezuId: prviIgracId,

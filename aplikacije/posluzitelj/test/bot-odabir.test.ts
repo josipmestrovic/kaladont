@@ -1053,6 +1053,68 @@ describe('Botovi V8 Commit 10 — agresivnost i shield', () => {
     expect(odluka).toMatchObject({ vrsta: 'rijec', rijec: 'madrac', izPoola: true });
   });
 
+  it('prva dva javna poteza ne otvaraju P1/P2, treći smije, a ka ostaje kaladont', () => {
+    const konfig: KonfiguracijaBota = { ...konfigBezPropusta, vjerojatnostAgresivnosti: 1, prioritetPoolova: 'p2_p1' };
+    const poolovi = izgradiSnimkuPoolova({
+      clanovi: [
+        { rijec: 'marmor', kategorija: 'pool_1', stanje: 'razrijeseno' },
+        { rijec: 'madrac', kategorija: 'pool_2', stanje: 'razrijeseno' },
+      ],
+      jeAktivnaURjecnika: () => true,
+      verzijaRjecnika: 1,
+      generacija: 1,
+    });
+    const baza = {
+      trazenaSlova: 'ma',
+      kandidati: ['masa', 'mast'],
+      frekvencijaZa: (r: string) => (r === 'madrac' || r === 'marmor' ? 50 : 900),
+      grupeZa: (r: string) => [`imenica:${r}`],
+      brojAktivnih: 3,
+      poolovi,
+      jeIgrivaRijec: (r: string) => ['masa', 'mast', 'marmor', 'madrac'].includes(r),
+      imaSlobodnuRijecNa: (prefiks: string) => prefiks === 'sa' || prefiks === 'st',
+    };
+    const prvi = odaberiPotez({
+      ...baza,
+      turnToken: 't-zabrana-1',
+      zabraniAgresivnePoolove: true,
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(prvi.vrsta === 'rijec' && prvi.izPoola).not.toBe(true);
+    if (prvi.vrsta === 'rijec') expect(['masa', 'mast']).toContain(prvi.rijec);
+
+    const bezNastavka = odaberiPotez({
+      ...baza,
+      turnToken: 't-zabrana-prazno',
+      zabraniAgresivnePoolove: true,
+      imaSlobodnuRijecNa: () => false,
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(bezNastavka).toMatchObject({ vrsta: 'odustani', razlog: 'nema_rijeci' });
+
+    const treci = odaberiPotez({
+      ...baza,
+      turnToken: 't-zabrana-3',
+      zabraniAgresivnePoolove: false,
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(treci).toMatchObject({ vrsta: 'rijec', rijec: 'madrac', izPoola: true });
+
+    const ka = odaberiPotez({
+      ...baza,
+      trazenaSlova: 'ka',
+      turnToken: 't-zabrana-ka',
+      zabraniAgresivnePoolove: true,
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(ka).toMatchObject({ vrsta: 'rijec', rijec: 'kaladont' });
+
+    const dokaz = odaberiPotez({
+      ...baza,
+      faza: 'dokaz_nastavka',
+      turnToken: 't-dokaz',
+      zabraniAgresivnePoolove: true,
+      imaSlobodnuRijecNa: () => false,
+    }, stvoriStanjeBota(konfig, () => 0), konfig, () => 0);
+    expect(dokaz).toMatchObject({ vrsta: 'rijec', rijec: 'madrac', izPoola: true });
+  });
+
   it('pool odabir isključuje odbijene riječi', () => {
     const konfig: KonfiguracijaBota = { ...konfigBezPropusta, vjerojatnostAgresivnosti: 1, prioritetPoolova: 'p2_p1' };
     const poolovi = izgradiSnimkuPoolova({

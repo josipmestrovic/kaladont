@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { zahtijevajPrijavu, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
 import { dohvatiNepotvrdeneObavijesti, potvrdiObavijesti } from './obavijesti.js';
 import { dohvatiGlobalnuOstvarenost, postotakZaPrikazKartice } from './globalna-ostvarenost.js';
-import { rastaviUpitOstvarenosti } from './upit-ostvarenosti.js';
+import { sloziStavkeOstvarenosti } from './upit-ostvarenosti.js';
 
 const ShemaPotvrde = z.object({
   ids: z.array(z.string().uuid()).min(1).max(50),
@@ -11,15 +11,13 @@ const ShemaPotvrde = z.object({
 
 export async function registrirajDostignucaRute(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { stavke?: string } }>('/dostignuca/ostvarenost', async (zahtjev) => {
-    const trazeno = rastaviUpitOstvarenosti(zahtjev.query.stavke);
     const snimka = await dohvatiGlobalnuOstvarenost();
     return {
       ok: true as const,
-      stavke: trazeno.map((stavka) => ({
-        id: stavka.id,
-        razina: stavka.razina,
-        postotak: snimka ? postotakZaPrikazKartice(snimka, stavka.id, stavka.razina) : null,
-      })),
+      stavke: sloziStavkeOstvarenosti(
+        zahtjev.query.stavke,
+        snimka ? (id, razina) => postotakZaPrikazKartice(snimka, id, razina) : null,
+      ),
     };
   });
 

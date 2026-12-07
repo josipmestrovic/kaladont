@@ -4,7 +4,6 @@ import type {
   IdIzazova,
   LevelIzazova,
   OdgovorKatalogaIzazova,
-  RazlogZakljucavanja,
   SettlementIzazovaDto,
   StatusPokusajaIzazova,
   StatusSpremanjaIzazova,
@@ -14,7 +13,6 @@ import type {
 } from 'zajednicko';
 import {
   idEviFormata,
-  NAZIVI_LEVELA_IZAZOVA,
   jeIdIzazova,
   pokusajDefinicijuIzazova,
 } from 'zajednicko';
@@ -210,16 +208,6 @@ export function sljedeciDostupanIzazov(
     }
   }
   return null;
-}
-
-export function tekstRazlogaZakljucavanja(razlog: RazlogZakljucavanja | null | undefined): string {
-  if (!razlog) return 'Zaključano.';
-  if (razlog.vrsta === 'prethodni_level') {
-    return `Otključava se nakon levela ${razlog.level} (${NAZIVI_LEVELA_IZAZOVA[razlog.level]}).`;
-  }
-  const zavrseno = 4 - razlog.nedostaje.length;
-  if (zavrseno <= 0) return 'Otključava se nakon prva 4 izazova ovog formata.';
-  return `Najprije dovrši prethodna 4 izazova ovog formata (${zavrseno}/4).`;
 }
 
 /** Najviši otključani nezavršen level; inače najviši otključani; fallback 1. */

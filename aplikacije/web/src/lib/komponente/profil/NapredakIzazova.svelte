@@ -12,10 +12,10 @@
 </script>
 
 <section class="napredak-izazova" aria-labelledby="napredak-izazova-naslov">
-  <h2 id="napredak-izazova-naslov">
+  <h3 id="napredak-izazova-naslov">
     <Trophy size={18} strokeWidth={2.2} aria-hidden="true" />
     Napredak u izazovima
-  </h2>
+  </h3>
   <div class="metrike">
     <div>
       <strong class="lvl">LVL {napredak.trenutniLevel}</strong>
@@ -55,7 +55,7 @@
     border-radius: var(--radijus-kartica, 8px);
     background: var(--boja-povrsina-2);
   }
-  h2 {
+  h3 {
     margin: 0;
     display: inline-flex;
     align-items: center;

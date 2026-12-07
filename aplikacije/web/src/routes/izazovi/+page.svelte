@@ -614,45 +614,6 @@
     border: 1px solid var(--boja-obrub);
   }
 
-  .zakljucan-podloga {
-    position: fixed;
-    z-index: 160;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: var(--boja-zastor);
-    backdrop-filter: blur(6px);
-  }
-
-  .zakljucan-dijalog {
-    width: min(100%, 360px);
-    padding: 22px 20px 18px;
-    border: 1px solid var(--boja-obrub-jaci);
-    border-radius: 12px;
-    background: var(--boja-povrsina);
-    box-shadow: var(--sjena-modal);
-    text-align: center;
-    display: grid;
-    gap: 12px;
-  }
-
-  .zakljucan-dijalog h2 {
-    margin: 0;
-    font-size: var(--naslov-3);
-  }
-
-  .zakljucan-dijalog p {
-    margin: 0;
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-mali);
-    line-height: 1.4;
-  }
-
-  .zakljucan-dijalog .primarni-gumb {
-    justify-self: center;
-  }
-
   .banner-aktivni {
     display: flex;
     flex-wrap: wrap;
@@ -797,7 +758,7 @@
     border: 0;
     border-radius: 8px;
     background: var(--boja-pozadina-primarna);
-    color: var(--boja-tekst-na-tamnom, #fff);
+    color: var(--boja-tekst-na-primarnoj);
     font-weight: 800;
     cursor: pointer;
   }
@@ -849,13 +810,6 @@
   .brava {
     color: var(--boja-tekst-sekundarni);
     display: inline-flex;
-  }
-
-  .kartica-strelica {
-    color: var(--boja-tekst-sekundarni);
-    font-size: 1.25rem;
-    line-height: 1;
-    font-weight: 700;
   }
 
   .kartica-uvjeti {

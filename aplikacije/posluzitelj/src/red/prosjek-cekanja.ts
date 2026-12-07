@@ -5,6 +5,12 @@
 import { sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 
+/** Trening, izazov i privatna soba nose marker i ne mjere javni red. */
+export const sqlBezPrivatneGamifikacije = sql`not exists (
+  select 1 from obracuni_partija o
+  where o.partija_id = p.id and o.vrsta = 'privatna_gamifikacija'
+)`;
+
 let kesiranProsjekSek = 0;
 
 export function dohvatiProsjekCekanjaSek(): number {
@@ -16,7 +22,10 @@ export async function osvjeziProsjekCekanja(): Promise<void> {
     SELECT AVG(sp.cekanje_ms) AS prosjek_ms
     FROM sudionici_partije sp
     WHERE sp.partija_id IN (
-      SELECT id FROM partije WHERE status = 'zavrsena' ORDER BY kraj DESC LIMIT 100
+      SELECT p.id FROM partije p
+      WHERE p.status = 'zavrsena' AND ${sqlBezPrivatneGamifikacije}
+      ORDER BY p.kraj DESC
+      LIMIT 100
     )
   `);
   const prosjekMs = Number(rezultat[0]?.prosjek_ms ?? 0);

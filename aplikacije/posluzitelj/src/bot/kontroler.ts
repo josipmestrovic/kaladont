@@ -848,6 +848,9 @@ export class BotKontroler {
       predmemorija,
       verzijaRjecnika,
       debugTrag: trag.aktivan ? trag : undefined,
+      zabraniAgresivnePoolove: dogadaj.kontekst === 'javna'
+        && dogadaj.faza !== 'dokaz_nastavka'
+        && (dogadaj.zavrseniRedovniPoteziBota ?? 0) < 2,
     }, stanjeBota, stanjeBota.konfiguracija, this.rng, predaj, aktivan);
     trag.zapisiTrajanjeIzracuna(this.sada() - t0);
     if (!odluka || !aktivan()) {

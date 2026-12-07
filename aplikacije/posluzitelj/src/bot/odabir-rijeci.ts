@@ -252,6 +252,11 @@ export interface UlazOdabira {
   odbijeneRijeci?: ReadonlySet<string>;
   /** Staging debug trag; no-op / undefined izvan staginga. */
   debugTrag?: BotDebugTrag;
+  /**
+   * Javna igra, prva dva razriješena poteza ovog bota još nisu prošla.
+   * Agresivni poolovi su isključeni; obična riječ mora imati legalan nastavak.
+   */
+  zabraniAgresivnePoolove?: boolean;
 }
 
 export type PredajKontrolu = () => Promise<void>;
@@ -749,12 +754,16 @@ interface KontekstOdabira {
 function rijesiAgresivnostIShield(
   ctx: KontekstOdabira,
 ): { agresivno: boolean; shield: boolean } {
-  const agresivno = ctx.agresivno ?? odlukaAgresivnostiZaToken(
+  const agresivnoBezZabrane = ctx.agresivno ?? odlukaAgresivnostiZaToken(
     ctx.stanje,
     ctx.ulaz.turnToken,
     ctx.konfig.vjerojatnostAgresivnosti,
     ctx.rng,
   );
+  const agresivno = mekiPocetakAktivan(ctx.ulaz) ? false : agresivnoBezZabrane;
+  if (mekiPocetakAktivan(ctx.ulaz)) {
+    ctx.ulaz.debugTrag?.zapisiPrelazak('agresivnost preskočena, prva dva poteza');
+  }
   const shield = ctx.shield ?? (ctx.brojAktivnih === 2 && odlukaShieldaZaToken(
     ctx.stanje,
     ctx.ulaz.turnToken,
@@ -943,7 +952,18 @@ function odaberiIzKonteksta(ctx: KontekstOdabira): OdlukaBota {
   }
 
   // !agresivno (ili prazni poolovi): samo obični; Shield ne otvara napadačke poolove
-  const { poznati, klasifikacija } = pripremiObicnePoznate(ctx);
+  const pripremljeno = pripremiObicnePoznate(ctx);
+  let poznati = pripremljeno.poznati;
+  let klasifikacija = pripremljeno.klasifikacija;
+  if (mekiPocetakAktivan(ulaz)) {
+    poznati = filtrirajSLegalnimNastavkom(poznati, ctx);
+    klasifikacija = { ...klasifikacija, poznateRijeci: poznati };
+    if (poznati.length === 0) {
+      trag?.zapisiPrelazak('nema običnog kandidata s nastavkom');
+      trag?.zapisiPosebno('nema_rijeci');
+      return { vrsta: 'odustani', razlog: 'nema_rijeci' };
+    }
+  }
   if (shield && poznati.length > 0) {
     const sigurne = filtrirajSigurneZaShield(poznati, ulaz, iskoristene, stanje);
     const rizicne = poznati.filter((r) => !sigurne.includes(r));
@@ -975,6 +995,19 @@ function kljucAnalizeNastavka(
 ): string {
   const vrste = dopusteneVrste ? JSON.stringify([...dopusteneVrste].sort()) : '';
   return `${pravila}|${faza}|${prefiks}|${JSON.stringify([...hipotetskeGrupe].sort())}|${vrste}`;
+}
+
+function mekiPocetakAktivan(ulaz: UlazOdabira): boolean {
+  return ulaz.zabraniAgresivnePoolove === true && ulaz.faza !== 'dokaz_nastavka';
+}
+
+function filtrirajSLegalnimNastavkom(poznati: readonly string[], ctx: KontekstOdabira): string[] {
+  const ima = ctx.ulaz.imaSlobodnuRijecNa;
+  if (!ima) return [...poznati];
+  return poznati.filter((rijec) => {
+    const potrosene = potroseneNakonRijeci(ctx.iskoristene, ctx.ulaz.grupeZa(rijec)).kaoReadonlySet();
+    return ima(zadnjaDva(rijec), potrosene, ctx.ulaz.dopusteneVrste);
+  });
 }
 
 function potroseneNakonRijeci(

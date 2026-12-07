@@ -582,9 +582,9 @@
   .sazetak-partije h3,
   .uvjeti-naslov,
   .zavrsna-dostignuca h3,
-  .poredak h3 {
+  .zavrsna-kolekcija h3 {
     margin: 0 0 10px;
-    font-size: 1.2rem;
+    font-size: var(--tekst-rijec-stola);
     font-weight: 800;
   }
   .zavrsna-kolekcija {
@@ -598,8 +598,6 @@
   }
   .zavrsna-kolekcija h3 {
     margin: 0 0 12px;
-    font-size: var(--tekst-baza);
-    font-weight: 800;
     color: var(--boja-tekst);
   }
   .sazetak-partije {
@@ -717,11 +715,11 @@
     min-width: 0;
   }
   .uvjet-tekst strong {
-    font-size: 1.05rem;
+    font-size: var(--tekst-baza);
   }
   .uvjet-status,
   .uvjet-broj {
-    font-size: 0.95rem;
+    font-size: var(--tekst-mali);
     color: var(--boja-tekst-sekundarni);
   }
   .uvjeti-lista li.met {
@@ -822,7 +820,7 @@
   }
   .zavrsna-kolekcija-napredak strong {
     color: var(--boja-isticanje-tekst);
-    font-size: 1.2rem;
+    font-size: var(--tekst-rijec-stola);
   }
   .zavrsna-kolekcija-sljedeca {
     margin: 14px 0 0;
