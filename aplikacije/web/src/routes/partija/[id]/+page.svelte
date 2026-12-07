@@ -3405,14 +3405,7 @@
 
   async function ucitajPotezeZaPrijavu(ucitajJos = false) {
     if (ucitavanjePotezaPrijava || !partijaId) return;
-    // Trening namjerno ne zapisuje poteze u bazu — lokalni/session popis je autoritet.
-    if (jeTrening) {
-      ucitajPrihvaceneZaPrijavuIzSpremnika(partijaId);
-      imaJosPotezaPrijava = false;
-      cursorPotezaPrijava = null;
-      greskaPotezaPrijava = null;
-      return;
-    }
+    // Trening sada ima retke poteza. Prazan odgovor i dalje ostavlja lokalni popis.
     if (ucitajJos && !cursorPotezaPrijava) return;
     ucitavanjePotezaPrijava = true;
     greskaPotezaPrijava = null;

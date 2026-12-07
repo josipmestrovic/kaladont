@@ -58,7 +58,8 @@ test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async (
   await potvrda.getByRole('button', { name: 'Da' }).click();
 
   await expect(page.getByTestId('rezultat-izazova')).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByRole('heading', { name: /Izazov nije završen|Izazov je prekinut|Rezultat izazova/ })).toBeVisible();
+  await expect(page.locator('#rezultat-izazova-naslov')).toHaveText(/Izazov nije završen|Izazov je prekinut/);
+  await expect(page.getByTestId('izazov-rezultat-partije').getByRole('heading', { name: 'Rezultat izazova' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Završni poredak' })).toHaveCount(0);
   await expect(page.getByTestId('izazov-rezultat-partije')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Forma' })).toHaveCount(0);
