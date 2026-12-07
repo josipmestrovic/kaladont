@@ -20,11 +20,12 @@ test('naslovnica vodi na mapu; level tabovi i zaključani finale', async ({ page
   await expect(dv01).toHaveAttribute('data-status', 'dostupan');
   await expect(dv05).toHaveAttribute('data-status', 'zakljucan');
 
-  // Klik na broj kartice — izbjegava PojamPomoc gumbe koji stopPropagation.
+  // Klik na zaključanu karticu ne otvara popup i ne pokreće izazov.
   await dv05.locator('.kartica-broj').click();
   await expect(page.getByTestId('izazov-detalj')).toHaveCount(0);
-  await expect(page.getByTestId('izazov-zakljucan-popup')).toBeVisible();
-  await expect(page.getByTestId('izazov-zakljucan-popup')).toContainText(/Otključava|dovrši/i);
+  await expect(page.getByTestId('izazov-zakljucan-popup')).toHaveCount(0);
+  await expect(dv05.getByText('Zaključano')).toBeVisible();
+  await expect(page).toHaveURL(/\/izazovi/);
 });
 
 test('zaključani ?level= fallback + obavijest', async ({ page }) => {

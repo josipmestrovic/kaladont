@@ -162,6 +162,7 @@
     trebaPotiskivanjeProlaznihEfekata,
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
+  import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { prikazImenaIgraca } from '$lib/prikaz-imena.js';

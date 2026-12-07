@@ -1867,7 +1867,17 @@ export function stvoriUpraviteljPartija(
       socket?.join(SOBA_PARTIJE(partijaId));
     }
     // Čekanje se mjeri samo ljudima; botov ulazak u stol nije čekanje.
-    const cekanjeMsPoIgracu = new Map(izmjesano.map((s) => [s.igracId, s.upravljac === 'bot' ? 0 : sat.sada() - s.usaoU]));
+    // Trening i izazov bilježe ulazak zidnim satom, a motor igraćim. Negativna ili
+    // prevelika razlika (kontrolirani sat) ne smije srušiti integer stupac cekanje_ms.
+    const cekanjeZaUpis = (usaoU: number, jeBot: boolean) => {
+      if (jeBot) return 0;
+      const delta = sat.sada() - usaoU;
+      if (!Number.isFinite(delta) || delta <= 0) return 0;
+      return Math.min(Math.floor(delta), 2_147_483_647);
+    };
+    const cekanjeMsPoIgracu = new Map(
+      izmjesano.map((s) => [s.igracId, cekanjeZaUpis(s.usaoU, s.upravljac === 'bot')]),
+    );
     const ljudi = sudionici.filter((s) => s.upravljac === 'covjek');
     // Javni botovi imaju redak u bazi; privremeno Računalo (trening/izazov) nema UUID u igraci.
     const jePrivremeniRacunalo = (igracId: string) => igracId.startsWith('racunalo-');
