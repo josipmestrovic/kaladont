@@ -3880,6 +3880,7 @@
     {#if PanelPrijavaRijeciKomponenta}
       <PanelPrijavaRijeciKomponenta
         partijaId={partijaId!}
+        istaknutoZaglavlje={true}
         potezi={lokalniPoteziZaPrijavu}
         {odbijeneRijeci}
         bind:prijavljeneOdbijene={prijavljeneOdbijeneRijeci}

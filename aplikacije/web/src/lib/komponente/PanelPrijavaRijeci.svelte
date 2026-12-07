@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { ChevronDown, ChevronUp } from 'lucide-svelte';
   import { api } from '$lib/api.js';
   import { pokaziUspjeh } from '$lib/uspjeh-obavijest.svelte.js';
 
@@ -25,6 +26,7 @@
     naUcitajJos,
     naOtvori,
     otvorenoPocetno = false,
+    istaknutoZaglavlje = false,
     prijavljeneOdbijene = $bindable(new Set<string>()),
     brojDodavanje = $bindable(0),
     limitDodavanjeDosegnut = $bindable(false),
@@ -38,6 +40,8 @@
     naUcitajJos?: () => void;
     naOtvori?: () => void;
     otvorenoPocetno?: boolean;
+    /** Crveno zaglavlje i chevron samo na završnom ekranu izazova. */
+    istaknutoZaglavlje?: boolean;
     prijavljeneOdbijene?: Set<string>;
     brojDodavanje?: number;
     limitDodavanjeDosegnut?: boolean;
@@ -178,9 +182,23 @@
 </script>
 
 <section class="panel-prijava-rijeci">
-  <button type="button" class="naslov" aria-expanded={otvoreno} onclick={prebaciOtvoreno}>
+  <button
+    type="button"
+    class="naslov"
+    class:istaknuto={istaknutoZaglavlje}
+    aria-expanded={otvoreno}
+    onclick={prebaciOtvoreno}
+  >
     <span>Prijavi riječ</span>
-    <span aria-hidden="true">{otvoreno ? '−' : '+'}</span>
+    {#if istaknutoZaglavlje}
+      {#if otvoreno}
+        <ChevronUp size={18} aria-hidden="true" />
+      {:else}
+        <ChevronDown size={18} aria-hidden="true" />
+      {/if}
+    {:else}
+      <span aria-hidden="true">{otvoreno ? '−' : '+'}</span>
+    {/if}
   </button>
 
   {#if otvoreno}
@@ -305,6 +323,10 @@
     font: inherit;
     font-weight: 700;
     cursor: pointer;
+  }
+
+  .naslov.istaknuto {
+    color: var(--boja-akcent-tekst);
   }
 
   .toggle {
