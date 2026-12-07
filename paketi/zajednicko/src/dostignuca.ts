@@ -324,65 +324,6 @@ export function izracunajRazinuDostignuca(definicija: DefinicijaDostignuca, vrij
   return definicija.pragovi.reduce((razina, prag, indeks) => (vrijednost >= prag ? indeks + 1 : razina), 0);
 }
 
-const PRIORITETI_ISTAKNUTIH_DOSTIGNUCA = [
-  'iskusnjara',
-  'glas_zajednice',
-  'zagrijan',
-  'kaladont',
-  'rijetkolovac',
-  'dugometras',
-  'slijepa_ulica',
-  'lovac_na_glave',
-  'zavrsna_rijec',
-  'ka_zna',
-  'jezik_u_plamenu',
-  'vladar_niza',
-  'xp_prvak',
-  ID_DOSTIGNUCA_STALNO_SI_TU,
-  ID_DOSTIGNUCA_COVJEK_NA_MISIJI,
-  ID_DOSTIGNUCA_PRIVATNIK,
-  ID_DOSTIGNUCA_TJEDAN_POD_KONTROLOM,
-  ID_DOSTIGNUCA_DVOSTRUKA_KRUNA,
-  ID_DOSTIGNUCA_CISTA_PETICA,
-  ID_DOSTIGNUCA_SVE_POHVALE,
-  ID_DOSTIGNUCA_RIJETKA_GRDOSIJA,
-  ID_DOSTIGNUCA_DNEVNA_DESETKA,
-  ID_DOSTIGNUCA_TJEDNA_ELITA,
-  ID_DOSTIGNUCA_MJESECNA_ELITA,
-  ID_DOSTIGNUCA_NA_DVIJE_FRONTE,
-  ID_DOSTIGNUCA_JEZICNI_DETEKTIV,
-  ID_DOSTIGNUCA_CINKAROS,
-  ID_DOSTIGNUCA_TRECA_SRECA,
-  ID_DOSTIGNUCA_IMAM_NASTAVAK,
-  ID_DOSTIGNUCA_SALJI_DALJE,
-  ID_DOSTIGNUCA_STARA_SKOLA,
-  ID_DOSTIGNUCA_IZAZIVAC,
-] as const;
-
-export function odaberiIstaknutaDostignuca<T extends { id: string; razina: number }>(
-  dostignuca: readonly T[],
-  maksimalanBroj = 3,
-): T[] {
-  const prioritetPoId = new Map<string, number>(PRIORITETI_ISTAKNUTIH_DOSTIGNUCA.map((id, indeks) => [id, indeks]));
-  const definicijaPoId = new Map(DEFINICIJE_DOSTIGNUCA.map((definicija) => [definicija.id, definicija]));
-
-  return [...dostignuca]
-    .filter((dostignuce) => {
-      const definicija = definicijaPoId.get(dostignuce.id);
-      return definicija !== undefined && Number.isInteger(dostignuce.razina) && dostignuce.razina >= 2 && dostignuce.razina <= definicija.pragovi.length;
-    })
-    .sort((prvo, drugo) => {
-      const grupaPrvog = prvo.razina >= 4 ? 0 : prvo.id === 'iskusnjara' ? 1 : 2;
-      const grupaDrugog = drugo.razina >= 4 ? 0 : drugo.id === 'iskusnjara' ? 1 : 2;
-      return grupaPrvog - grupaDrugog || drugo.razina - prvo.razina || (prioritetPoId.get(prvo.id) ?? Infinity) - (prioritetPoId.get(drugo.id) ?? Infinity);
-    })
-    .slice(0, maksimalanBroj);
-}
-
-export function odaberiTopTriDostignuca<T extends { id: string; razina: number }>(dostignuca: readonly T[]): T[] {
-  return odaberiIstaknutaDostignuca(dostignuca, 3);
-}
-
 export function izracunajNovaDostignuca(
   trajniNapredak: Readonly<Record<string, number>>,
   delta: DeltaNapretkaDostignuca,

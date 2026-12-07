@@ -51,7 +51,7 @@
 </script>
 
 <section class="detaljna" aria-labelledby="detaljna-naslov">
-  <h2 id="detaljna-naslov">Igra u brojkama</h2>
+  <h4 id="detaljna-naslov">Igra u brojkama</h4>
   <ul>
     {#each stavke as stavka}
       <li>
@@ -71,7 +71,7 @@
     border-radius: var(--radijus-kartica, 8px);
     background: var(--boja-povrsina);
   }
-  h2 { margin: 0; font-family: var(--font-naslov); font-size: 1.25rem; }
+  h4 { margin: 0; font-family: var(--font-naslov); font-size: 1.05rem; font-weight: 700; }
   ul {
     margin: 0;
     padding: 0;
