@@ -166,7 +166,6 @@
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
-  import { CircleAlert } from 'lucide-svelte';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -3830,7 +3829,7 @@
 
 {#snippet porukaOdbijenogPoteza()}
   <p class="poruka-poteza" role="alert">
-    <CircleAlert class="poruka-poteza__ikona" size={18} strokeWidth={2.5} aria-hidden="true" />
+    <img class="poruka-poteza__ikona" src="/ikone/ui-upozorenje-narancasti-usklicnik.webp" alt="" width="42" height="42" />
     <span class="poruka-poteza__tekst">
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku
@@ -4791,7 +4790,7 @@
                   oninput={(event) => { if (!(event instanceof InputEvent) || !event.isComposing) normalizirajUnos(event.currentTarget); }}
                   oncompositionend={(event) => normalizirajUnos(event.currentTarget)}
                   autocomplete="off"
-                  autocapitalize="none"
+                  autocapitalize="characters"
                   autocorrect="off"
                   spellcheck={false}
                   inputmode="text"
@@ -6555,6 +6554,7 @@
     flex: 0 0 auto;
     color: var(--boja-isticanje-slova);
     font-weight: inherit;
+    text-transform: uppercase;
   }
   .unos-rijeci input {
     min-width: 0;
@@ -6567,6 +6567,7 @@
     color: var(--boja-tekst-osnovni);
     font: inherit;
     letter-spacing: inherit;
+    text-transform: uppercase;
   }
   .unos-rijeci.unos-ima-gresku {
     border-color: var(--boja-akcent);
@@ -6587,7 +6588,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 4px;
     margin: 0;
     color: var(--boja-bot-oznaka);
     font-size: var(--tekst-baza);
@@ -6597,9 +6598,10 @@
   }
   .poruka-poteza__ikona {
     flex: none;
-    width: 18px;
-    height: 18px;
-    color: var(--boja-bot-oznaka);
+    width: 33.6px;
+    height: 33.6px;
+    margin-right: -6px;
+    object-fit: contain;
   }
   .poruka-poteza__tekst {
     min-width: 0;
@@ -6884,6 +6886,11 @@
     form .poruka-poteza {
       justify-content: flex-start;
       text-align: left;
+    }
+    form .poruka-poteza__ikona {
+      width: 42px;
+      height: 42px;
+      margin-right: -9px;
     }
     /* Omot ostaje contents: input i gumbi dijele prvi red, poruka stoji ispod. */
     .desktop-unos-omot {

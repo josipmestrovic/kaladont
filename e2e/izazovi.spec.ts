@@ -2,20 +2,28 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function otvoriMapu(page: Page) {
   await page.goto('/izazovi');
-  await expect(page.getByRole('heading', { name: 'Izazovi' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Izazovi' })).toBeVisible({ timeout: 20_000 });
 }
 
 test('naslovnica vodi na mapu; level tabovi i zaključani finale', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('naslovnica-izazovi').click();
   await expect(page).toHaveURL(/\/izazovi/);
-  await expect(page.getByRole('heading', { name: 'Izazovi' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Izazovi' })).toBeVisible();
 
   await expect(page.getByTestId('izazov-level-tabovi')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('izazov-level-lijevo')).toBeDisabled();
+  await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-current', 'true');
   await expect(page.getByTestId('izazov-level-1')).toContainText(/\d+\/\d+/);
   await expect(page.getByTestId('izazov-level-4')).toContainText('Zaključano');
   await expect(page.getByTestId('izazov-level-4')).not.toContainText(/\d+\/\d+/);
+  await expect(page.getByRole('heading', { name: 'Početnik' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 3, name: /^Dvoboj/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: /^Troboj/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: /^Četveroboj/ })).toBeVisible();
+  await expect(
+    page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('heading', { level: 4, name: 'Zagrijavanje' }),
+  ).toBeVisible();
 
   const dv01 = page.getByTestId('izazov-kartica-IZ-L1-DV-01');
   const dv05 = page.getByTestId('izazov-kartica-IZ-L1-DV-05');
@@ -24,17 +32,17 @@ test('naslovnica vodi na mapu; level tabovi i zaključani finale', async ({ page
   await expect(dv05).toHaveAttribute('data-status', 'zakljucan');
 
   // Klik na zaključanu karticu ne otvara popup i ne pokreće izazov.
-  await dv05.locator('.kartica-broj').click();
+  await dv05.click();
   await expect(page.getByTestId('izazov-detalj')).toHaveCount(0);
   await expect(page.getByTestId('izazov-zakljucan-popup')).toHaveCount(0);
-  await expect(dv05.getByText('Zaključano')).toBeVisible();
+  await expect(dv05.getByText('Za otključavanje pobjedi sva 4 prethodna izazova.')).toBeVisible();
   await expect(page).toHaveURL(/\/izazovi/);
 });
 
 test('zaključani ?level= fallback + obavijest', async ({ page }) => {
   await page.goto('/izazovi?level=4');
   await expect(page.getByTestId('izazov-level-obavijest')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-current', 'true');
   await expect(page).toHaveURL(/level=1/);
 });
 
@@ -47,7 +55,7 @@ test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
 
 test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async ({ page }) => {
   await otvoriMapu(page);
-  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Igraj' }).click();
+  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' }).click();
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 25_000 });
   await expect(page.getByTestId('izazov-ciljevi')).toBeVisible({ timeout: 15_000 });
@@ -223,11 +231,11 @@ test('injicirani uspjeh prikazuje nagrade, poredak i CTA', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Forma' })).toHaveCount(0);
 });
 
-test('mapa na 380px bez horizontalnog scrolla; tabovi wrap', async ({ page }) => {
+test('mapa na 380px bez horizontalnog scrolla', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 700 });
   await otvoriMapu(page);
   await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('izazov-level-4')).toBeVisible();
+  await expect(page.getByTestId('izazov-level-4')).toBeAttached();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
     true,
   );

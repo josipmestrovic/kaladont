@@ -35,7 +35,10 @@
   data-started-at={startedAt}
   data-expires-at={expiresAt}
 >
-  <p class="mobilna-greska-poteza__tekst">{tekst}</p>
+  <p class="mobilna-greska-poteza__tekst">
+    <img src="/ikone/ui-upozorenje-narancasti-usklicnik.webp" alt="" width="34" height="34" />
+    <span>{tekst}</span>
+  </p>
   <div class="mobilna-greska-poteza__traka" aria-hidden="true">
     <div
       class="mobilna-greska-poteza__progress"
@@ -71,6 +74,10 @@
 
   .mobilna-greska-poteza__tekst {
     flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     min-height: 0;
     margin: 0;
     font-size: 18px;
@@ -81,6 +88,14 @@
     overflow-wrap: anywhere;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  .mobilna-greska-poteza__tekst img {
+    flex: none;
+    width: 33.6px;
+    height: 33.6px;
+    margin-right: -6px;
+    object-fit: contain;
   }
 
   .mobilna-greska-poteza__traka {

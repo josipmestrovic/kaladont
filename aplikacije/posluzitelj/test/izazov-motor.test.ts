@@ -103,7 +103,7 @@ describe('Izazov PR03 — evaluacija (čista)', () => {
     const finaleL4 = definicijaIzazova('IZ-L4-CE-05');
     expect(finaleL4.turnDurationMs).toBe(9_000);
     expect(finaleL4.ciljevi.dugeRijeci).toBe(4);
-    expect(finaleL4.ciljevi.bezZavrsavanjaNaKa).toBe(true);
+    expect(finaleL4.ciljevi.bezZavrsavanjaNaKa).toBeUndefined();
   });
 
   it('prihvaćena riječ na ka forsira zavrsio_na_ka; duga riječ se broji', () => {
@@ -454,10 +454,10 @@ describe('Izazov PR03 — motor start, timer, rani stop', () => {
     }
   });
 
-  it('finale: botova riječ na ka ne forsira zavrsio_na_ka (samo čovjek)', async () => {
+  it('finale: riječ na ka ne prekida izazov', async () => {
     const { socket, igracId, partijaId, pocetak } = await pokreniIzazov('IZ-L1-DV-05');
     try {
-      expect(definicijaIzazova('IZ-L1-DV-05').ciljevi.bezZavrsavanjaNaKa).toBe(true);
+      expect(definicijaIzazova('IZ-L1-DV-05').ciljevi.bezZavrsavanjaNaKa).toBeUndefined();
       const bot = pocetak.sjedala.find((s) => s.jeBot);
       expect(bot).toBeTruthy();
       const voditelj = posluzitelj.voditeljIzazova!;
@@ -479,8 +479,7 @@ describe('Izazov PR03 — motor start, timer, rani stop', () => {
         frekvencija: 10,
         uspjesanDokaz: false,
       });
-      expect(covjekStop.zaustavi).toBe(true);
-      if (covjekStop.zaustavi) expect(covjekStop.razlog).toBe('zavrsio_na_ka');
+      expect(covjekStop.zaustavi).toBe(false);
     } finally {
       socket.disconnect();
     }

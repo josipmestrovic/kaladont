@@ -136,7 +136,7 @@ test('Izazovi: kartice ostaju; bez Pokretanje bannera; odgođeni goto', async ({
   await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible({ timeout: 15_000 });
   await postaviOdgodeniGoto(page);
 
-  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Igraj' }).click();
+  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' }).click();
   await expect(page.getByTestId('izazov-pokretanje')).toHaveCount(0);
   await expect(page.getByText(/Pokretanje izazova/)).toHaveCount(0);
   await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible();
