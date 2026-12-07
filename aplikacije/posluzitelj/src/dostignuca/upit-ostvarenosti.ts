@@ -24,6 +24,13 @@ export function rastaviUpitOstvarenosti(ulaz: string | undefined): StavkaUpitaOs
   return rezultat;
 }
 
-export function kljucOstvarenosti(id: string, razina: number): string {
-  return `${id}:${razina}`;
+/** Odgovor rute: bez snimke svaki postotak je null i ekran ne crta red. */
+export function sloziStavkeOstvarenosti(
+  ulaz: string | undefined,
+  postotakZa: ((id: string, razina: number) => number | null) | null,
+): Array<StavkaUpitaOstvarenosti & { postotak: number | null }> {
+  return rastaviUpitOstvarenosti(ulaz).map((stavka) => ({
+    ...stavka,
+    postotak: postotakZa ? postotakZa(stavka.id, stavka.razina) : null,
+  }));
 }

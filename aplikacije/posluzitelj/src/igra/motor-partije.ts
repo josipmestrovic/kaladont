@@ -1867,8 +1867,10 @@ export function stvoriUpraviteljPartija(
       socket?.join(SOBA_PARTIJE(partijaId));
     }
     // Čekanje se mjeri samo ljudima; botov ulazak u stol nije čekanje.
-    // Trening i izazov bilježe ulazak zidnim satom, a motor igraćim. Negativna ili
-    // prevelika razlika (kontrolirani sat) ne smije srušiti integer stupac cekanje_ms.
+    // Javni red koristi isti sat kao ulazak, pa pozitivan delta ostaje stvarno čekanje.
+    // Trening i izazov bilježe ulazak zidnim satom. Negativna ili prevelika razlika
+    // (kontrolirani sat) ne smije srušiti integer stupac cekanje_ms; tada se upisuje 0.
+    // Stezaljka vrijedi za sve kontekste, ne samo trening.
     const cekanjeZaUpis = (usaoU: number, jeBot: boolean) => {
       if (jeBot) return 0;
       const delta = sat.sada() - usaoU;
@@ -2154,23 +2156,23 @@ export function stvoriUpraviteljPartija(
 
     if (stanje.kontekst === 'trening') {
       const pobjednik = stanje.sudionici.find((sudionik) => sudionik.igracId === pobjednikId);
-      const zavrsenoU = new Date(prikazRezultataOdIso);
+      const vrijemeNagrade = new Date(prikazRezultataOdIso);
       pokreniSpremanjeRezultata(
         stanje,
         async () => {
-          // Isti zatvarač kao izazov: završena partija + marker izvan javne ljestvice.
+          // Isti zatvarač i isto vrijeme završetka kao izazov.
           // Bez javnog obračuna bodova, ranga, DNK-a i forme.
-          await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, new Date(sat.sada()));
+          await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, zavrsenoU);
           // Word XP + bonus pobjede vs botova prije Zagrijan/misija.
           dodajXpPobjedeProtivBotova(stanje, pobjednikId);
-          const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'trening', zavrsenoU);
+          const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'trening', vrijemeNagrade);
           type NagradaTreninga = Awaited<ReturnType<typeof zabiljeziPobjeduTreninga>>;
           let nagrada: NagradaTreninga = null;
           if (pobjednik?.upravljac === 'covjek') {
             try {
               const statistika = stanje.statistikeRijeci.get(pobjednikId);
               const profilTreninga = stanje.analitikaBotSnimka.profilBotova;
-              nagrada = await zabiljeziPobjeduTreninga(stanje.partijaId, pobjednikId, zavrsenoU, {
+              nagrada = await zabiljeziPobjeduTreninga(stanje.partijaId, pobjednikId, vrijemeNagrade, {
                 mod: stanje.mod,
                 plasman: 1,
                 nacinIspadanja: 'pobjednik',

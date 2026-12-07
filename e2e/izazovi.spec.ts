@@ -13,6 +13,9 @@ test('naslovnica vodi na mapu; level tabovi i zaključani finale', async ({ page
 
   await expect(page.getByTestId('izazov-level-tabovi')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('izazov-level-1')).toContainText(/\d+\/\d+/);
+  await expect(page.getByTestId('izazov-level-4')).toContainText('Zaključano');
+  await expect(page.getByTestId('izazov-level-4')).not.toContainText(/\d+\/\d+/);
 
   const dv01 = page.getByTestId('izazov-kartica-IZ-L1-DV-01');
   const dv05 = page.getByTestId('izazov-kartica-IZ-L1-DV-05');
@@ -58,6 +61,10 @@ test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async (
   await potvrda.getByRole('button', { name: 'Da' }).click();
 
   await expect(page.getByTestId('rezultat-izazova')).toBeVisible({ timeout: 25_000 });
+  const prijava = page.getByRole('button', { name: 'Prijavi riječ' });
+  await expect(prijava).toHaveAttribute('aria-expanded', 'true');
+  await expect(prijava).not.toContainText('+');
+  await expect(prijava).not.toContainText('−');
   await expect(page.locator('#rezultat-izazova-naslov')).toHaveText(/Izazov nije završen|Izazov je prekinut/);
   await expect(page.getByTestId('izazov-rezultat-partije').getByRole('heading', { name: 'Rezultat izazova' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Završni poredak' })).toHaveCount(0);

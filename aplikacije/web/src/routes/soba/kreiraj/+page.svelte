@@ -446,28 +446,6 @@
     color: var(--boja-isticanje-tekst);
   }
 
-  .grupa-ikona--slova {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    font-family: var(--font-naslov);
-    font-size: 13px;
-    font-weight: 800;
-    letter-spacing: -0.04em;
-  }
-
-  .grupa-ikona--slova span {
-    display: grid;
-    place-items: center;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    background: var(--boja-isticanje-slova);
-    color: var(--boja-cta-tekst);
-    line-height: 1;
-  }
-
   .opcije-gumbi {
     display: flex;
     flex-wrap: wrap;
@@ -529,11 +507,6 @@
     flex-direction: column;
     gap: 10px;
     padding-top: 4px;
-  }
-
-  .postavka-blok + .postavka-blok {
-    border-top: 1px solid var(--boja-obrub);
-    padding-top: 14px;
   }
 
   .prekidac-redak {
@@ -606,24 +579,6 @@
     outline-offset: 3px;
   }
 
-  .tajmer-zaglavlje {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px 12px;
-  }
-
-  .sub-naslov {
-    font-size: var(--tekst-mali);
-    color: var(--boja-tekst-naslov);
-  }
-
-  .tajmer-hint {
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-sitni);
-  }
-
   .vrste-mrezica {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -679,12 +634,6 @@
     font-style: normal;
     font-weight: 700;
     opacity: 0.85;
-  }
-
-  .vrsta-oznaka {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
   }
 
   .info-napomena {

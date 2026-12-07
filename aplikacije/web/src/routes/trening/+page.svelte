@@ -8,8 +8,8 @@
     type ProfilBotaIzazova,
   } from 'zajednicko';
   import {
-    KLJUC_POSTAVKI_TRENINGA,
-    procitajPostavkeTreninga,
+    pokusajSpremitiPostavkeTreninga,
+    ucitajPostavkeTreninga,
   } from '$lib/trening-postavke.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
@@ -49,11 +49,7 @@
 
   function zapocni() {
     if (pokretanjeUTijeku) return;
-    try {
-      localStorage.setItem(KLJUC_POSTAVKI_TRENINGA, JSON.stringify({ profil, brojBotova }));
-    } catch {
-      /* spremanje nije uvjet za start */
-    }
+    pokusajSpremitiPostavkeTreninga(localStorage, { profil, brojBotova });
     zagrijGameplayZvukove();
     aktivirajAudio();
     kontroler.zapocni({
@@ -76,9 +72,7 @@
   }
 
   onMount(() => {
-    const spremljeno = procitajPostavkeTreninga(
-      typeof localStorage === 'undefined' ? null : localStorage.getItem(KLJUC_POSTAVKI_TRENINGA),
-    );
+    const spremljeno = ucitajPostavkeTreninga(localStorage);
     if (spremljeno) {
       profil = spremljeno.profil;
       brojBotova = spremljeno.brojBotova;
