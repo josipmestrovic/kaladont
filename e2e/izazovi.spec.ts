@@ -14,7 +14,7 @@ test('naslovnica vodi na mapu; level tabovi i zaključani finale', async ({ page
   await expect(page.getByTestId('izazov-level-tabovi')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('izazov-level-lijevo')).toBeDisabled();
   await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByTestId('izazov-level-1')).toContainText(/\d+\/\d+/);
+  await expect(page.getByTestId('izazov-level-1')).toContainText(/\d+\s*\/\s*\d+/);
   await expect(page.getByTestId('izazov-level-4')).toContainText('Zaključano');
   await expect(page.getByTestId('izazov-level-4')).not.toContainText(/\d+\/\d+/);
   await expect(page.getByRole('heading', { name: 'Početnik' })).toHaveCount(0);

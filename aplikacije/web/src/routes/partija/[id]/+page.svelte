@@ -6567,6 +6567,8 @@
     color: var(--boja-tekst-osnovni);
     font: inherit;
     letter-spacing: inherit;
+  }
+  .unos-rijeci input:not(:disabled) {
     text-transform: uppercase;
   }
   .unos-rijeci.unos-ima-gresku {

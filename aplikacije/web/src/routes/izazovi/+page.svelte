@@ -245,14 +245,17 @@
   function naScrollKlizaca() {
     if (!klizac?.clientWidth) return;
     const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
-    if (ciljPomaka !== null) {
-      if (i !== ciljPomaka) return;
-      ciljPomaka = null;
-    }
+    if (ciljPomaka !== null && i !== ciljPomaka) return;
+    ciljPomaka = null;
     if (i === indeksKlizaca || i < 0 || i >= leveli.length) return;
     indeksKlizaca = i;
     const level = leveli[i];
     if (level && level.status !== 'zakljucan') odaberiLevel(level.level);
+  }
+
+  function naKrajScrollaKlizaca() {
+    ciljPomaka = null;
+    naScrollKlizaca();
   }
 
   function sinkronizirajUrl(level: LevelIzazova, replace: boolean) {
@@ -551,7 +554,13 @@
       >
         <ChevronLeft size={22} aria-hidden="true" />
       </button>
-      <div class="klizac" bind:this={klizac} use:povuciScroll={{ jedanKorak: true }} onscroll={naScrollKlizaca}>
+      <div
+        class="klizac"
+        bind:this={klizac}
+        use:povuciScroll={{ jedanKorak: true }}
+        onscroll={naScrollKlizaca}
+        onscrollend={naKrajScrollaKlizaca}
+      >
         {#each leveli as L, i (L.level)}
           <article
             class="level-slajd"
@@ -1005,6 +1014,16 @@
 
     .kartica--zavrsna {
       grid-column: span 2;
+    }
+  }
+
+  @media (max-width: 719px) {
+    .kartica--zavrsna {
+      min-height: 360px;
+    }
+
+    .kartica--zavrsna .kartica-uvjeti {
+      padding: 52px 12px 108px;
     }
   }
 
