@@ -34,7 +34,8 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await potvrda.getByRole('button', { name: 'Da' }).click();
 
   await expect(page.getByRole('heading', { name: 'Kraj treninga' })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Prijavi riječ' }).click();
+  // Panel je već otvoren; klik na zaglavlje bi ga zatvorio.
+  await expect(page.getByRole('button', { name: 'Prijavi riječ' })).toHaveAttribute('aria-expanded', 'true');
   const prijava = page.getByRole('button', { name: 'Prijavi', exact: true }).first();
   await expect(prijava).toBeVisible({ timeout: 15_000 });
   await prijava.click();
