@@ -31,7 +31,8 @@
 
 <section id="pregled" class="pregled" aria-label="Pregled profila">
   <OsobniRekordi {rekordi} />
-  <section class="brza-igra" aria-labelledby="troboj-naslov">
+  <section class="brza-igra" aria-labelledby="brza-igra-naslov">
+    <h2 id="brza-igra-naslov">Brza igra</h2>
     <TrobojStatistika
       odigrane={troboj?.odigrane ?? 0}
       pobjede={troboj?.pobjede ?? 0}
@@ -44,8 +45,11 @@
       <FormaIgraca {forma} mod="tri_igraca" sakrijNajboljiNiz={true} />
     {/if}
   </section>
-  <KaladontDnkGraf profil={profil.dnk} naslov="Kaladont DNK" />
-  <NapredakIzazova napredak={napredakIzazova} />
+  <section class="ostalo" aria-labelledby="ostalo-naslov">
+    <h2 id="ostalo-naslov">Ostalo</h2>
+    <KaladontDnkGraf profil={profil.dnk} naslov="Kaladont DNK" />
+    <NapredakIzazova napredak={napredakIzazova} />
+  </section>
 </section>
 
 <style>
@@ -53,11 +57,19 @@
     display: grid;
     gap: 28px;
   }
-  .brza-igra {
+  .brza-igra,
+  .ostalo {
     display: grid;
     gap: 16px;
   }
-  .brza-igra :global(h3) {
+  .brza-igra > h2,
+  .ostalo > h2 {
+    margin: 0;
+    font-family: var(--font-naslov);
+    font-size: 1.7rem;
+  }
+  .brza-igra :global(h3),
+  .ostalo :global(h3) {
     font-size: 1.1rem;
   }
 </style>

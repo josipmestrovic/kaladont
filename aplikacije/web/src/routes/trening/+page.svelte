@@ -273,10 +273,8 @@
   }
 
   @media (min-width: 720px) {
-    .opcije-gumbi { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .opcije-gumbi:not(.opcije-gumbi--botovi) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
-
-  .glavni-gumb { width: 100%; }
   .xp-otkrivanje {
     align-self: flex-start;
     min-height: 44px;
@@ -364,5 +362,9 @@
     font-weight: 700;
     cursor: pointer;
     text-decoration: none;
+  }
+
+  @media (max-width: 719px) {
+    .glavni-gumb { width: 100%; }
   }
 </style>
