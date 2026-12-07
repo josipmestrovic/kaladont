@@ -35,6 +35,7 @@
   } from '$lib/izazovi-klijent.js';
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
   import { povuciScroll } from '$lib/povuci-klizac.js';
+  import { pratiKrajGesteScrolla, type PratiteljScrolla } from '$lib/kraj-geste-klizaca.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   let startPokusaj = 0;
@@ -97,10 +98,10 @@
   let ciljPomaka: number | null = null;
   /** Prst ili miš drži klizač; scrollend tijekom povlačenja ne bira razinu. */
   let korisnikDrziKlizac = false;
-  /** Nakon otpuštanja čekamo snap, da međupoložaj ne upiše URL. */
+  /** Nakon otpuštanja čekamo da se scroll umiri, da međupoložaj ne upiše URL. */
   let cekaKrajGesta = false;
   let tajmerCilja: ReturnType<typeof setTimeout> | null = null;
-  let tajmerGesta: ReturnType<typeof setTimeout> | null = null;
+  let pratiteljGesta: PratiteljScrolla | null = null;
   let levelObavijest = $state<string | null>(null);
 
   /** Kratki prikaz protivnika po razini. Ne otkriva unutarnje postotke. */
@@ -275,9 +276,15 @@
     void poravnajKlizac(cilj, true);
   }
 
+  function otkaziPratiteljaGesta() {
+    pratiteljGesta?.otkazi();
+    pratiteljGesta = null;
+  }
+
   function naPritisakKlizaca() {
     korisnikDrziKlizac = true;
     cekaKrajGesta = false;
+    otkaziPratiteljaGesta();
     otkaziTajmerCilja();
     ciljPomaka = null;
   }
@@ -285,17 +292,19 @@
   function naOtpustanjeKlizaca() {
     if (!korisnikDrziKlizac) return;
     korisnikDrziKlizac = false;
+    if (!klizac) {
+      cekaKrajGesta = false;
+      return;
+    }
     cekaKrajGesta = true;
-    const lijevo = klizac?.scrollLeft ?? 0;
-    if (tajmerGesta) clearTimeout(tajmerGesta);
-    tajmerGesta = setTimeout(() => {
-      tajmerGesta = null;
-      if (!cekaKrajGesta || !klizac) return;
-      if (Math.abs(klizac.scrollLeft - lijevo) < 2) {
-        cekaKrajGesta = false;
-        uskladiIndeksIzScrolla();
-      }
-    }, 80);
+    otkaziPratiteljaGesta();
+    const element = klizac;
+    pratiteljGesta = pratiKrajGesteScrolla(() => element.scrollLeft, () => {
+      pratiteljGesta = null;
+      if (!cekaKrajGesta) return;
+      cekaKrajGesta = false;
+      uskladiIndeksIzScrolla();
+    });
   }
 
   function naScrollKlizaca() {
@@ -310,7 +319,8 @@
   }
 
   function naKrajScrollaKlizaca() {
-    if (korisnikDrziKlizac || !klizac?.clientWidth) return;
+    // Gesta čeka umiren scroll. Rani scrollend ne smije upisati međupoložaj.
+    if (korisnikDrziKlizac || cekaKrajGesta || !klizac?.clientWidth) return;
     const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
     if (ciljPomaka !== null && i !== ciljPomaka) return;
     cekaKrajGesta = false;
@@ -532,8 +542,7 @@
     timeoutPotvrde = null;
     if (pollTimer) clearInterval(pollTimer);
     otkaziTajmerCilja();
-    if (tajmerGesta) clearTimeout(tajmerGesta);
-    tajmerGesta = null;
+    otkaziPratiteljaGesta();
     // Invalidiraj zakašnjele ACK/socket handlere. Uspješan odlazak na partiju
     // ne gasi pending kroz cleanup (goto već u tijeku / gotov).
     startPokusaj += 1;
