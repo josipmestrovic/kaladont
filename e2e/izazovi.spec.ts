@@ -34,9 +34,16 @@ test('zaključani ?level= fallback + obavijest', async ({ page }) => {
   await expect(page).toHaveURL(/level=1/);
 });
 
+test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
+  await otvoriMapu(page);
+  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').locator('.kartica-broj').click();
+  await expect(page).toHaveURL(/\/izazovi/);
+  await expect(page.getByTestId('rezultat-izazova')).toHaveCount(0);
+});
+
 test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async ({ page }) => {
   await otvoriMapu(page);
-  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').click();
+  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Igraj' }).click();
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 25_000 });
   await expect(page.getByTestId('izazov-ciljevi')).toBeVisible({ timeout: 15_000 });

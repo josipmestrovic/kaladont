@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { CircleHelp } from 'lucide-svelte';
 
   let {
@@ -8,16 +8,19 @@
     id,
     ariaLabel,
     pozicioniranje = 'zadano',
+    hoverNaUredaju = false,
   } = $props<{
     tekst?: string;
     opis: string;
     id: string;
     ariaLabel?: string;
     pozicioniranje?: 'zadano' | 'uz-okidac';
+    hoverNaUredaju?: boolean;
   }>();
 
   let otvoreno = $state(false);
   let otvorenoKlikom = $state(false);
+  let uredajImaHover = $state(false);
   let omotac: HTMLSpanElement;
   let tooltipEl: HTMLSpanElement | undefined;
   const samoIkona = $derived(!tekst);
@@ -71,6 +74,11 @@
     }
   }
 
+  onMount(() => {
+    if (!hoverNaUredaju || typeof window === 'undefined') return;
+    uredajImaHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  });
+
   function otvori(klikom: boolean) {
     otvoreno = true;
     otvorenoKlikom = klikom;
@@ -79,6 +87,7 @@
 
   function preklopi(dogadaj: MouseEvent) {
     dogadaj.stopPropagation();
+    if (hoverNaUredaju && uredajImaHover) return;
     if (otvoreno && otvorenoKlikom) {
       otvoreno = false;
       otvorenoKlikom = false;
