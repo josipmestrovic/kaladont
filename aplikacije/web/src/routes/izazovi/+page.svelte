@@ -117,12 +117,6 @@
     3: 'Majstoru',
     4: 'Velemajstora',
   };
-  const AVATARI_RAZINE: Record<LevelIzazova, string> = {
-    1: '/ikone/izazovi-pocetnik-tuba-s-klicom.webp',
-    2: '/ikone/izazovi-iskusni-tuba-sa-zvjezdicom.webp',
-    3: '/ikone/izazovi-majstor-tuba-s-krunom.webp',
-    4: '/ikone/izazovi-velemajstor-tuba-s-lovorom.webp',
-  };
   const NAZIVI_REDOSLEDA: Record<1 | 2 | 3 | 4 | 5, string> = {
     1: 'Zagrijavanje',
     2: 'Skraćeno vrijeme',
@@ -648,10 +642,7 @@
             aria-hidden={i !== indeksKlizaca}
             aria-current={i === indeksKlizaca ? 'true' : undefined}
           >
-            <p class="tab-naziv">
-              {L.naziv}
-              <img class="level-avatar" src={AVATARI_RAZINE[L.level]} alt="" width="77" height="77" />
-            </p>
+            <p class="tab-naziv">{L.naziv}</p>
             <p class="level-opis">{OPISI_PROTIVNIKA[L.level]}</p>
             {#if L.status === 'zakljucan'}
               <p class="tab-meta tab-zakljucano"><img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="28" height="28" /> Zaključano</p>
@@ -973,7 +964,6 @@
   }
 
   .tab-naziv {
-    position: relative;
     display: inline-block;
     margin: 0;
     max-width: 100%;
@@ -982,19 +972,6 @@
     font-weight: 700;
     line-height: 1.15;
     text-align: center;
-  }
-
-  .level-avatar {
-    position: absolute;
-    left: calc(100% + 4px);
-    top: 50%;
-    z-index: 3;
-    display: block;
-    width: 1.62em;
-    height: 1.62em;
-    transform: translateY(-50%);
-    object-fit: contain;
-    pointer-events: none;
   }
 
   .level-opis {
@@ -1097,6 +1074,42 @@
   }
 
   @media (max-width: 719px) {
+    .mreza {
+      grid-auto-rows: auto;
+    }
+
+    .kartica:not(.kartica--zavrsna) {
+      height: 172px;
+      min-height: 172px;
+    }
+
+    .kartica:not(.kartica--zavrsna):has(.kartica-uvjet-red) {
+      height: 204px;
+      min-height: 204px;
+    }
+
+    .kartica:not(.kartica--zavrsna) .kartica-uvjeti {
+      position: absolute;
+      inset: 0;
+      align-items: flex-start;
+      justify-content: center;
+      text-align: left;
+      width: auto;
+      padding: 0 14px;
+    }
+
+    .kartica--zavrsna.zakljucan {
+      height: auto;
+      min-height: 0;
+    }
+
+    .kartica--zavrsna.zakljucan .kartica-samo-lokot {
+      flex: 0 0 auto;
+      align-items: flex-start;
+      text-align: left;
+      padding: 10px 0 6px;
+    }
+
     .kartica--zavrsna:not(.zakljucan) {
       height: auto;
       min-height: 0;
@@ -1106,8 +1119,11 @@
     .kartica--zavrsna:not(.zakljucan) .kartica-uvjeti {
       position: static;
       inset: auto;
+      align-items: flex-start;
+      justify-content: flex-start;
+      text-align: left;
       width: 100%;
-      flex: 1;
+      flex: 0 0 auto;
       padding: 12px 0 4px;
     }
   }
