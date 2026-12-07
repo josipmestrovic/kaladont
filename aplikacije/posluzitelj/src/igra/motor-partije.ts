@@ -1872,7 +1872,7 @@ export function stvoriUpraviteljPartija(
     // Javni botovi imaju redak u bazi; privremeno Računalo (trening/izazov) nema UUID u igraci.
     const jePrivremeniRacunalo = (igracId: string) => igracId.startsWith('racunalo-');
     const ljudskiSudionici = sudionici.filter((s) => s.upravljac === 'covjek' && !jePrivremeniRacunalo(s.igracId));
-    // Povijest partije (javna/izazov/privatna): svi trajni sudionici. Trening ne upisuje partiju.
+    // Povijest partije: trajni sudionici. Privremeni botovi (racunalo-*) nemaju red u igraci.
     const sudioniciUBazi = politika.zapisujePovijest
       ? sudionici.filter((s) => !jePrivremeniRacunalo(s.igracId))
       : [];
@@ -2148,6 +2148,9 @@ export function stvoriUpraviteljPartija(
       pokreniSpremanjeRezultata(
         stanje,
         async () => {
+          // Isti zatvarač kao izazov: završena partija + marker izvan javne ljestvice.
+          // Bez javnog obračuna bodova, ranga, DNK-a i forme.
+          await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, new Date(sat.sada()));
           // Word XP + bonus pobjede vs botova prije Zagrijan/misija.
           dodajXpPobjedeProtivBotova(stanje, pobjednikId);
           const gamifikacijaRijeci = await osigurajGamifikacijuRijeci(stanje, 'trening', zavrsenoU);

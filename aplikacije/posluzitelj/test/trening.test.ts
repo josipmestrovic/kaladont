@@ -6,8 +6,8 @@ import { eq } from 'drizzle-orm';
 import { RIJECI_KALADONT, type KrajPartije, type PocetakPartije, type PrihvacenPotez, type PravilnikPartije, type RundaOtvorena } from 'zajednicko';
 import { izgradiPosluzitelj, type Posluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
-import { dostignucaIgraca, igraci, otkljucaneGrupeIgraca, pobjedeTreninga } from '../src/baza/shema.js';
-import { izdajSesiju } from '../src/racuni/sesije.js';
+import { dostignucaIgraca, igraci, obracuniPartija, otkljucaneGrupeIgraca, partije, pobjedeTreninga, potezi, prijave, sudioniciPartije } from '../src/baza/shema.js';
+import { izdajSesiju, stvoriGostSesiju } from '../src/racuni/sesije.js';
 import { zabiljeziPobjeduTreninga } from '../src/trening/upis-napretka.js';
 import { PRIHVAT_UVJETA_ZA_TEST } from './pomocnici/uvjeti.js';
 
@@ -25,6 +25,17 @@ beforeAll(async () => {
 afterAll(async () => {
   await posluzitelj.zaustavi();
   for (const igracId of igraciZaBrisanje) {
+    const sudjelovanja = await baza
+      .select({ partijaId: sudioniciPartije.partijaId })
+      .from(sudioniciPartije)
+      .where(eq(sudioniciPartije.igracId, igracId));
+    for (const { partijaId } of sudjelovanja) {
+      await baza.delete(prijave).where(eq(prijave.partijaId, partijaId));
+      await baza.delete(potezi).where(eq(potezi.partijaId, partijaId));
+      await baza.delete(obracuniPartija).where(eq(obracuniPartija.partijaId, partijaId));
+      await baza.delete(sudioniciPartije).where(eq(sudioniciPartije.partijaId, partijaId));
+      await baza.delete(partije).where(eq(partije.id, partijaId));
+    }
     await baza.delete(otkljucaneGrupeIgraca).where(eq(otkljucaneGrupeIgraca.igracId, igracId));
     await baza.delete(igraci).where(eq(igraci.id, igracId));
   }
@@ -46,6 +57,16 @@ async function snimkaNapretka(): Promise<Record<string, unknown>> {
   const [agregati] = await baza.execute<{ zbroj: string }>(sql`select coalesce(sum(odigrane + odigrane_1v1 + bodovi_ukupno + iskustvo_ukupno), 0)::text as zbroj from igraci`);
   snimka.igraciAgregati = agregati?.zbroj;
   return snimka;
+}
+
+/** Povijest za prijavu riječi smije rasti; rang, forma i DNK ne smiju. */
+function snimkaBezPovijestiPrijave(snimka: Record<string, unknown>): Record<string, unknown> {
+  const ostatak = { ...snimka };
+  delete ostatak.partije;
+  delete ostatak.sudionici_partije;
+  delete ostatak.potezi;
+  delete ostatak.obracuni_partija;
+  return ostatak;
 }
 
 function spoji(token: string): Promise<ClientSocket> {
@@ -158,7 +179,7 @@ async function odigrajTreningDoKraja(
 }
 
 describe('Zagrijavanje', () => {
-  it('registrirani čovjek dobiva kolekciju i XP riječi, a potez se prihvaća bez upisa partije', async () => {
+  it('registrirani čovjek dobiva kolekciju i XP riječi, a završeni trening ostaje prijavljiv bez ranga', async () => {
     const igracId = randomUUID();
     igraciZaBrisanje.push(igracId);
     const email = `trening-${igracId}@example.com`;
@@ -260,8 +281,37 @@ describe('Zagrijavanje', () => {
         expect(kraj.ukupnoIskustvo.partijskiXpStvarno).toBe(kraj.mojeIskustvo!.osvojenoIskustvo);
         expect(kraj.ukupnoIskustvo.partijskiXpStvarno).toBeLessThan(iskustvoPrije);
       }
-      const [partija] = await baza.execute<{ broj: number }>(sql`select count(*)::int as broj from partije where id = ${pocetak.partijaId}`);
-      expect(partija?.broj).toBe(0);
+      const [partija] = await baza
+        .select({ status: partije.status })
+        .from(partije)
+        .where(eq(partije.id, pocetak.partijaId));
+      expect(partija?.status).toBe('zavrsena');
+      const [marker] = await baza
+        .select({ vrsta: obracuniPartija.vrsta })
+        .from(obracuniPartija)
+        .where(eq(obracuniPartija.partijaId, pocetak.partijaId));
+      expect(marker?.vrsta).toBe('privatna_gamifikacija');
+      const [potez] = await baza
+        .select({ id: potezi.id, rijec: potezi.rijec })
+        .from(potezi)
+        .where(eq(potezi.partijaId, pocetak.partijaId));
+      expect(potez?.rijec).toBeTruthy();
+      const prijava = await posluzitelj.app.inject({
+        url: '/api/prijave',
+        method: 'POST',
+        headers: { authorization: `Bearer ${sesija.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ partijaId: pocetak.partijaId, tip: 'za_brisanje', rijec: potez!.rijec }),
+      });
+      expect(prijava.statusCode).toBe(200);
+      const tuđi = await stvoriGostSesiju();
+      igraciZaBrisanje.push(tuđi.igracId);
+      const odbijeno = await posluzitelj.app.inject({
+        url: '/api/prijave',
+        method: 'POST',
+        headers: { authorization: `Bearer ${tuđi.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ partijaId: pocetak.partijaId, tip: 'za_brisanje', rijec: potez!.rijec }),
+      });
+      expect(odbijeno.statusCode).toBe(403);
       const grupe = await baza.select({ grupa: otkljucaneGrupeIgraca.grupa }).from(otkljucaneGrupeIgraca).where(eq(otkljucaneGrupeIgraca.igracId, igracId));
       expect(grupe.length).toBeGreaterThan(0);
       const [igrac] = await baza.select({ iskustvo: igraci.iskustvoUkupno, odigrane: igraci.odigrane }).from(igraci).where(eq(igraci.id, igracId));
@@ -381,7 +431,7 @@ describe('Zagrijavanje', () => {
     } finally {
       socket.disconnect();
     }
-    expect(await snimkaNapretka()).toEqual(prije);
+    expect(await snimkaBezPovijestiPrijave(await snimkaNapretka())).toEqual(snimkaBezPovijestiPrijave(prije));
   });
 
   it('ADR-019 stari ka_zna/dokazi_nastavak payload normalizira na klasicni', async () => {
