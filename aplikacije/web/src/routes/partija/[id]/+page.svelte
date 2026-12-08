@@ -1719,7 +1719,7 @@
     || prikaziZavrsniSazetak
     || (fazaDokaza && !jaDokazujem && !gameplayZavrsen),
   );
-  /** Objašnjenje kraja u javnoj igri i treningu kreće na dnu unosa. */
+  /** Sav mobilni tekst u docku kreće na vrhu unosa. */
   const mobilniOdUnosa = $derived(
     (jeJavna || jeTrening) && (
       prikaziZavrsniSazetak
@@ -6405,20 +6405,17 @@
       inset: 0;
       z-index: 4;
       display: flex;
+      align-items: flex-start;
       box-sizing: border-box;
-      padding: 12px 16px;
+      /* 18 px prati padding-top hosta, da tekst krene na vrhu unosa. */
+      padding: 18px 16px 12px;
       overflow: auto;
       pointer-events: none;
     }
-    /* Javna igra: tekst kreće na dnu reda unosa (44 px), ne u sredini tipkovnice. */
-    .mobilni-dock-info.mobilni-dock-info--od-unosa {
-      align-items: flex-start;
-      padding-top: 44px;
-    }
-    .mobilni-dock-info--od-unosa .mobilni-dock-stog {
+    .mobilni-dock-info .mobilni-dock-stog {
       justify-content: flex-start;
     }
-    .mobilni-dock-info--od-unosa :global(.zavrsni-sazetak) {
+    .mobilni-dock-info :global(.zavrsni-sazetak) {
       padding-top: 0;
     }
     .mobilni-dock-stog {
@@ -6440,19 +6437,12 @@
     }
     .mobilni-dock-rezerva .mobilni-dock-stog {
       height: 100%;
+      justify-content: flex-start;
       overflow: auto;
       box-sizing: border-box;
-      padding: 12px 16px;
+      padding: 0 16px 12px;
     }
-    .mobilni-dock-rezerva .mobilni-dock-stog:has(> .mobilni-dock-stog--od-unosa) {
-      justify-content: flex-start;
-      padding-top: 0;
-    }
-    .mobilni-dock-rezerva .mobilni-dock-stog.mobilni-dock-stog--od-unosa {
-      justify-content: flex-start;
-      padding-top: 44px;
-    }
-    .mobilni-dock-stog--od-unosa :global(.zavrsni-sazetak) {
+    .mobilni-dock-rezerva :global(.zavrsni-sazetak) {
       padding-top: 0;
     }
     .mobilni-dock-info :global(button) {
@@ -6463,9 +6453,10 @@
       inset: 0;
       z-index: 1;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
       margin: 0;
+      padding-top: 18px;
       background: transparent;
       font-size: var(--tekst-baza);
       font-weight: 700;
