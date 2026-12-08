@@ -2,9 +2,13 @@
  * Tekstovi statusa navigacijske stavke Ljestvice (ispod naslova, kao opis ostalih kartica).
  */
 import {
+  METRIKE_NAPRETKA_LJESTVICA,
+  METRIKE_VREMENSKE_LJESTVICA,
   putanjaLjestvice,
+  REDOSLIJED_RAZDOBLJA_SAZETKA,
   REGISTAR_METRIKA_LJESTVICA,
   type MetrikaLjestvice,
+  type RangiraniSazetakLjestvice,
   type RazdobljeLjestvice,
   type StatusSazetkaLjestvice,
 } from 'zajednicko';
@@ -16,6 +20,87 @@ const NAZIV_RAZDOBLJA_KRATKI: Record<RazdobljeLjestvice, string> = {
   godisnje: 'godišnje',
   svih_vremena: 'svih vremena',
 };
+
+const NAZIV_RAZDOBLJA_RETKA: Record<RazdobljeLjestvice, string> = {
+  dnevno: 'Dnevno',
+  tjedno: 'Tjedno',
+  mjesecno: 'Mjesečno',
+  godisnje: 'Godišnje',
+  svih_vremena: 'Svih vremena',
+};
+
+export interface StavkaStanjaLjestvice {
+  natpis: string;
+  rang: string;
+  href: string;
+  aria: string;
+}
+
+export interface KontejnerStanjaLjestvice {
+  id: string;
+  naslov: string;
+  stavke: StavkaStanjaLjestvice[];
+}
+
+export interface PrikazStanjaLjestvica {
+  vremenske: KontejnerStanjaLjestvice[];
+  napredak: KontejnerStanjaLjestvice | null;
+}
+
+function stavkaStanja(
+  metrika: MetrikaLjestvice,
+  mjesto: number,
+  razdoblje: RazdobljeLjestvice | null,
+  natpis: string,
+): StavkaStanjaLjestvice {
+  const naziv = REGISTAR_METRIKA_LJESTVICA[metrika].naziv;
+  const razdobljeTekst = razdoblje ? NAZIV_RAZDOBLJA_KRATKI[razdoblje] : '';
+  return {
+    natpis,
+    rang: `${mjesto}. mjesto`,
+    href: putanjaLjestvice(metrika, razdoblje),
+    aria: razdoblje
+      ? `Trenutno si ${mjesto}. na ljestvici ${naziv}, ${razdobljeTekst}`
+      : `Trenutno si ${mjesto}. na ljestvici ${naziv}`,
+  };
+}
+
+/** Vremenska metrika = jedan kontejner s razdobljima; trajni napredak je zaseban kontejner. */
+export function grupirajRangiraneLjestvice(
+  rangirani: readonly RangiraniSazetakLjestvice[],
+): PrikazStanjaLjestvica {
+  const vremenske: KontejnerStanjaLjestvice[] = [];
+  for (const metrika of METRIKE_VREMENSKE_LJESTVICA) {
+    const stavke = REDOSLIJED_RAZDOBLJA_SAZETKA.flatMap((razdoblje) => {
+      const stavka = rangirani.find((kandidat) => kandidat.metrika === metrika && kandidat.razdoblje === razdoblje);
+      if (!stavka || stavka.mjesto <= 0) return [];
+      return [stavkaStanja(metrika, stavka.mjesto, razdoblje, NAZIV_RAZDOBLJA_RETKA[razdoblje])];
+    });
+    if (stavke.length === 0) continue;
+    vremenske.push({
+      id: metrika,
+      naslov: REGISTAR_METRIKA_LJESTVICA[metrika].naziv,
+      stavke,
+    });
+  }
+
+  const napredakStavke = METRIKE_NAPRETKA_LJESTVICA.flatMap((metrika) => {
+    const stavka = rangirani.find((kandidat) => kandidat.metrika === metrika);
+    if (!stavka || stavka.mjesto <= 0) return [];
+    return [stavkaStanja(metrika, stavka.mjesto, null, REGISTAR_METRIKA_LJESTVICA[metrika].naziv)];
+  });
+
+  return {
+    vremenske,
+    napredak: napredakStavke.length
+      ? { id: 'napredak', naslov: 'Trajni napredak', stavke: napredakStavke }
+      : null,
+  };
+}
+
+export function imaPrikazStanjaLjestvica(prikaz: PrikazStanjaLjestvica): boolean {
+  return prikaz.vremenske.length > 0 || prikaz.napredak !== null;
+}
 
 export function oblikTroboja(broj: number): string {
   const zadnjeDvije = broj % 100;

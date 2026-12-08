@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { oblikTroboja, tekstSazetkaLjestvice } from './naslovnica-ljestvice.js';
+import { grupirajRangiraneLjestvice, oblikTroboja, tekstSazetkaLjestvice } from './naslovnica-ljestvice.js';
 
 describe('naslovnica-ljestvice', () => {
   it('deklinira brzu igru', () => {
@@ -56,6 +56,37 @@ describe('naslovnica-ljestvice', () => {
       rang: '5. mjesto',
       ostatak: ' · Najbrži igrači · tjedno',
     });
+  });
+
+  it('grupira vremensku metriku u jedan kontejner, a napredak odvojeno', () => {
+    const prikaz = grupirajRangiraneLjestvice([
+      { mjesto: 12, metrika: 'prosjek_bodova', razdoblje: 'dnevno' },
+      { mjesto: 4, metrika: 'prosjek_bodova', razdoblje: 'godisnje' },
+      { mjesto: 3, metrika: 'kolekcija', razdoblje: null },
+      { mjesto: 8, metrika: 'iskustvo', razdoblje: null },
+      { mjesto: 1, metrika: 'niz_pobjeda', razdoblje: 'tjedno' },
+    ]);
+
+    expect(prikaz.vremenske.map((kontejner) => kontejner.naslov)).toEqual([
+      'Prosjek bodova',
+      'Niz pobjeda',
+    ]);
+    expect(prikaz.vremenske[0]?.stavke.map((stavka) => [stavka.natpis, stavka.rang])).toEqual([
+      ['Godišnje', '4. mjesto'],
+      ['Dnevno', '12. mjesto'],
+    ]);
+    expect(prikaz.vremenske[0]?.stavke[0]?.href).toBe(
+      '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&razdoblje=godisnje',
+    );
+    expect(prikaz.napredak?.naslov).toBe('Trajni napredak');
+    expect(prikaz.napredak?.stavke.map((stavka) => stavka.natpis)).toEqual([
+      'Iskustvo (XP)',
+      'Kolekcionari',
+    ]);
+  });
+
+  it('bez ranga ne gradi kontejnere', () => {
+    expect(grupirajRangiraneLjestvice([])).toEqual({ vremenske: [], napredak: null });
   });
 
   it('bez ranga vraća null (default opis na kartici)', () => {
