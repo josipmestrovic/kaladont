@@ -164,7 +164,7 @@
       />
 
       {#if aktivniPogled === 'pregled'}
-        <ProfileOverview {profil} />
+        <ProfileOverview {profil} {vlasnik} />
       {/if}
 
       {#if aktivniPogled === 'dostignuca'}

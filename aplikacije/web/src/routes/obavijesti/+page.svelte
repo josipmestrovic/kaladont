@@ -3,11 +3,6 @@
   import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
-  import {
-    grupirajRangiraneLjestvice,
-    imaPrikazStanjaLjestvica,
-    type PrikazStanjaLjestvica,
-  } from '$lib/naslovnica-ljestvice.js';
   import { relativnoVrijemeObavijesti } from '$lib/naslovnica-obavijesti.js';
   import {
     granicaProcitanoNakonPregledaSanducica,
@@ -31,7 +26,6 @@
     TIP_SANDUCIC_PRIJAVA_RIJEC_UKLONJENA,
     dohvatiDefinicijuDostignuca,
     normalizirajNapomenuPrijave,
-    type OdgovorSazetkaLjestvice,
     type SanducicPorukaDetalj,
   } from 'zajednicko';
 
@@ -48,7 +42,6 @@
   let granicaUlaska: Date | null = null;
   let ucitavanjeUspjelo = false;
   let pregledVecOznacen = false;
-  let stanjeLjestvica = $state<PrikazStanjaLjestvica>({ vremenske: [], napredak: null });
 
   const prikazanePoruke = $derived.by(() => {
     if (!ciljanaPoruka) return poruke;
@@ -198,18 +191,8 @@
     if (id) await obradiDeepLink(id);
   }
 
-  async function ucitajRangove(): Promise<void> {
-    try {
-      const odgovor = await api<OdgovorSazetkaLjestvice>('/ljestvice/sazetak');
-      stanjeLjestvica = grupirajRangiraneLjestvice(odgovor.rangirani ?? []);
-    } catch {
-      stanjeLjestvica = { vremenske: [], napredak: null };
-    }
-  }
-
   onMount(() => {
     void ucitajIDeepLink();
-    void ucitajRangove();
   });
 
   // Označi samo pri stvarnom izlasku s /obavijesti (ne pri ?id= deep-linku na istoj ruti).
@@ -358,137 +341,19 @@
     </ul>
   {/if}
 </div>
-{#if imaPrikazStanjaLjestvica(stanjeLjestvica)}
-  <aside class="stanje-ljestvica" aria-labelledby="naslov-mjesta-ljestvica">
-    <h2 id="naslov-mjesta-ljestvica">Tvoja mjesta na ljestvicama</h2>
-    {#if stanjeLjestvica.vremenske.length > 0}
-      <div class="vremenske-grupe">
-        {#each stanjeLjestvica.vremenske as kontejner (kontejner.id)}
-          <section class="kontejner-ljestvice" aria-labelledby="ljestvica-{kontejner.id}">
-            <h3 id="ljestvica-{kontejner.id}">{kontejner.naslov}</h3>
-            <ul>
-              {#each kontejner.stavke as stavka (stavka.href)}
-                <li>
-                  <a class="redak-ljestvice" href={stavka.href} aria-label={stavka.aria}>
-                    <span>{stavka.natpis}</span>
-                    <span class="ljestvica-rang">{stavka.rang}</span>
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/each}
-      </div>
-    {/if}
-    {#if stanjeLjestvica.napredak}
-      <section class="kontejner-ljestvice" aria-labelledby="ljestvica-napredak">
-        <h3 id="ljestvica-napredak">{stanjeLjestvica.napredak.naslov}</h3>
-        <ul>
-          {#each stanjeLjestvica.napredak.stavke as stavka (stavka.href)}
-            <li>
-              <a class="redak-ljestvice" href={stavka.href} aria-label={stavka.aria}>
-                <span>{stavka.natpis}</span>
-                <span class="ljestvica-rang">{stavka.rang}</span>
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-  </aside>
-{/if}
 </main>
 
 <style>
   .obavijesti-okvir {
     width: 100%;
     margin: 16px 0 48px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 20px;
   }
 
   .obavijesti {
-    flex: 1.35 1 420px;
     width: 100%;
-    max-width: none;
-    min-width: min(100%, 420px);
     margin: 0;
     display: grid;
     gap: 16px;
-  }
-
-  .stanje-ljestvica {
-    flex: 1 1 300px;
-    min-width: min(100%, 280px);
-    display: grid;
-    gap: 16px;
-    align-content: start;
-  }
-
-  .vremenske-grupe {
-    display: grid;
-    gap: 10px;
-  }
-
-  .kontejner-ljestvice {
-    display: grid;
-    gap: 4px;
-    padding: 12px 14px 8px;
-    border: 1px solid color-mix(in srgb, var(--boja-tekst-osnovni) 12%, transparent);
-    border-radius: 10px;
-  }
-
-  .stanje-ljestvica > h2 {
-    margin: 0;
-    font-family: var(--font-naslov);
-    font-size: 1.8rem;
-  }
-
-  .kontejner-ljestvice h3 {
-    margin: 0 0 4px;
-    font-family: var(--font-naslov);
-    font-size: 1.15rem;
-    color: var(--boja-tekst-naslov);
-  }
-
-  .kontejner-ljestvice ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .redak-ljestvice {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 0;
-    border-top: 1px solid color-mix(in srgb, var(--boja-tekst-osnovni) 12%, transparent);
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .redak-ljestvice:hover,
-  .redak-ljestvice:focus-visible {
-    color: var(--boja-akcent);
-  }
-
-  .ljestvica-rang {
-    color: var(--boja-crvena);
-    font-weight: 700;
-    white-space: nowrap;
-  }
-
-  @media (max-width: 999px) {
-    .obavijesti,
-    .stanje-ljestvica {
-      flex: 1 1 auto;
-      width: 100%;
-      max-width: none;
-      min-width: 0;
-    }
   }
 
   @media (min-width: 1000px) {
