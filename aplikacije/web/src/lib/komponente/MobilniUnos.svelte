@@ -538,9 +538,12 @@
 
   .mobilni-enter {
     flex: 0 0 var(--kk-akcija, 44px);
+    align-self: center;
     box-sizing: border-box;
     width: var(--kk-akcija, 44px);
     height: var(--kk-akcija, 44px);
+    min-height: var(--kk-akcija, 44px);
+    max-height: var(--kk-akcija, 44px);
     margin: 0;
     padding: 0;
     border: 0;
@@ -565,9 +568,12 @@
     pointer-events: none;
   }
 
-  .mobilni-enter-ikona :global(.ikona-posalji) {
+  .mobilni-enter-ikona :global(.ikona-posalji),
+  .mobilni-enter-ikona :global(.ikona-posalji--mobilni) {
     width: 100%;
     height: 100%;
+    max-width: 100%;
+    max-height: 100%;
   }
 
   .mobilni-enter-ikona.potres {

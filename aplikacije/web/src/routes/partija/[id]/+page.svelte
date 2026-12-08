@@ -5353,7 +5353,7 @@
       }}
       onclick={(e) => e.stopPropagation()}
     >
-      <h3 id="potvrda-napusti-naslov">Želiš li napustiti?</h3>
+      <h3 id="potvrda-napusti-naslov">Jesi li siguran?</h3>
       <p class="dijalog-opis">Ako izađeš, predao si potez.</p>
       <div class="dijalog-gumbi">
         <button type="button" class="potvrdi-dijalog-gumb" onclick={potvrdiNapustanje}>Da</button>
