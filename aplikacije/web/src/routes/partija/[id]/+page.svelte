@@ -1132,6 +1132,7 @@
     partijaId: string,
     dogadajId: string,
     sadrzaj: SadrzajToastaNagrade,
+    kljuceviZaRed: readonly string[] = [dogadajId],
   ): void {
     const ekranGotov = prikazRutePartije === 'rezultati' || prikazRutePartije === 'zavrsena_info';
     if (ekranGotov || partijaId !== stanje.partijaId) return;
@@ -1140,7 +1141,7 @@
       const istiRed = redCekanjaToasta?.partijaId === partijaId ? redCekanjaToasta : null;
       const spojeno = spojiSadrzajToastaNagrade(istiRed?.sadrzaj ?? null, sadrzaj);
       if (!spojeno) return;
-      const kljucevi = [...new Set([...(istiRed?.kljucevi ?? []), dogadajId])];
+      const kljucevi = [...new Set([...(istiRed?.kljucevi ?? []), ...kljuceviZaRed])];
       redCekanjaToasta = { partijaId, dogadajId, sadrzaj: spojeno, kljucevi };
       return;
     }
@@ -2385,14 +2386,20 @@
         return;
       }
       const cekaIzaGreske = potvrdenMobilni === true && mobilnaGreska != null;
+      const kljuceviZaPrikaz = odluka.kljucevi.filter((kljuc) => !tihi.includes(kljuc));
       if (cekaIzaGreske) {
-        for (const kljuc of odluka.kljucevi) vidjeniTrajniToastovi.add(kljuc);
-        zapamtiCekajuceToastove(storageToastova(), id, odluka.kljucevi.filter((kljuc) => !tihi.includes(kljuc)));
+        for (const kljuc of kljuceviZaPrikaz) vidjeniTrajniToastovi.add(kljuc);
+        zapamtiCekajuceToastove(storageToastova(), id, kljuceviZaPrikaz);
       } else {
         for (const kljuc of odluka.kljucevi) zapamtiTrajniToast(id, kljuc);
         ukloniCekajuceToastove(storageToastova(), id, odluka.kljucevi);
       }
-      staviTrajnuURedIliPrikazi(id, odluka.kljucevi.at(-1) ?? id, { retci: odluka.retci });
+      staviTrajnuURedIliPrikazi(
+        id,
+        kljuceviZaPrikaz.at(-1) ?? id,
+        { retci: odluka.retci },
+        kljuceviZaPrikaz,
+      );
     });
   });
 
