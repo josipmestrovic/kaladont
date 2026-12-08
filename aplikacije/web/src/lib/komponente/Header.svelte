@@ -299,7 +299,6 @@
   .header--naslovnica .desno {
     align-items: center;
     min-height: 44px;
-    gap: 12px;
   }
 
   .logo-naslovnica {
@@ -426,7 +425,7 @@
   .desno {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 22px;
   }
 
   .admin-navigacija {

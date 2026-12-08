@@ -112,13 +112,14 @@
 
   .mobilna-greska-poteza__prijava {
     flex: none;
-    margin: 0;
-    padding: 0 6px;
+    margin: 0 0 0 auto;
+    padding: 0 8px;
     min-height: 0;
     height: 1.3em;
     border: 0;
-    background: transparent;
-    color: var(--boja-isticanje-slova);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--boja-akcent) 22%, transparent);
+    color: var(--boja-akcent);
     font: inherit;
     font-size: 16px;
     font-weight: 800;

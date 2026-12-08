@@ -1733,10 +1733,6 @@
       brojGreskeUnosa > 0 &&
       (porukaPoteza !== null || greskaRijecNePostoji || greskaRijecIskoristena),
   );
-  /** Broj ikona vatre: uvijek barem 1; na 10+ dvije, na 20+ tri. Na streaku 0 prikaz je siv. */
-  const brojVatriUGumbu = $derived(
-    stanje.trenutniStreak >= 20 ? 3 : stanje.trenutniStreak >= 10 ? 2 : 1,
-  );
   $effect(() => {
     const sadaJeNaPotezu = jeNaPotezu && !stanje.ponistenaPoruka && !stanje.sustavBiraRijec && !gameplayZavrsen;
     if (sadaJeNaPotezu && !prethodnoJeNaPotezu) porukaNaPotezu = 'Na tebi je red.';
@@ -5051,11 +5047,6 @@
                     <IkonaPosalji varijanta="desktop" nizBezGreske={stanje.trenutniStreak} />
                     {#if stanje.trenutniStreak > 0}
                       <span class="posalji-streak" aria-hidden="true">
-                        <span class="posalji-vatre">
-                          {#each Array(brojVatriUGumbu) as _}
-                            <img src="/ikone/19-vatra.webp" alt="" />
-                          {/each}
-                        </span>
                         <strong>{stanje.trenutniStreak}</strong>
                       </span>
                     {/if}
@@ -6871,7 +6862,7 @@
     padding: 0 4px;
   }
   .prijava-uz-gresku {
-    margin: 0 0 0 8px;
+    margin: 0 0 0 0.65em;
     padding: 0;
     border: 0;
     background: transparent;
@@ -6910,7 +6901,12 @@
     object-fit: contain;
   }
   .poruka-poteza__tekst {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0.3em;
     min-width: 0;
+    white-space: nowrap;
   }
   .poruka-poteza strong {
     font-size: 1.08em;
@@ -7024,17 +7020,6 @@
   .posalji-streak.ugasen {
     filter: grayscale(1);
     opacity: 0.45;
-  }
-  .posalji-vatre {
-    display: inline-flex;
-    align-items: center;
-    gap: 0;
-    line-height: 1;
-  }
-  .posalji-vatre img {
-    width: 1.15em;
-    height: 1.15em;
-    object-fit: contain;
   }
   .posalji-streak strong {
     font-weight: 700;
@@ -7160,7 +7145,7 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
-      column-gap: 8px;
+      column-gap: 56px;
       row-gap: 4px;
       margin-top: 32px;
     }
@@ -7182,7 +7167,7 @@
       margin-top: 0;
     }
     form .poruka-poteza-slot {
-      grid-column: 1;
+      grid-column: 1 / -1;
       grid-row: 2;
       align-self: start;
       justify-content: flex-start;
@@ -7191,7 +7176,9 @@
     }
     form .poruka-poteza {
       justify-content: flex-start;
+      flex-wrap: nowrap;
       text-align: left;
+      white-space: nowrap;
     }
     form .poruka-poteza__ikona {
       width: 42px;
@@ -7231,16 +7218,16 @@
       min-width: 56px;
       height: 56px;
       padding: 0;
-      transform: translateX(8px);
+      align-self: center;
     }
-    /* Datoteka ima prozirni rub; izrez drži narisani gumb na 56 px kao unos i Enter. */
+    /* Narisani kvadrat je 186 px u platnu 256; izrez ga spušta na dno reda od 56 px. */
     .potez-gumbi button.ne-znam-gumb--ikona .potez-gumb-ikona {
       position: absolute;
-      width: calc(56px * 256 / 209);
-      height: calc(56px * 256 / 209);
+      width: calc(56px * 256 / 186);
+      height: calc(56px * 256 / 186);
       max-width: none;
-      left: calc(-56px * 11 / 209);
-      top: calc(-56px * 36 / 209);
+      left: calc(-56px * 37 / 186);
+      top: calc(-56px * 36 / 186);
     }
     .potez-gumbi button.posalji-gumb {
       flex: 0 0 auto;
