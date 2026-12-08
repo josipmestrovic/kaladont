@@ -218,9 +218,9 @@ export async function cekajOznakuIliPartiju(
           ishod = 'partija';
           return 'partija';
         }
-        const oznaka = stranica.getByTestId('red-oznaka-izbora');
-        if (await oznaka.isVisible().catch(() => false)) {
-          const tekst = (await oznaka.innerText().catch(() => '')) ?? '';
+        const naslov = stranica.getByRole('heading', { level: 1 });
+        if (await naslov.isVisible().catch(() => false)) {
+          const tekst = (await naslov.innerText().catch(() => '')) ?? '';
           if (ocekivaniTekst.test(tekst)) {
             ishod = 'oznaka';
             return 'oznaka';

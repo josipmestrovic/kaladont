@@ -141,7 +141,7 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
 
   await navigacija.getByTestId('naslovnica-brza-igra').click();
   await expect(page).toHaveURL(/\/red\?mod=tri_igraca&pravila=klasicni/);
-  await expect(page.getByTestId('red-oznaka-izbora')).toHaveText('Brza igra · Klasična pravila');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Čekamo još');
 });
 
 test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', async ({ page }) => {

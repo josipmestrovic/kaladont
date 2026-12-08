@@ -37,8 +37,7 @@ test('stari javni URL ide u Brzu igru i tri igrača dijele stol', async ({ brows
   try {
     await igraci[0]!.stranica.goto('/red?mod=dva_igraca&pravila=klasicni');
     await expect(igraci[0]!.stranica).toHaveURL(/\/red\?mod=tri_igraca&pravila=klasicni/);
-    await expect(igraci[0]!.stranica.getByTestId('red-oznaka-izbora')).toContainText('Brza igra');
-    await expect(igraci[0]!.stranica.getByTestId('red-oznaka-izbora')).toContainText('Klasična pravila');
+    await expect(igraci[0]!.stranica.getByRole('heading', { level: 1 })).toContainText('Čekamo još');
     await expect(igraci[0]!.stranica).not.toHaveURL(/\/partija\//);
 
     await Promise.all([
@@ -58,12 +57,7 @@ test('Troboj: tri sjedala (lobby oznaka ili stol)', async ({ browser }) => {
   const igraci = await stvoriIgrace(browser, 3);
   try {
     await igraci[0]!.stranica.goto('/red?mod=tri_igraca&pravila=klasicni');
-    const ishod = await cekajOznakuIliPartiju(igraci[0]!.stranica, /Brza igra.*Klasičn/i);
-    if (ishod === 'oznaka') {
-      const oznaka = igraci[0]!.stranica.getByTestId('red-oznaka-izbora');
-      await expect(oznaka).toContainText('Brza igra');
-      await expect(oznaka).toContainText('Klasična pravila');
-    }
+    await cekajOznakuIliPartiju(igraci[0]!.stranica, /Čekamo još|Svi igrači su tu/);
 
     await Promise.all([
       igraci[1]!.stranica.goto('/red?mod=tri_igraca&pravila=klasicni'),

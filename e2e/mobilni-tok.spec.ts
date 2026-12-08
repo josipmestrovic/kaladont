@@ -1609,7 +1609,7 @@ test('mobilni Troboj: propušteni partija:pocetak oporavlja stol bez reload()', 
     }
     const mobilni = igraci[0]!;
     await mobilni.stranica.goto('/red?mod=tri_igraca&pravila=klasicni');
-    await expect(mobilni.stranica.getByTestId('red-oznaka-izbora')).toBeVisible({ timeout: 20_000 });
+    await expect(mobilni.stranica.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
 
     await mobilni.stranica.evaluate(async () => {
       const { dohvatiSocket } = await import('/src/lib/socket.ts');
