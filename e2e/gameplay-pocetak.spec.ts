@@ -200,11 +200,11 @@ test('Brza igra: 3s countdown zamrznut do goto; bez Ulazak u igru', async ({ pag
   const naslov = page.getByTestId('red-odbrojavanje');
   await expect(naslov).toHaveText(/Igra kreće za 3/, { timeout: 2_000 });
   await expect(naslov).toHaveText(/Igra kreće za 1/, { timeout: 5_000 });
-  // Nakon isteka: zamrznuti countdown, ne Ulazak / Čekamo / Odustani.
+  // Nakon isteka: zamrznuti countdown. Odustani ostaje, samo je onemogućen.
   await expect(page.getByTestId('red-prijelaz-partija')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /Ulazak u igru/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /Čekamo još/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Odustani' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Odustani' })).toBeDisabled();
   await expect(naslov).toBeVisible();
 
   await oslobodiOdgodeniGoto(page);

@@ -544,8 +544,13 @@
   {/each}
 </ul>
 
-{#if !prijelazNaPartiju && !greskaPrijelaza && countdown === null}
-  <button type="button" class="odustani-gumb" onclick={odustani}>Odustani</button>
+{#if !greskaPrijelaza}
+  <button
+    type="button"
+    class="odustani-gumb"
+    disabled={countdown !== null || prijelazNaPartiju}
+    onclick={odustani}
+  >Odustani</button>
 {/if}
 
 <Zanimljivosti />
@@ -694,5 +699,10 @@
     font-size: var(--tekst-baza);
     font-weight: 700;
     cursor: pointer;
+  }
+
+  .odustani-gumb:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 </style>
