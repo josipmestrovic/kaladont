@@ -1721,6 +1721,13 @@
     || prikaziZavrsniSazetak
     || (fazaDokaza && !jaDokazujem && !gameplayZavrsen),
   );
+  /** Objašnjenje kraja u javnoj igri i treningu kreće na dnu unosa. */
+  const mobilniOdUnosa = $derived(
+    (jeJavna || jeTrening) && (
+      prikaziZavrsniSazetak
+      || (stanje.sustavBiraRijec && !gameplayZavrsen && !jePocetniPrijelaz)
+    ),
+  );
   const prikaziMobilnogPromatraca = $derived(
     potvrdenMobilni === true &&
       !jeTrening &&
@@ -3980,7 +3987,7 @@
     {#if potvrdenMobilni === true && stanje.zadnjaEliminacija}
       {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
     {/if}
-    {#if potvrdenMobilni === true && jeJavna}
+    {#if potvrdenMobilni === true && (jeJavna || jeTrening)}
       {#if !stanje.zadnjaEliminacija}
         <p class="sustav-bira-obrazlozenje">Igra je završena.</p>
       {/if}
@@ -3997,7 +4004,7 @@
     {:else}
       <p class="pobjednik-sazetak">Igra je završena.</p>
     {/if}
-    {#if !(potvrdenMobilni === true && jeJavna)}
+    {#if !(potvrdenMobilni === true && (jeJavna || jeTrening))}
       <p class="odbrojavanje-najava" aria-live="polite">
         Rezultati za: <strong>{sekundeDoRezultata}</strong>
       </p>
@@ -4050,7 +4057,7 @@
     {#if jeEliminiran && !gameplayZavrsen && !stanje.sustavBiraRijec && !osobniRazlogMrtvihSlova}
       <p class="mobilni-dock-info__tekst" role="status">Ispao si</p>
     {/if}
-    {#if osobniRazlogMrtvihSlova && !(jeJavna && prikaziZavrsniSazetak)}
+    {#if osobniRazlogMrtvihSlova && !(prikaziZavrsniSazetak && (jeJavna || jeTrening))}
       {@render osobniRazlogBlok()}
     {/if}
     {#if prikaziZavrsniSazetak}
@@ -5273,21 +5280,24 @@
       />
       {:else if odlukaMobilnogDocka !== 'info'}
         <div class="mobilni-dock-stog">
-          {@render mobilniDockStog(jeJavna && (prikaziZavrsniSazetak || (stanje.sustavBiraRijec && !gameplayZavrsen && !jePocetniPrijelaz)))}
           {#if prikaziMobilnogPromatraca && !mobilnaProlaznaObavijest}
-            <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
-              {@render promatracPoruka()}
-            </aside>
+            <div class="mobilni-dock-stog mobilni-dock-stog--od-unosa">
+              <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
+                {@render promatracPoruka()}
+              </aside>
+            </div>
+          {:else}
+            {@render mobilniDockStog(mobilniOdUnosa)}
           {/if}
         </div>
       {/if}
       {#if odlukaMobilnogDocka === 'info'}
         <div
           class="mobilni-dock-info"
-          class:mobilni-dock-info--od-unosa={jeJavna}
+          class:mobilni-dock-info--od-unosa={jeJavna || mobilniOdUnosa}
           data-testid="mobilni-dock-info"
         >
-          {@render mobilniDockStog(jeJavna)}
+          {@render mobilniDockStog(jeJavna || mobilniOdUnosa)}
           {#if !mobilnaVezaSpremnaUi}
             <p class="mobilni-dock-veza">Povezivanje…</p>
           {/if}
