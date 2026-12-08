@@ -575,6 +575,11 @@
     max-height: none;
   }
 
+  /* Platno 256 px, nacrtani kvadrat ~180 px. Povećanje puni gumb visine polja. */
+  button.mobilni-enter .mobilni-enter-ikona :global(img) {
+    transform: scale(1.45);
+  }
+
   .mobilni-enter-ikona.potres {
     animation: potres-entera 320ms ease-in-out;
   }
