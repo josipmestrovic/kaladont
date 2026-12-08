@@ -251,6 +251,9 @@
               </div>
             {/if}
           </div>
+      {:else}
+        <span class="header-rezerva-zvono" aria-hidden="true"></span>
+        <span class="header-avatar header-avatar--rezerva" aria-hidden="true"></span>
       {/if}
     </div>
   </div>
@@ -457,6 +460,20 @@
     /* Prostor za border ranga da ga roditelj ne odreže. */
     padding: 4px;
     margin: -4px;
+  }
+
+  .header-rezerva-zvono {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .header-avatar--rezerva {
+    box-sizing: border-box;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--boja-tekst-sekundarni) 18%, transparent);
   }
 
   .profil-gumb {
