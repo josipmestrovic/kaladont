@@ -498,6 +498,7 @@
     <button
       type="button"
       class="mobilni-enter"
+      class:mobilni-enter--vatra={nizBezGreske >= 3}
       data-testid="tipka-enter"
       aria-label="Pošalji"
       disabled={!mozePoslati}
@@ -559,6 +560,12 @@
   .mobilni-enter:disabled {
     opacity: 0.45;
     cursor: default;
+  }
+
+  /* Plamen viri iznad polja. Kutija gumba ostaje 44 px i ne reže se. */
+  .mobilni-enter--vatra {
+    z-index: 1;
+    overflow: visible;
   }
 
   .mobilni-enter-ikona {
