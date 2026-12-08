@@ -524,7 +524,7 @@
 <style>
   .mobilni-unos {
     width: 100%;
-    padding-top: var(--razmak-12);
+    padding-top: 0;
   }
 
   .mobilni-unos.dock-skriven {
