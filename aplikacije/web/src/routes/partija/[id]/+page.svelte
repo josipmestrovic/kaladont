@@ -7285,10 +7285,13 @@
     position: fixed;
     z-index: 20;
     top: max(10px, env(safe-area-inset-top, 0px));
-    right: 16px;
+    right: var(--razmak-12);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
     margin: 0;
     padding: 0;
     border: 0;
