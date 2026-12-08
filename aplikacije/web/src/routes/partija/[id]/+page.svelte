@@ -7288,7 +7288,7 @@
     right: var(--razmak-12);
     display: inline-flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
     box-sizing: border-box;
     width: 44px;
     height: 44px;
@@ -7304,12 +7304,12 @@
     overflow: visible;
     cursor: pointer;
   }
-  /* Platno 256 px, nacrtani kvadrat 186 px. Povećanje puni isti okvir kao enter. */
+  /* Desni prozirni rub platna, da manji X sjedne na desni rub entera. */
   .napusti-igru img {
-    width: 100%;
-    height: 100%;
+    width: calc(28px * 1.3);
+    height: calc(28px * 1.3);
     object-fit: contain;
-    transform: scale(1.38);
+    transform: translateX(calc(28px * 1.3 * 33 / 256));
     pointer-events: none;
     user-select: none;
   }
