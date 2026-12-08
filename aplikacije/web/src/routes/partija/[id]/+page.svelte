@@ -1696,6 +1696,15 @@
   const mobilniMozeUrediti = $derived(
     mozeUreditiUnos(mobilniKontekstPoteza) && !mobilniDijalogOtvoren,
   );
+  const mobilniXOnemogucen = $derived(
+    !mozePredatiX({
+      ...mobilniKontekstPoteza,
+      slanjeUTijeku,
+      trajanjePotezaSek: stanje.trajanjePotezaSek,
+      mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+      dozvoliUzTimer: true,
+    }),
+  );
   const mobilniMozePoslati = $derived(
     !mobilniDijalogOtvoren &&
       mozePoslatiRijec({
@@ -5269,6 +5278,7 @@
         type="button"
         class="napusti-igru"
         aria-label="Ne znam"
+        disabled={mobilniXOnemogucen}
         onclick={posaljiNeZnam}
       >
         <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
