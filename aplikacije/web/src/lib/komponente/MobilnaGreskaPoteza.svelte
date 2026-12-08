@@ -71,7 +71,7 @@
   .mobilna-greska-poteza {
     position: absolute;
     z-index: 2;
-    top: max(4px, env(safe-area-inset-top, 0px));
+    top: env(safe-area-inset-top, 0px);
     right: 0;
     left: 0;
     box-sizing: border-box;
@@ -79,13 +79,14 @@
     flex-direction: column;
     width: auto;
     max-width: 100%;
-    max-height: calc(
-      var(--mobilna-greska-slot-visina, 3.125rem) + 2rem - max(4px, env(safe-area-inset-top, 0px))
+    max-height: max(
+      2.75rem,
+      calc(var(--mobilna-greska-slot-visina, 3.125rem) + 2rem - env(safe-area-inset-top, 0px))
     );
     overflow: hidden;
     pointer-events: auto;
     padding: 6px 12px 5px;
-    border-radius: 8px 8px 0 0;
+    border-radius: 0;
     background: var(--boja-povrsina);
     box-shadow: var(--sjena-suptilna);
     border: 1px solid var(--boja-rub);
