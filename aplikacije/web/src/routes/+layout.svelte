@@ -38,6 +38,7 @@
   import { inicijalizirajTemu } from '$lib/postavke-teme.js';
   import { inicijalizirajDijagnostikuOdbrojavanja } from '$lib/dijagnostika-odbrojavanja.js';
   import { inicijalizirajDijagnostikuMobilnogFokusa } from '$lib/dijagnostika-mobilni-fokus.js';
+  import { inicijalizirajDijagnostikuViewporta } from '$lib/dijagnostika-mobilni-viewport.js';
   import {
     animiranaPozadinaUkljucena,
     inicijalizirajAnimacijuPozadine,
@@ -251,6 +252,7 @@
     inicijalizirajAudio();
     inicijalizirajDijagnostikuOdbrojavanja({ okruzenje: data.okruzenje });
     inicijalizirajDijagnostikuMobilnogFokusa({ okruzenje: data.okruzenje });
+    inicijalizirajDijagnostikuViewporta({ okruzenje: data.okruzenje });
 
     let zaustaviEvidenciju = () => {};
     let zaustaviObavijesti = () => {};
