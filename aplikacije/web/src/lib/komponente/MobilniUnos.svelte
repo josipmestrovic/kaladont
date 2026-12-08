@@ -529,20 +529,22 @@
 
   .mobilni-unos-red {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 8px;
     width: 100%;
+    height: var(--kk-akcija, 44px);
     min-height: var(--kk-akcija, 44px);
+    max-height: var(--kk-akcija, 44px);
     padding-inline: var(--razmak-12);
   }
 
   .mobilni-enter {
+    position: relative;
     flex: 0 0 var(--kk-akcija, 44px);
-    align-self: center;
     box-sizing: border-box;
     width: var(--kk-akcija, 44px);
     height: var(--kk-akcija, 44px);
-    min-height: var(--kk-akcija, 44px);
+    min-height: 0;
     max-height: var(--kk-akcija, 44px);
     margin: 0;
     padding: 0;
@@ -560,20 +562,17 @@
   }
 
   .mobilni-enter-ikona {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
+    position: absolute;
+    inset: 0;
+    display: block;
     pointer-events: none;
   }
 
-  .mobilni-enter-ikona :global(.ikona-posalji),
-  .mobilni-enter-ikona :global(.ikona-posalji--mobilni) {
+  button.mobilni-enter .mobilni-enter-ikona :global(.ikona-posalji.ikona-posalji--mobilni) {
     width: 100%;
     height: 100%;
-    max-width: 100%;
-    max-height: 100%;
+    max-width: none;
+    max-height: none;
   }
 
   .mobilni-enter-ikona.potres {
@@ -599,14 +598,17 @@
     position: relative;
     display: flex;
     flex: 1 1 auto;
+    height: 100%;
     min-width: 0;
+    min-height: 0;
   }
 
   input {
     width: 100%;
     min-width: 0;
-    min-height: var(--kk-akcija, 44px);
-    height: var(--kk-akcija, 44px);
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
     margin: 0;
     padding: 0.4rem 0.7rem 0.3rem;
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
