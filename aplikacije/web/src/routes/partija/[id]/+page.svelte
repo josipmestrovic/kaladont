@@ -4053,11 +4053,9 @@
     {:else}
       <p class="pobjednik-sazetak">Igra je završena.</p>
     {/if}
-    {#if !(potvrdenMobilni === true && (jeJavna || jeTrening))}
-      <p class="odbrojavanje-najava" aria-live="polite">
-        Rezultati za: <strong>{sekundeDoRezultata}</strong>
-      </p>
-    {/if}
+    <p class="odbrojavanje-najava" aria-live="polite">
+      Rezultati za: <strong>{sekundeDoRezultata}</strong>
+    </p>
   </div>
 {/snippet}
 
@@ -5313,14 +5311,11 @@
       />
       {:else if odlukaMobilnogDocka !== 'info'}
         <div class="mobilni-dock-stog">
+          {@render mobilniDockStog(mobilniOdUnosa)}
           {#if prikaziMobilnogPromatraca && !mobilnaProlaznaObavijest}
-            <div class="mobilni-dock-stog mobilni-dock-stog--od-unosa">
-              <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
-                {@render promatracPoruka()}
-              </aside>
-            </div>
-          {:else}
-            {@render mobilniDockStog(mobilniOdUnosa)}
+            <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
+              {@render promatracPoruka()}
+            </aside>
           {/if}
         </div>
       {/if}
