@@ -11,6 +11,9 @@
     startedAt,
     expiresAt,
     sadaMs = Date.now(),
+    prijava = null,
+    onPrijavi,
+    onPritisakPrijave,
   }: {
     id: string;
     tekst: string;
@@ -18,6 +21,10 @@
     expiresAt: number;
     /** Za sinkronizaciju progress animacije nakon povratka iz pozadine. */
     sadaMs?: number;
+    prijava?: { natpis: string; onemogucen: boolean } | null;
+    onPrijavi?: () => void;
+    /** pointerdown: zadrži popup i ne skidaj fokus s unosa. */
+    onPritisakPrijave?: () => void;
   } = $props();
 
   const preostalo = $derived(Math.max(0, expiresAt - sadaMs));
@@ -38,6 +45,19 @@
   <p class="mobilna-greska-poteza__tekst">
     <img src="/ikone/ui-upozorenje-narancasti-usklicnik.webp" alt="" width="34" height="34" />
     <span>{tekst}</span>
+    {#if prijava}
+      <button
+        type="button"
+        class="mobilna-greska-poteza__prijava"
+        data-testid="prijava-odbijene-rijeci"
+        disabled={prijava.onemogucen}
+        onpointerdown={(event) => {
+          event.preventDefault();
+          onPritisakPrijave?.();
+        }}
+        onclick={() => onPrijavi?.()}
+      >{prijava.natpis}</button>
+    {/if}
   </p>
   <div class="mobilna-greska-poteza__traka" aria-hidden="true">
     <div
@@ -88,6 +108,27 @@
     overflow-wrap: anywhere;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  .mobilna-greska-poteza__prijava {
+    flex: none;
+    margin: 0;
+    padding: 0 6px;
+    min-height: 0;
+    height: 1.3em;
+    border: 0;
+    background: transparent;
+    color: var(--boja-isticanje-slova);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.3;
+    cursor: pointer;
+  }
+
+  .mobilna-greska-poteza__prijava:disabled {
+    cursor: default;
+    opacity: 0.85;
   }
 
   .mobilna-greska-poteza__tekst img {

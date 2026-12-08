@@ -95,6 +95,7 @@
     ucitajBotDebugPanel,
     ucitajKonfeti,
     ucitajPanelPrijavaIgraca,
+    ucitajPanelPrijavaRijeci,
     ucitajSRetryjem,
     ucitajZavrsneChunkove,
     type RezultatZavrsnogChunka,
@@ -172,6 +173,17 @@
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
   import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
+  import {
+    PORUKA_ZAHVALE_ODBIJENE,
+    TEKST_PRIJAVI_ODBIJENU,
+    natpisGumbaPrijaveOdbijene,
+    normalizirajRijecPrijave,
+    posaljiPrijavuOdbijeneRijeci,
+    procitajPrijavljeneOdbijene,
+    smijePrijavitiOdbijenuUzGresku,
+    zapisiPrijavljeneOdbijene,
+    type IshodPrijaveOdbijene,
+  } from '$lib/prijava-odbijene-rijeci.js';
   import MobilnaTrenutnaRijec from '$lib/komponente/MobilnaTrenutnaRijec.svelte';
   import OdbrojavanjeObavijesti from '$lib/komponente/OdbrojavanjeObavijesti.svelte';
   import {
@@ -443,6 +455,7 @@
   let odbijeneRijeci = $state<string[]>([]);
   let lokalniPoteziZaPrijavu = $state<{ id: number; rijec: string | null; igracId: string | null; vrsta: string; redniBroj: number; trazenaSlova: string | null; vrijeme: string }[]>([]);
   let prijavljeneOdbijeneRijeci = $state<Set<string>>(new Set());
+  let prijavaOdbijeneUTijeku = $state<Set<string>>(new Set());
   let brojPrijavaDodavanje = $state(0);
   let limitDodavanjeDosegnut = $state(false);
   let prijavljeniIgraci = $state<Set<string>>(new Set());
@@ -1158,6 +1171,86 @@
     } catch {
       /* ignoriraj oštećen spremnik */
     }
+  }
+
+  function ucitajPrijavljeneOdbijene(id: string | undefined) {
+    if (typeof sessionStorage === 'undefined') return;
+    prijavljeneOdbijeneRijeci = new Set(procitajPrijavljeneOdbijene(sessionStorage, id));
+    brojPrijavaDodavanje = prijavljeneOdbijeneRijeci.size;
+    limitDodavanjeDosegnut = brojPrijavaDodavanje >= 3;
+  }
+
+  function zapamtiPrijavljeneOdbijene() {
+    if (typeof sessionStorage === 'undefined') return;
+    zapisiPrijavljeneOdbijene(sessionStorage, partijaId, prijavljeneOdbijeneRijeci);
+  }
+
+  function natpisPrijaveOdbijene(rijec: string) {
+    return natpisGumbaPrijaveOdbijene({
+      rijec,
+      prijavljene: prijavljeneOdbijeneRijeci,
+      uTijeku: prijavaOdbijeneUTijeku,
+      limit: limitDodavanjeDosegnut,
+    });
+  }
+
+  async function prijaviOdbijenuRijec(rijec: string, obavijest = false): Promise<IshodPrijaveOdbijene> {
+    const normalizirana = normalizirajRijecPrijave(rijec);
+    if (
+      !partijaId
+      || !normalizirana
+      || prijavljeneOdbijeneRijeci.has(normalizirana)
+      || prijavaOdbijeneUTijeku.has(normalizirana)
+      || limitDodavanjeDosegnut
+    ) {
+      return { vrsta: 'preskoceno' };
+    }
+    prijavaOdbijeneUTijeku = new Set(prijavaOdbijeneUTijeku).add(normalizirana);
+    try {
+      const ishod = await posaljiPrijavuOdbijeneRijeci({
+        partijaId,
+        rijec: normalizirana,
+        vecPrijavljeno: false,
+        uTijeku: false,
+        limit: false,
+      });
+      if (ishod.vrsta === 'prijavljeno') {
+        prijavljeneOdbijeneRijeci = new Set(prijavljeneOdbijeneRijeci).add(normalizirana);
+        brojPrijavaDodavanje += 1;
+        if (brojPrijavaDodavanje >= 3) limitDodavanjeDosegnut = true;
+        zapamtiPrijavljeneOdbijene();
+        if (obavijest) pokaziUspjeh(PORUKA_ZAHVALE_ODBIJENE, 7000);
+      } else if (ishod.vrsta === 'limit') {
+        limitDodavanjeDosegnut = true;
+      }
+      return ishod;
+    } finally {
+      const novi = new Set(prijavaOdbijeneUTijeku);
+      novi.delete(normalizirana);
+      prijavaOdbijeneUTijeku = novi;
+    }
+  }
+
+  function zadrziMobilnuGresku(ms = 2000) {
+    if (!mobilnaGreska) return;
+    const sada = Date.now();
+    const istjek = Math.max(mobilnaGreska.expiresAt, sada + ms);
+    mobilnaGreska = { ...mobilnaGreska, expiresAt: istjek };
+    mobilnaGreskaSadaMs = sada;
+    if (mobilnaGreskaTimeout !== null) clearTimeout(mobilnaGreskaTimeout);
+    const requestId = mobilnaGreska.requestId;
+    mobilnaGreskaTimeout = setTimeout(() => {
+      mobilnaGreskaTimeout = null;
+      if (smijeUklonitiTimeoutom({ trenutna: mobilnaGreska, timeoutRequestId: requestId })) {
+        mobilnaGreska = null;
+      }
+    }, Math.max(0, istjek - sada));
+  }
+
+  async function prijaviOdbijenuUzGresku(rijec: string) {
+    zadrziMobilnuGresku(2000);
+    const ishod = await prijaviOdbijenuRijec(rijec, false);
+    if (ishod.vrsta === 'prijavljeno') zadrziMobilnuGresku(2000);
   }
 
   function spremiOdbijene(id: string | undefined, lista: string[]) {
@@ -2453,6 +2546,22 @@
   }
 
   $effect(() => {
+    if (potvrdenMobilni === true || !partijaId || PanelPrijavaRijeciKomponenta) return;
+    if (prikazRutePartije !== 'aktivna' && prikazRutePartije !== 'zavrsni_tijek') return;
+    let otkazano = false;
+    void ucitajPanelPrijavaRijeci()
+      .then((komponenta) => {
+        if (!otkazano) PanelPrijavaRijeciKomponenta = komponenta as DinamicnaKomponenta;
+      })
+      .catch(() => {
+        if (!otkazano) zavrsniChunkGreske = { ...zavrsniChunkGreske, panelRijeci: true };
+      });
+    return () => {
+      otkazano = true;
+    };
+  });
+
+  $effect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(min-width: 1000px)');
     const osvjezi = () => {
@@ -3515,6 +3624,7 @@
     e2eProzor.__KALADONT_E2E_EMIT__ = emitirajE2E;
     window.addEventListener('kaladont:e2e-dogadaj', naE2EDogadaj);
     ucitajOdbijeneIzSpremnika(partijaId);
+    ucitajPrijavljeneOdbijene(partijaId);
     ucitajPrihvaceneZaPrijavuIzSpremnika(partijaId);
     void ucitajPoteze(false);
     const socket = dohvatiSocket();
@@ -3901,6 +4011,14 @@
     <span class="poruka-poteza__tekst">
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku
+        <button
+          type="button"
+          class="prijava-uz-gresku"
+          data-testid="prijava-odbijene-rijeci"
+          disabled={natpisPrijaveOdbijene(odbijenaNepostojecaRijec) !== TEKST_PRIJAVI_ODBIJENU}
+          onpointerdown={(event) => event.preventDefault()}
+          onclick={() => void prijaviOdbijenuUzGresku(odbijenaNepostojecaRijec!)}
+        >{natpisPrijaveOdbijene(odbijenaNepostojecaRijec)}</button>
       {:else if greskaIskoristenaKaoPoruka && iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
       {:else if greskaIskoristenaKaoPoruka && iskoristenaRijec}
@@ -3961,8 +4079,10 @@
         potezi={lokalniPoteziZaPrijavu}
         {odbijeneRijeci}
         bind:prijavljeneOdbijene={prijavljeneOdbijeneRijeci}
+        {prijavaOdbijeneUTijeku}
         bind:brojDodavanje={brojPrijavaDodavanje}
         bind:limitDodavanjeDosegnut
+        onPrijaviOdbijenu={(rijec) => prijaviOdbijenuRijec(rijec, true)}
         ucitavanje={ucitavanjePotezaPrijava}
         greska={greskaPotezaPrijava}
         imaJos={imaJosPotezaPrijava}
@@ -4276,8 +4396,10 @@
       potezi={lokalniPoteziZaPrijavu}
       {odbijeneRijeci}
       bind:prijavljeneOdbijene={prijavljeneOdbijeneRijeci}
+      {prijavaOdbijeneUTijeku}
       bind:brojDodavanje={brojPrijavaDodavanje}
       bind:limitDodavanjeDosegnut
+      onPrijaviOdbijenu={(rijec) => prijaviOdbijenuRijec(rijec, true)}
       ucitavanje={ucitavanjePotezaPrijava}
       greska={greskaPotezaPrijava}
       imaJos={imaJosPotezaPrijava}
@@ -4355,6 +4477,16 @@
             startedAt={mobilnaGreska.startedAt}
             expiresAt={mobilnaGreska.expiresAt}
             sadaMs={mobilnaGreskaSadaMs}
+            prijava={smijePrijavitiOdbijenuUzGresku(mobilnaGreska.kod) && odbijenaNepostojecaRijec
+              ? {
+                  natpis: natpisPrijaveOdbijene(odbijenaNepostojecaRijec),
+                  onemogucen: natpisPrijaveOdbijene(odbijenaNepostojecaRijec) !== TEKST_PRIJAVI_ODBIJENU,
+                }
+              : null}
+            onPritisakPrijave={() => zadrziMobilnuGresku(2000)}
+            onPrijavi={() => {
+              if (odbijenaNepostojecaRijec) void prijaviOdbijenuUzGresku(odbijenaNepostojecaRijec);
+            }}
           />
         {/key}
       {/if}
@@ -4936,6 +5068,28 @@
             {/if}
           </div>
         </form>
+        {#if partijaId}
+          {#if PanelPrijavaRijeciKomponenta && partijaId}
+            <div class="prijava-rijeci-igra">
+              <PanelPrijavaRijeciKomponenta
+                {partijaId}
+                potezi={lokalniPoteziZaPrijavu}
+                {odbijeneRijeci}
+                bind:prijavljeneOdbijene={prijavljeneOdbijeneRijeci}
+                {prijavaOdbijeneUTijeku}
+                bind:brojDodavanje={brojPrijavaDodavanje}
+                bind:limitDodavanjeDosegnut
+                onPrijaviOdbijenu={(rijec) => prijaviOdbijenuRijec(rijec, true)}
+                ucitavanje={ucitavanjePotezaPrijava}
+                greska={greskaPotezaPrijava}
+                imaJos={imaJosPotezaPrijava}
+                naUcitajJos={() => void ucitajPotezeZaPrijavu(true)}
+                naOtvori={() => void ucitajPotezeZaPrijavu(false)}
+                otvorenoPocetno={false}
+              />
+            </div>
+          {/if}
+        {/if}
       {/if}
     {/if}
     {#if cekamDokaz && !stanje.ponistenaPoruka}
@@ -6716,6 +6870,26 @@
     margin: 0;
     padding: 0 4px;
   }
+  .prijava-uz-gresku {
+    margin: 0 0 0 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--boja-isticanje-slova);
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .prijava-uz-gresku:disabled {
+    cursor: default;
+  }
+
+  .prijava-rijeci-igra {
+    width: 100%;
+    margin-top: 8px;
+  }
+
   .poruka-poteza {
     display: inline-flex;
     align-items: center;
