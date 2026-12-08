@@ -87,6 +87,32 @@ export function stanjeMobilnogSklopa(ulaz: {
   return { uredjivanje, slanje, siv, status };
 }
 
+export type OdlukaDocka = 'rezerva' | 'tipkovnica' | 'info' | 'sivo';
+
+/**
+ * Što mobilni dock pokazuje. Samo iz stanja, ne iz teksta poruke.
+ * Reconnect ne ulazi ovdje: info sloj ostaje, a „Povezivanje…” je samo izgled.
+ */
+export function odlukaDocka(ulaz: {
+  eliminiran: boolean;
+  mozeUrediti: boolean;
+  jaDokazujem: boolean;
+  jePocetniPrijelaz: boolean;
+  sustavBiraRijec: boolean;
+  gameplayZavrsen: boolean;
+  zavrsniSazetak: boolean;
+  fazaDokaza: boolean;
+}): OdlukaDocka {
+  if (ulaz.eliminiran) return 'rezerva';
+  if (ulaz.mozeUrediti || ulaz.jaDokazujem) return 'tipkovnica';
+  const info = ulaz.jePocetniPrijelaz
+    || (ulaz.sustavBiraRijec && !ulaz.gameplayZavrsen)
+    || ulaz.zavrsniSazetak
+    || (ulaz.fazaDokaza && !ulaz.jaDokazujem && !ulaz.gameplayZavrsen);
+  if (info) return 'info';
+  return 'sivo';
+}
+
 /** Monotona revizija drafta — nikad ne resetira na 0 tijekom rute. */
 export function sljedeciDraftRev(trenutni: number): number {
   return Math.max(0, trenutni) + 1;

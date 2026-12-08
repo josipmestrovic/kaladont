@@ -10,6 +10,7 @@ import {
   smijeOcistitiDraftPoAck,
   smijePotvrditiPredaju,
   stanjeMobilnogSklopa,
+  odlukaDocka,
   trebaBumpDraftRev,
   xPredajaVidljiv,
 } from './mobilni-gameplay.js';
@@ -433,5 +434,46 @@ describe('stanjeMobilnogSklopa', () => {
         cekaTudiPotez: true,
       }).status,
     ).toBe('ispao');
+  });
+});
+
+describe('odlukaDocka', () => {
+  const mir = {
+    eliminiran: false,
+    mozeUrediti: false,
+    jaDokazujem: false,
+    jePocetniPrijelaz: false,
+    sustavBiraRijec: false,
+    gameplayZavrsen: false,
+    zavrsniSazetak: false,
+    fazaDokaza: false,
+  };
+
+  it('ja eliminiran je rezerva i pobjeđuje sve', () => {
+    expect(odlukaDocka({ ...mir, eliminiran: true, mozeUrediti: true, jaDokazujem: true })).toBe('rezerva');
+  });
+
+  it('mogu urediti ili ja dokazujem daje tipkovnicu iako info faza stoji', () => {
+    expect(odlukaDocka({ ...mir, mozeUrediti: true, jePocetniPrijelaz: true })).toBe('tipkovnica');
+    expect(odlukaDocka({
+      ...mir,
+      jaDokazujem: true,
+      mozeUrediti: false,
+      fazaDokaza: true,
+      sustavBiraRijec: true,
+    })).toBe('tipkovnica');
+  });
+
+  it('info faze pokrivaju odbrojavanje, sustav, sažetak i tuđi dokaz', () => {
+    expect(odlukaDocka({ ...mir, jePocetniPrijelaz: true })).toBe('info');
+    expect(odlukaDocka({ ...mir, sustavBiraRijec: true })).toBe('info');
+    expect(odlukaDocka({ ...mir, sustavBiraRijec: true, gameplayZavrsen: true })).toBe('sivo');
+    expect(odlukaDocka({ ...mir, zavrsniSazetak: true })).toBe('info');
+    expect(odlukaDocka({ ...mir, fazaDokaza: true })).toBe('info');
+  });
+
+  it('zadnja eliminacija sama ne drži info kad sustav više ne bira', () => {
+    expect(odlukaDocka({ ...mir, mozeUrediti: true })).toBe('tipkovnica');
+    expect(odlukaDocka(mir)).toBe('sivo');
   });
 });
