@@ -149,12 +149,24 @@
     istekToastaNagrade,
     nastaviToastNagradeNakonFokusa,
     pauzirajToastNagradeZaFokus,
+    postaviSpojeniToastNagrade,
     praznoStanjeToastaNagrade,
     prijaviFeedbackToastaNagrade,
+    primijeniPotiskivanjeNaToastNagrade,
     toastNagradeJeVidljiv,
     zabiljeziDogadajToastaBezPrikaza,
     type StanjeKontroleraToastaNagrade,
   } from '$lib/toast-nagrade-poteza.js';
+  import {
+    kljucToastaPobjede,
+    korakRedaCekanjaToasta,
+    kreditIzEliminacije,
+    odluciPrikazEliminacija,
+    procitajVidjeneToastoveNagrade,
+    spojiPobjeduSRedomCekanja,
+    zapamtiVidjeniToastNagrade,
+    type RedCekanjaToastaNagrade,
+  } from '$lib/odluka-toastova-nagrade.js';
   import {
     invalidirajPotiskivanjeProlaznihEfekata,
     jePotiskivanjeProlaznihEfekata,
@@ -169,7 +181,8 @@
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
+  import type { SadrzajToastaNagrade } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
   import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
@@ -512,10 +525,17 @@
   /** #189: toast iz autoritativnog potez:prihvacen (dogadajId, bez coalesce). */
   let toastNagrade = $state<StanjeKontroleraToastaNagrade>(praznoStanjeToastaNagrade());
   let toastNagradeTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Dedup toasta po dogadajId tijekom cijele partije (i nakon isteka 5 s). */
+  /** Dedup toasta riječi po dogadajId tijekom cijele partije (i nakon isteka 5 s). */
   let vidjeniDogadajiToastaNagrade = new Set<string>();
+  /** Dedup eliminacije i pobjede; preživljava reload preko sessionStorage. */
+  let vidjeniTrajniToastovi = new Set<string>();
+  let redCekanjaToasta = $state<RedCekanjaToastaNagrade | null>(null);
   let prethodnaPartijaToastaNagrade: string | null | undefined;
   let prethodniMobilniFokusZaToast = false;
+  /** Prva snimka partije ne smije ponoviti toast za kredit koji je već u stanju. */
+  let baziranoZaPartiju: string | null = null;
+  /** Pobjeda se toasti samo ako smo ovu partiju vidjeli uživo, ne otvaranjem gotovog rezultata. */
+  let pobjedaToastDozvoljen = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
   const jeIzazov = $derived(stanje.kontekst === 'izazov' || stanje.kraj?.kontekst === 'izazov');
   const izazovChallengeId = $derived(stanje.izazovChallengeId ?? procitajZadnjiChallengeId());
@@ -1082,6 +1102,46 @@
     rasporediIstekToastaNagrade(stanjeToasta);
   }
 
+  function storageToastova(): Pick<Storage, 'getItem' | 'setItem'> | null {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  }
+
+  function zapamtiTrajniToast(partijaId: string, kljuc: string): void {
+    vidjeniTrajniToastovi.add(kljuc);
+    zapamtiVidjeniToastNagrade(storageToastova(), partijaId, kljuc);
+  }
+
+  function prikaziTrajnuNagradu(sadrzaj: SadrzajToastaNagrade, dogadajId: string): void {
+    const potiskivanje = jePotiskivanjeProlaznihEfekata();
+    const novo = filtrirajSadrzajToastaNagrade(sadrzaj, potiskivanje);
+    if (!novo) return;
+    const bazaSadrzaj = toastNagradeJeVidljiv(toastNagrade)
+      ? filtrirajSadrzajToastaNagrade(toastNagrade.sadrzaj, potiskivanje)
+      : null;
+    const baza = bazaSadrzaj
+      ? { ...toastNagrade, sadrzaj: bazaSadrzaj, sakrivenZbogFokusa: false }
+      : praznoStanjeToastaNagrade();
+    primijeniToastNagrade(postaviSpojeniToastNagrade(baza, novo, dogadajId, Date.now()));
+  }
+
+  function staviTrajnuURedIliPrikazi(
+    partijaId: string,
+    dogadajId: string,
+    sadrzaj: SadrzajToastaNagrade,
+  ): void {
+    const ekranGotov = prikazRutePartije === 'rezultati' || prikazRutePartije === 'zavrsena_info';
+    if (ekranGotov || partijaId !== stanje.partijaId) return;
+    const greskaVidljiva = potvrdenMobilni === true && mobilnaGreska != null;
+    if (greskaVidljiva) {
+      const postojece = redCekanjaToasta?.partijaId === partijaId ? redCekanjaToasta.sadrzaj : null;
+      const spojeno = spojiSadrzajToastaNagrade(postojece, sadrzaj);
+      if (!spojeno) return;
+      redCekanjaToasta = { partijaId, dogadajId, sadrzaj: spojeno };
+      return;
+    }
+    prikaziTrajnuNagradu(sadrzaj, dogadajId);
+  }
+
   /** Toast samo iz payloada vlastitog potez:prihvacen — jedan dogadajId, bez globalnog stanja. */
   function prijaviToastIzPrihvacenogPoteza(potez: PrihvacenPotez): void {
     const feedback = izracunajFeedbackPrihvacenogPoteza({
@@ -1095,15 +1155,16 @@
       otkljucavanje: potez.otkljucavanje,
     });
     if (!feedback) return;
-    // C07: mobilni gameplay — dedup ID bez enqueuea / sadržaja / timera.
-    if (jePotiskivanjeProlaznihEfekata()) {
+    // C07 po retku: toast riječi na mobitelu ostaje ugašen.
+    const filtrirano = filtrirajSadrzajToastaNagrade(feedback.sadrzaj, jePotiskivanjeProlaznihEfekata());
+    if (!filtrirano) {
       zabiljeziDogadajToastaBezPrikaza(feedback, vidjeniDogadajiToastaNagrade);
       return;
     }
     primijeniToastNagrade(
       prijaviFeedbackToastaNagrade(
         toastNagrade,
-        feedback,
+        { ...feedback, sadrzaj: filtrirano },
         uMobilnomFokusu,
         Date.now(),
         vidjeniDogadajiToastaNagrade,
@@ -1115,7 +1176,11 @@
     if (stanje.partijaId !== prethodnaPartijaToastaNagrade) {
       prethodnaPartijaToastaNagrade = stanje.partijaId;
       prethodniMobilniFokusZaToast = uMobilnomFokusu;
+      baziranoZaPartiju = null;
+      pobjedaToastDozvoljen = false;
+      redCekanjaToasta = null;
       vidjeniDogadajiToastaNagrade = new Set<string>();
+      vidjeniTrajniToastovi = procitajVidjeneToastoveNagrade(storageToastova(), stanje.partijaId);
       primijeniToastNagrade(praznoStanjeToastaNagrade());
     }
   });
@@ -2280,6 +2345,68 @@
     }),
   );
 
+  $effect(() => {
+    if (prikazRutePartije === 'aktivna' || prikazRutePartije === 'zavrsni_tijek') {
+      pobjedaToastDozvoljen = true;
+    }
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    const verzija = stanje.verzijaStanja;
+    const eliminacije = stanje.eliminacije;
+    const ja = stanje.mojIgracId;
+    if (!id || verzija <= 0 || !ja) return;
+    untrack(() => {
+      const prvaSnimka = baziranoZaPartiju !== id;
+      const odluka = odluciPrikazEliminacija({
+        jaSam: ja,
+        eliminacije: eliminacije.map(kreditIzEliminacije),
+        vidjeno: vidjeniTrajniToastovi,
+        prvaSnimka,
+      });
+      if (prvaSnimka) baziranoZaPartiju = id;
+      for (const kljuc of odluka.kljucevi) zapamtiTrajniToast(id, kljuc);
+      if (odluka.retci.length === 0) return;
+      staviTrajnuURedIliPrikazi(id, odluka.kljucevi.at(-1) ?? id, { retci: odluka.retci });
+    });
+  });
+
+  $effect(() => {
+    const kraj = stanje.kraj;
+    const id = stanje.partijaId;
+    if (!kraj || !id || kraj.partijaId !== id) return;
+    const redak = redakToastaPobjede(xpPobjedeIzStavki(kraj.mojeIskustvo?.stavke));
+    untrack(() => {
+      if (!redak) return;
+      const kljuc = kljucToastaPobjede(id);
+      if (vidjeniTrajniToastovi.has(kljuc)) return;
+      zapamtiTrajniToast(id, kljuc);
+      if (!pobjedaToastDozvoljen) return;
+      const sadrzaj = spojiPobjeduSRedomCekanja(redCekanjaToasta, id, { retci: [redak] });
+      redCekanjaToasta = null;
+      prikaziTrajnuNagradu(sadrzaj, kljuc);
+    });
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId ?? null;
+    const partijaZavrsena = prikazRutePartije === 'rezultati' || prikazRutePartije === 'zavrsena_info';
+    const greskaVidljiva = potvrdenMobilni === true && mobilnaGreska != null;
+    const red = redCekanjaToasta;
+    const korak = korakRedaCekanjaToasta({
+      red,
+      partijaId: id,
+      partijaZavrsena,
+      greskaVidljiva,
+    });
+    if (korak.red === red && !korak.prikazi) return;
+    untrack(() => {
+      redCekanjaToasta = korak.red;
+      if (korak.prikazi) prikaziTrajnuNagradu(korak.prikazi.sadrzaj, korak.prikazi.dogadajId);
+    });
+  });
+
   /** C07: sync flaga tek kad su breakpoint i faza poznati; hold ostaje do tada. */
   let prethodnoPotiskivanjeProlaznih = false;
   let tokenPotiskivanjaGen: number | null = null;
@@ -2309,9 +2436,8 @@
     prethodnoPotiskivanjeProlaznih = aktivan;
     if (aktivan && !bioAktivan) {
       untrack(() => {
-        if (toastNagrade.sadrzaj) {
-          primijeniToastNagrade(praznoStanjeToastaNagrade());
-        }
+        const bezProlaznihRedaka = primijeniPotiskivanjeNaToastNagrade(toastNagrade, true);
+        if (bezProlaznihRedaka !== toastNagrade) primijeniToastNagrade(bezProlaznihRedaka);
         ocistiGameplayKonfete();
         zatvoriIzbornikReakcija();
         reakcije = [];
@@ -4028,6 +4154,34 @@
   </p>
 {/snippet}
 
+{#if toastNagradeJeVidljiv(toastNagrade) && toastNagrade.sadrzaj}
+  <div
+    class="toast-nagrade-poteza"
+    class:toast-nagrade-poteza--vrh={toastNagrade.sadrzaj.retci.some((redak) => redak.vrsta === 'eliminacija' || redak.vrsta === 'pobjeda')}
+    role="status"
+    aria-live="polite"
+    data-testid="toast-nagrade-poteza"
+  >
+    {#each toastNagrade.sadrzaj.retci as redak (`${redak.vrsta}-${redak.tekst}`)}
+      <p
+        class:toast-nagrade-kaladont={redak.vrsta === 'kaladont'}
+        class:toast-nagrade-kolekcija={redak.vrsta === 'kolekcija'}
+        class:toast-nagrade-kategorija={redak.vrsta === 'kategorija'}
+        class:toast-nagrade-potez={redak.vrsta === 'potez'}
+        class:toast-nagrade-eliminacija={redak.vrsta === 'eliminacija'}
+        class:toast-nagrade-pobjeda={redak.vrsta === 'pobjeda'}
+      >{redak.tekst}</p>
+    {/each}
+    {#key `${toastNagrade.dogadajId}-${toastNagrade.istekMs}`}
+      <OdbrojavanjeObavijesti
+        trajanjeMs={Math.max(
+          1,
+          (toastNagrade.istekMs ?? Date.now() + TRAJANJE_TOASTA_NAGRADE_MS) - Date.now(),
+        )}
+      />
+    {/key}
+  </div>
+{/if}
 {#if KonfetiKomponenta && stanje.intenzitetKonfetaIskustva && !potiskivanjeProlaznih}
   {#key stanje.oznakaKonfetaIskustva}
     <KonfetiKomponenta intenzitet={stanje.intenzitetKonfetaIskustva} />
@@ -4496,31 +4650,6 @@
   <div class="mobilni-scroll">
   {#if potvrdenMobilni === true}
     <div class="mobilna-greska-rezerva" aria-hidden="true"></div>
-  {/if}
-  {#if toastNagradeJeVidljiv(toastNagrade) && toastNagrade.sadrzaj}
-    <div
-      class="toast-nagrade-poteza"
-      role="status"
-      aria-live="polite"
-      data-testid="toast-nagrade-poteza"
-    >
-      {#each toastNagrade.sadrzaj.retci as redak (`${redak.vrsta}-${redak.tekst}`)}
-        <p
-          class:toast-nagrade-kaladont={redak.vrsta === 'kaladont'}
-          class:toast-nagrade-kolekcija={redak.vrsta === 'kolekcija'}
-          class:toast-nagrade-kategorija={redak.vrsta === 'kategorija'}
-          class:toast-nagrade-potez={redak.vrsta === 'potez'}
-        >{redak.tekst}</p>
-      {/each}
-      {#key `${toastNagrade.dogadajId}-${toastNagrade.istekMs}`}
-        <OdbrojavanjeObavijesti
-          trajanjeMs={Math.max(
-            1,
-            (toastNagrade.istekMs ?? Date.now() + TRAJANJE_TOASTA_NAGRADE_MS) - Date.now(),
-          )}
-        />
-      {/key}
-    </div>
   {/if}
   {#if potvrdenMobilni !== true && jeIzazov && !prikaziRezultate}
     <NapredakCiljevaIzazova
@@ -5275,7 +5404,9 @@
     margin-top: 4px;
   }
   .toast-nagrade-kaladont,
-  .toast-nagrade-kolekcija {
+  .toast-nagrade-kolekcija,
+  .toast-nagrade-eliminacija,
+  .toast-nagrade-pobjeda {
     color: var(--boja-isticanje-tekst);
     font-size: var(--tekst-baza);
     font-weight: 700;
@@ -5314,6 +5445,15 @@
       top: auto;
       bottom: max(12px, env(safe-area-inset-bottom, 0px));
       animation-name: ulaz-toasta-nagrade-dolje;
+    }
+    /* Eliminacija i pobjeda ostaju gore, u ravnini s vrhom, bez diranja docka. */
+    .toast-nagrade-poteza.toast-nagrade-poteza--vrh {
+      top: env(safe-area-inset-top, 0px);
+      bottom: auto;
+      width: 100%;
+      max-width: 100%;
+      border-radius: 0 0 10px 10px;
+      animation-name: ulaz-toasta-nagrade;
     }
     /* Mora pobijediti .mobilni-potez { display: flex } inače overlay ostaje kad nije red. */
     .zona-poteza.zona-poteza-samo-desktop,
