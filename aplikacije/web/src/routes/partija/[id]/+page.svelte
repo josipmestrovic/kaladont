@@ -4066,6 +4066,21 @@
   </div>
 {/snippet}
 
+{#snippet oznakaNacinaMobilno()}
+  {@const natpis = jeIzazov
+    ? 'Izazov'
+    : jeTrening
+      ? 'Trening'
+      : stanje.kontekst === 'privatna' || stanje.jePrivatna
+        ? 'Privatna'
+        : jeJavna
+          ? 'Brza'
+          : ''}
+  {#if natpis}
+    <p class="oznaka-nacina" data-testid="oznaka-nacina">{natpis}</p>
+  {/if}
+{/snippet}
+
 {#snippet promatracPoruka()}
   {#if stanje.obracunIskustva && !jeTrening}
     <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
@@ -4610,14 +4625,8 @@
       class:mobilna-greska-slot--prazan={!mobilnaGreska}
       data-testid="mobilna-greska-slot"
     >
-      {#if jeIzazov && !prikaziRezultate}
-        <NapredakCiljevaIzazova
-          napredak={stanje.goalProgress}
-          meta={stanje.izazovMeta}
-          pravila={stanje.pravila}
-        />
-      {:else if jeTrening && !prikaziRezultate}
-        <TreningMeta />
+      {#if !prikaziRezultate}
+        {@render oznakaNacinaMobilno()}
       {/if}
       {#if mobilnaGreska}
         {#key `${mobilnaGreska.requestId}-${mobilnaGreskaProgressKljuc}`}
@@ -5234,12 +5243,12 @@
     <button
       type="button"
       class="napusti-igru"
+      aria-label="Napusti igru"
       onclick={() => {
         neZnamDijalog = false;
         napustiDijalog = true;
       }}
     >
-      <span>Napusti igru</span>
       <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
     </button>
     <DijagnostikaViewportOverlay />
@@ -5374,7 +5383,7 @@
       }}
       onclick={(e) => e.stopPropagation()}
     >
-      <h3 id="potvrda-napusti-naslov">Jesi li siguran?</h3>
+      <h3 id="potvrda-napusti-naslov">Napusti igru</h3>
       <p class="dijalog-opis">Ako izađeš, predao si potez.</p>
       <div class="dijalog-gumbi">
         <button type="button" class="potvrdi-dijalog-gumb" onclick={potvrdiNapustanje}>Da</button>
@@ -6415,9 +6424,28 @@
       box-sizing: border-box;
       width: 100%;
       margin: 0;
-      padding-top: 0;
+      margin-top: -18px;
+      padding-top: 18px;
       padding-bottom: env(safe-area-inset-bottom, 0px);
+      overflow: visible;
       background: transparent;
+    }
+    .oznaka-nacina {
+      position: absolute;
+      z-index: 1;
+      top: 0;
+      left: 0;
+      display: flex;
+      align-items: flex-end;
+      height: 100%;
+      margin: 0;
+      padding: 0 0 6px 16px;
+      color: var(--boja-tekst-osnovni);
+      font-family: var(--font-naslov);
+      font-size: var(--tekst-mali);
+      font-weight: 800;
+      line-height: 1.2;
+      pointer-events: none;
     }
     .mobilni-dock-info {
       position: absolute;
@@ -7327,8 +7355,8 @@
     cursor: pointer;
   }
   .napusti-igru img {
-    width: 28px;
-    height: 28px;
+    width: calc(28px * 1.3);
+    height: calc(28px * 1.3);
     object-fit: contain;
     pointer-events: none;
     user-select: none;

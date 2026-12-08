@@ -522,6 +522,7 @@
   .mobilni-unos {
     width: 100%;
     padding-top: 0;
+    overflow: visible;
   }
 
   .mobilni-unos.dock-skriven {
@@ -537,6 +538,7 @@
     min-height: var(--kk-akcija, 44px);
     max-height: var(--kk-akcija, 44px);
     padding-inline: var(--razmak-12);
+    overflow: visible;
   }
 
   .mobilni-enter {
@@ -551,7 +553,7 @@
     padding: 0;
     border: 0;
     border-radius: 0.55rem;
-    overflow: hidden;
+    overflow: visible;
     background: var(--boja-mint);
     color: var(--boja-tekst);
     cursor: pointer;
@@ -562,10 +564,10 @@
     cursor: default;
   }
 
-  /* Plamen viri iznad polja. Kutija gumba ostaje 44 px i ne reže se. */
   .mobilni-enter--vatra {
-    z-index: 1;
+    z-index: 3;
     overflow: visible;
+    border-radius: 0;
   }
 
   .mobilni-enter-ikona {
