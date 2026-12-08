@@ -17,11 +17,18 @@
   } = $props();
 
   let velicinaAvatara = $state(120);
+  let uskiEkran = $state(false);
   const jeGost = $derived(!('email' in profil) ? false : !(profil as { email?: string | null }).email);
+  /** Olovka prati avatar. Na mobitelu je 50% veća od tog omjera. */
+  const faktorIkone = $derived(uskiEkran ? 1.5 : 1);
+  const velicinaIkone = $derived(Math.round((velicinaAvatara * 36 * faktorIkone) / 160));
+  const velicinaOlovke = $derived(Math.round((velicinaAvatara * 20 * faktorIkone) / 160));
+  const razmakIkone = $derived(Math.max(2, Math.round((velicinaAvatara * 4) / 160)));
 
   onMount(() => {
     const prilagodi = () => {
       const sirina = window.innerWidth;
+      uskiEkran = sirina < 1000;
       if (sirina >= 1000) velicinaAvatara = 160;
       else if (sirina < 380) velicinaAvatara = 72;
       else velicinaAvatara = 88;
@@ -39,6 +46,8 @@
         class="avatar-uredivanje"
         href="/profil/avatar"
         aria-label="Uredi avatar"
+        style:--ikona-uredi="{velicinaIkone}px"
+        style:--ikona-uredi-razmak="{razmakIkone}px"
         onclick={() =>
           zabiljeziUmamiDogadjaj('avatar-uredjivanje-otvoreno', { izvor: 'profil' })}
       >
@@ -51,7 +60,7 @@
           velicina={velicinaAvatara}
         />
         <span class="ikona-uredi" aria-hidden="true">
-          <Pencil size={20} strokeWidth={2.2} />
+          <Pencil size={velicinaOlovke} strokeWidth={2.2} />
         </span>
       </a>
     {:else}
@@ -85,7 +94,9 @@
           <small>Još {profil.iskustvo.doIduce - profil.iskustvo.uRazini} XP do sljedeće razine</small>
         {/if}
       </div>
-      <StilIgrePojasnjenje stilIgre={profil.stilIgre} id={stilId} />
+      <div class="stil-red">
+        <StilIgrePojasnjenje stilIgre={profil.stilIgre} id={stilId} />
+      </div>
     </div>
   </div>
 </div>
@@ -93,12 +104,14 @@
 <style>
   .profil-zaglavlje-red { min-width: 0; }
   .zaglavlje-profila {
+    position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: 16px;
     min-width: 0;
   }
+  .stil-red { display: none; }
   .avatar-uredivanje, .avatar-omotac {
     position: relative;
     display: block;
@@ -111,12 +124,12 @@
   .ikona-uredi {
     position: absolute;
     z-index: 555;
-    right: 4px;
-    bottom: 4px;
+    right: var(--ikona-uredi-razmak, 4px);
+    bottom: var(--ikona-uredi-razmak, 4px);
     display: inline-grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: var(--ikona-uredi, 36px);
+    height: var(--ikona-uredi, 36px);
     border-radius: 50%;
     border: 1px solid var(--boja-obrub);
     background: var(--boja-povrsina);
@@ -172,5 +185,16 @@
       column-gap: 12px;
     }
     .traka-iskustva { width: min(220px, 100%); }
+  }
+
+  @media (min-width: 1000px) {
+    .stil-red {
+      display: block;
+      position: absolute;
+      top: 0;
+      right: 0;
+    }
+    .stil-red :global(.stil-omotac) { margin-top: 0; }
+    .profil-identitet { padding-right: 240px; }
   }
 </style>
