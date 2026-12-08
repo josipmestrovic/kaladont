@@ -50,6 +50,7 @@
     onPredaj,
     onFokus = () => {},
     onGubitakFokusa = () => {},
+    skrivena = false,
   }: {
     inputEl?: HTMLInputElement | null;
     nastavak: string;
@@ -76,6 +77,8 @@
     onPredaj: () => void;
     onFokus?: (event: FocusEvent) => void;
     onGubitakFokusa?: (event: FocusEvent) => void;
+    /** Info sloj je preko; čvor ostaje u DOM-u i drži visinu. */
+    skrivena?: boolean;
   } = $props();
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
@@ -442,6 +445,8 @@
 <form
   class="mobilni-unos"
   class:sivo={siv}
+  class:dock-skriven={skrivena}
+  inert={skrivena || undefined}
   style:--kk-akcija="{profil.visinaAkcije}px"
   onsubmit={naSubmit}
 >
@@ -520,6 +525,10 @@
   .mobilni-unos {
     width: 100%;
     padding-top: var(--razmak-12);
+  }
+
+  .mobilni-unos.dock-skriven {
+    visibility: hidden;
   }
 
   .mobilni-unos-red {

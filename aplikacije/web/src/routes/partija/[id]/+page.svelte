@@ -183,6 +183,7 @@
     smijeOcistitiDraftPoAck,
     smijePotvrditiPredaju,
     stanjeMobilnogSklopa,
+    odlukaDocka,
     trebaBumpDraftRev,
     xPredajaVidljiv,
     type ZakljucaniBrojSjedala,
@@ -1554,6 +1555,18 @@
       mozeUrediti: mobilniMozeUrediti,
       mozePoslati: mobilniMozePoslati,
       cekaTudiPotez,
+    }),
+  );
+  const odlukaMobilnogDocka = $derived(
+    odlukaDocka({
+      eliminiran: jeEliminiran,
+      mozeUrediti: mobilniMozeUrediti,
+      jaDokazujem,
+      jePocetniPrijelaz,
+      sustavBiraRijec: stanje.sustavBiraRijec,
+      gameplayZavrsen,
+      zavrsniSazetak: prikaziZavrsniSazetak,
+      fazaDokaza,
     }),
   );
   const prikaziMobilnogPromatraca = $derived(
@@ -3753,12 +3766,14 @@
   </div>
 {/snippet}
 
-{#snippet sustavBiraBlok()}
+{#snippet sustavBiraBlok(bezObrazlozenja = false)}
   <div class="sustav-bira-inline" aria-live="polite">
-    {#if stanje.ishodDokazaPoruka}
-      <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
-    {:else if stanje.zadnjaEliminacija}
-      {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
+    {#if !bezObrazlozenja}
+      {#if stanje.ishodDokazaPoruka}
+        <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
+      {:else if stanje.zadnjaEliminacija}
+        {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
+      {/if}
     {/if}
     {#if tekstNajavePrvog}
       <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
@@ -4607,7 +4622,7 @@
       {#if prikaziZavrsniSazetak}
         {@render zavrsniSazetakBlok()}
       {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
-        {@render sustavBiraBlok()}
+        {@render sustavBiraBlok(true)}
       {:else}
         <MobilnaTrenutnaRijec
           rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
@@ -4642,7 +4657,7 @@
           {/if}
           <p class="odbrojavanje-najava">Spremanje rezultata…</p>
         </div>
-      {:else if jePocetniPrijelaz}
+      {:else if jePocetniPrijelaz && potvrdenMobilni !== true}
         <PocetnoOdbrojavanje
           rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
           partijaId={stanje.partijaId ?? ''}
@@ -4651,7 +4666,7 @@
         />
       {:else if stanje.sustavBiraRijec && !gameplayZavrsen && potvrdenMobilni !== true}
         {@render sustavBiraBlok()}
-      {:else if fazaDokaza && dokaz && !gameplayZavrsen}
+      {:else if fazaDokaza && dokaz && !gameplayZavrsen && (potvrdenMobilni !== true || jaDokazujem)}
         <div class="dokaz-zona" aria-live="polite" data-testid="dokaz-zona">
           {#if jaDokazujem}
             <p class="dokaz-naslov">
@@ -4927,6 +4942,7 @@
         partijaId={stanje.partijaId}
         turnToken={stanje.turnToken}
         nizBezGreske={stanje.trenutniStreak}
+        skrivena={odlukaMobilnogDocka === 'info'}
         onNastavak={(v) => {
           postaviNastavakRijeci(v);
         }}
@@ -4939,6 +4955,35 @@
       <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
         {@render promatracPoruka()}
       </aside>
+      {/if}
+      {#if odlukaMobilnogDocka === 'info'}
+        <div class="mobilni-dock-info" data-testid="mobilni-dock-info">
+          {#if jePocetniPrijelaz}
+            <PocetnoOdbrojavanje
+              rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
+              partijaId={stanje.partijaId ?? ''}
+              tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
+              bind:cekanjeEl={pocetnoCekanjeEl}
+            />
+          {:else if fazaDokaza && dokaz && !jaDokazujem && !gameplayZavrsen}
+            <p class="mobilni-dock-info__tekst">
+              {#if cekamDokaz}
+                {imeIgraca(dokaz.autorId)} dokazuje nastavak na svoju riječ.
+              {:else}
+                {imeIgraca(dokaz.autorId)} dokazuje nastavak na ‘{dokaz.izvornaRijec}’. Traži se ‘{dokaz.trazenaSlova}’.
+              {/if}
+            </p>
+          {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
+            {#if stanje.ishodDokazaPoruka}
+              <p class="mobilni-dock-info__tekst">{stanje.ishodDokazaPoruka}</p>
+            {:else if stanje.zadnjaEliminacija}
+              {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
+            {/if}
+          {/if}
+          {#if !mobilnaVezaSpremnaUi}
+            <p class="mobilni-dock-veza">Povezivanje…</p>
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
@@ -6044,6 +6089,38 @@
       padding-top: 0;
       padding-bottom: env(safe-area-inset-bottom, 0px);
       background: var(--boja-povrsina-3);
+    }
+    .mobilni-dock-info {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: 12px 16px;
+      overflow: auto;
+      text-align: center;
+      pointer-events: none;
+    }
+    .mobilni-dock-info__tekst {
+      margin: 0;
+      max-width: 28ch;
+      font-size: var(--tekst-mali);
+      font-weight: 700;
+      line-height: 1.35;
+    }
+    .mobilni-dock-veza {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      background: color-mix(in srgb, var(--boja-povrsina-3) 88%, transparent);
+      font-size: var(--tekst-baza);
+      font-weight: 700;
     }
     .mobilni-dock-rezerva {
       overflow: hidden;
