@@ -65,6 +65,20 @@ describe('odluciPrikazEliminacija', () => {
       { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
     ]);
   });
+
+  it('prva snimka ipak prikaže toast koji je čekao iza greške', () => {
+    const odluka = odluciPrikazEliminacija({
+      jaSam: 'ana',
+      eliminacije: [ana, { ...ana, dogadajId: 'd4' }],
+      vidjeno: new Set(),
+      prvaSnimka: true,
+      cekajuci: new Set(['elim-xp:d1']),
+    });
+    expect(odluka.kljucevi).toEqual(['elim-xp:d1', 'elim-xp:d4']);
+    expect(odluka.retci).toEqual([
+      { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
+    ]);
+  });
 });
 
 describe('zakrpaNaknadnogKreditaEliminacije', () => {

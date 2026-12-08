@@ -85,6 +85,8 @@ export function odluciPrikazEliminacija(ulaz: {
   eliminacije: readonly KreditEliminacijeZaToast[];
   vidjeno: ReadonlySet<string>;
   prvaSnimka: boolean;
+  /** Toastovi koji su čekali iza greške, a još nisu prikazani. */
+  cekajuci?: ReadonlySet<string>;
 }): OdlukaPrikazaEliminacija {
   const kljucevi: string[] = [];
   const retci: RedakToastaNagrade[] = [];
@@ -98,9 +100,59 @@ export function odluciPrikazEliminacija(ulaz: {
     const kljuc = kljucToastaEliminacije(eliminacija);
     if (ulaz.vidjeno.has(kljuc) || kljucevi.includes(kljuc)) continue;
     kljucevi.push(kljuc);
-    if (!ulaz.prvaSnimka) retci.push(redak);
+    if (!ulaz.prvaSnimka || ulaz.cekajuci?.has(kljuc)) retci.push(redak);
   }
   return { kljucevi, retci };
+}
+
+function kljucCekajucihToastova(partijaId: string): string {
+  return `kaladont-cekajuci-toastovi:${partijaId}`;
+}
+
+export function procitajCekajuceToastove(
+  storage: Pick<Storage, 'getItem'> | null,
+  partijaId: string | null | undefined,
+): Set<string> {
+  if (!storage || !partijaId) return new Set();
+  try {
+    const sirovo = storage.getItem(kljucCekajucihToastova(partijaId));
+    if (!sirovo) return new Set();
+    const lista = JSON.parse(sirovo) as unknown;
+    if (!Array.isArray(lista)) return new Set();
+    return new Set(lista.filter((stavka): stavka is string => typeof stavka === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+export function zapamtiCekajuceToastove(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  partijaId: string | null | undefined,
+  kljucevi: Iterable<string>,
+): void {
+  if (!storage || !partijaId) return;
+  const skup = procitajCekajuceToastove(storage, partijaId);
+  for (const kljuc of kljucevi) if (kljuc) skup.add(kljuc);
+  try {
+    storage.setItem(kljucCekajucihToastova(partijaId), JSON.stringify([...skup]));
+  } catch {
+    /* kvota / privatni način */
+  }
+}
+
+export function ukloniCekajuceToastove(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+  partijaId: string | null | undefined,
+  kljucevi: Iterable<string>,
+): void {
+  if (!storage || !partijaId) return;
+  const skup = procitajCekajuceToastove(storage, partijaId);
+  for (const kljuc of kljucevi) skup.delete(kljuc);
+  try {
+    storage.setItem(kljucCekajucihToastova(partijaId), JSON.stringify([...skup]));
+  } catch {
+    /* kvota / privatni način */
+  }
 }
 
 export function kreditIzEliminacije(eliminacija: Eliminacija): KreditEliminacijeZaToast {

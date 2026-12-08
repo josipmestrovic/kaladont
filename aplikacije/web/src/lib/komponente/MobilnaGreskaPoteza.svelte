@@ -65,10 +65,12 @@
     {/if}
   </p>
   <div class="mobilna-greska-poteza__traka" aria-hidden="true">
-    <div
-      class="mobilna-greska-poteza__progress"
-      style={`--mg-progress-start: ${progressOmjer}; --mg-progress-ms: ${progressTrajanje}; --mg-progress-max: ${TRAJANJE_MOBILNE_GRESKE_MS}ms;`}
-    ></div>
+    {#key expiresAt}
+      <div
+        class="mobilna-greska-poteza__progress"
+        style={`--mg-progress-start: ${progressOmjer}; --mg-progress-ms: ${progressTrajanje}; --mg-progress-max: ${TRAJANJE_MOBILNE_GRESKE_MS}ms;`}
+      ></div>
+    {/key}
   </div>
 </div>
 
