@@ -235,6 +235,10 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       const greska = stranica.getByTestId('mobilna-greska-poteza');
       await expect(greska).toBeVisible();
       await expect(greska).toContainText('Riječ ne postoji');
+      const prijavi = greska.getByTestId('prijava-odbijene-rijeci');
+      await expect(prijavi).toHaveText('Prijavi');
+      await prijavi.click();
+      await expect(prijavi).toHaveText('Hvala!');
       // #156/#191: odbijanje ne smije maknuti fokus (DOM; tipkovnica = ručni QA).
       await expect(unos).toBeFocused();
       await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
@@ -1005,6 +1009,10 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     await expect(stranica.locator('.poruka-poteza')).toBeVisible();
     await expect(stranica.locator('.poruka-poteza')).toContainText('davbj');
     await expect(stranica.locator('.poruka-poteza')).toContainText('ne postoji');
+    const prijaviRijec = stranica.getByTestId('prijava-odbijene-rijeci');
+    await expect(prijaviRijec).toHaveText('Prijavi');
+    await prijaviRijec.click();
+    await expect(prijaviRijec).toHaveText('Hvala!');
     await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
     await expect(posalji).toHaveAttribute('aria-label', /Pošalji/);
     await expect(posalji).toBeDisabled();
