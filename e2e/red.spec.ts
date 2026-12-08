@@ -614,7 +614,7 @@ test('odbrojavanje zadržava lobby red i ne prikazuje shuffle u Brzoj igri', asy
       },
     ]);
   }, mod);
-  await expect(page.getByRole('heading', { name: /Svi igrači su tu/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Igra kreće za/ })).toBeVisible();
   await expect(page.locator('.mjesta li.zauzeto')).toHaveCount(3);
   await expect(page.getByText('Prazno mjesto', { exact: true })).toHaveCount(0);
   await expect(page.getByText('LobbyBot1', { exact: true })).toBeVisible();

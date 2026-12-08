@@ -4066,8 +4066,7 @@
 
 {#snippet promatracPoruka()}
   {#if stanje.obracunIskustva && !jeTrening}
-    <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
-    <p>Ako odmah izađeš, sve će i dalje biti spremljeno.</p>
+    <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>. Ako odmah izađeš, sve će i dalje biti spremljeno.</p>
   {/if}
   <div class="promatranje-akcije">
     <span>Promatraš igru.</span>
@@ -6469,8 +6468,10 @@
       padding: 0;
     }
     .mobilni-promatrac .promatranje-traka {
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
+      gap: 6px;
       box-sizing: border-box;
       width: 100%;
       height: auto;
@@ -6481,15 +6482,16 @@
       text-align: center;
     }
     .mobilni-promatrac .promatranje-traka p {
-      max-width: 28ch;
-      line-height: 1.35;
+      max-width: none;
+      margin: 0;
+      line-height: 1.2;
       text-align: center;
     }
     .mobilni-promatrac .promatranje-akcije {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 6px;
       width: 100%;
     }
   }

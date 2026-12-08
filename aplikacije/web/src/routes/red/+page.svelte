@@ -487,7 +487,7 @@
     <button type="button" class="sporedni-gumb" onclick={odustani}>Izađi</button>
   </div>
 {:else if countdown !== null}
-  <h1 data-testid="red-odbrojavanje" aria-live="polite">Svi igrači su tu! Igra kreće za {countdown}…</h1>
+  <h1 data-testid="red-odbrojavanje" aria-live="polite">Igra kreće za {countdown}</h1>
 {:else if !prijelazNaPartiju}
   <h1>Čekamo još {preostaloIgraca} {preostaloIgraca === 1 ? 'igrač' : 'igrača'}...</h1>
 {/if}
