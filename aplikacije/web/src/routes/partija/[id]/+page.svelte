@@ -211,7 +211,6 @@
     stanjeMobilnogSklopa,
     odlukaDocka,
     trebaBumpDraftRev,
-    xPredajaVidljiv,
     type ZakljucaniBrojSjedala,
   } from '$lib/mobilni-gameplay.js';
   import { odlukaObradePotvrdeNaredbe } from '$lib/obrada-ishoda-naredbe.js';
@@ -1688,19 +1687,6 @@
         rijecZaSlanje: trenutnaNormaliziranaRijec || null,
         duljinaPrefiksa: prefiksRijeci.length,
         stickyOdbijenaRijec: odbijenaNepostojecaRijec ?? iskoristenaRijec,
-        dijalogOtvoren: mobilniDijalogOtvoren,
-      }),
-  );
-  const mobilniXVidljiv = $derived(
-    xPredajaVidljiv({ trajanjePotezaSek: stanje.trajanjePotezaSek }),
-  );
-  const mobilniMozePredati = $derived(
-    !mobilniDijalogOtvoren &&
-      mozePredatiX({
-        ...mobilniKontekstPoteza,
-        slanjeUTijeku,
-        trajanjePotezaSek: stanje.trajanjePotezaSek,
-        mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
         dijalogOtvoren: mobilniDijalogOtvoren,
       }),
   );
@@ -5231,6 +5217,17 @@
   </section>
   </div>
   {#if potvrdenMobilni === true}
+    <button
+      type="button"
+      class="napusti-igru"
+      onclick={() => {
+        neZnamDijalog = false;
+        napustiDijalog = true;
+      }}
+    >
+      <span>Napusti igru</span>
+      <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
+    </button>
     <DijagnostikaViewportOverlay />
     <div
       class="mobilni-unos-host"
@@ -5252,8 +5249,6 @@
         niski={false}
         mozeUrediti={mobilniSklop.uredjivanje}
         mozePoslati={mobilniSklop.slanje}
-        xVidljiv={mobilniXVidljiv}
-        mozePredati={mobilniMozePredati}
         {slanjeUTijeku}
         ariaInvalid={unosImaGresku}
         potres={unosImaGresku ? brojGreskeUnosa : 0}
@@ -5266,7 +5261,6 @@
           postaviNastavakRijeci(v);
         }}
         onPosalji={() => posaljiPotez()}
-        onPredaj={() => posaljiNeZnam()}
         onFokus={naFokusMobilnogUnosa}
         onGubitakFokusa={naGubitakFokusaMobilnogUnosa}
       />
@@ -7269,6 +7263,32 @@
   }
   .mobilni-unos-greska :global(.poruka-poteza) {
     margin: 0;
+  }
+  .napusti-igru {
+    position: fixed;
+    z-index: 20;
+    top: max(10px, env(safe-area-inset-top, 0px));
+    right: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--boja-krem);
+    font-family: var(--font-naslov);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .napusti-igru img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
   }
   .mobilni-unos-host {
     width: 100%;
