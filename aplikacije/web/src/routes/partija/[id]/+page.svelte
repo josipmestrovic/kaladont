@@ -537,6 +537,7 @@
   let pobjedaToastDozvoljen = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
   const jeIzazov = $derived(stanje.kontekst === 'izazov' || stanje.kraj?.kontekst === 'izazov');
+  const jeJavna = $derived(stanje.kontekst === 'javna' || stanje.kraj?.kontekst === 'javna');
   const izazovChallengeId = $derived(stanje.izazovChallengeId ?? procitajZadnjiChallengeId());
   /** Zadrži istu težinu pri „Igraj novi trening” (Bugbot PR02). */
   const treningProfileId = $derived((() => {
@@ -3979,7 +3980,11 @@
     {#if potvrdenMobilni === true && stanje.zadnjaEliminacija}
       {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
     {/if}
-    {#if jeIzazov}
+    {#if potvrdenMobilni === true && jeJavna}
+      {#if !stanje.zadnjaEliminacija}
+        <p class="sustav-bira-obrazlozenje">Igra je završena.</p>
+      {/if}
+    {:else if jeIzazov}
       {@const uvjetBezPogreske = tekstUvjetaBezPogreske(stanje.izazovTerminal?.reason)}
       <p class="pobjednik-sazetak" data-testid="izazov-kraj-sazetak">Izazov je završen.</p>
       {#if uvjetBezPogreske}
@@ -3992,9 +3997,11 @@
     {:else}
       <p class="pobjednik-sazetak">Igra je završena.</p>
     {/if}
-    <p class="odbrojavanje-najava" aria-live="polite">
-      Rezultati za: <strong>{sekundeDoRezultata}</strong>
-    </p>
+    {#if !(potvrdenMobilni === true && jeJavna)}
+      <p class="odbrojavanje-najava" aria-live="polite">
+        Rezultati za: <strong>{sekundeDoRezultata}</strong>
+      </p>
+    {/if}
   </div>
 {/snippet}
 
@@ -4011,8 +4018,8 @@
   </div>
 {/snippet}
 
-{#snippet mobilniDockStog()}
-  <div class="mobilni-dock-stog">
+{#snippet mobilniDockStog(odUnosa = false)}
+  <div class="mobilni-dock-stog" class:mobilni-dock-stog--od-unosa={odUnosa}>
     {#if jePocetniPrijelaz}
       <PocetnoOdbrojavanje
         rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
@@ -4043,7 +4050,7 @@
     {#if jeEliminiran && !gameplayZavrsen && !stanje.sustavBiraRijec && !osobniRazlogMrtvihSlova}
       <p class="mobilni-dock-info__tekst" role="status">Ispao si</p>
     {/if}
-    {#if osobniRazlogMrtvihSlova}
+    {#if osobniRazlogMrtvihSlova && !(jeJavna && prikaziZavrsniSazetak)}
       {@render osobniRazlogBlok()}
     {/if}
     {#if prikaziZavrsniSazetak}
@@ -5264,9 +5271,9 @@
         onFokus={naFokusMobilnogUnosa}
         onGubitakFokusa={naGubitakFokusaMobilnogUnosa}
       />
-      {:else}
+      {:else if odlukaMobilnogDocka !== 'info'}
         <div class="mobilni-dock-stog">
-          {@render mobilniDockStog()}
+          {@render mobilniDockStog(jeJavna && (prikaziZavrsniSazetak || (stanje.sustavBiraRijec && !gameplayZavrsen && !jePocetniPrijelaz)))}
           {#if prikaziMobilnogPromatraca && !mobilnaProlaznaObavijest}
             <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
               {@render promatracPoruka()}
@@ -5275,8 +5282,12 @@
         </div>
       {/if}
       {#if odlukaMobilnogDocka === 'info'}
-        <div class="mobilni-dock-info" data-testid="mobilni-dock-info">
-          {@render mobilniDockStog()}
+        <div
+          class="mobilni-dock-info"
+          class:mobilni-dock-info--od-unosa={jeJavna}
+          data-testid="mobilni-dock-info"
+        >
+          {@render mobilniDockStog(jeJavna)}
           {#if !mobilnaVezaSpremnaUi}
             <p class="mobilni-dock-veza">Povezivanje…</p>
           {/if}
@@ -6408,6 +6419,17 @@
       overflow: auto;
       pointer-events: none;
     }
+    /* Javna igra: tekst kreće na dnu reda unosa (44 px), ne u sredini tipkovnice. */
+    .mobilni-dock-info.mobilni-dock-info--od-unosa {
+      align-items: flex-start;
+      padding-top: 44px;
+    }
+    .mobilni-dock-info--od-unosa .mobilni-dock-stog {
+      justify-content: flex-start;
+    }
+    .mobilni-dock-info--od-unosa :global(.zavrsni-sazetak) {
+      padding-top: 0;
+    }
     .mobilni-dock-stog {
       display: flex;
       flex-direction: column;
@@ -6430,6 +6452,17 @@
       overflow: auto;
       box-sizing: border-box;
       padding: 12px 16px;
+    }
+    .mobilni-dock-rezerva .mobilni-dock-stog:has(> .mobilni-dock-stog--od-unosa) {
+      justify-content: flex-start;
+      padding-top: 0;
+    }
+    .mobilni-dock-rezerva .mobilni-dock-stog.mobilni-dock-stog--od-unosa {
+      justify-content: flex-start;
+      padding-top: 44px;
+    }
+    .mobilni-dock-stog--od-unosa :global(.zavrsni-sazetak) {
+      padding-top: 0;
     }
     .mobilni-dock-info :global(button) {
       pointer-events: auto;
