@@ -304,7 +304,7 @@
     width: 100%;
     padding: 14px 12px 12px;
     border-radius: 12px 12px 0 0;
-    background: var(--boja-povrsina-3);
+    background: transparent;
     overflow: visible;
   }
 

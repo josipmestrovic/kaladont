@@ -1569,6 +1569,12 @@
       fazaDokaza,
     }),
   );
+  const mobilnaProlaznaObavijest = $derived(
+    jePocetniPrijelaz
+    || (stanje.sustavBiraRijec && !gameplayZavrsen)
+    || prikaziZavrsniSazetak
+    || (fazaDokaza && !jaDokazujem && !gameplayZavrsen),
+  );
   const prikaziMobilnogPromatraca = $derived(
     potvrdenMobilni === true &&
       !jeTrening &&
@@ -2299,6 +2305,10 @@
       nadimak,
     });
   });
+  /** „Tko igra prvi” samo na početku izazova i treninga, ne usred javne runde. */
+  const tekstNajaveNaPocetku = $derived(
+    (jeIzazov || jeTrening) && jePocetnoOdbrojavanje ? tekstNajavePrvog : null,
+  );
   const botDebugKontekstOk = $derived(
     stanje.kontekst === 'javna' || stanje.kontekst === 'trening' || stanje.kontekst === 'izazov',
   );
@@ -3775,9 +3785,6 @@
         {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
       {/if}
     {/if}
-    {#if tekstNajavePrvog}
-      <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
-    {/if}
     <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
   </div>
 {/snippet}
@@ -3788,15 +3795,12 @@
       <PocetnoOdbrojavanje
         rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
         partijaId={stanje.partijaId ?? ''}
-        tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
+        tekstNajave={tekstNajaveNaPocetku}
         bind:cekanjeEl={pocetnoCekanjeEl}
       />
     {/if}
     {#if stanje.sustavBiraRijec && !gameplayZavrsen}
       <div class="sustav-bira-inline" aria-live="polite">
-        {#if tekstNajavePrvog}
-          <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
-        {/if}
         <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
         {#if stanje.ishodDokazaPoruka}
           <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
@@ -4698,7 +4702,7 @@
         <PocetnoOdbrojavanje
           rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
           partijaId={stanje.partijaId ?? ''}
-          tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
+          tekstNajave={tekstNajaveNaPocetku}
           bind:cekanjeEl={pocetnoCekanjeEl}
         />
       {:else if stanje.sustavBiraRijec && !gameplayZavrsen && potvrdenMobilni !== true}
@@ -4991,7 +4995,7 @@
       {:else}
         <div class="mobilni-dock-stog">
           {@render mobilniDockStog()}
-          {#if prikaziMobilnogPromatraca}
+          {#if prikaziMobilnogPromatraca && !mobilnaProlaznaObavijest}
             <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
               {@render promatracPoruka()}
             </aside>
@@ -6109,7 +6113,7 @@
       margin: 0;
       padding-top: 0;
       padding-bottom: env(safe-area-inset-bottom, 0px);
-      background: var(--boja-povrsina-3);
+      background: transparent;
     }
     .mobilni-dock-info {
       position: absolute;
@@ -6155,21 +6159,27 @@
       align-items: center;
       justify-content: center;
       margin: 0;
-      background: color-mix(in srgb, var(--boja-povrsina-3) 88%, transparent);
+      background: transparent;
       font-size: var(--tekst-baza);
       font-weight: 700;
     }
     .mobilni-dock-rezerva {
       overflow: hidden;
     }
+    .mobilni-dock-stog :global(.sustav-bira-inline) {
+      background: transparent;
+      padding: 0;
+    }
     .mobilni-promatrac .promatranje-traka {
       align-items: center;
       justify-content: center;
       box-sizing: border-box;
       width: 100%;
-      height: 100%;
+      height: auto;
       margin: 0;
-      padding: 16px 20px;
+      padding: 0;
+      border: 0;
+      background: transparent;
       text-align: center;
     }
     .mobilni-promatrac .promatranje-traka p {
