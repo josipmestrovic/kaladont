@@ -6,6 +6,7 @@ import {
   METRIKE_VREMENSKE_LJESTVICA,
   RAZDOBLJA_LJESTVICA,
   kanonskiModLjestvice,
+  izdvojiRangiraneSazetke,
   odaberiSazetakLjestvice,
   type KandidatSazetkaLjestvice,
   type OdgovorSazetkaLjestvice,
@@ -20,7 +21,7 @@ export async function izgradiOdgovorSazetkaLjestvice(
 ): Promise<OdgovorSazetkaLjestvice> {
   const izracunatoU = sada.toISOString();
   if (!igracId) {
-    return { ok: true, status: { vrsta: 'neutralan' }, izracunatoU };
+    return { ok: true, status: { vrsta: 'neutralan' }, rangirani: [], izracunatoU };
   }
 
   const mod = kanonskiModLjestvice('tri_igraca');
@@ -45,6 +46,7 @@ export async function izgradiOdgovorSazetkaLjestvice(
   return {
     ok: true,
     status: odaberiSazetakLjestvice(kandidati),
+    rangirani: izdvojiRangiraneSazetke(kandidati),
     izracunatoU,
   };
 }

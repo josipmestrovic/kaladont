@@ -12,6 +12,7 @@ import {
   minimumIgaraZaMetriku,
   minimumIgaraZaRazdoblje,
   minimumPrihvacenihPotezaZaRazdoblje,
+  izdvojiRangiraneSazetke,
   odaberiSazetakLjestvice,
   putanjaLjestvice,
   prozorOkoMjesta,
@@ -209,6 +210,32 @@ describe('odaberiSazetakLjestvice', () => {
         },
       ]),
     ).toEqual({ vrsta: 'nedostaje', nedostajeIgara: 1, metrika: 'prosjek_bodova', razdoblje: 'dnevno' });
+  });
+
+  it('izdvaja samo rangirane ljestvice, najbolje mjesto prvo', () => {
+    expect(
+      izdvojiRangiraneSazetke([
+        { metrika: 'niz_pobjeda', razdoblje: 'dnevno', pozicija: pozicija({ status: 'rangiran', mjesto: 8 }) },
+        {
+          metrika: 'prosjek_bodova',
+          razdoblje: 'tjedno',
+          pozicija: pozicija({ status: 'nedovoljan_broj_igara', nedostajeIgara: 2 }),
+        },
+        { metrika: 'kolekcija', razdoblje: null, pozicija: pozicija({ status: 'rangiran', mjesto: 2 }) },
+        { metrika: 'prosjek_bodova', razdoblje: 'dnevno', pozicija: pozicija({ status: 'nema_rezultata' }) },
+      ]),
+    ).toEqual([
+      { mjesto: 2, metrika: 'kolekcija', razdoblje: null },
+      { mjesto: 8, metrika: 'niz_pobjeda', razdoblje: 'dnevno' },
+    ]);
+  });
+
+  it('bez ranga ne vraća nijednu ljestvicu', () => {
+    expect(
+      izdvojiRangiraneSazetke([
+        { metrika: 'niz_pobjeda', razdoblje: 'tjedno', pozicija: pozicija({ status: 'nema_rezultata' }) },
+      ]),
+    ).toEqual([]);
   });
 
   it('za niz bez pobjede vraća nema_rezultata kad nema boljeg statusa', () => {

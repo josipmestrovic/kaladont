@@ -3,6 +3,7 @@
   import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
+  import { tekstSazetkaLjestvice, type TekstSazetkaLjestvice } from '$lib/naslovnica-ljestvice.js';
   import { relativnoVrijemeObavijesti } from '$lib/naslovnica-obavijesti.js';
   import {
     granicaProcitanoNakonPregledaSanducica,
@@ -26,6 +27,7 @@
     TIP_SANDUCIC_PRIJAVA_RIJEC_UKLONJENA,
     dohvatiDefinicijuDostignuca,
     normalizirajNapomenuPrijave,
+    type OdgovorSazetkaLjestvice,
     type SanducicPorukaDetalj,
   } from 'zajednicko';
 
@@ -42,6 +44,7 @@
   let granicaUlaska: Date | null = null;
   let ucitavanjeUspjelo = false;
   let pregledVecOznacen = false;
+  let rangovi = $state<TekstSazetkaLjestvice[]>([]);
 
   const prikazanePoruke = $derived.by(() => {
     if (!ciljanaPoruka) return poruke;
@@ -191,8 +194,20 @@
     if (id) await obradiDeepLink(id);
   }
 
+  async function ucitajRangove(): Promise<void> {
+    try {
+      const odgovor = await api<OdgovorSazetkaLjestvice>('/ljestvice/sazetak');
+      rangovi = (odgovor.rangirani ?? [])
+        .map((stavka) => tekstSazetkaLjestvice({ vrsta: 'rangiran', ...stavka }))
+        .filter((tekst): tekst is TekstSazetkaLjestvice => tekst !== null);
+    } catch {
+      rangovi = [];
+    }
+  }
+
   onMount(() => {
     void ucitajIDeepLink();
+    void ucitajRangove();
   });
 
   // Označi samo pri stvarnom izlasku s /obavijesti (ne pri ?id= deep-linku na istoj ruti).
@@ -211,7 +226,8 @@
   <title>Obavijesti — Kaladont</title>
 </svelte:head>
 
-<main class="obavijesti">
+<main class="obavijesti-okvir">
+<div class="obavijesti">
   <header class="zaglavlje">
     <h1>Obavijesti</h1>
     <div class="akcije">
@@ -339,14 +355,121 @@
       {/each}
     </ul>
   {/if}
+</div>
+{#if rangovi.length > 0}
+  <aside class="stanje-ljestvica" aria-label="Trenutno stanje na ljestvicama">
+    <h2>Ljestvice</h2>
+    <ul>
+      {#each rangovi as stavka (stavka.href)}
+        <li>
+          <a class="ljestvica-stavka" href={stavka.href}>
+            <span class="ljestvica-opis">
+              <span class="ljestvica-rang">{stavka.rang}</span>{stavka.ostatak}
+            </span>
+            <span class="saznaj-vise">Saznaj više</span>
+            <span class="sr-only">{stavka.aria}</span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </aside>
+{/if}
 </main>
 
 <style>
+  .obavijesti-okvir {
+    width: 100%;
+    margin: 16px 0 48px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
   .obavijesti {
-    width: min(100% - 32px, 720px);
-    margin: 16px auto 48px;
+    flex: 1 1 720px;
+    width: 100%;
+    max-width: 720px;
+    min-width: min(100%, 720px);
+    margin: 0;
     display: grid;
     gap: 16px;
+  }
+
+  .stanje-ljestvica {
+    flex: 1 1 220px;
+    min-width: min(100%, 220px);
+    display: grid;
+    gap: 10px;
+    align-content: start;
+  }
+
+  .stanje-ljestvica h2 {
+    margin: 0;
+    font-family: var(--font-naslov);
+    font-size: 1.4rem;
+  }
+
+  .stanje-ljestvica ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .ljestvica-stavka {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--boja-tekst-osnovni) 12%, transparent);
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ljestvica-opis {
+    line-height: 1.35;
+  }
+
+  .ljestvica-rang {
+    color: var(--boja-crvena);
+    font-weight: 700;
+  }
+
+  .saznaj-vise {
+    width: fit-content;
+    color: var(--boja-akcent);
+    font-weight: 700;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (max-width: 999px) {
+    .obavijesti,
+    .stanje-ljestvica {
+      flex: 1 1 auto;
+      width: 100%;
+      max-width: none;
+      min-width: 0;
+    }
+  }
+
+  @media (min-width: 1000px) {
+    .obavijesti-okvir {
+      width: calc(100% + 32px);
+      margin-inline: -16px;
+    }
   }
 
   .zaglavlje {
