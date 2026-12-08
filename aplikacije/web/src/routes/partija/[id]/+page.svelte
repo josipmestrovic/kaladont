@@ -3803,7 +3803,7 @@
         bind:cekanjeEl={pocetnoCekanjeEl}
       />
     {/if}
-    {#if stanje.sustavBiraRijec && !gameplayZavrsen}
+    {#if stanje.sustavBiraRijec && !gameplayZavrsen && !jePocetniPrijelaz}
       <div class="sustav-bira-inline" aria-live="polite">
         <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
         {#if stanje.ishodDokazaPoruka}
@@ -7050,12 +7050,23 @@
       letter-spacing: 0.03em;
     }
     .potez-gumbi button.ne-znam-gumb--ikona {
-      flex: 0 0 48px;
-      width: 48px;
-      min-width: 48px;
-      height: 48px;
+      position: relative;
+      overflow: hidden;
+      flex: 0 0 56px;
+      width: 56px;
+      min-width: 56px;
+      height: 56px;
       padding: 0;
       transform: translateX(8px);
+    }
+    /* Datoteka ima prozirni rub; izrez drži narisani gumb na 56 px kao unos i Enter. */
+    .potez-gumbi button.ne-znam-gumb--ikona .potez-gumb-ikona {
+      position: absolute;
+      width: calc(56px * 256 / 209);
+      height: calc(56px * 256 / 209);
+      max-width: none;
+      left: calc(-56px * 11 / 209);
+      top: calc(-56px * 36 / 209);
     }
     .potez-gumbi button.posalji-gumb {
       flex: 0 0 auto;

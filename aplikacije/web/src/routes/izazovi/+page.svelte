@@ -38,6 +38,12 @@
   import { pratiKrajGesteScrolla, type PratiteljScrolla } from '$lib/kraj-geste-klizaca.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
+  const IKONA_FORMATA: Record<FormatIzazova, string> = {
+    DV: '/ikone/izazovi-dvoboj-ljudski-igrac-i-jedan-bot.webp',
+    TR: '/ikone/izazovi-troboj-ljudski-igrac-i-dva-bota.webp',
+    CE: '/ikone/izazovi-cetveroboj-ljudski-igrac-i-tri-bota.webp',
+  };
+
   let startPokusaj = 0;
   /** Pokušaj za koji je ACK (rezerviran/pokrenut ili VEC_U_PARTIJI) već prošao. */
   let ackZaPokusaj = 0;
@@ -68,10 +74,11 @@
     ikona: string;
   };
 
+  const BULLET_UVJETA = '/ikone/lista-bullet-mint-tocka.webp';
   const IKONE_UVJETA: Record<UvjetKartice['kljuc'], string> = {
-    brzi_timer: '/ikone/izazovi-vremensko-ogranicenje-stoperica.webp',
-    duge_rijeci: '/ikone/izazovi-duga-rijec-nasmijano-ravnalo.webp',
-    bez_pogreske: '/ikone/izazovi-bez-pogreske-stit-s-kvacicom.webp',
+    brzi_timer: BULLET_UVJETA,
+    duge_rijeci: BULLET_UVJETA,
+    bez_pogreske: BULLET_UVJETA,
   };
 
   /** Opisi posebnih uvjeta na karticama. */
@@ -685,6 +692,13 @@
       >
         <div class="format-glava">
           <h3 id={`format-${sekcija.format}`}>
+            <img
+              class="format-ikona"
+              src={IKONA_FORMATA[sekcija.format]}
+              alt=""
+              width="64"
+              height="64"
+            />
             {sekcija.naziv}
             <span class="format-meta">· {sekcija.zavrseno}/5</span>
           </h3>
@@ -728,7 +742,7 @@
                 {:else}
                   {#each uvjeti as uvjet (uvjet.kljuc)}
                     <span class="kartica-uvjet-red">
-                      <img class="uvjet-ikona uvjet-ikona--{uvjet.kljuc}" src={uvjet.ikona} alt="" />
+                      <img class="uvjet-ikona" src={uvjet.ikona} alt="" width="22" height="22" />
                       <PojamPomoc
                         tekst={uvjet.naziv}
                         opis={uvjet.opis}
@@ -1026,8 +1040,30 @@
   .format-sekcija h3 {
     margin: 0;
     display: flex;
-    align-items: baseline;
-    gap: 6px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .format-ikona {
+    width: 64px;
+    height: 64px;
+    flex: 0 0 auto;
+    object-fit: contain;
+  }
+
+  @media (max-width: 719px) {
+    .format-sekcija h3 {
+      font-size: 26px;
+    }
+
+    .format-meta {
+      font-size: 18px;
+    }
+
+    .format-ikona {
+      width: 88px;
+      height: 88px;
+    }
   }
 
   .format-meta {
@@ -1079,23 +1115,24 @@
     }
 
     .kartica:not(.kartica--zavrsna) {
-      height: 172px;
-      min-height: 172px;
+      height: auto;
+      min-height: 0;
+      padding-bottom: 76px;
     }
 
-    .kartica:not(.kartica--zavrsna):has(.kartica-uvjet-red) {
-      height: 204px;
-      min-height: 204px;
+    .kartica:not(.kartica--zavrsna).zakljucan {
+      padding-bottom: 14px;
     }
 
     .kartica:not(.kartica--zavrsna) .kartica-uvjeti {
-      position: absolute;
-      inset: 0;
+      position: static;
+      inset: auto;
       align-items: flex-start;
-      justify-content: center;
+      justify-content: flex-start;
       text-align: left;
-      width: auto;
-      padding: 0 14px;
+      width: 100%;
+      gap: 6px;
+      padding: 2px 0 0;
     }
 
     .kartica--zavrsna.zakljucan {
@@ -1272,19 +1309,19 @@
 
   .kartica-uvjeti {
     position: absolute;
-    inset: 0;
+    inset: 14px 14px 76px;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-    gap: 12px;
+    gap: 8px;
     width: auto;
     min-width: 0;
     font-size: var(--tekst-mali);
     color: var(--boja-tekst-sekundarni);
     line-height: 1.3;
     overflow: visible;
-    text-align: center;
+    text-align: left;
   }
 
   .kartica-uvjet-prazno {
@@ -1298,17 +1335,16 @@
     display: inline-flex;
     flex-direction: row;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 8px;
     min-width: 0;
-    min-height: 56px;
   }
 
   @media (min-width: 720px) {
     .kartica--zavrsna .kartica-uvjeti {
       flex-direction: row;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       gap: 28px;
     }
 
@@ -1319,14 +1355,11 @@
   }
 
   .uvjet-ikona {
-    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
     object-fit: contain;
   }
-
-  /* Isti vidljivi crtež: štit puni datoteku više od ravnala i štoperice. */
-  .uvjet-ikona--duge_rijeci { width: 54.4px; height: 54.4px; }
-  .uvjet-ikona--brzi_timer { width: 49.6px; height: 49.6px; margin-right: -6.4px; }
-  .uvjet-ikona--bez_pogreske { width: 44.8px; height: 44.8px; }
 
   .kartica-uvjeti :global(.pojam-gumb) {
     color: var(--boja-tekst-sekundarni);
