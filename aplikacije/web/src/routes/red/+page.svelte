@@ -529,7 +529,7 @@
             {:else}
               {mjesto.nadimak}
             {/if}
-            {#if mjesto.igracId === stanje.mojIgracId}<span class="oznaka-ti">TI</span>{/if}
+            {#if mjesto.igracId === stanje.mojIgracId && mjesto.jeGost}<span class="oznaka-ti">TI</span>{/if}
           </strong>
           {#if !mjesto.jeBot}
             <span class="rang-i-razina">{mjesto.rang ?? 'Piskaralo'}</span>

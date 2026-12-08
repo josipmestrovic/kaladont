@@ -4717,7 +4717,7 @@
                 </span>
               </span>
               <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
-                <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
+                <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}{#if sjedalo.jeGost}<span class="oznaka-ti" aria-label="To si ti">TI</span>{/if}</span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
                 {/if}
@@ -4736,7 +4736,7 @@
                 </span>
               </span>
               <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
-                <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
+                <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}{#if sjedalo.jeGost}<span class="oznaka-ti" aria-label="To si ti">TI</span>{/if}</span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
                 {/if}
@@ -4770,7 +4770,7 @@
                 </span>
               </span>
               <span class="ime-igraca" class:aktivno={aktivno} title={prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)}>
-                <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}<span class="oznaka-ti" aria-label="To si ti">TI</span></span>
+                <span class="redak-imena">{#if sjedalo.jeBot}<span class="nadimak"><NadimakBota nadimak={sjedalo.nadimak} /></span>{:else}<span class="nadimak">{sjedalo.nadimak}</span>{/if}{#if sjedalo.jeGost}<span class="oznaka-ti" aria-label="To si ti">TI</span>{/if}</span>
                 {#if statusSjedala(sjedalo)}
                   <span class="rang-razina">{statusSjedala(sjedalo)}</span>
                 {/if}
