@@ -1,15 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { beforeNavigate, goto } from '$app/navigation';
-  import { page } from '$app/stores';
   import { dohvatiSocket } from '$lib/socket.js';
   import Zanimljivosti from '$lib/komponente/Zanimljivosti.svelte';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
-  import {
-    igracAktivanZaNajavu,
-    trebaPrikazatiNajavuPrvogIgraca,
-    tekstNajavePrvogIgraca,
-  } from '$lib/najava-prvog-igraca.js';
   import {
     aktivirajAudio,
     otkaziZvukoveOdbrojavanja,
@@ -49,7 +43,7 @@
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import type { ModPartije, PayloadGreska, PocetakPartije, PravilnikPartije, RundaOtvorena, StanjePartije, StanjeReda } from 'zajednicko';
   import { BRZA_IGRA, javnaSjedalaZaMod, ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
-  import { prikazImenaIgraca, PRIKAZ_BOTA } from '$lib/prikaz-imena.js';
+  import { PRIKAZ_BOTA } from '$lib/prikaz-imena.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
 
   let { data } = $props();
@@ -88,37 +82,7 @@
   const brojIgraca = $derived(stanje.mjesta.filter((mjesto) => mjesto !== null).length);
   const preostaloIgraca = $derived(Math.max(0, ukupnoMjesta - brojIgraca));
   const stanjeUskladjeno = $derived(stanje.mod === trazeneMod);
-  const naslovLobbyja = 'Brza igra · Klasična pravila';
   const objasnjenjeLobbyja = 'Igra utječe na rang i mjesto na ljestvici.';
-  /** #188: ista najava kao na /partija — flag + serverski sljedeciNaPotezuId. */
-  const tekstNajavePrvog = $derived.by(() => {
-    // Zadrži najavu i tijekom prijelaza (zamrznuti zadnji countdown prikaz).
-    if (countdown === null) return null;
-    const igracId = igra.sljedeciNaPotezuId;
-    if (!igracId) return null;
-    if (!igracAktivanZaNajavu(igracId, igra.eliminacije.map((e) => e.igracId))) return null;
-    const brojAktivnih = igra.sjedala.filter(
-      (s) => !igra.eliminacije.some((e) => e.igracId === s.igracId),
-    ).length;
-    if (
-      !trebaPrikazatiNajavuPrvogIgraca({
-        okruzenje: String($page.data.okruzenje ?? 'production'),
-        brojAktivnih: brojAktivnih > 0 ? brojAktivnih : brojIgraca,
-        zavrsena: Boolean(igra.kraj),
-      })
-    ) {
-      return null;
-    }
-    const sjedalo = igra.sjedala.find((s) => s.igracId === igracId);
-    const nadimak = sjedalo
-      ? prikazImenaIgraca(sjedalo.jeBot, sjedalo.nadimak)
-      : igracId;
-    return tekstNajavePrvogIgraca({
-      igracId,
-      mojIgracId: igra.mojIgracId,
-      nadimak,
-    });
-  });
 
   function najavaPocetkaZastarjela(pocetakIso: string): boolean {
     const delta = deltaDoIsoSesije(pocetakIso, performance.now());
@@ -523,15 +487,11 @@
     <button type="button" class="sporedni-gumb" onclick={odustani}>Izađi</button>
   </div>
 {:else if countdown !== null}
-  <h1 data-testid="red-odbrojavanje" aria-live="polite">Svi igrači su tu! Igra kreće za {countdown}…</h1>
-  {#if tekstNajavePrvog}
-    <p class="najava-prvog-igraca" data-testid="najava-prvog-igraca" aria-live="polite">{tekstNajavePrvog}</p>
-  {/if}
+  <h1 data-testid="red-odbrojavanje" aria-live="polite">Igra kreće za {countdown}</h1>
 {:else if !prijelazNaPartiju}
   <h1>Čekamo još {preostaloIgraca} {preostaloIgraca === 1 ? 'igrač' : 'igrača'}...</h1>
 {/if}
 
-<p class="oznaka-izbora" data-testid="red-oznaka-izbora">{naslovLobbyja}</p>
 <p class="objasnjenje-reda">{objasnjenjeLobbyja}</p>
 
 {#if obavijestLegacy}
@@ -569,7 +529,7 @@
             {:else}
               {mjesto.nadimak}
             {/if}
-            {#if mjesto.igracId === stanje.mojIgracId}<span class="oznaka-ti">TI</span>{/if}
+            {#if mjesto.igracId === stanje.mojIgracId && mjesto.jeGost}<span class="oznaka-ti">TI</span>{/if}
           </strong>
           {#if !mjesto.jeBot}
             <span class="rang-i-razina">{mjesto.rang ?? 'Piskaralo'}</span>
@@ -584,8 +544,13 @@
   {/each}
 </ul>
 
-{#if !prijelazNaPartiju && !greskaPrijelaza && countdown === null}
-  <button type="button" class="odustani-gumb" onclick={odustani}>Odustani</button>
+{#if !greskaPrijelaza}
+  <button
+    type="button"
+    class="odustani-gumb"
+    disabled={countdown !== null || prijelazNaPartiju}
+    onclick={odustani}
+  >Odustani</button>
 {/if}
 
 <Zanimljivosti />
@@ -593,12 +558,6 @@
 {/if}
 
 <style>
-  .najava-prvog-igraca {
-    margin: 0 0 8px;
-    color: var(--boja-tekst-osnovni);
-    font-weight: 700;
-    text-align: center;
-  }
   .mjesta {
     list-style: none;
     padding: 0;
@@ -639,7 +598,7 @@
   }
 
   .objasnjenje-reda {
-    margin: 0 0 8px;
+    margin: 0 0 4px;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
   }
@@ -673,7 +632,7 @@
   .red-sadrzaj {
     max-width: 327px;
     margin: 0 auto;
-    padding-top: 16px;
+    padding-top: 8px;
   }
 
   @media (min-width: 1000px) {
@@ -683,20 +642,19 @@
   }
 
   h1 {
-    margin: 0 0 8px;
+    margin: 0 0 4px;
     font-size: var(--naslov-3);
     color: var(--boja-tekst-osnovni);
   }
 
-  .oznaka-izbora {
-    margin: 0 0 12px;
-    color: var(--boja-mint-tamni);
-    font-size: var(--tekst-mali);
-    font-weight: 800;
+  @media (max-width: 999px) {
+    .red-sadrzaj h1 {
+      font-size: 26px;
+    }
   }
 
   .prosjek-cekanja {
-    margin: 0 0 24px;
+    margin: 0 0 12px;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
   }
@@ -741,5 +699,10 @@
     font-size: var(--tekst-baza);
     font-weight: 700;
     cursor: pointer;
+  }
+
+  .odustani-gumb:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 </style>

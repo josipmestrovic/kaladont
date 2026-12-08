@@ -235,6 +235,10 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       const greska = stranica.getByTestId('mobilna-greska-poteza');
       await expect(greska).toBeVisible();
       await expect(greska).toContainText('Riječ ne postoji');
+      const prijavi = greska.getByTestId('prijava-odbijene-rijeci');
+      await expect(prijavi).toHaveText('Prijavi');
+      await prijavi.click();
+      await expect(prijavi).toHaveText('Hvala!');
       // #156/#191: odbijanje ne smije maknuti fokus (DOM; tipkovnica = ručni QA).
       await expect(unos).toBeFocused();
       await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
@@ -290,7 +294,7 @@ for (const brojSjedala of [2, 3, 4, 8]) {
 
       await stranica.screenshot({ path: podaciTesta.outputPath('mobilni-unos.png') });
 
-      // Skini sticky pa otvori Predati dijalog preko X (aria-label Ne znam).
+      // Skini sticky pa otvori predaju poteza preko X.
       await unos.fill('x');
       await expect(posalji).toBeEnabled();
       await stranica.getByRole('button', { name: 'Ne znam' }).click();
@@ -639,7 +643,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     });
     await expect(greska).toBeVisible();
     await expect(greska).toContainText('prekombiniranioblikriječi');
-    const xGumb = mobilniUnos.getByRole('button', { name: 'Ne znam' });
+    const xGumb = stranica.getByRole('button', { name: 'Ne znam' });
     await expect(posalji).toBeVisible();
     await expect(xGumb).toBeVisible();
     const unutarViewporta = await stranica.evaluate(() => {
@@ -648,20 +652,20 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       const enter = document.querySelector(
         '[data-testid="mobilni-unos"] button[aria-label="Pošalji"]',
       ) as HTMLElement | null;
-      const x = document.querySelector(
-        '[data-testid="mobilni-unos"] button[aria-label="Ne znam"]',
-      ) as HTMLElement | null;
+      const x = document.querySelector('button[aria-label="Ne znam"]') as HTMLElement | null;
       if (!host || !unosEl || !enter || !x) return false;
       const vv = window.visualViewport;
+      const vvTop = vv ? vv.offsetTop : 0;
       const vvBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
       const hostBox = host.getBoundingClientRect();
       const unosBox = unosEl.getBoundingClientRect();
       const enterBox = enter.getBoundingClientRect();
       const xBox = x.getBoundingClientRect();
-      const unutar = (b: DOMRect) =>
+      const unutarHosta = (b: DOMRect) =>
         b.top >= hostBox.top - 2 &&
         b.bottom <= Math.min(hostBox.bottom, vvBottom) + 2;
-      return unutar(unosBox) && unutar(enterBox) && unutar(xBox);
+      const unutarEkrana = xBox.top >= vvTop - 2 && xBox.bottom <= vvBottom + 2;
+      return unutarHosta(unosBox) && unutarHosta(enterBox) && unutarEkrana;
     });
     expect(unutarViewporta).toBe(true);
 
@@ -1005,6 +1009,10 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     await expect(stranica.locator('.poruka-poteza')).toBeVisible();
     await expect(stranica.locator('.poruka-poteza')).toContainText('davbj');
     await expect(stranica.locator('.poruka-poteza')).toContainText('ne postoji');
+    const prijaviRijec = stranica.getByTestId('prijava-odbijene-rijeci');
+    await expect(prijaviRijec).toHaveText('Prijavi');
+    await prijaviRijec.click();
+    await expect(prijaviRijec).toHaveText('Hvala!');
     await expect(posalji).not.toHaveClass(/posalji-rijec-ne-postoji/);
     await expect(posalji).toHaveAttribute('aria-label', /Pošalji/);
     await expect(posalji).toBeDisabled();
@@ -1601,7 +1609,7 @@ test('mobilni Troboj: propušteni partija:pocetak oporavlja stol bez reload()', 
     }
     const mobilni = igraci[0]!;
     await mobilni.stranica.goto('/red?mod=tri_igraca&pravila=klasicni');
-    await expect(mobilni.stranica.getByTestId('red-oznaka-izbora')).toBeVisible({ timeout: 20_000 });
+    await expect(mobilni.stranica.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
 
     await mobilni.stranica.evaluate(async () => {
       const { dohvatiSocket } = await import('/src/lib/socket.ts');

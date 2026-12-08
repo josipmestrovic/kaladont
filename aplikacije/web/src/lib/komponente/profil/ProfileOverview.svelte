@@ -1,6 +1,7 @@
 <script lang="ts">
   import KaladontDnkGraf from '$lib/komponente/KaladontDnkGraf.svelte';
   import FormaIgraca from '$lib/komponente/FormaIgraca.svelte';
+  import MjestaNaLjestvicama from './MjestaNaLjestvicama.svelte';
   import OsobniRekordi from './OsobniRekordi.svelte';
   import TrobojStatistika from './TrobojStatistika.svelte';
   import NapredakIzazova from './NapredakIzazova.svelte';
@@ -31,6 +32,9 @@
 
 <section id="pregled" class="pregled" aria-label="Pregled profila">
   <OsobniRekordi {rekordi} />
+  {#key profil.igracId}
+    <MjestaNaLjestvicama igracId={profil.igracId} />
+  {/key}
   <section class="brza-igra" aria-labelledby="brza-igra-naslov">
     <h2 id="brza-igra-naslov">Brza igra</h2>
     <TrobojStatistika

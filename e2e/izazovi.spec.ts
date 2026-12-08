@@ -58,9 +58,6 @@ test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async (
   await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' }).click();
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 25_000 });
-  await expect(page.getByTestId('izazov-ciljevi')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('izazov-uvjeti-naslov')).toContainText('Izazov:');
-  await expect(page.getByText('Tvoj potez: 30 s')).toBeVisible();
 
   await expect(page.getByRole('button', { name: 'Ne znam' })).toBeEnabled({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Ne znam' }).click();

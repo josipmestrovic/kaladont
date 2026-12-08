@@ -3,6 +3,14 @@
   import { ChevronDown, ChevronUp } from 'lucide-svelte';
   import { api } from '$lib/api.js';
   import { pokaziUspjeh } from '$lib/uspjeh-obavijest.svelte.js';
+  import {
+    TEKST_HVALA_ODBIJENU,
+    TEKST_LIMIT_ODBIJENU,
+    TEKST_PRIJAVI_ODBIJENU,
+    TEKST_SALJEM_ODBIJENU,
+    normalizirajRijecPrijave,
+    type IshodPrijaveOdbijene,
+  } from '$lib/prijava-odbijene-rijeci.js';
 
   interface Potez {
     id: number;
@@ -28,8 +36,10 @@
     otvorenoPocetno = false,
     istaknutoZaglavlje = false,
     prijavljeneOdbijene = $bindable(new Set<string>()),
+    prijavaOdbijeneUTijeku = new Set<string>(),
     brojDodavanje = $bindable(0),
     limitDodavanjeDosegnut = $bindable(false),
+    onPrijaviOdbijenu,
   }: {
     partijaId: string;
     potezi: Potez[];
@@ -43,8 +53,10 @@
     /** Crveno zaglavlje i chevron samo na završnom ekranu izazova. */
     istaknutoZaglavlje?: boolean;
     prijavljeneOdbijene?: Set<string>;
+    prijavaOdbijeneUTijeku?: Set<string>;
     brojDodavanje?: number;
     limitDodavanjeDosegnut?: boolean;
+    onPrijaviOdbijenu?: (rijec: string) => Promise<IshodPrijaveOdbijene>;
   } = $props();
 
   let otvoreno = $state(otvorenoPocetno);
@@ -82,21 +94,12 @@
     return `p:${id}`;
   }
 
-  function kljucOdbijene(rijec: string) {
-    return `o:${rijec}`;
-  }
-
   function jeGreskaLimita(poruka: string) {
     return /limit|dosegnut/i.test(poruka);
   }
 
   function oznaciLimitBrisanja() {
     limitBrisanjeDosegnut = true;
-    porukaGreske = PORUKA_LIMITA;
-  }
-
-  function oznaciLimitDodavanja() {
-    limitDodavanjeDosegnut = true;
     porukaGreske = PORUKA_LIMITA;
   }
 
@@ -146,38 +149,15 @@
     }
   }
 
+  function odbijenaJeUTijeku(rijec: string) {
+    return prijavaOdbijeneUTijeku.has(normalizirajRijecPrijave(rijec));
+  }
+
   async function prijaviOdbijenu(rijec: string) {
-    const normalizirana = rijec.normalize('NFC').trim().toLowerCase();
-    const kljuc = kljucOdbijene(normalizirana);
-    if (prijavljeneOdbijene.has(normalizirana) || prijavaUTijeku.has(kljuc) || limitDodavanjeDosegnut) return;
-    if (brojDodavanje >= LIMIT_PRIJAVA) {
-      oznaciLimitDodavanja();
-      return;
-    }
-    prijavaUTijeku = new Set(prijavaUTijeku).add(kljuc);
     porukaGreske = null;
-    try {
-      await api<{ ok: boolean; poruka?: string }>('/prijave', {
-        method: 'POST',
-        body: JSON.stringify({ partijaId, tip: 'za_dodavanje', rijec: normalizirana }),
-      });
-      prijavljeneOdbijene = new Set(prijavljeneOdbijene).add(normalizirana);
-      brojDodavanje += 1;
-      // Samo flag — bez porukaGreske, da uspjeh ne pokaže crveni alert.
-      if (brojDodavanje >= LIMIT_PRIJAVA) limitDodavanjeDosegnut = true;
-      pokaziUspjeh(PORUKA_ZAHVALE, TRAJANJE_ZAHVALE_MS);
-    } catch (greskaPrijava) {
-      const poruka = greskaPrijava instanceof Error ? greskaPrijava.message : 'Prijava nije uspjela.';
-      if (jeGreskaLimita(poruka)) {
-        oznaciLimitDodavanja();
-      } else {
-        porukaGreske = poruka;
-      }
-    } finally {
-      const novi = new Set(prijavaUTijeku);
-      novi.delete(kljuc);
-      prijavaUTijeku = novi;
-    }
+    const ishod = await onPrijaviOdbijenu?.(rijec);
+    if (!ishod || ishod.vrsta !== 'greska') return;
+    porukaGreske = ishod.poruka;
   }
 </script>
 
@@ -275,17 +255,17 @@
             <button
               type="button"
               class="prijavi"
-              disabled={prijavljeneOdbijene.has(rijec) || prijavaUTijeku.has(kljucOdbijene(rijec)) || limitDodavanjeDosegnut}
+              disabled={prijavljeneOdbijene.has(normalizirajRijecPrijave(rijec)) || odbijenaJeUTijeku(rijec) || limitDodavanjeDosegnut}
               onclick={() => void prijaviOdbijenu(rijec)}
             >
-              {#if prijavljeneOdbijene.has(rijec)}
-                Prijavljeno
-              {:else if prijavaUTijeku.has(kljucOdbijene(rijec))}
-                Šaljem...
+              {#if prijavljeneOdbijene.has(normalizirajRijecPrijave(rijec))}
+                {TEKST_HVALA_ODBIJENU}
+              {:else if odbijenaJeUTijeku(rijec)}
+                {TEKST_SALJEM_ODBIJENU}
               {:else if limitDodavanjeDosegnut}
-                {TEKST_LIMITA_GUMBA}
+                {TEKST_LIMIT_ODBIJENU}
               {:else}
-                Prijavi
+                {TEKST_PRIJAVI_ODBIJENU}
               {/if}
             </button>
           </li>

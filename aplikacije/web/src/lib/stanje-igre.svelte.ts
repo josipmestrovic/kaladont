@@ -52,6 +52,7 @@ import {
 } from './verzija-stanja-partije.js';
 import { jePotiskivanjeProlaznihEfekata } from './prolazni-efekti-gameplay.js';
 import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
+import { zakrpaNaknadnogKreditaEliminacije } from './odluka-toastova-nagrade.js';
 
 interface StanjeIgre {
   partijaId: string | null;
@@ -341,6 +342,11 @@ function primijeniStanjePartije(p: StanjePartije): void {
       }
     }
     if (p.treningNeaktivnost !== undefined) stanje.treningNeaktivnost = p.treningNeaktivnost ?? null;
+    const zakrpaKredita = zakrpaNaknadnogKreditaEliminacije(stanje.eliminacije, p.eliminacije);
+    if (zakrpaKredita) {
+      stanje.eliminacije = zakrpaKredita;
+      stanje.zadnjaEliminacija = zakrpaKredita.at(-1) ?? null;
+    }
     const prijelazIste = izgradiZavrsniPrijelazIzSnimke(p);
     if (prijelazIste && !stanje.zavrsniPrijelaz) {
       stanje.zavrsniPrijelaz = prijelazIste;

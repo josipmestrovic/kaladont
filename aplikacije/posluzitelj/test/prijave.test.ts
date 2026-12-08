@@ -148,6 +148,58 @@ describe('POST /prijave', () => {
     const spremljene = await baza.select({ id: prijave.id }).from(prijave).where(and(eq(prijave.partijaId, partijaId), eq(prijave.tip, 'za_brisanje')));
     expect(spremljene).toHaveLength(3);
   });
+
+  it('gost bez upisanih poteza prijavi riječ koje nema, a admin je vidi', async () => {
+    const [trening] = await baza.insert(partije).values({
+      mod: 'dva_igraca',
+      status: 'u_tijeku',
+      pobjednikId: null,
+    }).returning({ id: partije.id });
+    if (!trening) throw new Error('Testna partija nije stvorena.');
+    await baza.insert(sudioniciPartije).values({ partijaId: trening.id, igracId, sjedalo: 0 });
+
+    const prijava = await app.inject({
+      url: '/api/prijave',
+      method: 'POST',
+      headers: { authorization: `Bearer ${sesijskiToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ partijaId: trening.id, tip: 'za_dodavanje', rijec: 'ksfdfd' }),
+    });
+    expect(prijava.statusCode).toBe(200);
+
+    const registracija = await app.inject({
+      url: '/api/racuni/registracija',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `admin-odbijene-${Date.now()}@example.com`,
+        lozinka: 'lozinka123',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: `A${randomUUID().replaceAll('-', '').slice(0, 11)}`,
+      }),
+    });
+    expect(registracija.statusCode).toBe(200);
+    const admin = registracija.json() as { igracId: string; sesijskiToken: string };
+    igracIds.push(admin.igracId);
+    await baza.update(igraci).set({ vrsta: 'admin' }).where(eq(igraci.id, admin.igracId));
+
+    const lista = await app.inject({
+      url: '/api/admin/prijave?tip=za_dodavanje&status=nova',
+      method: 'GET',
+      headers: { authorization: `Bearer ${admin.sesijskiToken}` },
+    });
+    expect(lista.statusCode).toBe(200);
+    const tijelo = lista.json() as { prijave: Array<{ rijec: string; partijaId: string; tip: string }> };
+    expect(tijelo.prijave).toContainEqual(expect.objectContaining({
+      rijec: 'ksfdfd',
+      partijaId: trening.id,
+      tip: 'za_dodavanje',
+    }));
+
+    await baza.delete(prijave).where(eq(prijave.partijaId, trening.id));
+    await baza.delete(sudioniciPartije).where(eq(sudioniciPartije.partijaId, trening.id));
+    await baza.delete(partije).where(eq(partije.id, trening.id));
+  });
 });
 
 describe('POST /prijave-igraca', () => {

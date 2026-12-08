@@ -374,9 +374,12 @@
           <ul>
             {#each stanje.dnevne.danasDovrsene as misija (misija.dodjelaId)}
               <li>
-                <strong>{misija.naziv}</strong>
+                <span class="danas-tekst">
+                  <strong>{misija.naziv}</strong>
+                  <span class="danas-opis">{misija.opis}</span>
+                </span>
                 {#if misija.nagrada}
-                  <span>+{formatirajXp(misija.nagrada.xpStvarnoDodijeljeno)} XP</span>
+                  <span class="danas-xp">+{formatirajXp(misija.nagrada.xpStvarnoDodijeljeno)} XP</span>
                 {/if}
               </li>
             {/each}
@@ -478,11 +481,18 @@
 
 <style>
   .misije-stranica {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 24px 16px 48px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 24px 0 48px;
     display: grid;
     gap: 28px;
+  }
+  @media (min-width: 1000px) {
+    .misije-stranica {
+      width: calc(100% + 32px);
+      margin-inline: -16px;
+    }
   }
   .naslov-red {
     display: flex;
@@ -633,9 +643,26 @@
   }
   .danas-dovrseno li {
     display: flex;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
     color: var(--boja-tekst-sekundarni);
+  }
+  .danas-tekst {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .danas-tekst strong {
+    color: var(--boja-tekst-naslov);
+  }
+  .danas-opis {
+    line-height: 1.35;
+  }
+  .danas-xp {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-weight: 700;
   }
   .gost {
     display: grid;

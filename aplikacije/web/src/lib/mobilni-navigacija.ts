@@ -97,14 +97,16 @@ export function trebaZatvoritiDijalogPredaje(ulaz: {
   return sp !== ap || st !== at;
 }
 
-/** Leave dijalog ostaje kroz promjenu poteza; gasi se na terminal/elim. */
+/** Leave dijalog ostaje dok ga igrač ne zatvori, i dok odbrojavaju rezultati i nakon ispada. */
 export function trebaZatvoritiDijalogNapustanja(ulaz: {
   dijalogOtvoren: boolean;
   eliminiran: boolean;
   terminal: boolean;
 }): boolean {
-  if (!ulaz.dijalogOtvoren) return false;
-  return ulaz.eliminiran || ulaz.terminal;
+  void ulaz.dijalogOtvoren;
+  void ulaz.eliminiran;
+  void ulaz.terminal;
+  return false;
 }
 
 /**

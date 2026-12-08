@@ -281,6 +281,36 @@ function usporediKandidateSazetka(a: KandidatSazetkaLjestvice, b: KandidatSazetk
   return REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(a.razdoblje) - REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(b.razdoblje);
 }
 
+export interface RangiraniSazetakLjestvice {
+  mjesto: number;
+  metrika: MetrikaLjestvice;
+  /** `null` za kumulativne metrike. */
+  razdoblje: RazdobljeLjestvice | null;
+}
+
+/** Sve ljestvice na kojima je igrač rangiran; najbolje mjesto prvo. */
+export function izdvojiRangiraneSazetke(
+  kandidati: readonly KandidatSazetkaLjestvice[],
+): RangiraniSazetakLjestvice[] {
+  return kandidati
+    .filter(
+      (kandidat) =>
+        kandidat.pozicija.status === 'rangiran'
+        && kandidat.pozicija.mjesto !== null
+        && kandidat.pozicija.mjesto > 0,
+    )
+    .sort((a, b) => {
+      const mjesto = a.pozicija.mjesto! - b.pozicija.mjesto!;
+      if (mjesto !== 0) return mjesto;
+      return usporediKandidateSazetka(a, b);
+    })
+    .map((kandidat) => ({
+      mjesto: kandidat.pozicija.mjesto!,
+      metrika: kandidat.metrika,
+      razdoblje: kandidat.razdoblje,
+    }));
+}
+
 /** Najbolji navigacijski status: najmanje mjesto; pri izjednačenju prioritet metrika pa dulje razdoblje. */
 export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjestvice[]): StatusSazetkaLjestvice {
   const rangirani = kandidati.filter(
@@ -341,6 +371,8 @@ export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjest
 export interface OdgovorSazetkaLjestvice {
   ok: true;
   status: StatusSazetkaLjestvice;
+  /** Prazno ako igrač nigdje nije rangiran. */
+  rangirani: RangiraniSazetakLjestvice[];
   izracunatoU: string;
 }
 

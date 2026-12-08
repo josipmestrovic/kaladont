@@ -211,7 +211,8 @@
   <title>Obavijesti — Kaladont</title>
 </svelte:head>
 
-<main class="obavijesti">
+<main class="obavijesti-okvir">
+<div class="obavijesti">
   <header class="zaglavlje">
     <h1>Obavijesti</h1>
     <div class="akcije">
@@ -339,14 +340,27 @@
       {/each}
     </ul>
   {/if}
+</div>
 </main>
 
 <style>
+  .obavijesti-okvir {
+    width: 100%;
+    margin: 16px 0 48px;
+  }
+
   .obavijesti {
-    width: min(100% - 32px, 720px);
-    margin: 16px auto 48px;
+    width: 100%;
+    margin: 0;
     display: grid;
     gap: 16px;
+  }
+
+  @media (min-width: 1000px) {
+    .obavijesti-okvir {
+      width: calc(100% + 32px);
+      margin-inline: -16px;
+    }
   }
 
   .zaglavlje {
@@ -365,7 +379,7 @@
     flex-wrap: wrap;
     gap: 12px;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 
   .obrisi-sve,

@@ -20,6 +20,7 @@
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
   import CekanjeReda from './CekanjeReda.svelte';
+  import IkonaPosalji from './IkonaPosalji.svelte';
   import KaladontTipkovnica from './KaladontTipkovnica.svelte';
   import { ponoviPotres, profilTipkovnice } from '$lib/kaladont-tipkovnica.js';
   import type { StatusMobilnogUnosa } from '$lib/mobilni-gameplay.js';
@@ -36,8 +37,6 @@
     niski = false,
     mozeUrediti,
     mozePoslati,
-    xVidljiv,
-    mozePredati,
     slanjeUTijeku,
     nizBezGreske,
     ariaInvalid,
@@ -47,9 +46,9 @@
     turnToken,
     onNastavak,
     onPosalji,
-    onPredaj,
     onFokus = () => {},
     onGubitakFokusa = () => {},
+    skrivena = false,
   }: {
     inputEl?: HTMLInputElement | null;
     nastavak: string;
@@ -61,8 +60,6 @@
     niski?: boolean;
     mozeUrediti: boolean;
     mozePoslati: boolean;
-    xVidljiv: boolean;
-    mozePredati: boolean;
     slanjeUTijeku: boolean;
     nizBezGreske: number;
     ariaInvalid: boolean;
@@ -73,9 +70,10 @@
     turnToken: string | null;
     onNastavak: (v: string) => void;
     onPosalji: () => void;
-    onPredaj: () => void;
     onFokus?: (event: FocusEvent) => void;
     onGubitakFokusa?: (event: FocusEvent) => void;
+    /** Info sloj je preko; čvor ostaje u DOM-u i drži visinu. */
+    skrivena?: boolean;
   } = $props();
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
@@ -401,10 +399,6 @@
     pokusajPoslati(true);
   }
 
-  function naPredaj() {
-    if (mozePredati) onPredaj();
-  }
-
   function zapamtiSelekcijuIzInputa(el: HTMLInputElement) {
     const puna = prefiksUnosa.length + lokalniNastavak.length;
     logickaSvjeza = false;
@@ -442,6 +436,8 @@
 <form
   class="mobilni-unos"
   class:sivo={siv}
+  class:dock-skriven={skrivena}
+  inert={skrivena || undefined}
   style:--kk-akcija="{profil.visinaAkcije}px"
   onsubmit={naSubmit}
 >
@@ -499,49 +495,134 @@
         oncompositionend={naCompositionEnd}
       />
     </div>
+    <button
+      type="button"
+      class="mobilni-enter"
+      class:mobilni-enter--vatra={nizBezGreske >= 3}
+      data-testid="tipka-enter"
+      aria-label="Pošalji"
+      disabled={!mozePoslati}
+      onclick={() => naKlikEnter()}
+    >
+      <span class="mobilni-enter-ikona" class:potres={potres > 0}>
+        <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
+      </span>
+    </button>
   </div>
   <KaladontTipkovnica
     {mozeUrediti}
-    {mozePoslati}
     {turnToken}
     {niski}
-    {xVidljiv}
-    {mozePredati}
-    {nizBezGreske}
-    {potres}
     onZnak={(znak, token) => primijeniTipku(znak, token)}
     onBackspace={(token) => primijeniTipku(null, token)}
-    onPosalji={naKlikEnter}
-    onPredaj={naPredaj}
   />
 </form>
 
 <style>
   .mobilni-unos {
     width: 100%;
-    padding-top: var(--razmak-12);
+    padding-top: 0;
+    overflow: visible;
+  }
+
+  .mobilni-unos.dock-skriven {
+    visibility: hidden;
   }
 
   .mobilni-unos-red {
     display: flex;
-    align-items: center;
+    align-items: stretch;
+    gap: 8px;
     width: 100%;
+    height: var(--kk-akcija, 44px);
     min-height: var(--kk-akcija, 44px);
+    max-height: var(--kk-akcija, 44px);
     padding-inline: var(--razmak-12);
+    overflow: visible;
+  }
+
+  .mobilni-enter {
+    position: relative;
+    flex: 0 0 var(--kk-akcija, 44px);
+    box-sizing: border-box;
+    width: var(--kk-akcija, 44px);
+    height: var(--kk-akcija, 44px);
+    min-height: 0;
+    max-height: var(--kk-akcija, 44px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.55rem;
+    overflow: visible;
+    background: var(--boja-mint);
+    color: var(--boja-tekst);
+    cursor: pointer;
+  }
+
+  .mobilni-enter:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .mobilni-enter--vatra {
+    z-index: 3;
+    overflow: visible;
+    border-radius: 0;
+  }
+
+  .mobilni-enter-ikona {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+
+  button.mobilni-enter .mobilni-enter-ikona :global(.ikona-posalji.ikona-posalji--mobilni) {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+  }
+
+  /* Platno 256 px, nacrtani kvadrat ~180 px. Povećanje puni gumb visine polja. */
+  button.mobilni-enter .mobilni-enter-ikona :global(img) {
+    transform: scale(1.45);
+  }
+
+  .mobilni-enter-ikona.potres {
+    animation: potres-entera 320ms ease-in-out;
+  }
+
+  @keyframes potres-entera {
+    0%,
+    100% { transform: translateX(0); }
+    20% { transform: translateX(-3px); }
+    40% { transform: translateX(3px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobilni-enter-ikona.potres {
+      animation: none;
+    }
   }
 
   .mobilni-unos-polje {
     position: relative;
     display: flex;
     flex: 1 1 auto;
+    height: 100%;
     min-width: 0;
+    min-height: 0;
   }
 
   input {
     width: 100%;
     min-width: 0;
-    min-height: var(--kk-akcija, 44px);
-    height: var(--kk-akcija, 44px);
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
     margin: 0;
     padding: 0.4rem 0.7rem 0.3rem;
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);

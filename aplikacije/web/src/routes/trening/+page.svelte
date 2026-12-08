@@ -21,9 +21,9 @@
   } from '$lib/trening-pokretanje.js';
 
   const OPCIJE_BOTOVA = [
-    { broj: 1 as const, naziv: '1 bot' },
-    { broj: 2 as const, naziv: '2 bota' },
-    { broj: 3 as const, naziv: '3 bota' },
+    { broj: 1 as const, naziv: '1 bot', ikona: '/ikone/trening-broj-botova-jedan-robot.webp' },
+    { broj: 2 as const, naziv: '2 bota', ikona: '/ikone/trening-broj-botova-dva-robota.webp' },
+    { broj: 3 as const, naziv: '3 bota', ikona: '/ikone/trening-broj-botova-tri-robota.webp' },
   ];
 
   const igra = dohvatiStanjeIgre();
@@ -160,12 +160,10 @@
             class:odabran={brojBotova === opcija.broj}
             role="radio"
             aria-checked={brojBotova === opcija.broj}
+            aria-label={opcija.naziv}
             onclick={() => odaberiBotove(opcija.broj)}
           >
-            {#if brojBotova === opcija.broj}
-              <Check size={16} strokeWidth={2.6} aria-hidden="true" />
-            {/if}
-            {opcija.naziv}
+            <img src={opcija.ikona} alt="" width="56" height="56" />
           </button>
         {/each}
       </div>
@@ -264,6 +262,17 @@
 
   .opcije-gumbi--botovi {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .opcije-gumbi--botovi .odabir-gumb {
+    min-height: 72px;
+    padding: 8px;
+  }
+
+  .opcije-gumbi--botovi img {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
   }
 
   @media (min-width: 720px) {

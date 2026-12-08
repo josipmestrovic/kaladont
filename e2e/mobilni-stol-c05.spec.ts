@@ -403,7 +403,8 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
     await expect(stranica.getByTestId('mobilni-stol')).toBeVisible();
     await expect(stol.getByText('Pobjednik')).toBeVisible();
     await expect(stranica.getByTestId('zavrsni-sazetak')).toBeVisible();
-    await expect(stranica.getByTestId('zavrsni-sazetak')).toContainText(/pobjednik/i);
+    await expect(stranica.getByTestId('zavrsni-sazetak')).toContainText('Igra je završena.');
+    await expect(stranica.getByTestId('zavrsni-sazetak')).not.toContainText(/pobjednik/i);
 
     await stranica.evaluate(async () => {
       const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');

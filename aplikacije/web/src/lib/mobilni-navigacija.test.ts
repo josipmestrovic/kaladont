@@ -97,9 +97,9 @@ describe('dijalozi predaje / napuštanja', () => {
       trebaZatvoritiDijalogNapustanja({
         dijalogOtvoren: true,
         eliminiran: true,
-        terminal: false,
+        terminal: true,
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('C03 FIX: desktop dijalog otvoren uz stamp null ostaje otvoren na vlastitom potezu', () => {

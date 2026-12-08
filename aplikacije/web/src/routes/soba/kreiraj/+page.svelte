@@ -380,14 +380,10 @@
   }
 
   @media (min-width: 1000px) {
-    form {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 280px;
-      align-items: start;
-    }
-    .sazetak {
-      grid-column: 2;
-      grid-row: 1 / span 4;
+    /* Isti lijevi i desni rub kao .header-sadrzaj (980 px, bez unutarnjeg 16 px). */
+    .kreiraj-sobu {
+      width: calc(100% + 32px);
+      margin-inline: -16px;
     }
   }
 

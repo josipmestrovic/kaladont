@@ -121,7 +121,7 @@
         {:else}
           <span class="mobilno-sjedalo__nadimak">{sjedalo.nadimak}</span>
         {/if}
-        {#if jeLokalni}
+        {#if jeLokalni && sjedalo.jeGost}
           <span class="mobilno-sjedalo__ti" aria-label="To si ti">TI</span>
         {/if}
       </span>

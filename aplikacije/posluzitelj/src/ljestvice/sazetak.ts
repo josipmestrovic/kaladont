@@ -6,6 +6,7 @@ import {
   METRIKE_VREMENSKE_LJESTVICA,
   RAZDOBLJA_LJESTVICA,
   kanonskiModLjestvice,
+  izdvojiRangiraneSazetke,
   odaberiSazetakLjestvice,
   type KandidatSazetkaLjestvice,
   type OdgovorSazetkaLjestvice,
@@ -17,10 +18,11 @@ import { dohvatiPoredak, obuhvatiRazdoblja, pozicijaIgraca } from './servis.js';
 export async function izgradiOdgovorSazetkaLjestvice(
   igracId: string | null,
   sada = new Date(),
+  opcije?: { iskljucen?: boolean },
 ): Promise<OdgovorSazetkaLjestvice> {
   const izracunatoU = sada.toISOString();
-  if (!igracId) {
-    return { ok: true, status: { vrsta: 'neutralan' }, izracunatoU };
+  if (!igracId || opcije?.iskljucen) {
+    return { ok: true, status: { vrsta: 'neutralan' }, rangirani: [], izracunatoU };
   }
 
   const mod = kanonskiModLjestvice('tri_igraca');
@@ -33,18 +35,19 @@ export async function izgradiOdgovorSazetkaLjestvice(
         const obuhvat = obuhvati[razdoblje];
         if (obuhvat.zakljucano) return;
         const poredak = await dohvatiPoredak(mod, metrika, razdoblje, obuhvat.od, obuhvat.doUpita, sada);
-        kandidati.push({ metrika, razdoblje, pozicija: pozicijaIgraca(poredak, igracId) });
+        kandidati.push({ metrika, razdoblje, pozicija: pozicijaIgraca(poredak, igracId, opcije) });
       }),
     ),
     ...METRIKE_NAPRETKA_LJESTVICA.map(async (metrika) => {
       const poredak = await dohvatiPoredakNapretka(metrika, sada);
-      kandidati.push({ metrika, razdoblje: null, pozicija: pozicijaNapretka(poredak, igracId) });
+      kandidati.push({ metrika, razdoblje: null, pozicija: pozicijaNapretka(poredak, igracId, opcije) });
     }),
   ]);
 
   return {
     ok: true,
     status: odaberiSazetakLjestvice(kandidati),
+    rangirani: izdvojiRangiraneSazetke(kandidati),
     izracunatoU,
   };
 }

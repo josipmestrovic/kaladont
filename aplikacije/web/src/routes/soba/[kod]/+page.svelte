@@ -397,11 +397,20 @@
 
 <style>
   .cekaonica-sobe {
-    max-width: 720px;
+    width: 100%;
+    max-width: none;
     padding: 24px 0;
     display: flex;
     flex-direction: column;
     gap: 20px;
+  }
+
+  @media (min-width: 1000px) {
+    /* Ista širina kao zaglavlje i kao ekran za stvaranje sobe. */
+    .cekaonica-sobe {
+      width: calc(100% + 32px);
+      margin-inline: -16px;
+    }
   }
 
   .zaglavlje-cekaonice {

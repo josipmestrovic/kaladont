@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import {
     izracunajPrikazXp,
     tekstRegistracijeGosta,
@@ -26,11 +27,32 @@
   const linkNaProfil = $derived(stanjeProfila.status === 'spreman' && !jeGostProfil);
   /** Desktop raspored za registrirane — neovisno o broju dostignuća. */
   const prikaziRegistriranRaspored = $derived(linkNaProfil);
+  const ucitavaProfil = $derived(
+    stanjeProfila.status === 'prazno' || stanjeProfila.status === 'ucitavanje',
+  );
+  const KLJUC_GOST_REZERVE = 'kaladont-naslovnica-gost';
+  let gostRezerva = $state(false);
+
+  onMount(() => {
+    if (typeof sessionStorage === 'undefined') return;
+    if (stanjeProfila.status === 'spreman') return;
+    gostRezerva = sessionStorage.getItem(KLJUC_GOST_REZERVE) === '1';
+  });
+
+  $effect(() => {
+    if (typeof sessionStorage === 'undefined') return;
+    if (stanjeProfila.status === 'spreman') {
+      sessionStorage.setItem(KLJUC_GOST_REZERVE, jeGostProfil ? '1' : '0');
+      gostRezerva = false;
+      return;
+    }
+    gostRezerva = sessionStorage.getItem(KLJUC_GOST_REZERVE) === '1';
+  });
 </script>
 
 <div
   class="naslovnica-napredak-omotac"
-  class:naslovnica-napredak-omotac--gost={prikaziGostCta}
+  class:naslovnica-napredak-omotac--gost={prikaziGostCta || gostRezerva}
   class:naslovnica-napredak-omotac--registriran={prikaziRegistriranRaspored}
 >
   {#if linkNaProfil}
@@ -60,8 +82,13 @@
     </div>
   {/if}
 
-  {#if prikaziGostCta}
-    <div class="naslovnica-gost-cta" data-testid="naslovnica-gost-cta">
+  {#if prikaziGostCta || gostRezerva}
+    <div
+      class="naslovnica-gost-cta"
+      class:naslovnica-gost-cta--rezerva={gostRezerva && !prikaziGostCta}
+      data-testid={prikaziGostCta ? 'naslovnica-gost-cta' : undefined}
+      aria-hidden={gostRezerva && !prikaziGostCta ? true : undefined}
+    >
       <p class="naslovnica-gost-registracija">
         <span class="naslovnica-gost-registracija__tekst">{gostCtaTekst}</span>
         <a
@@ -133,6 +160,14 @@
           >{prikaz.uRaziniTekst} / {prikaz.doIduceTekst} XP</span
         >
       {/if}
+    {:else if ucitavaProfil}
+      <span class="naslovnica-napredak__red" aria-hidden="true">
+        <span class="naslovnica-napredak__nadimak naslovnica-napredak__kostur">Moj napredak</span>
+        <span class="naslovnica-napredak__lvl naslovnica-napredak__kostur">LVL 00</span>
+      </span>
+      <span class="naslovnica-napredak__rang naslovnica-napredak__kostur">Piskaralo</span>
+      <span class="naslovnica-napredak__traka naslovnica-napredak__traka--prazna"></span>
+      <span class="naslovnica-napredak__xp naslovnica-napredak__kostur">0 / 0 XP</span>
     {:else}
       <span class="naslovnica-napredak__nadimak naslovnica-napredak__nadimak--neutralan"
         >{prikaz.natpis}</span
@@ -254,6 +289,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .naslovnica-napredak__kostur,
+  .naslovnica-gost-cta--rezerva {
+    visibility: hidden;
   }
 
   .naslovnica-napredak__nadimak--neutralan {
