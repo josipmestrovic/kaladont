@@ -7301,12 +7301,15 @@
     font-size: 15px;
     font-weight: 700;
     line-height: 1;
+    overflow: visible;
     cursor: pointer;
   }
+  /* Platno 256 px, nacrtani kvadrat 186 px. Povećanje puni isti okvir kao enter. */
   .napusti-igru img {
-    width: calc(28px * 1.3);
-    height: calc(28px * 1.3);
+    width: 100%;
+    height: 100%;
     object-fit: contain;
+    transform: scale(1.38);
     pointer-events: none;
     user-select: none;
   }
