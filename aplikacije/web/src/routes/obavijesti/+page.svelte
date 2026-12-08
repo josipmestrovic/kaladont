@@ -359,12 +359,13 @@
   {/if}
 </div>
 {#if imaPrikazStanjaLjestvica(stanjeLjestvica)}
-  <aside class="stanje-ljestvica" aria-label="Trenutno stanje na ljestvicama">
+  <aside class="stanje-ljestvica" aria-labelledby="naslov-mjesta-ljestvica">
+    <h2 id="naslov-mjesta-ljestvica">Tvoja mjesta na ljestvicama</h2>
     {#if stanjeLjestvica.vremenske.length > 0}
       <div class="vremenske-grupe">
         {#each stanjeLjestvica.vremenske as kontejner (kontejner.id)}
           <section class="kontejner-ljestvice" aria-labelledby="ljestvica-{kontejner.id}">
-            <h2 id="ljestvica-{kontejner.id}">{kontejner.naslov}</h2>
+            <h3 id="ljestvica-{kontejner.id}">{kontejner.naslov}</h3>
             <ul>
               {#each kontejner.stavke as stavka (stavka.href)}
                 <li>
@@ -381,7 +382,7 @@
     {/if}
     {#if stanjeLjestvica.napredak}
       <section class="kontejner-ljestvice" aria-labelledby="ljestvica-napredak">
-        <h2 id="ljestvica-napredak">{stanjeLjestvica.napredak.naslov}</h2>
+        <h3 id="ljestvica-napredak">{stanjeLjestvica.napredak.naslov}</h3>
         <ul>
           {#each stanjeLjestvica.napredak.stavke as stavka (stavka.href)}
             <li>
@@ -439,10 +440,17 @@
     border-radius: 10px;
   }
 
-  .kontejner-ljestvice h2 {
+  .stanje-ljestvica > h2 {
+    margin: 0;
+    font-family: var(--font-naslov);
+    font-size: 1.8rem;
+  }
+
+  .kontejner-ljestvice h3 {
     margin: 0 0 4px;
     font-family: var(--font-naslov);
     font-size: 1.15rem;
+    color: var(--boja-tekst-naslov);
   }
 
   .kontejner-ljestvice ul {
