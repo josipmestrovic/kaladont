@@ -8,7 +8,7 @@
   import DetaljnaStatistika from './DetaljnaStatistika.svelte';
   import { formaTroboja, type JavniDioProfila, type OsobniRekordi as OsobniRekordiTip } from './tipovi.js';
 
-  let { profil, vlasnik = false }: { profil: JavniDioProfila; vlasnik?: boolean } = $props();
+  let { profil }: { profil: JavniDioProfila } = $props();
 
   const forma = $derived(formaTroboja(profil));
   const troboj = $derived(profil.formati?.tri_igraca);
@@ -32,9 +32,9 @@
 
 <section id="pregled" class="pregled" aria-label="Pregled profila">
   <OsobniRekordi {rekordi} />
-  {#if vlasnik}
-    <MjestaNaLjestvicama />
-  {/if}
+  {#key profil.igracId}
+    <MjestaNaLjestvicama igracId={profil.igracId} />
+  {/key}
   <section class="brza-igra" aria-labelledby="brza-igra-naslov">
     <h2 id="brza-igra-naslov">Brza igra</h2>
     <TrobojStatistika

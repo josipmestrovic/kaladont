@@ -8,11 +8,16 @@
   } from '$lib/naslovnica-ljestvice.js';
   import type { OdgovorSazetkaLjestvice } from 'zajednicko';
 
+  let { igracId }: { igracId: string } = $props();
   let prikaz = $state<PrikazStanjaLjestvica>({ vremenske: [], napredak: null });
+  const kontejneri = $derived([
+    ...prikaz.vremenske,
+    ...(prikaz.napredak ? [prikaz.napredak] : []),
+  ]);
 
   onMount(() => {
     let otkazano = false;
-    void api<OdgovorSazetkaLjestvice>('/ljestvice/sazetak')
+    void api<OdgovorSazetkaLjestvice>(`/ljestvice/sazetak?igracId=${encodeURIComponent(igracId)}`)
       .then((odgovor) => {
         if (!otkazano) prikaz = grupirajRangiraneLjestvice(odgovor.rangirani ?? []);
       })
@@ -27,41 +32,24 @@
 
 {#if imaPrikazStanjaLjestvica(prikaz)}
   <section class="mjesta-ljestvica" aria-labelledby="naslov-mjesta-ljestvica">
-    <h2 id="naslov-mjesta-ljestvica">Tvoja mjesta na ljestvicama</h2>
-    {#if prikaz.vremenske.length > 0}
-      <div class="vremenske-grupe">
-        {#each prikaz.vremenske as kontejner (kontejner.id)}
-          <section class="kontejner-ljestvice" aria-labelledby="ljestvica-{kontejner.id}">
-            <h3 id="ljestvica-{kontejner.id}">{kontejner.naslov}</h3>
-            <ul>
-              {#each kontejner.stavke as stavka (stavka.href)}
-                <li>
-                  <a class="redak-ljestvice" href={stavka.href} aria-label={stavka.aria}>
-                    <span>{stavka.natpis}</span>
-                    <span class="ljestvica-rang">{stavka.rang}</span>
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/each}
-      </div>
-    {/if}
-    {#if prikaz.napredak}
-      <section class="kontejner-ljestvice" aria-labelledby="ljestvica-napredak">
-        <h3 id="ljestvica-napredak">{prikaz.napredak.naslov}</h3>
-        <ul>
-          {#each prikaz.napredak.stavke as stavka (stavka.href)}
-            <li>
-              <a class="redak-ljestvice" href={stavka.href} aria-label={stavka.aria}>
-                <span>{stavka.natpis}</span>
-                <span class="ljestvica-rang">{stavka.rang}</span>
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
+    <h2 id="naslov-mjesta-ljestvica">Mjesta na ljestvicama</h2>
+    <div class="tablice">
+      {#each kontejneri as kontejner (kontejner.id)}
+        <section class="kontejner-ljestvice" aria-labelledby="ljestvica-{kontejner.id}">
+          <h3 id="ljestvica-{kontejner.id}">{kontejner.naslov}</h3>
+          <ul>
+            {#each kontejner.stavke as stavka (stavka.href)}
+              <li>
+                <a class="redak-ljestvice" href={stavka.href} aria-label={stavka.aria}>
+                  <span>{stavka.natpis}</span>
+                  <span class="ljestvica-rang">{stavka.rang}</span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/each}
+    </div>
   </section>
 {/if}
 
@@ -71,9 +59,17 @@
     gap: 12px;
   }
 
-  .vremenske-grupe {
+  .tablice {
     display: grid;
     gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Na širini profila (~980px) stanu tri tablice; uži prozor spušta na dvije ili jednu. */
+  @media (min-width: 1000px) {
+    .tablice {
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    }
   }
 
   h2 {

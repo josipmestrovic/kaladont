@@ -60,8 +60,8 @@ function stavkaStanja(
     rang: `${mjesto}. mjesto`,
     href: putanjaLjestvice(metrika, razdoblje),
     aria: razdoblje
-      ? `Trenutno si ${mjesto}. na ljestvici ${naziv}, ${razdobljeTekst}`
-      : `Trenutno si ${mjesto}. na ljestvici ${naziv}`,
+      ? `${mjesto}. mjesto na ljestvici ${naziv}, ${razdobljeTekst}`
+      : `${mjesto}. mjesto na ljestvici ${naziv}`,
   };
 }
 

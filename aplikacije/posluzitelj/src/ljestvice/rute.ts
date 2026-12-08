@@ -169,8 +169,15 @@ export async function registrirajLjestviceRute(app: FastifyInstance): Promise<vo
   });
 
   app.get('/ljestvice/sazetak', { preHandler: pokusajIdentifikaciju }, async (zahtjev, odgovor) => {
-    const mojId = (zahtjev as ZahtjevSIgracem).igrac?.id ?? null;
-    const tijelo = await izgradiOdgovorSazetkaLjestvice(mojId);
+    const trazeni = (zahtjev.query as { igracId?: string }).igracId;
+    let igracId = (zahtjev as ZahtjevSIgracem).igrac?.id ?? null;
+    if (typeof trazeni === 'string' && trazeni.length > 0) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trazeni)) {
+        return odgovor.code(400).send({ ok: false, greska: 'Neispravan igrač.' });
+      }
+      igracId = trazeni;
+    }
+    const tijelo = await izgradiOdgovorSazetkaLjestvice(igracId);
     void odgovor.header('cache-control', 'private, no-store');
     return tijelo;
   });
