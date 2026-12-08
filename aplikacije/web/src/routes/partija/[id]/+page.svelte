@@ -6455,7 +6455,8 @@
       inset: 0;
       z-index: 4;
       display: flex;
-      align-items: flex-start;
+      flex-direction: column;
+      align-items: stretch;
       box-sizing: border-box;
       /* 18 px prati padding-top hosta, da tekst krene na vrhu unosa. */
       padding: 18px 16px 12px;
@@ -6485,12 +6486,17 @@
       margin: 0;
       text-align: center;
     }
-    .mobilni-dock-rezerva .mobilni-dock-stog {
+    .mobilni-dock-rezerva > .mobilni-dock-stog {
       height: 100%;
       justify-content: flex-start;
       overflow: auto;
       box-sizing: border-box;
       padding: 0 16px 12px;
+    }
+    .mobilni-dock-rezerva .mobilni-dock-stog .mobilni-dock-stog {
+      height: auto;
+      overflow: visible;
+      padding: 0;
     }
     .mobilni-dock-rezerva :global(.zavrsni-sazetak) {
       padding-top: 0;
