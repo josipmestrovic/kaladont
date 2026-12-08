@@ -20,8 +20,14 @@ const PRIDJEV_RIJETKOSTI: Record<Rijetkost, string> = {
   jako_rijetka: 'jako rijetka',
 };
 
-/** Kaladont istaknut; kolekcija zatim; kategorija i običan potez sporedni. */
-export type VrstaRetkaToastaNagrade = 'kaladont' | 'kolekcija' | 'kategorija' | 'potez';
+/** Kaladont istaknut; kolekcija zatim; kategorija i običan potez sporedni. Eliminacija i pobjeda su trajne. */
+export type VrstaRetkaToastaNagrade =
+  | 'kaladont'
+  | 'kolekcija'
+  | 'kategorija'
+  | 'potez'
+  | 'eliminacija'
+  | 'pobjeda';
 
 export type RedakToastaNagrade = {
   vrsta: VrstaRetkaToastaNagrade;
@@ -123,7 +129,75 @@ const REDOSLIJED_VRSTE: readonly VrstaRetkaToastaNagrade[] = [
   'kolekcija',
   'kategorija',
   'potez',
+  'eliminacija',
+  'pobjeda',
 ];
+
+const VRSTE_XP_POBJEDE = new Set<StavkaIskustva['vrsta']>([
+  'pobjeda',
+  'pobjeda_protiv_botova',
+  'pobjednicki_niz',
+]);
+
+/** C07 gasi samo retke riječi. Eliminacija i pobjeda prolaze i na mobitelu. */
+export function redakToastaJeProlazan(vrsta: VrstaRetkaToastaNagrade): boolean {
+  return vrsta !== 'eliminacija' && vrsta !== 'pobjeda';
+}
+
+export function toastImaTrajnuNagradu(sadrzaj: SadrzajToastaNagrade | null | undefined): boolean {
+  return Boolean(sadrzaj?.retci.some((redak) => !redakToastaJeProlazan(redak.vrsta)));
+}
+
+/** Potiskivanje se primjenjuje po retku: riječ nestaje, eliminacija i pobjeda ostaju. */
+export function filtrirajSadrzajToastaNagrade(
+  sadrzaj: SadrzajToastaNagrade | null | undefined,
+  potiskivanje: boolean,
+): SadrzajToastaNagrade | null {
+  if (!sadrzaj) return null;
+  const retci = potiskivanje
+    ? sadrzaj.retci.filter((redak) => !redakToastaJeProlazan(redak.vrsta))
+    : sadrzaj.retci;
+  return retci.length > 0 ? { retci } : null;
+}
+
+export function tekstToastaEliminacije(xp: number): string | null {
+  if (xp <= 0) return null;
+  return `Bravo, izazvao si eliminaciju! +${xp} XP`;
+}
+
+export function tekstToastaPobjede(xp: number): string | null {
+  if (xp <= 0) return null;
+  return `Pobjeda! +${xp} XP`;
+}
+
+export function redakToastaEliminacije(xp: number): RedakToastaNagrade | null {
+  const tekst = tekstToastaEliminacije(xp);
+  return tekst ? { vrsta: 'eliminacija', tekst } : null;
+}
+
+export function redakToastaPobjede(xp: number): RedakToastaNagrade | null {
+  const tekst = tekstToastaPobjede(xp);
+  return tekst ? { vrsta: 'pobjeda', tekst } : null;
+}
+
+/** Toast samo napadaču koji stvarno dobije stavku eliminacije. */
+export function odlukaToastaEliminacije(ulaz: {
+  jaSam: string | null | undefined;
+  bodZa: string | null | undefined;
+  xp: number | null | undefined;
+}): RedakToastaNagrade | null {
+  if (!ulaz.jaSam || ulaz.bodZa !== ulaz.jaSam) return null;
+  if (ulaz.xp == null || ulaz.xp <= 0) return null;
+  return redakToastaEliminacije(ulaz.xp);
+}
+
+/** Zbroj pobjeda / pobjeda protiv botova / pobjednički niz. Ocjena igre ne ulazi. */
+export function xpPobjedeIzStavki(stavke: readonly StavkaIskustva[] | null | undefined): number {
+  if (!stavke?.length) return 0;
+  return stavke
+    .filter((stavka) => VRSTE_XP_POBJEDE.has(stavka.vrsta))
+    .reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
+}
 
 /** Spoji retke; ista vrsta se zamjenjuje (ne gomila), redoslijed fiksiran. */
 export function spojiRetkeToastaNagrade(

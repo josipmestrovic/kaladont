@@ -5,8 +5,10 @@ import {
   istekToastaNagrade,
   nastaviToastNagradeNakonFokusa,
   pauzirajToastNagradeZaFokus,
+  postaviSpojeniToastNagrade,
   praznoStanjeToastaNagrade,
   prijaviFeedbackToastaNagrade,
+  primijeniPotiskivanjeNaToastNagrade,
   toastNagradeJeVidljiv,
   zabiljeziDogadajToastaBezPrikaza,
 } from './toast-nagrade-poteza.js';
@@ -217,5 +219,60 @@ describe('kontroler toast-a nagrade', () => {
     );
     expect(toastNagradeJeVidljiv(desktop)).toBe(true);
     expect(desktop.sadrzaj?.retci[0]?.tekst).toBe('Bravo!');
+  });
+
+  it('eliminacija i pobjeda se ne pauziraju u mobilnom fokusu i isteknu za 5 s', () => {
+    const t0 = 1_000;
+    let stanje = postaviSpojeniToastNagrade(
+      praznoStanjeToastaNagrade(),
+      {
+        retci: [
+          { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
+          { vrsta: 'pobjeda', tekst: 'Pobjeda! +80 XP' },
+        ],
+      },
+      'pobjeda:partija',
+      t0,
+    );
+    expect(toastNagradeJeVidljiv(stanje)).toBe(true);
+    expect(stanje.istekMs).toBe(t0 + TRAJANJE_TOASTA_NAGRADE_MS);
+    stanje = pauzirajToastNagradeZaFokus(stanje, t0 + 2_000);
+    expect(toastNagradeJeVidljiv(stanje)).toBe(true);
+    expect(stanje.sakrivenZbogFokusa).toBe(false);
+    expect(stanje.istekMs).toBe(t0 + TRAJANJE_TOASTA_NAGRADE_MS);
+    expect(istekToastaNagrade(stanje, t0 + TRAJANJE_TOASTA_NAGRADE_MS).sadrzaj).toBeNull();
+  });
+
+  it('običan toast riječi i dalje se pauzira u fokusu', () => {
+    const t0 = 4_000;
+    let stanje = prijaviFeedbackToastaNagrade(
+      praznoStanjeToastaNagrade(),
+      feedback('rijec', 'Prihvaćena riječ +4 XP'),
+      false,
+      t0,
+      new Set(),
+    );
+    stanje = pauzirajToastNagradeZaFokus(stanje, t0 + 1_000);
+    expect(toastNagradeJeVidljiv(stanje)).toBe(false);
+    expect(stanje.sakrivenZbogFokusa).toBe(true);
+  });
+
+  it('C07 skida redak riječi iz miješanog toasta i ostavlja eliminaciju', () => {
+    const stanje = postaviSpojeniToastNagrade(
+      praznoStanjeToastaNagrade(),
+      {
+        retci: [
+          { vrsta: 'potez', tekst: 'Prihvaćena riječ +4 XP' },
+          { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
+        ],
+      },
+      'elim-xp:1',
+      0,
+    );
+    const potisnuto = primijeniPotiskivanjeNaToastNagrade(stanje, true);
+    expect(potisnuto.sadrzaj?.retci).toEqual([
+      { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
+    ]);
+    expect(potisnuto.istekMs).toBe(stanje.istekMs);
   });
 });

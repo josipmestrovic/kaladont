@@ -4,6 +4,9 @@
  * Dedup po dogadajId (trebamJednokratniEfekt) traje cijelu partiju, i nakon isteka prikaza.
  */
 import {
+  filtrirajSadrzajToastaNagrade,
+  spojiSadrzajToastaNagrade,
+  toastImaTrajnuNagradu,
   toastNagradeSmijeBitVidljiv,
   TRAJANJE_TOASTA_NAGRADE_MS,
   type SadrzajToastaNagrade,
@@ -90,11 +93,49 @@ export function prijaviFeedbackToastaNagrade(
   };
 }
 
+/**
+ * Eliminacija i pobjeda ostaju vidljive i na mobitelu, gdje je fokus stalno aktivan.
+ * Inače bi se pauzirale i nikad ne istekle.
+ */
+export function postaviSpojeniToastNagrade(
+  stanje: StanjeKontroleraToastaNagrade,
+  sadrzaj: SadrzajToastaNagrade | null,
+  dogadajId: string,
+  sadaMs: number,
+  trajanjeMs = TRAJANJE_TOASTA_NAGRADE_MS,
+): StanjeKontroleraToastaNagrade {
+  if (!sadrzaj || sadrzaj.retci.length === 0) return stanje;
+  const baza = toastNagradeJeVidljiv(stanje) ? stanje.sadrzaj : null;
+  const spojeno = spojiSadrzajToastaNagrade(baza, sadrzaj);
+  if (!spojeno) return stanje;
+  return {
+    sadrzaj: spojeno,
+    dogadajId,
+    sakrivenZbogFokusa: false,
+    istekMs: sadaMs + trajanjeMs,
+    pauziranoPreostaloMs: null,
+    osvjezenTijekomFokusa: false,
+  };
+}
+
+/** Ulaskom u C07 skini retke riječi. Trajna nagrada ostaje s postojećim istekom. */
+export function primijeniPotiskivanjeNaToastNagrade(
+  stanje: StanjeKontroleraToastaNagrade,
+  potiskivanje: boolean,
+): StanjeKontroleraToastaNagrade {
+  if (!potiskivanje || !stanje.sadrzaj) return stanje;
+  const sadrzaj = filtrirajSadrzajToastaNagrade(stanje.sadrzaj, true);
+  if (!sadrzaj) return praznoStanjeToastaNagrade();
+  if (sadrzaj.retci.length === stanje.sadrzaj.retci.length) return stanje;
+  return { ...stanje, sadrzaj };
+}
+
 /** Ulazak u mobilni fokus: sakrij toast i zapamti preostalo vrijeme. */
 export function pauzirajToastNagradeZaFokus(
   stanje: StanjeKontroleraToastaNagrade,
   sadaMs: number,
 ): StanjeKontroleraToastaNagrade {
+  if (toastImaTrajnuNagradu(stanje.sadrzaj)) return stanje;
   if (!stanje.sadrzaj || stanje.sakrivenZbogFokusa) return stanje;
   const preostalo =
     stanje.istekMs != null ? Math.max(0, stanje.istekMs - sadaMs) : 0;

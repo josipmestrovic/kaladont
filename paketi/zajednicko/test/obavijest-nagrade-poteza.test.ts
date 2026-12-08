@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { StavkaIskustva } from '../src/iskustvo.js';
 import {
+  filtrirajSadrzajToastaNagrade,
+  odlukaToastaEliminacije,
+  redakToastaPobjede,
   sastaviToastNagradePoteza,
   spojiSadrzajToastaNagrade,
   toastNagradeSmijeBitVidljiv,
+  xpPobjedeIzStavki,
 } from '../src/obavijest-nagrade-poteza.js';
 import type { NagradaZaRijec } from '../src/protokol.js';
 
@@ -188,5 +192,67 @@ describe('toastNagradeSmijeBitVidljiv', () => {
   it('zabranjuje prikaz tijekom mobilnog fokusa', () => {
     expect(toastNagradeSmijeBitVidljiv(true)).toBe(false);
     expect(toastNagradeSmijeBitVidljiv(false)).toBe(true);
+  });
+});
+
+describe('toast eliminacije i pobjede', () => {
+  it('prikazuje eliminaciju samo napadaču koji ima stvarni XP', () => {
+    expect(odlukaToastaEliminacije({ jaSam: 'ana', bodZa: 'ana', xp: 25 })).toEqual({
+      vrsta: 'eliminacija',
+      tekst: 'Bravo, izazvao si eliminaciju! +25 XP',
+    });
+    expect(odlukaToastaEliminacije({ jaSam: 'ana', bodZa: 'bruno', xp: 25 })).toBeNull();
+    expect(odlukaToastaEliminacije({ jaSam: 'ana', bodZa: null, xp: 25 })).toBeNull();
+    expect(odlukaToastaEliminacije({ jaSam: 'ana', bodZa: 'ana', xp: null })).toBeNull();
+    expect(odlukaToastaEliminacije({ jaSam: 'ana', bodZa: 'ana', xp: 0 })).toBeNull();
+  });
+
+  it('pobjeda zbraja samo tri vrste i ne hardkodira iznos', () => {
+    expect(
+      xpPobjedeIzStavki([
+        stavka('pobjeda', 50),
+        stavka('pobjeda_protiv_botova', 30),
+        stavka('pobjednicki_niz', 12),
+        stavka('streak', 9),
+        stavka('potezi', 4),
+      ]),
+    ).toBe(92);
+    expect(xpPobjedeIzStavki([stavka('streak', 9), stavka('potezi', 4)])).toBe(0);
+    expect(redakToastaPobjede(92)?.tekst).toBe('Pobjeda! +92 XP');
+    expect(redakToastaPobjede(0)).toBeNull();
+  });
+
+  it('1 na 1 spaja eliminaciju i pobjedu u jedan toast, dva retka', () => {
+    const elim = odlukaToastaEliminacije({ jaSam: 'ana', bodZa: 'ana', xp: 25 });
+    const pobjeda = redakToastaPobjede(50);
+    expect(spojiSadrzajToastaNagrade({ retci: elim ? [elim] : [] }, { retci: pobjeda ? [pobjeda] : [] })).toEqual({
+      retci: [
+        { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
+        { vrsta: 'pobjeda', tekst: 'Pobjeda! +50 XP' },
+      ],
+    });
+  });
+
+  it('C07 na mobitelu skida redak riječi, a eliminaciju i pobjedu pušta', () => {
+    const sadrzaj = {
+      retci: [
+        { vrsta: 'potez' as const, tekst: 'Prihvaćena riječ +4 XP' },
+        { vrsta: 'eliminacija' as const, tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
+        { vrsta: 'pobjeda' as const, tekst: 'Pobjeda! +50 XP' },
+      ],
+    };
+    expect(filtrirajSadrzajToastaNagrade(sadrzaj, true)).toEqual({
+      retci: [
+        { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' },
+        { vrsta: 'pobjeda', tekst: 'Pobjeda! +50 XP' },
+      ],
+    });
+    expect(filtrirajSadrzajToastaNagrade(sadrzaj, false)).toEqual(sadrzaj);
+    expect(
+      filtrirajSadrzajToastaNagrade(
+        { retci: [{ vrsta: 'potez', tekst: 'Prihvaćena riječ +4 XP' }] },
+        true,
+      ),
+    ).toBeNull();
   });
 });
