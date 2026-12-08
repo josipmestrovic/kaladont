@@ -9,6 +9,7 @@ import {
   okruzenjeDopustaDijagnostiku,
   type OkruzenjeDijagnostike,
 } from './dijagnostika-odbrojavanja.js';
+import { ograniceniDonjiRub } from './mobilni-viewport.js';
 
 const KLJUC_LS = 'kaladont_dijagnostika_viewport_v1';
 
@@ -22,10 +23,9 @@ export type VidljiviOkvir = {
 };
 
 export type UlazOdrezanosti = {
-  akcija: RectViewporta | null;
+  /** `.mobilni-unos-host`. null = dock nije u DOM-u; to nije odrezanost. */
+  dock: RectViewporta | null;
   vidljivo: VidljiviOkvir;
-  /** false = elementFromPoint u sredini reda nije unutar `.red-akcija`. */
-  elementUSrediniJeAkcija: boolean | null;
 };
 
 let okruzenje: OkruzenjeDijagnostike = 'production';
@@ -71,29 +71,36 @@ export function inicijalizirajDijagnostikuViewporta(ulaz: {
 export function vidljiviOkvir(ulaz: {
   innerWidth: number;
   innerHeight: number;
+  /** document.documentElement.clientHeight; isti rub kao layout hosta. */
+  layoutClientHeight?: number | null;
   vv: { height: number; width: number; offsetTop: number; offsetLeft: number } | null;
 }): VidljiviOkvir {
+  const vvBottom = ulaz.vv ? ulaz.vv.offsetTop + ulaz.vv.height : ulaz.innerHeight;
+  const bottom = ograniceniDonjiRub({
+    vvBottom,
+    innerHeight: ulaz.innerHeight,
+    layoutClientHeight: ulaz.layoutClientHeight,
+  });
   if (!ulaz.vv) {
-    return { top: 0, bottom: ulaz.innerHeight, left: 0, right: ulaz.innerWidth };
+    return { top: 0, bottom, left: 0, right: ulaz.innerWidth };
   }
   return {
     top: ulaz.vv.offsetTop,
-    bottom: ulaz.vv.offsetTop + ulaz.vv.height,
+    bottom,
     left: ulaz.vv.offsetLeft,
     right: ulaz.vv.offsetLeft + ulaz.vv.width,
   };
 }
 
 /**
- * ODREZANO kad red nije izmjeren, kad mu dno ide ispod vidljivog dna,
- * ili kad sredina reda nije sam red ni njegovo dijete.
+ * ODREZANO kad dno docka ide ispod vidljivog ruba.
+ * Dock koji nije u DOM-u nije odrezan: stari `.red-akcija` više ne postoji,
+ * pa njegov izostanak ne smije javiti kvar.
  */
 export function izracunajOdrezano(ulaz: UlazOdrezanosti): boolean {
-  const akcija = ulaz.akcija;
-  if (!akcija || akcija.w <= 0 || akcija.h <= 0) return true;
-  const dno = akcija.y + akcija.h;
-  if (dno > ulaz.vidljivo.bottom + 1) return true;
-  return ulaz.elementUSrediniJeAkcija === false;
+  const dock = ulaz.dock;
+  if (!dock || dock.w <= 0 || dock.h <= 0) return false;
+  return dock.y + dock.h > ulaz.vidljivo.bottom + 1;
 }
 
 /** Samo testovi. */
