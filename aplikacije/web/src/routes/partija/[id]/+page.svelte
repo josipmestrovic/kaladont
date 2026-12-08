@@ -1593,6 +1593,11 @@
   );
   /** Jedan početni shell: priprema, aktivno odbrojavanje i čekanje prve runde. */
   const jePocetniPrijelaz = $derived(jePripremaPocetka || jePocetnoOdbrojavanje);
+  /**
+   * Uvod treninga i izazova („Ti igraš prvi” i odbrojavanje) stoji na mjestu
+   * trenutne riječi. Ostali dock tekstovi ostaju u docku.
+   */
+  const uvodNaMjestuRijeci = $derived((jeTrening || jeIzazov) && jePocetniPrijelaz);
   const cekamDokaz = $derived(
     fazaDokaza
       && dokaz !== null
@@ -1734,8 +1739,8 @@
       eliminiran: jeEliminiran,
       mozeUrediti: mobilniMozeUrediti,
       jaDokazujem,
-      jePocetniPrijelaz,
-      sustavBiraRijec: stanje.sustavBiraRijec,
+      jePocetniPrijelaz: jePocetniPrijelaz && !uvodNaMjestuRijeci,
+      sustavBiraRijec: stanje.sustavBiraRijec && !uvodNaMjestuRijeci,
       gameplayZavrsen,
       zavrsniSazetak: prikaziZavrsniSazetak,
       fazaDokaza,
@@ -4085,7 +4090,7 @@
 
 {#snippet mobilniDockStog(odUnosa = false)}
   <div class="mobilni-dock-stog" class:mobilni-dock-stog--od-unosa={odUnosa}>
-    {#if jePocetniPrijelaz}
+    {#if jePocetniPrijelaz && !uvodNaMjestuRijeci}
       <PocetnoOdbrojavanje
         rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
         partijaId={stanje.partijaId ?? ''}
@@ -4968,11 +4973,25 @@
   </ul>
   {/if}
   {#if potvrdenMobilni === true}
-    <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
-      <MobilnaTrenutnaRijec
-        rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
-        trazenaSlova={stanje.trazenaSlova}
-      />
+    <div
+      class="mobilna-rijec-zona"
+      class:mobilna-rijec-zona--uvod={uvodNaMjestuRijeci}
+      data-testid="mobilna-rijec-zona"
+    >
+      {#if uvodNaMjestuRijeci}
+        <PocetnoOdbrojavanje
+          rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
+          partijaId={stanje.partijaId ?? ''}
+          tekstNajave={tekstNajaveNaPocetku}
+          kompaktno={true}
+          bind:cekanjeEl={pocetnoCekanjeEl}
+        />
+      {:else}
+        <MobilnaTrenutnaRijec
+          rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
+          trazenaSlova={stanje.trazenaSlova}
+        />
+      {/if}
     </div>
   {/if}
   {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
@@ -6391,6 +6410,9 @@
       width: 100%;
       min-height: 0;
       padding-inline: 8px;
+    }
+    .mobilna-rijec-zona--uvod {
+      overflow: hidden;
     }
     .mobilni-gameplay-host--aktivan .bijela-zona-igre {
       margin: 0;

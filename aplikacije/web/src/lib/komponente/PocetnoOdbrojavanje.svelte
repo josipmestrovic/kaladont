@@ -26,11 +26,14 @@
     partijaId = '',
     /** #188: tekst najave prvog igrača; undefined/null = bez najave (flag off / <2 aktivna). */
     tekstNajave = null,
+    /** U zoni trenutne riječi: dvije kratke linije, bez visokog broja. */
+    kompaktno = false,
     cekanjeEl = $bindable(null),
   }: {
     rokIso?: string | null;
     partijaId?: string;
     tekstNajave?: string | null;
+    kompaktno?: boolean;
     cekanjeEl?: HTMLElement | null;
   } = $props();
 
@@ -190,6 +193,7 @@
 
 <div
   class="pocetno-odbrojavanje"
+  class:kompaktno
   data-testid="pocetno-odbrojavanje"
   aria-live="polite"
   bind:this={cekanjeEl}
@@ -198,8 +202,14 @@
     {#if tekstNajave}
       <p class="pocetno-odbrojavanje-najava" data-testid="najava-prvog-igraca">{tekstNajave}</p>
     {/if}
-    <p class="pocetno-odbrojavanje-naslov">Igra počinje za</p>
-    <p class="pocetno-odbrojavanje-broj">{broj}</p>
+    {#if kompaktno}
+      <p class="pocetno-odbrojavanje-naslov">
+        Igra počinje za <strong class="pocetno-odbrojavanje-broj">{broj}</strong>
+      </p>
+    {:else}
+      <p class="pocetno-odbrojavanje-naslov">Igra počinje za</p>
+      <p class="pocetno-odbrojavanje-broj">{broj}</p>
+    {/if}
   {:else}
     <p class="priprema-partije" data-testid="pocetno-odbrojavanje-cekanje">Igra počinje…</p>
   {/if}
@@ -241,5 +251,26 @@
     margin: 0;
     color: var(--boja-tekst-sekundarni);
     text-align: center;
+  }
+  .pocetno-odbrojavanje.kompaktno {
+    min-height: 0;
+    width: 100%;
+    max-height: 100%;
+    padding: 0;
+    gap: 2px;
+    overflow: hidden;
+  }
+  .pocetno-odbrojavanje.kompaktno .pocetno-odbrojavanje-najava,
+  .pocetno-odbrojavanje.kompaktno .pocetno-odbrojavanje-naslov,
+  .pocetno-odbrojavanje.kompaktno .priprema-partije {
+    font-size: clamp(0.75rem, 4vw, 1rem);
+    line-height: 1.2;
+  }
+  .pocetno-odbrojavanje.kompaktno .pocetno-odbrojavanje-broj {
+    font-family: var(--font-naslov);
+    font-size: 1.15em;
+    font-weight: 700;
+    line-height: 1;
+    min-width: 0;
   }
 </style>

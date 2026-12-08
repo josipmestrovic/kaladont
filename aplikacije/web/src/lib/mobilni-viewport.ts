@@ -4,7 +4,18 @@
  *
  * KT1 (uređaj): scroll dokumenta bez VV/resize eventa (neki Android) može
  * ostaviti zastarjeli --mg-usable-height dok hostTop nije ponovno izmjeren.
+ *
+ * Chrome na Androidu zna javiti visualViewport i innerHeight kao da je
+ * adresna traka skrivena, dok documentElement.clientHeight ostaje stvarni
+ * prostor stranice. Dok tipkovnica nije otvorena, donji rub ne ide ispod
+ * tog clientHeight. Ograničava se rub (offsetTop + visina), ne samo visina.
  */
+
+/**
+ * Razlika veća od trake preglednika: visual viewport je smanjila tipkovnica.
+ * Traka je deseci px; tipkovnica je znatno viša.
+ */
+const PRAG_OTVORENE_TIPKOVNICE_PX = 150;
 
 export type MobilniViewportSnimka = {
   usableHeight: number;
@@ -29,7 +40,31 @@ export type MobilniViewportUlaz = {
   hostTop: number;
   /** Dodatni donji padding (ne safe-area — to ide u CSS). */
   paddingBottom?: number;
+  /**
+   * document.documentElement.clientHeight.
+   * Dok tipkovnica nije otvorena, donji rub ne ide ispod ove visine.
+   */
+  layoutClientHeight?: number | null;
 };
+
+/**
+ * Donji rub u layout koordinatama.
+ * Bez clientHeight ili uz otvorenu tipkovnicu ostaje visualViewport
+ * (offsetTop + visina). Inače ne prelazi clientHeight.
+ * Razlika manja od 1 px je subpiksel, ne traka preglednika.
+ */
+export function ograniceniDonjiRub(ulaz: {
+  vvBottom: number;
+  innerHeight: number;
+  layoutClientHeight?: number | null;
+}): number {
+  const client = ulaz.layoutClientHeight;
+  if (client == null || !Number.isFinite(client) || client <= 0) return ulaz.vvBottom;
+  const layout = Math.max(ulaz.innerHeight, client);
+  if (layout - ulaz.vvBottom > PRAG_OTVORENE_TIPKOVNICE_PX) return ulaz.vvBottom;
+  if (ulaz.vvBottom > client + 1) return client;
+  return ulaz.vvBottom;
+}
 
 /**
  * Korisna visina hosta: vizualni donji rub minus vrh hosta.
@@ -43,7 +78,11 @@ export function izracunajMobilniViewport(ulaz: MobilniViewportUlaz): MobilniView
   const height = imaVv ? (ulaz.vvHeight as number) : ulaz.innerHeight;
   const width = imaVv && ulaz.vvWidth != null ? ulaz.vvWidth : ulaz.innerWidth;
   const scale = imaVv && ulaz.vvScale != null ? ulaz.vvScale : 1;
-  const visualBottom = offsetTop + height;
+  const visualBottom = ograniceniDonjiRub({
+    vvBottom: offsetTop + height,
+    innerHeight: ulaz.innerHeight,
+    layoutClientHeight: ulaz.layoutClientHeight,
+  });
   const padding = Math.max(0, ulaz.paddingBottom ?? 0);
   const usableHeight = Math.max(0, visualBottom - ulaz.hostTop - padding);
   return {
@@ -111,6 +150,7 @@ export function pretplatiMobilniViewport(opcije: {
       innerWidth: win.innerWidth,
       hostTop: rect.top,
       paddingBottom: opcije.paddingBottom,
+      layoutClientHeight: win.document?.documentElement?.clientHeight ?? null,
     });
     opcije.naSnimku(snimka);
   };
@@ -139,6 +179,9 @@ export function pretplatiMobilniViewport(opcije: {
       ? new ResizeObserver(() => zakazi())
       : null;
   ro?.observe(opcije.host);
+  // Traka mijenja clientHeight i kad visualViewport ne pošalje resize.
+  const korijen = win.document?.documentElement;
+  if (korijen && korijen !== opcije.host) ro?.observe(korijen);
 
   snimi();
 

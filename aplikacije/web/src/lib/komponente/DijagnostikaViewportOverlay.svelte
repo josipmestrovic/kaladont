@@ -25,6 +25,7 @@
     delta: number | null;
     mgUsableHeight: string;
     layout: { usableHeight: number; hostTop: number; visualBottom: number } | null;
+    vidljivoDno: number;
     host: RectViewporta | null;
     scroll: RectViewporta | null;
     unosHost: RectViewporta | null;
@@ -55,12 +56,15 @@
     const host = document.querySelector('.mobilni-gameplay-host');
     const scroll = document.querySelector('.mobilni-scroll');
     const unosHost = document.querySelector('.mobilni-unos-host');
+    const unosRect = rectOd(unosHost);
     const red = document.querySelector('.red-akcija');
     const redRect = rectOd(red);
     const vv = window.visualViewport;
+    const clientHeight = document.documentElement.clientHeight;
     const okvir = vidljiviOkvir({
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,
+      layoutClientHeight: clientHeight,
       vv: vv
         ? {
           height: vv.height,
@@ -71,7 +75,6 @@
         : null,
     });
     let elementUSredini: string | null = null;
-    let elementJeAkcija: boolean | null = null;
     if (redRect && redRect.w > 0 && redRect.h > 0) {
       const el = document.elementFromPoint(
         redRect.x + redRect.w / 2,
@@ -79,12 +82,10 @@
       );
       const klasa = el?.getAttribute('class')?.split(' ')[0];
       elementUSredini = el ? `${el.tagName.toLowerCase()}${klasa ? `.${klasa}` : ''}` : null;
-      elementJeAkcija = Boolean(el?.closest('.red-akcija'));
     }
     const odrezano = izracunajOdrezano({
-      akcija: redRect,
+      dock: unosRect,
       vidljivo: okvir,
-      elementUSrediniJeAkcija: elementJeAkcija,
     });
     const layout = zadnjaMobilniViewportSnimka();
     const snimka: Snimka = {
@@ -92,7 +93,7 @@
       dogadaj: zadnjiDogadaj,
       odrezano,
       innerHeight: window.innerHeight,
-      clientHeight: document.documentElement.clientHeight,
+      clientHeight,
       scrollY: Math.round(window.scrollY),
       vvHeight: vv ? Math.round(vv.height) : null,
       vvOffsetTop: vv ? Math.round(vv.offsetTop) : null,
@@ -108,9 +109,10 @@
           visualBottom: Math.round(layout.visualBottom),
         }
         : null,
+      vidljivoDno: Math.round(okvir.bottom),
       host: rectOd(host),
       scroll: rectOd(scroll),
-      unosHost: rectOd(unosHost),
+      unosHost: unosRect,
       redAkcija: redRect,
       elementUSredini,
     };
@@ -186,7 +188,11 @@
           ? `${ocitanje.layout.usableHeight} top ${ocitanje.layout.hostTop} dno ${ocitanje.layout.visualBottom}`
           : '–'}
       </p>
-      <p>akcija {ocitanje.redAkcija ? `y ${ocitanje.redAkcija.y} h ${ocitanje.redAkcija.h}` : '–'}</p>
+      <p>
+        dock {ocitanje.unosHost
+          ? `dno ${ocitanje.unosHost.y + ocitanje.unosHost.h}`
+          : '–'} / rub {ocitanje.vidljivoDno}
+      </p>
       <p>sredina {ocitanje.elementUSredini ?? '–'}</p>
       <div class="dijagnostika-viewport__gumbi">
         <button type="button" onclick={kopiraj}>Kopiraj</button>
