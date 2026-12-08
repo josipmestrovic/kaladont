@@ -3782,6 +3782,50 @@
   </div>
 {/snippet}
 
+{#snippet mobilniDockStog()}
+  <div class="mobilni-dock-stog">
+    {#if jePocetniPrijelaz}
+      <PocetnoOdbrojavanje
+        rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
+        partijaId={stanje.partijaId ?? ''}
+        tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
+        bind:cekanjeEl={pocetnoCekanjeEl}
+      />
+    {/if}
+    {#if stanje.sustavBiraRijec && !gameplayZavrsen}
+      <div class="sustav-bira-inline" aria-live="polite">
+        {#if tekstNajavePrvog}
+          <p class="sustav-bira-najava" data-testid="najava-prvog-igraca">{tekstNajavePrvog}</p>
+        {/if}
+        <p class="sustav-bira-tekst">Nova runda za: <strong>{sustavBrojac}</strong></p>
+        {#if stanje.ishodDokazaPoruka}
+          <p class="sustav-bira-obrazlozenje">{stanje.ishodDokazaPoruka}</p>
+        {:else if stanje.zadnjaEliminacija}
+          {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
+        {/if}
+      </div>
+    {/if}
+    {#if fazaDokaza && dokaz && !jaDokazujem && !gameplayZavrsen}
+      <p class="mobilni-dock-info__tekst">
+        {#if cekamDokaz}
+          {imeIgraca(dokaz.autorId)} dokazuje nastavak na svoju riječ.
+        {:else}
+          {imeIgraca(dokaz.autorId)} dokazuje nastavak na ‘{dokaz.izvornaRijec}’. Traži se ‘{dokaz.trazenaSlova}’.
+        {/if}
+      </p>
+    {/if}
+    {#if jeEliminiran && !gameplayZavrsen && !stanje.sustavBiraRijec && !osobniRazlogMrtvihSlova}
+      <p class="mobilni-dock-info__tekst" role="status">Ispao si</p>
+    {/if}
+    {#if osobniRazlogMrtvihSlova}
+      {@render osobniRazlogBlok()}
+    {/if}
+    {#if prikaziZavrsniSazetak}
+      {@render zavrsniSazetakBlok()}
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet promatracPoruka()}
   {#if stanje.obracunIskustva && !jeTrening}
     <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
@@ -4618,17 +4662,10 @@
   {/if}
   {#if potvrdenMobilni === true}
     <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
-      {@render osobniRazlogBlok()}
-      {#if prikaziZavrsniSazetak}
-        {@render zavrsniSazetakBlok()}
-      {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
-        {@render sustavBiraBlok(true)}
-      {:else}
-        <MobilnaTrenutnaRijec
-          rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
-          trazenaSlova={stanje.trazenaSlova}
-        />
-      {/if}
+      <MobilnaTrenutnaRijec
+        rijec={prikazanaRijec?.rijec ?? stanje.zadnjaRijec ?? null}
+        trazenaSlova={stanje.trazenaSlova}
+      />
     </div>
   {/if}
   {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
@@ -4688,7 +4725,7 @@
         </div>
       {/if}
 
-      {#if !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran && !osobniRazlogMrtvihSlova}
+      {#if potvrdenMobilni !== true && !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran && !osobniRazlogMrtvihSlova}
         <p class="unos-status-ispao" role="status">Ispao si</p>
       {/if}
       {#if potvrdenMobilni !== true}
@@ -4951,35 +4988,19 @@
         onFokus={naFokusMobilnogUnosa}
         onGubitakFokusa={naGubitakFokusaMobilnogUnosa}
       />
-      {:else if prikaziMobilnogPromatraca}
-      <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
-        {@render promatracPoruka()}
-      </aside>
+      {:else}
+        <div class="mobilni-dock-stog">
+          {@render mobilniDockStog()}
+          {#if prikaziMobilnogPromatraca}
+            <aside class="promatranje-traka" aria-live="polite" data-testid="mobilni-promatrac">
+              {@render promatracPoruka()}
+            </aside>
+          {/if}
+        </div>
       {/if}
       {#if odlukaMobilnogDocka === 'info'}
         <div class="mobilni-dock-info" data-testid="mobilni-dock-info">
-          {#if jePocetniPrijelaz}
-            <PocetnoOdbrojavanje
-              rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
-              partijaId={stanje.partijaId ?? ''}
-              tekstNajave={jePocetnoOdbrojavanje ? tekstNajavePrvog : null}
-              bind:cekanjeEl={pocetnoCekanjeEl}
-            />
-          {:else if fazaDokaza && dokaz && !jaDokazujem && !gameplayZavrsen}
-            <p class="mobilni-dock-info__tekst">
-              {#if cekamDokaz}
-                {imeIgraca(dokaz.autorId)} dokazuje nastavak na svoju riječ.
-              {:else}
-                {imeIgraca(dokaz.autorId)} dokazuje nastavak na ‘{dokaz.izvornaRijec}’. Traži se ‘{dokaz.trazenaSlova}’.
-              {/if}
-            </p>
-          {:else if stanje.sustavBiraRijec && !gameplayZavrsen}
-            {#if stanje.ishodDokazaPoruka}
-              <p class="mobilni-dock-info__tekst">{stanje.ishodDokazaPoruka}</p>
-            {:else if stanje.zadnjaEliminacija}
-              {@render objasnjenjeIspada(stanje.zadnjaEliminacija)}
-            {/if}
-          {/if}
+          {@render mobilniDockStog()}
           {#if !mobilnaVezaSpremnaUi}
             <p class="mobilni-dock-veza">Povezivanje…</p>
           {/if}
@@ -6095,20 +6116,36 @@
       inset: 0;
       z-index: 4;
       display: flex;
-      align-items: center;
-      justify-content: center;
       box-sizing: border-box;
       padding: 12px 16px;
       overflow: auto;
-      text-align: center;
       pointer-events: none;
     }
+    .mobilni-dock-stog {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 0;
+    }
+    .mobilni-dock-stog :global(p),
     .mobilni-dock-info__tekst {
+      display: block;
+      width: 100%;
+      max-width: none;
       margin: 0;
-      max-width: 28ch;
-      font-size: var(--tekst-mali);
-      font-weight: 700;
-      line-height: 1.35;
+      text-align: center;
+    }
+    .mobilni-dock-rezerva .mobilni-dock-stog {
+      height: 100%;
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 12px 16px;
+    }
+    .mobilni-dock-info :global(button) {
+      pointer-events: auto;
     }
     .mobilni-dock-veza {
       position: absolute;
