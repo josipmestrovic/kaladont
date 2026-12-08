@@ -157,10 +157,18 @@ export function pretplatiMobilniViewport(opcije: {
   };
 }
 
+let zadnjaPrimijenjenaSnimka: MobilniViewportSnimka | null = null;
+
+/** Zadnja snimka koja je stvarno upisana na host. Dijagnostika je samo čita. */
+export function zadnjaMobilniViewportSnimka(): MobilniViewportSnimka | null {
+  return zadnjaPrimijenjenaSnimka;
+}
+
 export function primijeniMobilniViewportCss(
   host: HTMLElement,
   snimka: MobilniViewportSnimka | null,
 ): void {
+  zadnjaPrimijenjenaSnimka = snimka;
   if (!snimka) {
     host.style.removeProperty('--mg-usable-height');
     host.style.removeProperty('--mg-vv-offset-top');

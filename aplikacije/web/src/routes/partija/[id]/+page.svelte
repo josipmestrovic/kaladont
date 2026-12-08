@@ -37,6 +37,7 @@
   import PocetnoOdbrojavanje from '$lib/komponente/PocetnoOdbrojavanje.svelte';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
   import Header from '$lib/komponente/Header.svelte';
+  import DijagnostikaViewportOverlay from '$lib/komponente/DijagnostikaViewportOverlay.svelte';
   import {
     cekaClientReady,
     oslobodiPripremuPocetka,
@@ -4896,6 +4897,7 @@
   </section>
   </div>
   {#if potvrdenMobilni === true}
+    <DijagnostikaViewportOverlay />
     <div
       class="mobilni-unos-host"
       class:mobilni-promatrac={prikaziMobilnogPromatraca}
