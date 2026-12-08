@@ -23,6 +23,8 @@ export type RedCekanjaToastaNagrade = {
   partijaId: string;
   dogadajId: string;
   sadrzaj: SadrzajToastaNagrade;
+  /** Ključevi koji se u sessionStorage upisuju tek kad se toast stvarno prikaže. */
+  kljucevi?: string[];
 };
 
 export function kljucToastaEliminacije(ulaz: {

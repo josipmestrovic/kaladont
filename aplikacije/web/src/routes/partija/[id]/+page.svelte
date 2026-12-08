@@ -1134,10 +1134,11 @@
     if (ekranGotov || partijaId !== stanje.partijaId) return;
     const greskaVidljiva = potvrdenMobilni === true && mobilnaGreska != null;
     if (greskaVidljiva) {
-      const postojece = redCekanjaToasta?.partijaId === partijaId ? redCekanjaToasta.sadrzaj : null;
-      const spojeno = spojiSadrzajToastaNagrade(postojece, sadrzaj);
+      const istiRed = redCekanjaToasta?.partijaId === partijaId ? redCekanjaToasta : null;
+      const spojeno = spojiSadrzajToastaNagrade(istiRed?.sadrzaj ?? null, sadrzaj);
       if (!spojeno) return;
-      redCekanjaToasta = { partijaId, dogadajId, sadrzaj: spojeno };
+      const kljucevi = [...new Set([...(istiRed?.kljucevi ?? []), dogadajId])];
+      redCekanjaToasta = { partijaId, dogadajId, sadrzaj: spojeno, kljucevi };
       return;
     }
     prikaziTrajnuNagradu(sadrzaj, dogadajId);
@@ -2370,8 +2371,18 @@
         prvaSnimka,
       });
       if (prvaSnimka) baziranoZaPartiju = id;
-      for (const kljuc of odluka.kljucevi) zapamtiTrajniToast(id, kljuc);
-      if (odluka.retci.length === 0) return;
+      if (odluka.retci.length === 0) {
+        for (const kljuc of odluka.kljucevi) zapamtiTrajniToast(id, kljuc);
+        return;
+      }
+      const ekranGotov = prikazRutePartije === 'rezultati' || prikazRutePartije === 'zavrsena_info';
+      if (ekranGotov || id !== stanje.partijaId) return;
+      const cekaIzaGreske = potvrdenMobilni === true && mobilnaGreska != null;
+      if (cekaIzaGreske) {
+        for (const kljuc of odluka.kljucevi) vidjeniTrajniToastovi.add(kljuc);
+      } else {
+        for (const kljuc of odluka.kljucevi) zapamtiTrajniToast(id, kljuc);
+      }
       staviTrajnuURedIliPrikazi(id, odluka.kljucevi.at(-1) ?? id, { retci: odluka.retci });
     });
   });
@@ -2389,8 +2400,10 @@
       if (ekranGotov || id !== stanje.partijaId) return;
       zapamtiTrajniToast(id, kljuc);
       if (!pobjedaToastDozvoljen) return;
-      const sadrzaj = spojiPobjeduSRedomCekanja(redCekanjaToasta, id, { retci: [redak] });
+      const cekani = redCekanjaToasta?.partijaId === id ? redCekanjaToasta : null;
+      const sadrzaj = spojiPobjeduSRedomCekanja(cekani, id, { retci: [redak] });
       redCekanjaToasta = null;
+      for (const cekaniKljuc of cekani?.kljucevi ?? []) zapamtiTrajniToast(id, cekaniKljuc);
       prikaziTrajnuNagradu(sadrzaj, kljuc);
     });
   });
@@ -2409,7 +2422,12 @@
     if (korak.red === red && !korak.prikazi) return;
     untrack(() => {
       redCekanjaToasta = korak.red;
-      if (korak.prikazi) prikaziTrajnuNagradu(korak.prikazi.sadrzaj, korak.prikazi.dogadajId);
+      if (korak.prikazi) {
+        for (const kljuc of korak.prikazi.kljucevi ?? [korak.prikazi.dogadajId]) {
+          zapamtiTrajniToast(korak.prikazi.partijaId, kljuc);
+        }
+        prikaziTrajnuNagradu(korak.prikazi.sadrzaj, korak.prikazi.dogadajId);
+      }
     });
   });
 

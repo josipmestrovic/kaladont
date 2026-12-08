@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import {
     izracunajPrikazXp,
     tekstRegistracijeGosta,
@@ -30,9 +31,13 @@
     stanjeProfila.status === 'prazno' || stanjeProfila.status === 'ucitavanje',
   );
   const KLJUC_GOST_REZERVE = 'kaladont-naslovnica-gost';
-  let gostRezerva = $state(
-    typeof sessionStorage !== 'undefined' && sessionStorage.getItem(KLJUC_GOST_REZERVE) === '1',
-  );
+  let gostRezerva = $state(false);
+
+  onMount(() => {
+    if (typeof sessionStorage === 'undefined') return;
+    if (stanjeProfila.status === 'spreman') return;
+    gostRezerva = sessionStorage.getItem(KLJUC_GOST_REZERVE) === '1';
+  });
 
   $effect(() => {
     if (typeof sessionStorage === 'undefined') return;
