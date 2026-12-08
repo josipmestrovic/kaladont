@@ -4973,12 +4973,17 @@
   </ul>
   {/if}
   {#if potvrdenMobilni === true}
-    <div class="mobilna-rijec-zona" data-testid="mobilna-rijec-zona">
+    <div
+      class="mobilna-rijec-zona"
+      class:mobilna-rijec-zona--uvod={uvodNaMjestuRijeci}
+      data-testid="mobilna-rijec-zona"
+    >
       {#if uvodNaMjestuRijeci}
         <PocetnoOdbrojavanje
           rokIso={jePocetnoOdbrojavanje ? rokPocetnogOdbrojavanja : null}
           partijaId={stanje.partijaId ?? ''}
           tekstNajave={tekstNajaveNaPocetku}
+          kompaktno={true}
           bind:cekanjeEl={pocetnoCekanjeEl}
         />
       {:else}
@@ -6405,6 +6410,9 @@
       width: 100%;
       min-height: 0;
       padding-inline: 8px;
+    }
+    .mobilna-rijec-zona--uvod {
+      overflow: hidden;
     }
     .mobilni-gameplay-host--aktivan .bijela-zona-igre {
       margin: 0;
