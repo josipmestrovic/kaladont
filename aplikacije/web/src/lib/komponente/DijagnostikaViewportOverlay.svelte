@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { page } from '$app/stores';
   import { zadnjaMobilniViewportSnimka } from '$lib/mobilni-viewport.js';
   import {
     dijagnostikaViewportAktivna,
+    inicijalizirajDijagnostikuViewporta,
     izracunajOdrezano,
-    osvjeziOptInDijagnostikeViewporta,
     vidljiviOkvir,
     type RectViewporta,
   } from '$lib/dijagnostika-mobilni-viewport.js';
@@ -142,7 +143,7 @@
   }
 
   onMount(() => {
-    osvjeziOptInDijagnostikeViewporta();
+    inicijalizirajDijagnostikuViewporta({ okruzenje: $page.data.okruzenje });
     aktivno = dijagnostikaViewportAktivna();
     if (!aktivno) return;
     oznaci('mount');

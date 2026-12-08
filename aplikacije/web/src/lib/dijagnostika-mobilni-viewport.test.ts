@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { izracunajOdrezano, type RectViewporta, type VidljiviOkvir } from './dijagnostika-mobilni-viewport.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  dijagnostikaViewportAktivna,
+  inicijalizirajDijagnostikuViewporta,
+  izracunajOdrezano,
+  resetirajDijagnostikuViewportaZaTest,
+  type RectViewporta,
+  type VidljiviOkvir,
+} from './dijagnostika-mobilni-viewport.js';
 
 const vidljivo: VidljiviOkvir = { top: 80, bottom: 800, left: 0, right: 400 };
 const red: RectViewporta = { x: 16, y: 720, w: 360, h: 48 };
@@ -35,5 +42,38 @@ describe('izracunajOdrezano', () => {
       vidljivo,
       elementUSrediniJeAkcija: null,
     })).toBe(true);
+  });
+});
+
+describe('dijagnostikaViewportAktivna', () => {
+  const ls = new Map<string, string>();
+
+  beforeEach(() => {
+    resetirajDijagnostikuViewportaZaTest();
+    ls.clear();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => ls.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          ls.set(k, v);
+        },
+        removeItem: (k: string) => {
+          ls.delete(k);
+        },
+      },
+      location: { search: '' },
+    });
+  });
+
+  afterEach(() => {
+    resetirajDijagnostikuViewportaZaTest();
+    vi.unstubAllGlobals();
+  });
+
+  it('staging i opt-in su aktivni bez prethodne inicijalizacije iz layouta', () => {
+    ls.set('kaladont_dijagnostika_viewport_v1', '1');
+    expect(dijagnostikaViewportAktivna()).toBe(false);
+    inicijalizirajDijagnostikuViewporta({ okruzenje: 'staging' });
+    expect(dijagnostikaViewportAktivna()).toBe(true);
   });
 });

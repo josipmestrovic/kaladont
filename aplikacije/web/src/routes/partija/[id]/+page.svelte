@@ -131,6 +131,7 @@
   import {
     biljeziUlazakUMobilniFokus,
     dijagnostikaMobilnogFokusaAktivna,
+    inicijalizirajDijagnostikuMobilnogFokusa,
     oznaciPotezCovjekaZavrsen,
     resetirajPrviPotezCovjekaZaPartiju,
     snimiLayoutMobilnogFokusa,
@@ -1672,6 +1673,8 @@
   let osvjeziMobilniFokus: (() => void) | null = null;
 
   function pratiMobilniUnos(element: HTMLElement, dijalog = false) {
+    // Akcija se veže prije layout onMounta; inače okruženje ostane production.
+    inicijalizirajDijagnostikuMobilnogFokusa({ okruzenje: $page.data.okruzenje });
     const vidljiviZaslon = window.visualViewport;
     const mobitel = window.matchMedia('(max-width: 999px)');
     let okvir = 0;
@@ -2539,6 +2542,7 @@
 
   // Samo mount marker — teški chunkovi (konfeti/završni) kreću nakon runda≥1 ili kraja.
   onMount(() => {
+    inicijalizirajDijagnostikuMobilnogFokusa({ okruzenje: $page.data.okruzenje });
     if (dijagnostikaAktivna()) {
       zabiljeziKlijentskoOdbrojavanje({
         dogadaj: 'route_mount',
