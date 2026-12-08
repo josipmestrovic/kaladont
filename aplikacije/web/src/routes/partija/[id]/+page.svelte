@@ -32,8 +32,6 @@
   import TimerCrta from '$lib/komponente/TimerCrta.svelte';
   import CekanjeReda from '$lib/komponente/CekanjeReda.svelte';
   import MobilniStol from '$lib/komponente/MobilniStol.svelte';
-  import NapredakCiljevaIzazova from '$lib/komponente/NapredakCiljevaIzazova.svelte';
-  import TreningMeta from '$lib/komponente/TreningMeta.svelte';
   import PocetnoOdbrojavanje from '$lib/komponente/PocetnoOdbrojavanje.svelte';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
   import Header from '$lib/komponente/Header.svelte';
@@ -4066,21 +4064,6 @@
   </div>
 {/snippet}
 
-{#snippet oznakaNacinaMobilno()}
-  {@const natpis = jeIzazov
-    ? 'Izazov'
-    : jeTrening
-      ? 'Trening'
-      : stanje.kontekst === 'privatna' || stanje.jePrivatna
-        ? 'Privatna'
-        : jeJavna
-          ? 'Brza'
-          : ''}
-  {#if natpis}
-    <p class="oznaka-nacina" data-testid="oznaka-nacina">{natpis}</p>
-  {/if}
-{/snippet}
-
 {#snippet promatracPoruka()}
   {#if stanje.obracunIskustva && !jeTrening}
     <p class="obracun-promatraca">Ukupno iskustva za ovu igru: <strong>{stanje.obracunIskustva.mojeIskustvo.osvojenoIskustvo} XP</strong>.</p>
@@ -4625,9 +4608,6 @@
       class:mobilna-greska-slot--prazan={!mobilnaGreska}
       data-testid="mobilna-greska-slot"
     >
-      {#if !prikaziRezultate}
-        {@render oznakaNacinaMobilno()}
-      {/if}
       {#if mobilnaGreska}
         {#key `${mobilnaGreska.requestId}-${mobilnaGreskaProgressKljuc}`}
           <MobilnaGreskaPoteza
@@ -4659,16 +4639,6 @@
   <div class="mobilni-scroll">
   {#if potvrdenMobilni === true}
     <div class="mobilna-greska-rezerva" aria-hidden="true"></div>
-  {/if}
-  {#if potvrdenMobilni !== true && jeIzazov && !prikaziRezultate}
-    <NapredakCiljevaIzazova
-      napredak={stanje.goalProgress}
-      meta={stanje.izazovMeta}
-      pravila={stanje.pravila}
-    />
-  {/if}
-  {#if potvrdenMobilni !== true && jeTrening && !prikaziRezultate}
-    <TreningMeta />
   {/if}
   {#if !gameplayZavrsen && !stanje.sustavBiraRijec && !fazaDokaza && !jePocetniPrijelaz && potvrdenMobilni !== true}
     <div class="mobilni-trazena-iznad">
@@ -6429,23 +6399,6 @@
       padding-bottom: env(safe-area-inset-bottom, 0px);
       overflow: visible;
       background: transparent;
-    }
-    .oznaka-nacina {
-      position: absolute;
-      z-index: 1;
-      top: 0;
-      left: 0;
-      display: flex;
-      align-items: flex-end;
-      height: 100%;
-      margin: 0;
-      padding: 0 0 6px 16px;
-      color: var(--boja-tekst-osnovni);
-      font-family: var(--font-naslov);
-      font-size: var(--tekst-mali);
-      font-weight: 800;
-      line-height: 1.2;
-      pointer-events: none;
     }
     .mobilni-dock-info {
       position: absolute;
