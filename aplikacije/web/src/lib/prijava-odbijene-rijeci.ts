@@ -10,8 +10,10 @@ export const TEKST_LIMIT_ODBIJENU = 'Limit prijava';
 export const TEKST_SALJEM_ODBIJENU = 'Šaljem...';
 export const PORUKA_ZAHVALE_ODBIJENE = 'Hvala! Tvoja prijava nam pomaže poboljšati rječnik.';
 
+export const PORUKA_NEUSPJELA_PRIJAVA = 'Prijava nije uspjela.';
+
 export type IshodPrijaveOdbijene =
-  | { vrsta: 'prijavljeno' }
+  | { vrsta: 'prijavljeno'; brojiLimit: boolean }
   | { vrsta: 'limit' }
   | { vrsta: 'greska'; poruka: string }
   | { vrsta: 'preskoceno' };
@@ -56,11 +58,12 @@ export function zapisiPrijavljeneOdbijene(
   }
 }
 
-/** Samo 200 i 409 daju „Hvala!”. 429 je limit. Ostalo je greška. */
+/** 200 broji u limit. 409 je već prijavljeno i ne broji. 429 je limit. Ostalo je greška. */
 export function ishodIzStatusaPrijave(status: number): Exclude<IshodPrijaveOdbijene, { vrsta: 'preskoceno' }> {
-  if (status === 200 || status === 409) return { vrsta: 'prijavljeno' };
+  if (status === 200) return { vrsta: 'prijavljeno', brojiLimit: true };
+  if (status === 409) return { vrsta: 'prijavljeno', brojiLimit: false };
   if (status === 429) return { vrsta: 'limit' };
-  return { vrsta: 'greska', poruka: 'Prijava nije uspjela.' };
+  return { vrsta: 'greska', poruka: PORUKA_NEUSPJELA_PRIJAVA };
 }
 
 export function natpisGumbaPrijaveOdbijene(ulaz: {
@@ -96,13 +99,9 @@ export async function posaljiPrijavuOdbijeneRijeci(ulaz: {
   });
   try {
     await posalji({ partijaId: ulaz.partijaId, tip: 'za_dodavanje', rijec });
-    return { vrsta: 'prijavljeno' };
+    return { vrsta: 'prijavljeno', brojiLimit: true };
   } catch (greska) {
-    if (greska instanceof ApiGreska) {
-      const ishod = ishodIzStatusaPrijave(greska.status);
-      if (ishod.vrsta === 'greska') return { vrsta: 'greska', poruka: greska.message };
-      return ishod;
-    }
-    return { vrsta: 'greska', poruka: 'Prijava nije uspjela.' };
+    if (greska instanceof ApiGreska) return ishodIzStatusaPrijave(greska.status);
+    return { vrsta: 'greska', poruka: PORUKA_NEUSPJELA_PRIJAVA };
   }
 }

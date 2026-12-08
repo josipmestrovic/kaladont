@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   jeNapredakMetrika,
@@ -18,6 +19,8 @@ import {
   type RazdobljeLjestvice,
   type RedakLjestvice,
 } from 'zajednicko';
+import { baza } from '../baza/klijent.js';
+import { igraci } from '../baza/shema.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { hashSlikeAvatara } from '../avatar/hash.js';
 import { pokusajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
@@ -68,6 +71,17 @@ function izreziPrikaz(
     }
   }
   return { redci, mojRedak };
+}
+
+/** Obrisan račun i bot nemaju javni rang, čak i ako su ostali u starom poretku. */
+export async function igracIzvanJavneLjestvice(igracId: string): Promise<boolean> {
+  const redovi = await baza
+    .select({ upravljac: igraci.upravljac, obrisanAt: igraci.obrisanAt })
+    .from(igraci)
+    .where(and(eq(igraci.id, igracId), isNull(igraci.obrisanAt)))
+    .limit(1);
+  const igrac = redovi[0];
+  return !igrac || igrac.upravljac !== 'covjek';
 }
 
 export async function registrirajLjestviceRute(app: FastifyInstance): Promise<void> {
@@ -168,7 +182,10 @@ export async function registrirajLjestviceRute(app: FastifyInstance): Promise<vo
     return tijelo;
   });
 
-  app.get('/ljestvice/sazetak', { preHandler: pokusajIdentifikaciju }, async (zahtjev, odgovor) => {
+  app.get('/ljestvice/sazetak', {
+    preHandler: pokusajIdentifikaciju,
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (zahtjev, odgovor) => {
     const trazeni = (zahtjev.query as { igracId?: string }).igracId;
     let igracId = (zahtjev as ZahtjevSIgracem).igrac?.id ?? null;
     if (typeof trazeni === 'string' && trazeni.length > 0) {
@@ -177,7 +194,8 @@ export async function registrirajLjestviceRute(app: FastifyInstance): Promise<vo
       }
       igracId = trazeni;
     }
-    const tijelo = await izgradiOdgovorSazetkaLjestvice(igracId);
+    const iskljucen = igracId ? await igracIzvanJavneLjestvice(igracId) : false;
+    const tijelo = await izgradiOdgovorSazetkaLjestvice(igracId, new Date(), { iskljucen });
     void odgovor.header('cache-control', 'private, no-store');
     return tijelo;
   });

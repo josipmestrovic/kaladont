@@ -199,7 +199,22 @@ export function xpPobjedeIzStavki(stavke: readonly StavkaIskustva[] | null | und
     .reduce((zbroj, stavka) => zbroj + stavka.iskustvo, 0);
 }
 
-/** Spoji retke; ista vrsta se zamjenjuje (ne gomila), redoslijed fiksiran. */
+function xpIzRetkaToasta(tekst: string): number {
+  const pogodak = tekst.match(/\+(\d+)\s*XP/);
+  return pogodak ? Number(pogodak[1]) : 0;
+}
+
+/** Dvije eliminacije zbrajaju XP; ostale vrste se zamjenjuju. */
+function spojiRedakIsteVrste(
+  postojeći: RedakToastaNagrade,
+  novi: RedakToastaNagrade,
+): RedakToastaNagrade {
+  if (novi.vrsta !== 'eliminacija') return novi;
+  const xp = xpIzRetkaToasta(postojeći.tekst) + xpIzRetkaToasta(novi.tekst);
+  return redakToastaEliminacije(xp) ?? novi;
+}
+
+/** Spoji retke; ista vrsta se zamjenjuje (eliminacija zbraja XP), redoslijed fiksiran. */
 export function spojiRetkeToastaNagrade(
   ...izvori: ReadonlyArray<readonly RedakToastaNagrade[] | null | undefined>
 ): RedakToastaNagrade[] {
@@ -208,7 +223,8 @@ export function spojiRetkeToastaNagrade(
     if (!izvor) continue;
     for (const redak of izvor) {
       if (!redak.tekst) continue;
-      poVrsti.set(redak.vrsta, redak);
+      const trenutni = poVrsti.get(redak.vrsta);
+      poVrsti.set(redak.vrsta, trenutni ? spojiRedakIsteVrste(trenutni, redak) : redak);
     }
   }
   return REDOSLIJED_VRSTE.flatMap((vrsta) => {

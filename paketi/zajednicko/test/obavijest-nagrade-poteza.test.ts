@@ -5,6 +5,8 @@ import {
   odlukaToastaEliminacije,
   redakToastaPobjede,
   sastaviToastNagradePoteza,
+  redakToastaEliminacije,
+  spojiRetkeToastaNagrade,
   spojiSadrzajToastaNagrade,
   toastNagradeSmijeBitVidljiv,
   xpPobjedeIzStavki,
@@ -248,6 +250,11 @@ describe('toast eliminacije i pobjede', () => {
       ],
     });
     expect(filtrirajSadrzajToastaNagrade(sadrzaj, false)).toEqual(sadrzaj);
+    const prva = redakToastaEliminacije(25);
+    const druga = redakToastaEliminacije(25);
+    expect(spojiRetkeToastaNagrade(prva ? [prva] : [], druga ? [druga] : [])).toEqual([
+      { vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +50 XP' },
+    ]);
     expect(
       filtrirajSadrzajToastaNagrade(
         { retci: [{ vrsta: 'potez', tekst: 'Prihvaćena riječ +4 XP' }] },

@@ -315,7 +315,11 @@ export function dohvatiPoredak(
   return poredak;
 }
 
-export function pozicijaIgraca(poredak: Poredak, igracId: string | null): PozicijaNaLjestvici {
+export function pozicijaIgraca(
+  poredak: Poredak,
+  igracId: string | null,
+  opcije?: { iskljucen?: boolean },
+): PozicijaNaLjestvici {
   const minimumIgara = poredak.minimumIgara;
   const minimumPoteza = poredak.minimumPoteza;
   const prazno = {
@@ -328,6 +332,16 @@ export function pozicijaIgraca(poredak: Poredak, igracId: string | null): Pozici
     nedostajePoteza: null as number | null,
   };
   if (!igracId) return { status: 'prijava_potrebna', ...prazno };
+  if (opcije?.iskljucen) {
+    return {
+      status: 'nije_igrano',
+      ...prazno,
+      odigraneIgre: 0,
+      nedostajeIgara: minimumIgara,
+      prihvaceniPotezi: 0,
+      nedostajePoteza: minimumPoteza,
+    };
+  }
   const stavka = poredak.poIgracu.get(igracId);
   if (!stavka) {
     return {

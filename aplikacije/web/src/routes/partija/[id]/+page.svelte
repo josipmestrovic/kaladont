@@ -185,6 +185,7 @@
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
   import MobilnaGreskaPoteza from '$lib/komponente/MobilnaGreskaPoteza.svelte';
   import {
+    PORUKA_NEUSPJELA_PRIJAVA,
     PORUKA_ZAHVALE_ODBIJENE,
     TEKST_PRIJAVI_ODBIJENU,
     natpisGumbaPrijaveOdbijene,
@@ -349,6 +350,7 @@
     if (mobilnaGreskaTimeout !== null) clearTimeout(mobilnaGreskaTimeout);
     mobilnaGreska = odluka.stanje;
     mobilnaGreskaProgressKljuc = odluka.stanje.startedAt;
+    porukaNeuspjelaPrijava = null;
     const requestId = odluka.stanje.requestId;
     const delay = Math.max(0, odluka.stanje.expiresAt - sada);
     mobilnaGreskaTimeout = setTimeout(() => {
@@ -467,6 +469,7 @@
   let prijavljeneOdbijeneRijeci = $state<Set<string>>(new Set());
   let prijavaOdbijeneUTijeku = $state<Set<string>>(new Set());
   let brojPrijavaDodavanje = $state(0);
+  let porukaNeuspjelaPrijava = $state<string | null>(null);
   let limitDodavanjeDosegnut = $state(false);
   let prijavljeniIgraci = $state<Set<string>>(new Set());
   let prijavaIgracaUTijeku = $state<Set<string>>(new Set());
@@ -1279,10 +1282,12 @@
       });
       if (ishod.vrsta === 'prijavljeno') {
         prijavljeneOdbijeneRijeci = new Set(prijavljeneOdbijeneRijeci).add(normalizirana);
-        brojPrijavaDodavanje += 1;
-        if (brojPrijavaDodavanje >= 3) limitDodavanjeDosegnut = true;
+        if (ishod.brojiLimit) {
+          brojPrijavaDodavanje += 1;
+          if (brojPrijavaDodavanje >= 3) limitDodavanjeDosegnut = true;
+        }
         zapamtiPrijavljeneOdbijene();
-        if (obavijest) pokaziUspjeh(PORUKA_ZAHVALE_ODBIJENE, 7000);
+        if (obavijest && ishod.brojiLimit) pokaziUspjeh(PORUKA_ZAHVALE_ODBIJENE, 7000);
       } else if (ishod.vrsta === 'limit') {
         limitDodavanjeDosegnut = true;
       }
@@ -1311,8 +1316,15 @@
   }
 
   async function prijaviOdbijenuUzGresku(rijec: string) {
+    porukaNeuspjelaPrijava = null;
     zadrziMobilnuGresku(2000);
     const ishod = await prijaviOdbijenuRijec(rijec, false);
+    if (ishod.vrsta === 'greska') {
+      porukaNeuspjelaPrijava = PORUKA_NEUSPJELA_PRIJAVA;
+      zadrziMobilnuGresku(2000);
+      return;
+    }
+    porukaNeuspjelaPrijava = null;
     if (ishod.vrsta === 'prijavljeno') zadrziMobilnuGresku(2000);
   }
 
@@ -2373,6 +2385,8 @@
       if (!redak) return;
       const kljuc = kljucToastaPobjede(id);
       if (vidjeniTrajniToastovi.has(kljuc)) return;
+      const ekranGotov = prikazRutePartije === 'rezultati' || prikazRutePartije === 'zavrsena_info';
+      if (ekranGotov || id !== stanje.partijaId) return;
       zapamtiTrajniToast(id, kljuc);
       if (!pobjedaToastDozvoljen) return;
       const sadrzaj = spojiPobjeduSRedomCekanja(redCekanjaToasta, id, { retci: [redak] });
@@ -4138,6 +4152,9 @@
           onpointerdown={(event) => event.preventDefault()}
           onclick={() => void prijaviOdbijenuUzGresku(odbijenaNepostojecaRijec!)}
         >{natpisPrijaveOdbijene(odbijenaNepostojecaRijec)}</button>
+        {#if porukaNeuspjelaPrijava}
+          <span class="prijava-uz-gresku-poruka" role="alert">{porukaNeuspjelaPrijava}</span>
+        {/if}
       {:else if greskaIskoristenaKaoPoruka && iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
       {:else if greskaIskoristenaKaoPoruka && iskoristenaRijec}
@@ -4229,7 +4246,7 @@
         {prijavaOdbijeneUTijeku}
         bind:brojDodavanje={brojPrijavaDodavanje}
         bind:limitDodavanjeDosegnut
-        onPrijaviOdbijenu={(rijec) => prijaviOdbijenuRijec(rijec, true)}
+        onPrijaviOdbijenu={(rijec: string) => prijaviOdbijenuRijec(rijec, true)}
         ucitavanje={ucitavanjePotezaPrijava}
         greska={greskaPotezaPrijava}
         imaJos={imaJosPotezaPrijava}
@@ -4546,7 +4563,7 @@
       {prijavaOdbijeneUTijeku}
       bind:brojDodavanje={brojPrijavaDodavanje}
       bind:limitDodavanjeDosegnut
-      onPrijaviOdbijenu={(rijec) => prijaviOdbijenuRijec(rijec, true)}
+      onPrijaviOdbijenu={(rijec: string) => prijaviOdbijenuRijec(rijec, true)}
       ucitavanje={ucitavanjePotezaPrijava}
       greska={greskaPotezaPrijava}
       imaJos={imaJosPotezaPrijava}
@@ -4608,13 +4625,14 @@
       data-testid="mobilna-greska-slot"
     >
       {#if mobilnaGreska}
-        {#key `${mobilnaGreska.requestId}-${mobilnaGreskaProgressKljuc}`}
+        {#key `${mobilnaGreska.requestId}-${mobilnaGreska.expiresAt}`}
           <MobilnaGreskaPoteza
             id="mobilna-greska-poteza-tekst"
             tekst={mobilnaGreska.tekst}
             startedAt={mobilnaGreska.startedAt}
             expiresAt={mobilnaGreska.expiresAt}
             sadaMs={mobilnaGreskaSadaMs}
+            porukaPrijave={porukaNeuspjelaPrijava}
             prijava={smijePrijavitiOdbijenuUzGresku(mobilnaGreska.kod) && odbijenaNepostojecaRijec
               ? {
                   natpis: natpisPrijaveOdbijene(odbijenaNepostojecaRijec),
@@ -5177,7 +5195,7 @@
                 {prijavaOdbijeneUTijeku}
                 bind:brojDodavanje={brojPrijavaDodavanje}
                 bind:limitDodavanjeDosegnut
-                onPrijaviOdbijenu={(rijec) => prijaviOdbijenuRijec(rijec, true)}
+                onPrijaviOdbijenu={(rijec: string) => prijaviOdbijenuRijec(rijec, true)}
                 ucitavanje={ucitavanjePotezaPrijava}
                 greska={greskaPotezaPrijava}
                 imaJos={imaJosPotezaPrijava}
@@ -7025,6 +7043,12 @@
 
   .prijava-uz-gresku:disabled {
     cursor: default;
+  }
+
+  .prijava-uz-gresku-poruka {
+    margin-left: 0.45em;
+    color: var(--boja-crvena);
+    font-weight: 700;
   }
 
   .prijava-rijeci-igra {

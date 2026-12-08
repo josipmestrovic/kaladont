@@ -409,6 +409,43 @@ describe('GET /api/ljestvice', () => {
     expect(sazetak.headers['cache-control']).toBe('private, no-store');
     expect(sazetak.json()).toMatchObject({ ok: true, status: { vrsta: 'neutralan' } });
 
+    const neispravan = await app.inject({ method: 'GET', url: '/api/ljestvice/sazetak?igracId=nije-uuid' });
+    expect(neispravan.statusCode).toBe(400);
+
+    const obrisan = await noviIgrac(`Obrisan${randomUUID().slice(0, 6)}`, true);
+    const sazetakObrisanog = await app.inject({ method: 'GET', url: `/api/ljestvice/sazetak?igracId=${obrisan}` });
+    expect(sazetakObrisanog.statusCode).toBe(200);
+    expect(sazetakObrisanog.json()).toMatchObject({ ok: true, rangirani: [], status: { vrsta: 'neutralan' } });
+
+    const botId = randomUUID();
+    stvoreniIgraci.push(botId);
+    await baza.insert(igraci).values({ id: botId, vrsta: 'registriran', nadimak: `Bot${botId.slice(0, 6)}`, upravljac: 'bot' });
+    const sazetakBota = await app.inject({ method: 'GET', url: `/api/ljestvice/sazetak?igracId=${botId}` });
+    expect(sazetakBota.statusCode).toBe(200);
+    expect(sazetakBota.json()).toMatchObject({ ok: true, rangirani: [], status: { vrsta: 'neutralan' } });
+
+    const lazniPoredak = {
+      rangirani: [],
+      poIgracu: new Map([[obrisan, {
+        igracId: obrisan,
+        nadimak: 'Obrisan',
+        jeJavanProfil: true,
+        odigraneIgre: 12,
+        prihvaceniPotezi: 20,
+        nepotpuno: false,
+        vrijednost: { vrsta: 'prosjek_bodova' as const, prosjek: 3, bodoviUkupno: 36 },
+        imaRezultat: true,
+        mjesto: 1,
+        avatarId: 0,
+        avatarConfig: null,
+        avatarRevision: 0,
+      }]]),
+      minimumIgara: 10,
+      minimumPoteza: null,
+    };
+    expect(pozicijaIgraca(lazniPoredak, obrisan, { iskljucen: true }).mjesto).toBeNull();
+    expect(pozicijaIgraca(lazniPoredak, obrisan, { iskljucen: true }).status).not.toBe('rangiran');
+
     const najopasnije = await app.inject({ method: 'GET', url: '/api/rijeci/najopasnije?limit=10' });
     expect(najopasnije.statusCode).toBe(200);
     const tijeloNajopasnije = najopasnije.json<{ ok: boolean; rijeci: unknown[]; imaJos: boolean }>();

@@ -604,7 +604,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .mobilni-enter-ikona.potres {
-      animation: potres-entera 320ms ease-in-out;
+      animation: none;
     }
   }
 

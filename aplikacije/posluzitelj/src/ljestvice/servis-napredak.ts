@@ -365,7 +365,11 @@ export function dohvatiPoredakNapretka(metrika: MetrikaNapretkaLjestvice, sada: 
   return poredak;
 }
 
-export function pozicijaNapretka(poredak: Poredak, igracId: string | null): PozicijaNaLjestvici {
+export function pozicijaNapretka(
+  poredak: Poredak,
+  igracId: string | null,
+  opcije?: { iskljucen?: boolean },
+): PozicijaNaLjestvici {
   const prazno = {
     mjesto: null as number | null,
     odigraneIgre: null as number | null,
@@ -373,6 +377,7 @@ export function pozicijaNapretka(poredak: Poredak, igracId: string | null): Pozi
     nedostajeIgara: null as number | null,
   };
   if (!igracId) return { status: 'prijava_potrebna', ...prazno };
+  if (opcije?.iskljucen) return { status: 'nema_rezultata', ...prazno, odigraneIgre: 0, nedostajeIgara: 0 };
   const stavka = poredak.poIgracu.get(igracId);
   if (!stavka || stavka.mjesto === null) {
     return { status: 'nema_rezultata', ...prazno, odigraneIgre: 0, nedostajeIgara: 0 };

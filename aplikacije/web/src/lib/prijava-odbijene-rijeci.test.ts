@@ -21,8 +21,8 @@ describe('prijava odbijene riječi', () => {
   });
 
   it('samo uspjeh i 409 daju prijavljeno, 429 je limit', () => {
-    expect(ishodIzStatusaPrijave(200)).toEqual({ vrsta: 'prijavljeno' });
-    expect(ishodIzStatusaPrijave(409)).toEqual({ vrsta: 'prijavljeno' });
+    expect(ishodIzStatusaPrijave(200)).toEqual({ vrsta: 'prijavljeno', brojiLimit: true });
+    expect(ishodIzStatusaPrijave(409)).toEqual({ vrsta: 'prijavljeno', brojiLimit: false });
     expect(ishodIzStatusaPrijave(429)).toEqual({ vrsta: 'limit' });
     expect(ishodIzStatusaPrijave(401).vrsta).toBe('greska');
     expect(ishodIzStatusaPrijave(403).vrsta).toBe('greska');
@@ -50,7 +50,7 @@ describe('prijava odbijene riječi', () => {
       uTijeku: false,
       limit: false,
       posalji,
-    })).toEqual({ vrsta: 'prijavljeno' });
+    })).toEqual({ vrsta: 'prijavljeno', brojiLimit: false });
     expect(posalji).toHaveBeenCalledWith({ partijaId: 'p1', tip: 'za_dodavanje', rijec: 'ksfdfd' });
 
     const odbijeno = vi.fn(async () => {
