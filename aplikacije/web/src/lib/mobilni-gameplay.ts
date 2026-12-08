@@ -225,9 +225,11 @@ export function mozePredatiX(ulaz: {
   trajanjePotezaSek: number | null | undefined;
   mozePokrenuti: boolean;
   dijalogOtvoren?: boolean;
+  /** Kutni X predaje i uz tajmer; stari pozivi i dalje traže isključen timer. */
+  dozvoliUzTimer?: boolean;
 }): boolean {
   if (ulaz.dijalogOtvoren) return false;
-  if (!xPredajaVidljiv(ulaz)) return false;
+  if (!ulaz.dozvoliUzTimer && !xPredajaVidljiv(ulaz)) return false;
   if (!jeVlastitiDopusteniPotez(ulaz)) return false;
   if (ulaz.slanjeUTijeku || !ulaz.mozePokrenuti) return false;
   return true;

@@ -294,11 +294,11 @@ for (const brojSjedala of [2, 3, 4, 8]) {
 
       await stranica.screenshot({ path: podaciTesta.outputPath('mobilni-unos.png') });
 
-      // Skini sticky pa otvori dijalog napuštanja (X više nije predaja poteza).
+      // Skini sticky pa otvori predaju poteza preko X.
       await unos.fill('x');
       await expect(posalji).toBeEnabled();
-      await stranica.getByRole('button', { name: 'Napusti igru' }).click();
-      const dijalog = stranica.getByRole('dialog', { name: 'Napusti igru' });
+      await stranica.getByRole('button', { name: 'Ne znam' }).click();
+      const dijalog = stranica.getByRole('dialog', { name: 'Predati potez?' });
       await expect(dijalog).toBeVisible();
       const gumbNe = dijalog.getByRole('button', { name: 'Ne', exact: true });
       await expect(gumbNe).toBeVisible();
@@ -643,7 +643,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     });
     await expect(greska).toBeVisible();
     await expect(greska).toContainText('prekombiniranioblikriječi');
-    const xGumb = stranica.getByRole('button', { name: 'Napusti igru' });
+    const xGumb = stranica.getByRole('button', { name: 'Ne znam' });
     await expect(posalji).toBeVisible();
     await expect(xGumb).toBeVisible();
     const unutarViewporta = await stranica.evaluate(() => {
@@ -652,7 +652,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       const enter = document.querySelector(
         '[data-testid="mobilni-unos"] button[aria-label="Pošalji"]',
       ) as HTMLElement | null;
-      const x = document.querySelector('button.napusti-igru') as HTMLElement | null;
+      const x = document.querySelector('button[aria-label="Ne znam"]') as HTMLElement | null;
       if (!host || !unosEl || !enter || !x) return false;
       const vv = window.visualViewport;
       const vvTop = vv ? vv.offsetTop : 0;
@@ -1666,17 +1666,10 @@ test('mobilna privatna partija završava i Igraj ponovno vraća u sobu', async (
     await expect(vlasnik).toHaveURL(/\/partija\/[0-9a-f-]+$/);
 
     const igracNaPotezu = await cekajIgracaNaPotezu(igraci);
-    // Na mobitelu nema predaje poteza u unosu; ista naredba ide preko socketa.
-    await igracNaPotezu.stranica.evaluate(async () => {
-      const { dohvatiSocket } = await import('/src/lib/socket.ts');
-      const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
-      const stanje = dohvatiStanjeIgre();
-      dohvatiSocket().emit('potez:ne-znam', {
-        turnToken: stanje.turnToken,
-        partijaId: stanje.partijaId,
-        requestId: crypto.randomUUID(),
-      });
-    });
+    await igracNaPotezu.stranica.getByRole('button', { name: 'Ne znam' }).click();
+    const dijalog = igracNaPotezu.stranica.getByRole('dialog', { name: 'Predati potez?' });
+    await expect(dijalog).toBeVisible();
+    await dijalog.getByRole('button', { name: 'Da' }).click();
 
     await expect(vlasnik.getByRole('heading', { name: 'Završni poredak' })).toBeVisible({
       timeout: 20_000,

@@ -740,6 +740,7 @@
           trajanjePotezaSek: stanje.trajanjePotezaSek,
           mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
           dijalogOtvoren: mobilniDijalogOtvoren,
+          dozvoliUzTimer: true,
         })
       ) {
         return;
@@ -791,6 +792,7 @@
           slanjeUTijeku: kontrolerSlanja.slanjeUTijeku(),
           trajanjePotezaSek: stanje.trajanjePotezaSek,
           mozePokrenuti: kontrolerSlanja.mozePokrenuti(),
+          dozvoliUzTimer: true,
         })
       ) {
         neZnamDijalog = false;
@@ -5262,17 +5264,16 @@
   </section>
   </div>
   {#if potvrdenMobilni === true}
-    <button
-      type="button"
-      class="napusti-igru"
-      aria-label="Napusti igru"
-      onclick={() => {
-        neZnamDijalog = false;
-        napustiDijalog = true;
-      }}
-    >
-      <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
-    </button>
+    {#if (jeNaPotezu || jaDokazujem) && !jeEliminiran && !gameplayZavrsen}
+      <button
+        type="button"
+        class="napusti-igru"
+        aria-label="Ne znam"
+        onclick={posaljiNeZnam}
+      >
+        <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
+      </button>
+    {/if}
     <DijagnostikaViewportOverlay />
     <div
       class="mobilni-unos-host"
