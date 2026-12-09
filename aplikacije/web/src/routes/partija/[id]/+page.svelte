@@ -961,10 +961,12 @@
   }
 
   function zatvoriIzbornikReakcija(vratiFokus = false) {
-    const bioOtvoren = jeOtvorenIzbornikReakcija;
+    // Čitanje mora biti untrack: effect na sustavBiraRijec inače postane ovisan
+    // o zastavici i odmah zatvori izbornik koji je igrač upravo otvorio.
+    const bioOtvoren = untrack(() => jeOtvorenIzbornikReakcija);
     jeOtvorenIzbornikReakcija = false;
-    if (potvrdenMobilni === true && bioOtvoren) {
-      zakaziPovratakMobilnogFokusa();
+    if (untrack(() => potvrdenMobilni === true) && bioOtvoren) {
+      untrack(() => zakaziPovratakMobilnogFokusa());
       return;
     }
     if (vratiFokus) vlastitoSjedaloGumb?.focus();

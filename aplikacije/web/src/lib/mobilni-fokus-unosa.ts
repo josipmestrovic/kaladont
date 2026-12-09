@@ -73,8 +73,9 @@ export function trebaVratitiFokusNakonVanjskogKlika(ulaz: {
   if (ulaz.aktivniElement === input) return false;
   const aktivni = kaoElement(ulaz.aktivniElement);
   const cilj = kaoElement(ulaz.ciljKlika ?? null);
-  if (aktivni?.closest(ODABIR_DIJALOGA) || aktivni?.closest(ODABIR_NAPUSTANJA)) return false;
-  if (cilj?.closest(ODABIR_DIJALOGA) || cilj?.closest(ODABIR_NAPUSTANJA)) return false;
+  // .napusti-igru je gumb Ne znam, ne navigacija. Ako dijalog nije otvoren, fokus se vraća.
+  if (aktivni?.closest(ODABIR_DIJALOGA) || aktivni?.closest('a[href]')) return false;
+  if (cilj?.closest(ODABIR_DIJALOGA) || cilj?.closest('a[href]')) return false;
   return true;
 }
 

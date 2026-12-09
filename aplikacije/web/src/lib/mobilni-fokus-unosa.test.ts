@@ -256,5 +256,20 @@ describe('trebaVratitiFokusNakonVanjskogKlika', () => {
       aktivniElement: tijelo as unknown as EventTarget,
       ciljKlika: izlaz as unknown as EventTarget,
     })).toBe(false);
+    const neZnam = {
+      tagName: 'BUTTON',
+      parentElement: null,
+      getAttribute: () => null,
+      hasAttribute: () => false,
+      closest: (selektor: string) => (selektor.includes('napusti-igru') ? neZnam : null),
+    };
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: false,
+      napustaPartiju: false,
+      input,
+      aktivniElement: neZnam as unknown as EventTarget,
+      ciljKlika: neZnam as unknown as EventTarget,
+    })).toBe(true);
   });
 });
