@@ -7,9 +7,11 @@
   let {
     profil,
     vlasnik = false,
+    bezNaslova = false,
   }: {
     profil: JavniDioProfila;
     vlasnik?: boolean;
+    bezNaslova?: boolean;
   } = $props();
 
   let filter = $state<Filter>('sva');
@@ -34,8 +36,14 @@
   }
 </script>
 
-<section id="dostignuca" class="dostignuca" aria-labelledby="dostignuca-naslov">
-  <h2 id="dostignuca-naslov" class="sr-only">Dostignuća</h2>
+<section
+  class="dostignuca"
+  aria-labelledby={bezNaslova ? undefined : 'dostignuca-naslov'}
+  aria-label={bezNaslova ? 'Popis dostignuća' : undefined}
+>
+  {#if !bezNaslova}
+    <h2 id="dostignuca-naslov" class="sr-only">Dostignuća</h2>
+  {/if}
   <div class="sazetak">
     <div>
       <strong>{profil.dostignuca.ukupnoZvjezdica} / {profil.dostignuca.maksimalnoZvjezdica}</strong>

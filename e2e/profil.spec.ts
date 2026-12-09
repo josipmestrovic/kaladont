@@ -8,7 +8,7 @@ async function registrirajIgraca(page: import('@playwright/test').Page) {
   });
 }
 
-test('profil nema istaknuta dostignuća u zaglavlju, a tab Dostignuća ostaje', async ({ page }) => {
+test('profil nema istaknuta dostignuća u zaglavlju, a Zbirka otvara dostignuća', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const igrac = await registrirajIgraca(page);
   await page.addInitScript((token) => {
@@ -18,7 +18,8 @@ test('profil nema istaknuta dostignuća u zaglavlju, a tab Dostignuća ostaje', 
   await page.goto('/profil');
   await expect(page.getByRole('region', { name: 'Istaknuta dostignuća' })).toHaveCount(0);
   await expect(page.locator('.profil-identitet')).toBeVisible();
-  await page.getByRole('button', { name: 'Dostignuća' }).click();
+  await page.getByRole('tab', { name: 'Zbirka' }).click();
+  await page.locator('#zbirka-vidi-dostignuca').click();
   await expect(page.getByRole('heading', { name: 'Iskusnjara' })).toBeVisible();
 
   await page.goto(`/profil/javni/${igrac.igracId}`);
@@ -43,7 +44,7 @@ test('Pregled je default; #statistika i #opcenito otvaraju Pregled; Troboj je na
   for (const sirina of [380, 1100] as const) {
     await page.setViewportSize({ width: sirina, height: 900 });
     await page.goto('/profil');
-    await expect(page.getByRole('button', { name: 'Pregled' })).toHaveClass(/aktivan/);
+    await expect(page.getByRole('tab', { name: 'Pregled' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#pregled')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Kaladont DNK', level: 3 })).toBeVisible();
     await expect(page.locator('.dnk-kartica')).toHaveCount(1);
@@ -53,7 +54,7 @@ test('Pregled je default; #statistika i #opcenito otvaraju Pregled; Troboj je na
 
     await page.goto('/profil#statistika');
     await expect(page.locator('#pregled')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Pregled' })).toHaveClass(/aktivan/);
+    await expect(page.getByRole('tab', { name: 'Pregled' })).toHaveAttribute('aria-selected', 'true');
 
     await page.goto('/profil#opcenito');
     await expect(page.locator('#pregled')).toBeVisible();
@@ -85,4 +86,78 @@ test('objašnjenje stila radi na vlastitom i javnom profilu te se zatvara prema 
     await javniStil.click();
     await expect(page.getByRole('dialog')).toBeVisible();
   }
+});
+
+async function provjeriZbirku(page: import('@playwright/test').Page, putanja: string) {
+  const baza = putanja.split('#')[0]!;
+  await page.goto(baza);
+  const tablist = page.getByRole('tablist', { name: 'Sadržaj profila' });
+  const pregled = tablist.getByRole('tab', { name: 'Pregled' });
+  const zbirka = tablist.getByRole('tab', { name: 'Zbirka' });
+  await expect(pregled).toHaveAttribute('aria-selected', 'true');
+  await expect(pregled).toHaveAttribute('aria-controls', 'panel-profil-pregled');
+  await expect(zbirka).toHaveAttribute('aria-controls', 'panel-profil-zbirka');
+
+  await pregled.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(zbirka).toHaveAttribute('aria-selected', 'true');
+  await expect(zbirka).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(pregled).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(zbirka).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/#zbirka$/);
+  await expect(page.locator('#zbirka-vidi-dostignuca')).toBeVisible();
+  await expect(page.locator('#zbirka-vidi-kolekcija')).toBeVisible();
+
+  const prijeSkrola = await page.evaluate(() => window.scrollY);
+  await page.locator('#zbirka-vidi-dostignuca').click();
+  await expect(page).toHaveURL(/#zbirka-dostignuca$/);
+  await expect(zbirka).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#naslov-zbirka-detalj')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Iskusnjara' })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(prijeSkrola);
+
+  await page.getByRole('button', { name: '← Zbirka' }).click();
+  await expect(page).toHaveURL(/#zbirka$/);
+  await expect(page.locator('#zbirka-vidi-dostignuca')).toBeFocused();
+
+  await page.locator('#zbirka-vidi-kolekcija').click();
+  await expect(page).toHaveURL(/#zbirka-kolekcija$/);
+  await expect(page.locator('#naslov-zbirka-detalj')).toHaveText('Kolekcija riječi');
+  await expect(zbirka).toHaveAttribute('aria-selected', 'true');
+  await zbirka.click();
+  await expect(page).toHaveURL(/#zbirka$/);
+  await expect(page.locator('#zbirka-vidi-kolekcija')).toBeFocused();
+
+  await page.locator('#zbirka-vidi-dostignuca').click();
+  await page.goBack();
+  await expect(page).toHaveURL(/#zbirka$/);
+  await expect(page.locator('#zbirka-vidi-dostignuca')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Iskusnjara' })).toHaveCount(0);
+
+  for (const [hash, naslov] of [
+    ['#zbirka', null],
+    ['#zbirka-dostignuca', 'Dostignuća'],
+    ['#zbirka-kolekcija', 'Kolekcija riječi'],
+    ['#dostignuca', 'Dostignuća'],
+    ['#rijeci', 'Kolekcija riječi'],
+  ] as const) {
+    await page.goto(`${baza}${hash}`);
+    await expect(page).toHaveURL(new RegExp(`${hash}$`));
+    await expect(zbirka).toHaveAttribute('aria-selected', 'true');
+    if (naslov) await expect(page.locator('#naslov-zbirka-detalj')).toHaveText(naslov);
+    else await expect(page.locator('#zbirka-vidi-dostignuca')).toBeVisible();
+  }
+}
+
+test('Zbirka na vlastitom i javnom profilu', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const igrac = await registrirajIgraca(page);
+  await page.addInitScript((token) => {
+    localStorage.setItem('kaladont_sesijski_token', token);
+  }, igrac.sesijskiToken);
+
+  await provjeriZbirku(page, '/profil');
+  await provjeriZbirku(page, `/profil/javni/${igrac.igracId}`);
 });

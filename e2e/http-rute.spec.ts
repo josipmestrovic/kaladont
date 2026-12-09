@@ -85,6 +85,6 @@ test('same-origin Socket.IO handshake radi u buildanom serveru', async ({ page }
   await expect(page).toHaveURL(/\/red\?mod=tri_igraca&pravila=klasicni$/);
   await expect(page.locator('ul.mjesta > li.moje-sjedalo .oznaka-ti')).toBeVisible();
   await expect(page.locator('ul.mjesta > li.zauzeto')).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: /Čekamo još 2/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Čekamo 2 igrača/ })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
