@@ -64,6 +64,7 @@ import { agregirajPartije } from '../analitika/partije.js';
 import { agregirajCekanje } from '../analitika/cekanje.js';
 import { agregirajBotove } from '../analitika/botovi.js';
 import { agregirajGamifikaciju } from '../analitika/gamifikacija.js';
+import { dohvatiGlobalnuOstvarenost, serijalizirajGlobalnuOstvarenost } from '../dostignuca/globalna-ostvarenost.js';
 import { dohvatiStatusAnalitike } from '../analitika/status.js';
 import {
   agregirajIzazove,
@@ -999,12 +1000,25 @@ export async function registrirajAdminRute(
     odgovor.header('Cache-Control', 'no-store');
     const filter = parsirajFilterAnalitike(zahtjev.query);
     if (!filter.ok) return odgovor.code(400).send({ ok: false, greska: filter.greska });
-    const agregat = await agregirajGamifikaciju({
-      odDan: filter.od,
-      doDan: filter.do,
-      kontekst: filter.kontekst,
-    });
-    return { ok: true, ...agregat };
+    const [agregat, snimka] = await Promise.all([
+      agregirajGamifikaciju({
+        odDan: filter.od,
+        doDan: filter.do,
+        kontekst: filter.kontekst,
+      }),
+      dohvatiGlobalnuOstvarenost(),
+    ]);
+    return {
+      ok: true,
+      ...agregat,
+      globalnaOstvarenost: snimka
+        ? {
+          nazivnik: snimka.nazivnik,
+          izracunatoU: new Date(snimka.izracunatoU).toISOString(),
+          redovi: serijalizirajGlobalnuOstvarenost(snimka),
+        }
+        : null,
+    };
   });
 
   app.get('/admin/analitika/status', { preHandler: zahtijevajAdmina }, async (_zahtjev, odgovor) => {
