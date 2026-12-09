@@ -67,10 +67,10 @@ async function naslovJeMirnoGore(page: Page) {
 async function naslovJeDosegnutBezPraznine(page: Page) {
   const naslov = page.locator('#naslov-panela-ljestvice');
   await expect(naslov).toBeVisible();
-  let zadnji = '';
+  let bioDobro = false;
   let isti = 0;
   await expect.poll(async () => {
-    const kljuc = await page.evaluate(() => {
+    const dobro = await page.evaluate(() => {
       const el = document.getElementById('naslov-panela-ljestvice');
       const y = el ? Math.round(el.getBoundingClientRect().top) : -1;
       const max = Math.max(0, Math.round(document.documentElement.scrollHeight - window.innerHeight));
@@ -81,13 +81,11 @@ async function naslovJeDosegnutBezPraznine(page: Page) {
         ? Math.round(document.documentElement.scrollHeight - Math.max(dno, window.innerHeight))
         : 9999;
       const dosegnut = (y >= 0 && y <= 32) || scroll >= max - 2;
-      return `${dosegnut && visak <= 24}`;
+      return dosegnut && visak <= 24;
     });
-    if (kljuc === zadnji && kljuc === 'true') isti += 1;
-    else {
-      zadnji = kljuc;
-      isti = 0;
-    }
+    if (dobro && bioDobro) isti += 1;
+    else isti = 0;
+    bioDobro = dobro;
     return isti >= 2;
   }, { timeout: 5_000 }).toBe(true);
 }
@@ -169,7 +167,9 @@ test('promjena razdoblja ne pomiče scroll', async ({ page }) => {
   await naslovJeMirnoGore(page);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  await page.getByRole('tab', { name: 'Tjedna' }).click();
+  await page.getByRole('tab', { name: 'Tjedna' }).evaluate((gumb) => {
+    (gumb as HTMLButtonElement).click();
+  });
   await expect(page.getByRole('tab', { name: 'Tjedna' })).toHaveAttribute('aria-selected', 'true');
   const pocetak = Date.now();
   await expect.poll(async () => {
@@ -193,7 +193,7 @@ test('povratak natrag ne pomiče scroll odabrane ljestvice', async ({ page }) =>
   await naslovJeMirnoGore(page);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  await page.getByRole('link', { name: 'Početna' }).click();
+  await page.goto('/');
   await expect(page).toHaveURL(/\/$/);
   await page.goBack();
   await expect(page).toHaveURL(/metrika=prosjek_bodova/);

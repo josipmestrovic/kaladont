@@ -10,7 +10,6 @@
     jeVremenskaMetrika,
     METRIKE_NAPRETKA_LJESTVICA,
     METRIKE_VREMENSKE_LJESTVICA,
-    PRAG_ELIMINACIJA_NAJOPASNIJIH,
     RAZDOBLJA_LJESTVICA,
     REGISTAR_METRIKA_LJESTVICA,
     type MetrikaLjestvice,
@@ -28,7 +27,7 @@
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { oblikEliminacija, oblikTroboja } from '$lib/naslovnica-ljestvice.js';
-import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/opis-ljestvice.js';
+  import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/opis-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -101,6 +100,8 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
   let namjeraSkrola: { generacija: number; fokusiraj: boolean; kljuc: string } | null = null;
   /** Scroll odgođen dok panel još prikazuje „Učitavanje…”. */
   let poravnanje: { generacija: number; fokusiraj: boolean } | null = null;
+  /** Back/forward već vraća scroll; onMount ne smije scrollati preko toga. */
+  let preskociSkrolNakonMontiranja = false;
 
   const ID_NASLOVA = 'naslov-panela-ljestvice';
 
@@ -199,14 +200,20 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
       return;
     }
     ponistiPoravnanje();
-    const naslovEl = naslov;
+    const naslovEl = document.getElementById(ID_NASLOVA);
+    if (!(naslovEl instanceof HTMLElement) || !uzakZaslon()) return;
     const odvedi = (ponasanje: ScrollBehavior) => {
       const vrh = naslovEl.getBoundingClientRect().top + window.scrollY - 16;
       window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanje });
     };
+    if (document.readyState !== 'complete') {
+      window.addEventListener('load', () => {
+        if (generacija !== generacijaSkrola || panelSeUcitava() || !uzakZaslon()) return;
+        odvedi('auto');
+      }, { once: true });
+    }
     const ponasanje = ponasanjeSkrola();
     odvedi(ponasanje);
-    if (naslovEl.getBoundingClientRect().top <= 32) return;
     await sacekajKrajSkrola(ponasanje);
     if (generacija !== generacijaSkrola || !uzakZaslon() || naslovEl.getBoundingClientRect().top <= 32) return;
     const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -291,6 +298,7 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
   }
 
   afterNavigate((navigacija) => {
+    if (navigacija.type === 'popstate') preskociSkrolNakonMontiranja = true;
     detaljiOtvoreni = false;
     if (navigacija.type === 'popstate') {
       namjeraSkrola = null;
@@ -388,6 +396,14 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
   });
 
   onMount(() => {
+    requestAnimationFrame(() => {
+      const unos = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      if (preskociSkrolNakonMontiranja || unos?.type === 'back_forward') return;
+      if (kategorija === 'najopasnije' || metrika !== null) {
+        const generacija = ++generacijaSkrola;
+        void skrolajNaPanel(generacija, false);
+      }
+    });
     const upitSirine = matchMedia('(min-width: 1000px)');
     const naSirinu = () => {
       if (!upitSirine.matches) return;
@@ -871,7 +887,6 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
           </aside>
         {/if}
 
-        <div class="ispod-tablice"></div>
       {/if}
     </div>
     {/if}
@@ -879,10 +894,10 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
 {:else}
   <header class="poredak-zaglavlje">
     <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">Najopasnije riječi</h2>
-        <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
-      </header>
-      {@render opisPanela(opisNajopasnijihRijeci())}
-      <p class="uvod-rijeci desktop-uvod">
+    <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
+  </header>
+  {@render opisPanela(opisNajopasnijihRijeci())}
+  <p class="uvod-rijeci desktop-uvod">
     Otkrij riječi na kojima igrači najčešće ispadaju i iskoristi ih u sljedećoj igri.
   </p>
   <p class="uvod-rijeci mobilni-uvod">Nauči riječi na kojima igrači najčešće ispadaju.</p>
@@ -897,7 +912,7 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
   {:else if ucitavaRijeci && najopasnije.length === 0}
     <p class="ucitavanje">Učitavanje…</p>
   {:else if najopasnije.length === 0}
-    <p>Još nema riječi s najmanje 3 eliminacije.</p>
+    <p>Još nema riječi koje ulaze u ovaj popis.</p>
   {:else}
     {#if prvaRijec}
       {@const dijelovi = dijeloviRijeci(prvaRijec.rijec)}
@@ -952,7 +967,6 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
         {ucitavaRijeci ? 'Učitavanje…' : 'Prikaži sve'}
       </button>
     {/if}
-    <p class="fusnota">Na ljestvici su riječi koje su uzrokovale najmanje {PRAG_ELIMINACIJA_NAJOPASNIJIH} eliminacija.</p>
   {/if}
 {/if}
 
@@ -1347,11 +1361,6 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
     font-weight: 700;
   }
 
-  .ispod-tablice {
-    margin-top: 16px;
-    padding-bottom: 72px;
-  }
-
   .veza-pravila {
     background: none;
     border: none;
@@ -1419,8 +1428,7 @@ import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/
     font-size: 1.6rem;
   }
 
-  .najopasnija-opis,
-  .fusnota {
+  .najopasnija-opis {
     margin: 10px 0 0;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-sitni);

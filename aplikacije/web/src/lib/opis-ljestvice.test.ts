@@ -56,6 +56,19 @@ describe('opis ljestvice', () => {
     );
   });
 
+  it('rečenica praga najbržih igrača nema dupli naziv poteza', () => {
+    const dnevnoIgre = minimumIgaraZaMetriku('najbrzi_igraci', 'dnevno');
+    const dnevnoPotezi = minimumPrihvacenihPotezaZaRazdoblje('dnevno');
+    expect(opisLjestvice('najbrzi_igraci', 'dnevno').uvjeti).toBe(
+      `Za ulazak treba najmanje ${dnevnoIgre} završenih Brzih igara. Uz to treba najmanje ${dnevnoPotezi} prihvaćenih poteza.`,
+    );
+    const tjednoIgre = minimumIgaraZaMetriku('najbrzi_igraci', 'tjedno');
+    const tjednoPotezi = minimumPrihvacenihPotezaZaRazdoblje('tjedno');
+    expect(opisLjestvice('najbrzi_igraci', 'tjedno').uvjeti).toBe(
+      `Za ulazak treba najmanje ${tjednoIgre} završenih Brzih igara. Uz to treba najmanje ${tjednoPotezi} prihvaćenih poteza.`,
+    );
+  });
+
   it('niz pobjeda ni u jednom razdoblju ne traži pet ni deset igara', () => {
     for (const razdoblje of RAZDOBLJA_LJESTVICA) {
       const tekst = spoji(opisLjestvice('niz_pobjeda', razdoblje));

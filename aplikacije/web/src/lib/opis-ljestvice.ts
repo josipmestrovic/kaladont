@@ -53,12 +53,12 @@ function bodova(broj: number): string {
   return `${broj} ${oblikPoBroju(broj, 'bod', 'boda', 'bodova')}`;
 }
 
-function igara(broj: number): string {
-  return `${broj} ${oblikPoBroju(broj, 'igru', 'igre', 'igara')}`;
+function zavrsenihBrzihIgara(broj: number): string {
+  return `${broj} ${oblikPoBroju(broj, 'završenu Brzu igru', 'završene Brze igre', 'završenih Brzih igara')}`;
 }
 
-function poteza(broj: number): string {
-  return `${broj} ${oblikPoBroju(broj, 'potez', 'poteza', 'poteza')}`;
+function prihvacenihPoteza(broj: number): string {
+  return `${broj} ${oblikPoBroju(broj, 'prihvaćen potez', 'prihvaćena poteza', 'prihvaćenih poteza')}`;
 }
 
 function trobojBodovi(): { prvo: number; drugo: number; trece: number; poEliminaciji: number } {
@@ -78,13 +78,13 @@ function trobojBodovi(): { prvo: number; drugo: number; trece: number; poElimina
 
 function uvjetiVremenski(metrika: MetrikaVremenskaLjestvice, razdoblje: RazdobljeLjestvice): string {
   const igre = minimumIgaraZaMetriku(metrika, razdoblje);
-  const ulaz = `Za ulazak treba ${igara(igre)} završenih Brzih igara.`;
+  const ulaz = `Za ulazak treba najmanje ${zavrsenihBrzihIgara(igre)}.`;
   const godina = razdoblje === 'svih_vremena'
     ? ' Svih vremena otključava se nakon prve godine praćenja.'
     : '';
   if (metrika === 'najbrzi_igraci') {
     const pragPoteza = minimumPrihvacenihPotezaZaRazdoblje(razdoblje);
-    return `${ulaz} Uz to treba ${poteza(pragPoteza)} prihvaćenih poteza.${godina}`;
+    return `${ulaz} Uz to treba najmanje ${prihvacenihPoteza(pragPoteza)}.${godina}`;
   }
   if (metrika === 'niz_pobjeda') {
     return `${ulaz} U poredak ulaziš tek s barem jednom pobjedom.${godina}`;
