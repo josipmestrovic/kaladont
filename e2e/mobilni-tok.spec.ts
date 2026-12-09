@@ -1334,23 +1334,31 @@ test('mobilne ljestvice prikazuju oznake i dugačke nazive bez pomicanja', async
   for (const sirina of [320, 390, 999]) {
     await page.setViewportSize({ width: sirina, height: 760 });
     await page.goto('/ljestvice');
+    await page.getByRole('button', { name: 'Prosjek bodova' }).click();
     await expect(page.getByText('Ovo si ti')).toBeVisible();
-    for (const tab of ['Igrači', 'Najopasnije riječi']) {
-      await page.getByRole('tab', { name: tab }).click();
-      const tablica = page.locator('table.tablica-mobilni-retci');
-      await expect(tablica.locator('tbody tr')).toHaveCount(1);
-      await expect(tablica.locator('tbody td[data-label]').first()).toBeVisible();
-      const prelijevanje = await tablica.evaluate((element) => {
-        const okvir = element.getBoundingClientRect();
-        return element.scrollWidth > element.clientWidth + 1 || okvir.right > window.innerWidth + 1;
-      });
-      expect(prelijevanje).toBe(false);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        ),
-      ).toBe(true);
-    }
+    const tablicaIgraca = page.locator('table.tablica-ljestvice');
+    await expect(tablicaIgraca.locator('tbody tr')).toHaveCount(1);
+    await expect(tablicaIgraca.locator('tbody td[data-label]').first()).toBeVisible();
+    const prelijevanjeIgraca = await tablicaIgraca.evaluate((element) => {
+      const okvir = element.getBoundingClientRect();
+      return element.scrollWidth > element.clientWidth + 1 || okvir.right > window.innerWidth + 1;
+    });
+    expect(prelijevanjeIgraca).toBe(false);
+
+    await page.getByRole('tab', { name: 'Najopasnije riječi' }).click();
+    const tablicaRijeci = page.locator('table.tablica-rijeci');
+    await expect(tablicaRijeci.locator('tbody tr')).toHaveCount(1);
+    await expect(tablicaRijeci.locator('tbody td[data-label]').first()).toBeVisible();
+    const prelijevanjeRijeci = await tablicaRijeci.evaluate((element) => {
+      const okvir = element.getBoundingClientRect();
+      return element.scrollWidth > element.clientWidth + 1 || okvir.right > window.innerWidth + 1;
+    });
+    expect(prelijevanjeRijeci).toBe(false);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
   }
 });
 

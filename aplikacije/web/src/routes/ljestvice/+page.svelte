@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import {
     formatirajOdbrojavanje,
     grafemi,
@@ -64,18 +64,17 @@
       ? 'najopasnije'
       : 'igraci',
   );
-  const metrika = $derived<MetrikaLjestvice>(
+  const metrika = $derived<MetrikaLjestvice | null>(
     jeMetrikaLjestvice(url.searchParams.get('metrika'))
       ? (url.searchParams.get('metrika') as MetrikaLjestvice)
-      : 'prosjek_bodova',
+      : null,
   );
   const razdoblje = $derived<RazdobljeLjestvice>(
     (RAZDOBLJA_LJESTVICA as readonly string[]).includes(url.searchParams.get('razdoblje') ?? '')
       ? (url.searchParams.get('razdoblje') as RazdobljeLjestvice)
       : 'dnevno',
   );
-  const jeVremenska = $derived(jeVremenskaMetrika(metrika));
-  const opisMetrike = $derived(REGISTAR_METRIKA_LJESTVICA[metrika]);
+  const jeVremenska = $derived(metrika !== null && jeVremenskaMetrika(metrika));
 
   let podaci = $state<OdgovorLjestvice | null>(null);
   let ucitava = $state(false);
@@ -95,6 +94,13 @@
   let rijeciZatrazene = false;
   /** Zadnji valjani vremenski odabir u sesiji (za povratak s napretka). */
   let zadnjeVremenskoRazdoblje: RazdobljeLjestvice = 'dnevno';
+  let generacijaSkrola = 0;
+  /** Zadnji odabir koji smije scrollati nakon goto. */
+  let namjeraSkrola: { generacija: number; fokusiraj: boolean; kljuc: string } | null = null;
+  /** Praznina ispod panela da kratka ljestvica može dovesti naslov na vrh. */
+  let odstojnikPx = $state(0);
+
+  const ID_NASLOVA = 'naslov-panela-ljestvice';
 
   const vremenski = $derived<OdgovorVremenskeLjestvice | null>(
     podaci?.vrstaOdgovora === 'vremenska' ? podaci : null,
@@ -121,21 +127,168 @@
       else novi.searchParams.set(kljuc, vrijednost);
     }
     if (izmjene.kategorija === 'igraci') novi.searchParams.delete('prikaz');
-    goto(`${novi.pathname}${novi.search}`, { noScroll: true, keepFocus: true });
+    return goto(`${novi.pathname}${novi.search}`, { noScroll: true, keepFocus: true });
+  }
+
+  function ponasanjeSkrola(): ScrollBehavior {
+    return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
+
+  function uzakZaslon(): boolean {
+    return !matchMedia('(min-width: 1000px)').matches;
+  }
+
+  function imaHash(): boolean {
+    return url.hash.length > 1;
+  }
+
+  function potrebanOdstojnik(naslov: HTMLElement): number {
+    const cilj = naslov.getBoundingClientRect().top + window.scrollY - 16;
+    const maxBezOdstojnika = document.documentElement.scrollHeight - odstojnikPx - window.innerHeight;
+    return Math.max(0, Math.ceil(cilj - maxBezOdstojnika));
+  }
+
+  function sacekajKrajSkrola(ponasanje: ScrollBehavior) {
+    const cekanjeMs = ponasanje === 'auto' ? 80 : 900;
+    return new Promise<void>((razrijesi) => {
+      let gotovo = false;
+      const zavrsi = () => {
+        if (gotovo) return;
+        gotovo = true;
+        window.removeEventListener('scrollend', zavrsi);
+        razrijesi();
+      };
+      window.addEventListener('scrollend', zavrsi);
+      window.setTimeout(zavrsi, cekanjeMs);
+    });
+  }
+
+  async function skrolajNaPanel(generacija: number, fokusiraj: boolean) {
+    await tick();
+    await document.fonts.ready;
+    let naslov: HTMLElement | null = null;
+    for (let i = 0; i < 10 && generacija === generacijaSkrola; i += 1) {
+      const pronaden = document.getElementById(ID_NASLOVA);
+      if (pronaden instanceof HTMLElement) {
+        naslov = pronaden;
+        break;
+      }
+      await new Promise<void>((razrijesi) => requestAnimationFrame(() => razrijesi()));
+    }
+    if (!naslov || generacija !== generacijaSkrola || imaHash()) return;
+    if (fokusiraj) naslov.focus({ preventScroll: true });
+    if (!uzakZaslon()) {
+      odstojnikPx = 0;
+      return;
+    }
+    const naslovEl = naslov;
+    const primijeniOdstojnik = async () => {
+      const potreban = potrebanOdstojnik(naslovEl);
+      if (potreban === odstojnikPx) return;
+      odstojnikPx = potreban;
+      await tick();
+    };
+    const odvedi = (ponasanje: ScrollBehavior) => {
+      const vrh = naslovEl.getBoundingClientRect().top + window.scrollY - 16;
+      window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanje });
+    };
+    await primijeniOdstojnik();
+    if (generacija !== generacijaSkrola) return;
+    const ponasanje = ponasanjeSkrola();
+    odvedi(ponasanje);
+    if (naslovEl.getBoundingClientRect().top <= 32) return;
+    await sacekajKrajSkrola(ponasanje);
+    if (generacija !== generacijaSkrola || naslovEl.getBoundingClientRect().top <= 32) return;
+    await primijeniOdstojnik();
+    if (generacija !== generacijaSkrola) return;
+    odvedi('auto');
+  }
+
+  function kljucPrikaza(): string {
+    if (kategorija === 'najopasnije') return 'najopasnije';
+    return metrika ? `igraci:${metrika}` : 'nista';
+  }
+
+  function zabiljeziNamjeru(generacija: number, fokusiraj: boolean, kljuc: string) {
+    namjeraSkrola = { generacija, fokusiraj, kljuc };
   }
 
   function odaberiMetriku(me: MetrikaLjestvice) {
+    const generacija = ++generacijaSkrola;
+    const ista =
+      kategorija === 'igraci'
+      && metrika === me
+      && (!jeVremenskaMetrika(me) || razdoblje === zadnjeVremenskoRazdoblje);
+    if (ista) {
+      void skrolajNaPanel(generacija, true);
+      return;
+    }
+    podaci = null;
+    greska = null;
+    ucitava = true;
+    zadnjiZahtjev += 1;
+    zabiljeziNamjeru(generacija, true, `igraci:${me}`);
     if (jeVremenskaMetrika(me)) {
-      promijeni({
+      void promijeni({
         kategorija: 'igraci',
         metrika: me,
         razdoblje: zadnjeVremenskoRazdoblje,
       });
       return;
     }
-    if (jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
-    promijeni({ kategorija: 'igraci', metrika: me, razdoblje: null });
+    if (metrika && jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
+    void promijeni({ kategorija: 'igraci', metrika: me, razdoblje: null });
   }
+
+  function odaberiNajopasnije() {
+    const generacija = ++generacijaSkrola;
+    if (kategorija === 'najopasnije') {
+      void skrolajNaPanel(generacija, true);
+      return;
+    }
+    zabiljeziNamjeru(generacija, true, 'najopasnije');
+    void promijeni({ kategorija: 'najopasnije' });
+  }
+
+  function odaberiIgrace() {
+    generacijaSkrola += 1;
+    if (kategorija === 'igraci' && metrika === null) return;
+    podaci = null;
+    greska = null;
+    ucitava = false;
+    zadnjiZahtjev += 1;
+    void promijeni({ kategorija: 'igraci', metrika: null, razdoblje: null });
+  }
+
+  function vratiNaIzbornik() {
+    generacijaSkrola += 1;
+    const cilj = document.querySelector<HTMLElement>(
+      kategorija === 'najopasnije' ? '#tab-najopasnije' : '.metrika-kartica.aktivan',
+    );
+    cilj?.focus({ preventScroll: true });
+    if (!uzakZaslon() || imaHash()) return;
+    const vrh = (cilj?.getBoundingClientRect().top ?? 0) + window.scrollY - 16;
+    window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanjeSkrola() });
+  }
+
+  afterNavigate((navigacija) => {
+    if (navigacija.type === 'popstate') {
+      namjeraSkrola = null;
+      return;
+    }
+    if (navigacija.type === 'goto' && namjeraSkrola && namjeraSkrola.generacija === generacijaSkrola) {
+      if (kljucPrikaza() !== namjeraSkrola.kljuc) return;
+      const namjera = namjeraSkrola;
+      namjeraSkrola = null;
+      void skrolajNaPanel(namjera.generacija, namjera.fokusiraj);
+      return;
+    }
+    if (navigacija.type !== 'enter' && navigacija.type !== 'link') return;
+    if (imaHash()) return;
+    if (kategorija !== 'najopasnije' && metrika === null) return;
+    const generacija = ++generacijaSkrola;
+    void skrolajNaPanel(generacija, false);
+  });
 
   async function ucitajLjestvicu(me: MetrikaLjestvice, r: RazdobljeLjestvice | null) {
     const idZahtjeva = ++zadnjiZahtjev;
@@ -185,6 +338,10 @@
 
   $effect(() => {
     if (kategorija === 'igraci') {
+      if (!metrika) {
+        zadnjiPoslaniKljuc = '';
+        return;
+      }
       if (jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
       const kljuc = jeVremenskaMetrika(metrika)
         ? `igraci|${metrika}|${razdoblje}`
@@ -203,6 +360,13 @@
   });
 
   onMount(() => {
+    const tipNavigacije = (window as Window & {
+      navigation?: { activation?: { navigationType?: string } };
+    }).navigation?.activation?.navigationType;
+    if (tipNavigacije !== 'traverse' && (kategorija === 'najopasnije' || metrika !== null)) {
+      const generacija = ++generacijaSkrola;
+      void skrolajNaPanel(generacija, false);
+    }
     void osigurajProfil();
     const novi = new URL(url);
     let trebaZamjena = false;
@@ -247,7 +411,8 @@
       && preostaloMs <= 0
       && osvjezenoNaKraju !== kraj
       && kategorija === 'igraci'
-      && jeVremenska
+      && metrika
+      && jeVremenskaMetrika(metrika)
     ) {
       osvjezenoNaKraju = kraj;
       void ucitajLjestvicu(metrika, razdoblje);
@@ -369,16 +534,17 @@
     role="tab"
     aria-selected={kategorija === 'igraci'}
     class:aktivan={kategorija === 'igraci'}
-    onclick={() => promijeni({ kategorija: 'igraci' })}
+    onclick={() => odaberiIgrace()}
   >
     Igrači
   </button>
   <button
     type="button"
+    id="tab-najopasnije"
     role="tab"
     aria-selected={kategorija === 'najopasnije'}
     class:aktivan={kategorija === 'najopasnije'}
-    onclick={() => promijeni({ kategorija: 'najopasnije' })}
+    onclick={() => odaberiNajopasnije()}
   >
     Najopasnije riječi
   </button>
@@ -386,7 +552,7 @@
 
 {#if kategorija === 'igraci'}
   <div class="raspored-igraci">
-    <aside class="odabir-metrika" aria-label="Odabir ljestvice">
+    <aside id="odabir-ljestvice" class="odabir-metrika" aria-label="Odabir ljestvice">
       <section class="grupa-metrika">
         <h2 class="grupa-naslov">Brza igra</h2>
         <div class="metrike-grid" role="group" aria-label="Brza igra">
@@ -423,9 +589,11 @@
       </section>
     </aside>
 
+    {#if metrika}
     <div class="poredak-stupac">
       <header class="poredak-zaglavlje">
-        <h2 class="poredak-naslov">{opisMetrike.naziv}</h2>
+        <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">{nazivMetrike(metrika)}</h2>
+        <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
       </header>
 
       {#if jeVremenska}
@@ -687,8 +855,13 @@
         </div>
       {/if}
     </div>
+    {/if}
   </div>
 {:else}
+  <header class="poredak-zaglavlje">
+    <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">Najopasnije riječi</h2>
+    <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
+  </header>
   <p class="uvod-rijeci desktop-uvod">
     Otkrij riječi na kojima igrači najčešće ispadaju i iskoristi ih u sljedećoj igri.
   </p>
@@ -762,6 +935,8 @@
     <p class="fusnota">Na ljestvici su riječi koje su uzrokovale najmanje 3 eliminacije.</p>
   {/if}
 {/if}
+
+<div class="odstojnik-skrola" style:height="{odstojnikPx}px" aria-hidden="true"></div>
 
 <style>
   h1.page-title {
@@ -865,9 +1040,41 @@
     }
   }
 
+  .poredak-zaglavlje {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 12px;
+  }
+
   .poredak-naslov {
-    margin: 0 0 12px;
+    margin: 0;
     font-size: 1.25rem;
+    scroll-margin-top: var(--razmak-16);
+  }
+
+  .odstojnik-skrola {
+    margin: 0;
+    pointer-events: none;
+  }
+
+  .odaberi-drugu,
+  #odabir-ljestvice,
+  .metrika-kartica,
+  #tab-najopasnije {
+    scroll-margin-top: var(--razmak-16);
+  }
+
+  .odaberi-drugu {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--boja-tekst-sekundarni);
+    font: inherit;
+    font-size: var(--tekst-sitni);
+    cursor: pointer;
   }
 
   .razdoblja {
