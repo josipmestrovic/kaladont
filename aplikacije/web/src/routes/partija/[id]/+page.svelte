@@ -127,6 +127,7 @@
     smijePokusatiAutofokus,
     stvoriAutofokusPoteza,
   } from '$lib/mobilni-fokus-autofokus.js';
+  import { trebaVratitiFokusMobilnogUnosa } from '$lib/mobilni-fokus-unosa.js';
   import {
     biljeziUlazakUMobilniFokus,
     dijagnostikaMobilnogFokusaAktivna,
@@ -256,6 +257,12 @@
   let draftRev = $state(0);
   /** null = SSR / još nije poznat breakpoint; true = potvrđeni mobilni path (#222 C02). */
   let potvrdenMobilni = $state<boolean | null>(null);
+  /** Trajni fokus custom unosa. Desktop i dalje ide kroz autofokus poteza. */
+  let napustanjeMobilnogFokusa = false;
+  let mobilniFokusUhvacen = false;
+  let vracamFokusMobilnogUnosa = false;
+  let xIzPointera = false;
+  let mobilniUlazniFokusZaInput: HTMLInputElement | null = null;
   let zakljucaniBrojSjedala = $state<ZakljucaniBrojSjedala | null>(null);
   let draftOciscenZaRequestId = $state<string | null>(null);
   let predajaStamp = $state<{
@@ -841,6 +848,7 @@
 
   /** Predaja poteza + izlaz na pending odredište ili naslovnu (Back / leave dijalog). */
   function potvrdiNapustanje() {
+    napustanjeMobilnogFokusa = true;
     napustiDijalog = false;
     ignorirajSljedeciPopstate = true;
     const odrediste = pendingOdrediste ?? '/';
@@ -2043,6 +2051,7 @@
   let programskiFokusUnosaUTijeku = false;
 
   function naFokusMobilnogUnosa(event: FocusEvent) {
+    if (potvrdenMobilni === true) mobilniFokusUhvacen = true;
     zabiljeziMobilniFokus('focusin', {
       partijaId: stanje.partijaId ?? undefined,
       turnToken: stanje.turnToken,
@@ -2061,6 +2070,33 @@
       jeNaPotezu,
       gameplayZavrsen,
     });
+    if (potvrdenMobilni === true) {
+      if (vracamFokusMobilnogUnosa) return;
+      const relatedTarget = event.relatedTarget;
+      requestAnimationFrame(() => {
+        if (potvrdenMobilni !== true || vracamFokusMobilnogUnosa) return;
+        const input = unosInput;
+        if (
+          !trebaVratitiFokusMobilnogUnosa({
+            dijalogOtvoren: mobilniDijalogOtvoren,
+            napustaPartiju: napustanjeMobilnogFokusa,
+            input,
+            relatedTarget,
+            aktivniElement: document.activeElement,
+          })
+        ) {
+          return;
+        }
+        if (!input || document.activeElement === input) return;
+        vracamFokusMobilnogUnosa = true;
+        try {
+          input.focus({ preventScroll: true });
+        } finally {
+          vracamFokusMobilnogUnosa = false;
+        }
+      });
+      return;
+    }
     if (
       programskiFokusUnosaUTijeku ||
       !jeNaPotezu ||
@@ -2280,6 +2316,98 @@
     if (potvrdenMobilni === true) return;
     if (autofokusPoteza.preostaliRecovery() <= 0) return;
     zakaziAutofokus('recovery-reaktivno');
+  });
+
+  function vratiMobilniFokusAkoTreba() {
+    if (potvrdenMobilni !== true || !mobilniFokusUhvacen || vracamFokusMobilnogUnosa) return;
+    const input = unosInput;
+    if (!input || document.activeElement === input) return;
+    if (
+      !trebaVratitiFokusMobilnogUnosa({
+        dijalogOtvoren: mobilniDijalogOtvoren,
+        napustaPartiju: napustanjeMobilnogFokusa,
+        input,
+        relatedTarget: null,
+        aktivniElement: document.activeElement,
+      })
+    ) {
+      return;
+    }
+    input.focus({ preventScroll: true });
+  }
+
+  function naDodirMobilnogGameplaya(event: Event) {
+    if (potvrdenMobilni !== true) return;
+    const cilj = event.target;
+    if (cilj instanceof Element && cilj.closest('a[href], [role="dialog"], .dijalog-overlay')) return;
+    const input = unosInput;
+    if (!input || mobilniDijalogOtvoren || napustanjeMobilnogFokusa) return;
+    if (document.activeElement === input) {
+      mobilniFokusUhvacen = true;
+      return;
+    }
+    input.focus({ preventScroll: true });
+    if (document.activeElement === input) mobilniFokusUhvacen = true;
+  }
+
+  function naPointerDownMobilnogHosta(event: PointerEvent) {
+    const cilj = event.target;
+    if (cilj instanceof Element && cilj.closest('input')) return;
+    event.preventDefault();
+  }
+
+  function naPointerDownMobilnogXa(event: PointerEvent) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+  }
+
+  function naPointerUpMobilnogXa(event: PointerEvent) {
+    if (event.button !== 0 || mobilniXOnemogucen) return;
+    xIzPointera = true;
+    posaljiNeZnam();
+    queueMicrotask(() => {
+      xIzPointera = false;
+    });
+  }
+
+  function naAktivacijuMobilnogXa() {
+    if (xIzPointera) {
+      xIzPointera = false;
+      return;
+    }
+    posaljiNeZnam();
+  }
+
+  $effect(() => {
+    if (potvrdenMobilni !== true) return;
+    const input = unosInput;
+    if (!input || mobilniUlazniFokusZaInput === input) return;
+    mobilniUlazniFokusZaInput = input;
+    queueMicrotask(() => {
+      void tick().then(() => {
+        if (potvrdenMobilni !== true || unosInput !== input) return;
+        if (mobilniDijalogOtvoren || napustanjeMobilnogFokusa) return;
+        if (document.activeElement === input) {
+          mobilniFokusUhvacen = true;
+          return;
+        }
+        input.focus({ preventScroll: true });
+        if (document.activeElement === input) mobilniFokusUhvacen = true;
+      });
+    });
+  });
+
+  onMount(() => {
+    const naVidljivost = () => {
+      if (document.visibilityState === 'visible') vratiMobilniFokusAkoTreba();
+    };
+    const naPrikazStranice = () => vratiMobilniFokusAkoTreba();
+    document.addEventListener('visibilitychange', naVidljivost);
+    window.addEventListener('pageshow', naPrikazStranice);
+    return () => {
+      document.removeEventListener('visibilitychange', naVidljivost);
+      window.removeEventListener('pageshow', naPrikazStranice);
+    };
   });
 
   /** #222 C03: VisualViewport geometrija na gameplay hostu (samo potvrđen mobilni). */
@@ -3999,6 +4127,7 @@
   });
 
   onDestroy(() => {
+    napustanjeMobilnogFokusa = true;
     // C07: napusti kontekst samo kao vlasnik tokena (bez nezaštićenog postavi).
     if (tokenPotiskivanjaGen != null) {
       napustiKontekstProlaznihEfekata({
@@ -4703,6 +4832,8 @@
     class="mobilni-gameplay-host"
     class:mobilni-gameplay-host--aktivan={potvrdenMobilni === true}
     bind:this={mobilniGameplayHost}
+    onpointerdown={naDodirMobilnogGameplaya}
+    onclick={naDodirMobilnogGameplaya}
   >
   <div class="mobilni-scroll">
   {#if potvrdenMobilni === true}
@@ -5298,7 +5429,9 @@
         class="napusti-igru"
         aria-label="Ne znam"
         disabled={mobilniXOnemogucen}
-        onclick={posaljiNeZnam}
+        onpointerdown={naPointerDownMobilnogXa}
+        onpointerup={naPointerUpMobilnogXa}
+        onclick={naAktivacijuMobilnogXa}
       >
         <img src="/ikone/predaja-x.webp" alt="" draggable="false" />
       </button>
@@ -5309,6 +5442,7 @@
       class:mobilni-promatrac={prikaziMobilnogPromatraca}
       class:mobilni-dock-rezerva={jeEliminiran}
       data-testid={jeEliminiran ? 'mobilni-dock-rezerva' : 'mobilni-unos'}
+      onpointerdowncapture={naPointerDownMobilnogHosta}
       style:height={jeEliminiran ? `${visinaMobilnogDocka || 264}px` : undefined}
       use:pratiVisinuDocka
     >

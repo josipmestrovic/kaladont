@@ -284,7 +284,35 @@
     }
   }
 
+  let slanjeIzPointera = false;
+
+  function naPointerDownEnter(event: PointerEvent) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+  }
+
+  function naPointerUpEnter(event: PointerEvent) {
+    if (event.button !== 0 || !mozePoslati) return;
+    slanjeIzPointera = true;
+    naKlikEnter();
+    queueMicrotask(() => {
+      slanjeIzPointera = false;
+    });
+  }
+
+  function naAktivacijuEnter() {
+    if (slanjeIzPointera) {
+      slanjeIzPointera = false;
+      return;
+    }
+    naKlikEnter();
+  }
+
   function naKeyDown(event: KeyboardEvent) {
+    if (!mozeUrediti && event.key !== 'Tab' && event.cancelable) {
+      event.preventDefault();
+      return;
+    }
     if (
       jeImePotvrdaEnter({
         isComposing: event.isComposing,
@@ -437,20 +465,19 @@
   class="mobilni-unos"
   class:sivo={siv}
   class:dock-skriven={skrivena}
-  inert={skrivena || undefined}
   style:--kk-akcija="{profil.visinaAkcije}px"
   onsubmit={naSubmit}
 >
   <div class="mobilni-unos-red">
     <div class="mobilni-unos-polje">
       {#if status === 'cekas-red'}
-        <span class="mobilni-unos-cekanje">
+        <span class="mobilni-unos-cekanje" inert={skrivena || undefined}>
           <CekanjeReda tekst="Čekaš svoj red" animirajUvijek={true} />
         </span>
       {:else if status === 'povezivanje'}
-        <span class="mobilni-unos-cekanje">Povezivanje…</span>
+        <span class="mobilni-unos-cekanje" inert={skrivena || undefined}>Povezivanje…</span>
       {:else if status === 'ispao'}
-        <span class="mobilni-unos-cekanje">Ispao si</span>
+        <span class="mobilni-unos-cekanje" inert={skrivena || undefined}>Ispao si</span>
       {/if}
       <input
         bind:this={inputEl}
@@ -468,7 +495,8 @@
         aria-invalid={ariaInvalid}
         use:ponoviPotres={potres}
         aria-busy={slanjeUTijeku}
-        disabled={!mozeUrediti}
+        readonly={!mozeUrediti}
+        aria-disabled={!mozeUrediti}
         onfocus={onFokus}
         onblur={onGubitakFokusa}
         onbeforeinput={naBeforeInput}
@@ -502,7 +530,10 @@
       data-testid="tipka-enter"
       aria-label="Pošalji"
       disabled={!mozePoslati}
-      onclick={() => naKlikEnter()}
+      inert={skrivena || undefined}
+      onpointerdown={naPointerDownEnter}
+      onpointerup={naPointerUpEnter}
+      onclick={naAktivacijuEnter}
     >
       <span class="mobilni-enter-ikona" class:potres={potres > 0}>
         <IkonaPosalji varijanta="mobilni" {nizBezGreske} />
@@ -512,6 +543,7 @@
   <KaladontTipkovnica
     {mozeUrediti}
     {turnToken}
+    {skrivena}
     {niski}
     onZnak={(znak, token) => primijeniTipku(znak, token)}
     onBackspace={(token) => primijeniTipku(null, token)}
@@ -525,8 +557,15 @@
     overflow: visible;
   }
 
-  .mobilni-unos.dock-skriven {
+  .mobilni-unos.dock-skriven .mobilni-unos-cekanje,
+  .mobilni-unos.dock-skriven .mobilni-enter,
+  .mobilni-unos.dock-skriven :global(.kaladont-tipkovnica) {
     visibility: hidden;
+  }
+  .mobilni-unos.dock-skriven input {
+    opacity: 0;
+    clip-path: inset(50%);
+    caret-color: transparent;
   }
 
   .mobilni-unos-red {
@@ -675,5 +714,8 @@
   .mobilni-unos.sivo input,
   .mobilni-unos.sivo :global(.kaladont-tipkovnica) {
     filter: saturate(0.55);
+  }
+  .mobilni-unos.sivo input {
+    caret-color: transparent;
   }
 </style>
