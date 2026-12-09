@@ -167,9 +167,7 @@ test('promjena razdoblja ne pomiče scroll', async ({ page }) => {
   await naslovJeMirnoGore(page);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  await page.getByRole('tab', { name: 'Tjedna' }).evaluate((gumb) => {
-    (gumb as HTMLButtonElement).click();
-  });
+  await page.getByRole('tab', { name: 'Tjedna' }).click();
   await expect(page.getByRole('tab', { name: 'Tjedna' })).toHaveAttribute('aria-selected', 'true');
   const pocetak = Date.now();
   await expect.poll(async () => {
@@ -193,10 +191,39 @@ test('povratak natrag ne pomiče scroll odabrane ljestvice', async ({ page }) =>
   await naslovJeMirnoGore(page);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole('link', { name: 'Početna' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/metrika=prosjek_bodova/);
+  const pocetak = Date.now();
+  await expect.poll(async () => {
+    const y = await page.evaluate(() => window.scrollY);
+    return Date.now() - pocetak >= 600 && y === 0;
+  }, { timeout: 3_000 }).toBe(true);
+});
+
+test('povratak dokumenta ne pomiče scroll odabrane ljestvice', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/ljestvice');
+  await page.getByRole('button', { name: 'Prosjek bodova' }).click();
+  await naslovJeMirnoGore(page);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.goto('/');
   await expect(page).toHaveURL(/\/$/);
   await page.goBack();
   await expect(page).toHaveURL(/metrika=prosjek_bodova/);
+  const pocetak = Date.now();
+  await expect.poll(async () => {
+    const y = await page.evaluate(() => window.scrollY);
+    return Date.now() - pocetak >= 600 && y === 0;
+  }, { timeout: 3_000 }).toBe(true);
+});
+
+test('deep link s hashom ne pomiče scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/ljestvice?kategorija=igraci&metrika=prosjek_bodova#biljeska');
+  await expect(page.locator('#naslov-panela-ljestvice')).toHaveText('Prosjek bodova');
   const pocetak = Date.now();
   await expect.poll(async () => {
     const y = await page.evaluate(() => window.scrollY);

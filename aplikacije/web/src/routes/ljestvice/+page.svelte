@@ -102,6 +102,8 @@
   let poravnanje: { generacija: number; fokusiraj: boolean } | null = null;
   /** Back/forward već vraća scroll; onMount ne smije scrollati preko toga. */
   let preskociSkrolNakonMontiranja = false;
+  /** afterNavigate za enter/link već je odlučio o scrollu. */
+  let ulazJeObradjen = false;
 
   const ID_NASLOVA = 'naslov-panela-ljestvice';
 
@@ -206,14 +208,45 @@
       const vrh = naslovEl.getBoundingClientRect().top + window.scrollY - 16;
       window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanje });
     };
-    if (document.readyState !== 'complete') {
-      window.addEventListener('load', () => {
-        if (generacija !== generacijaSkrola || panelSeUcitava() || !uzakZaslon()) return;
-        odvedi('auto');
-      }, { once: true });
-    }
+    let korisnikSkrolao = false;
+    const oznaciKorisnickiSkrol = (dogadaj: Event) => {
+      if (dogadaj.type !== 'keydown') {
+        korisnikSkrolao = true;
+        return;
+      }
+      const tipka = (dogadaj as KeyboardEvent).key;
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(tipka)) {
+        korisnikSkrolao = true;
+      }
+    };
+    window.addEventListener('wheel', oznaciKorisnickiSkrol, { passive: true });
+    window.addEventListener('touchmove', oznaciKorisnickiSkrol, { passive: true });
+    window.addEventListener('keydown', oznaciKorisnickiSkrol);
+    const prekiniPracenje = () => {
+      window.removeEventListener('wheel', oznaciKorisnickiSkrol);
+      window.removeEventListener('touchmove', oznaciKorisnickiSkrol);
+      window.removeEventListener('keydown', oznaciKorisnickiSkrol);
+    };
+    const cilj = Math.max(0, Math.round(naslovEl.getBoundingClientRect().top + window.scrollY - 16));
     const ponasanje = ponasanjeSkrola();
     odvedi(ponasanje);
+    const yNakonOdvoda = Math.round(window.scrollY);
+    if (document.readyState !== 'complete') {
+      window.addEventListener('load', () => {
+        prekiniPracenje();
+        if (generacija !== generacijaSkrola || panelSeUcitava() || !uzakZaslon()) return;
+        const y = Math.round(window.scrollY);
+        const pomak = Math.abs(y - yNakonOdvoda) > 2;
+        const premaCilju = Math.abs(y - cilj) <= 32
+          || (cilj >= yNakonOdvoda && y >= yNakonOdvoda && y <= cilj + 2)
+          || (cilj <= yNakonOdvoda && y <= yNakonOdvoda && y >= cilj - 2);
+        if (korisnikSkrolao || (pomak && !premaCilju)) return;
+        if (Math.abs(y - cilj) <= 2) return;
+        odvedi('auto');
+      }, { once: true });
+    } else {
+      prekiniPracenje();
+    }
     await sacekajKrajSkrola(ponasanje);
     if (generacija !== generacijaSkrola || !uzakZaslon() || naslovEl.getBoundingClientRect().top <= 32) return;
     const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -299,6 +332,7 @@
 
   afterNavigate((navigacija) => {
     if (navigacija.type === 'popstate') preskociSkrolNakonMontiranja = true;
+    if (navigacija.type === 'enter' || navigacija.type === 'link') ulazJeObradjen = true;
     detaljiOtvoreni = false;
     if (navigacija.type === 'popstate') {
       namjeraSkrola = null;
@@ -398,7 +432,8 @@
   onMount(() => {
     requestAnimationFrame(() => {
       const unos = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-      if (preskociSkrolNakonMontiranja || unos?.type === 'back_forward') return;
+      if (preskociSkrolNakonMontiranja || ulazJeObradjen || unos?.type === 'back_forward') return;
+      if (imaHash()) return;
       if (kategorija === 'najopasnije' || metrika !== null) {
         const generacija = ++generacijaSkrola;
         void skrolajNaPanel(generacija, false);
@@ -672,8 +707,6 @@
         <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">{nazivMetrike(metrika)}</h2>
         <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
       </header>
-      {@render opisPanela(opisLjestvice(metrika, razdoblje))}
-
       {#if jeVremenska}
         <div class="razdoblja" role="tablist" aria-label="Razdoblje">
           {#each RAZDOBLJA_LJESTVICA as r (r)}
@@ -696,6 +729,7 @@
           {/each}
         </div>
       {/if}
+      {@render opisPanela(opisLjestvice(metrika, razdoblje))}
 
       {#if greska}
         <div class="obavijest greska" role="alert">
