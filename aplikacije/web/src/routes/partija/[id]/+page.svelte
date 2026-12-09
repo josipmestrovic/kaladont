@@ -129,6 +129,13 @@
   } from '$lib/mobilni-fokus-autofokus.js';
   import { trebaVratitiFokusMobilnogUnosa } from '$lib/mobilni-fokus-unosa.js';
   import {
+    clickJeDuplikatPointera,
+    smijeAktiviratiOtpustanjePointera,
+    tockaJeUnutarPravokutnika,
+    zapamtiAktivacijuPointera,
+    type AktivacijePointera,
+  } from '$lib/kaladont-tipkovnica.js';
+  import {
     biljeziUlazakUMobilniFokus,
     dijagnostikaMobilnogFokusaAktivna,
     inicijalizirajDijagnostikuMobilnogFokusa,
@@ -261,7 +268,8 @@
   let napustanjeMobilnogFokusa = false;
   let mobilniFokusUhvacen = false;
   let vracamFokusMobilnogUnosa = false;
-  let xIzPointera = false;
+  let xPointerId: number | null = null;
+  let aktivacijaXa: AktivacijePointera = {};
   let mobilniUlazniFokusZaInput: HTMLInputElement | null = null;
   let zakljucaniBrojSjedala = $state<ZakljucaniBrojSjedala | null>(null);
   let draftOciscenZaRequestId = $state<string | null>(null);
@@ -2359,22 +2367,41 @@
   function naPointerDownMobilnogXa(event: PointerEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
+    xPointerId = event.pointerId;
   }
 
   function naPointerUpMobilnogXa(event: PointerEvent) {
-    if (event.button !== 0 || mobilniXOnemogucen) return;
-    xIzPointera = true;
+    const zapamceni = xPointerId;
+    if (zapamceni === event.pointerId) xPointerId = null;
+    const gumb = event.currentTarget;
+    const unutar =
+      gumb instanceof HTMLElement &&
+      tockaJeUnutarPravokutnika(event.clientX, event.clientY, gumb.getBoundingClientRect());
+    if (zapamceni === event.pointerId && event.button === 0) {
+      aktivacijaXa = zapamtiAktivacijuPointera(aktivacijaXa, 'x', performance.now());
+    }
+    if (
+      !smijeAktiviratiOtpustanjePointera({
+        button: event.button,
+        pointerId: event.pointerId,
+        zapamceniPointerId: zapamceni,
+        unutar,
+        onemogucen: mobilniXOnemogucen || (gumb instanceof HTMLButtonElement && gumb.disabled),
+      })
+    ) {
+      return;
+    }
     posaljiNeZnam();
-    queueMicrotask(() => {
-      xIzPointera = false;
-    });
+  }
+
+  function naPrekidMobilnogXa(event: PointerEvent) {
+    if (xPointerId !== event.pointerId) return;
+    xPointerId = null;
+    aktivacijaXa = zapamtiAktivacijuPointera(aktivacijaXa, 'x', performance.now());
   }
 
   function naAktivacijuMobilnogXa() {
-    if (xIzPointera) {
-      xIzPointera = false;
-      return;
-    }
+    if (clickJeDuplikatPointera(aktivacijaXa, 'x', performance.now())) return;
     posaljiNeZnam();
   }
 
@@ -5431,6 +5458,7 @@
         disabled={mobilniXOnemogucen}
         onpointerdown={naPointerDownMobilnogXa}
         onpointerup={naPointerUpMobilnogXa}
+        onpointercancel={naPrekidMobilnogXa}
         onclick={naAktivacijuMobilnogXa}
       >
         <img src="/ikone/predaja-x.webp" alt="" draggable="false" />

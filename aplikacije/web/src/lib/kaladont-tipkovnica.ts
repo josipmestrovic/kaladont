@@ -210,3 +210,44 @@ export function clickJeDuplikatPointera(
   const proteklo = vrijemeMs - pocetak;
   return proteklo >= 0 && proteklo <= prozorMs;
 }
+
+export type Pravokutnik = {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+
+/** Točka otpuštanja je još na gumbu, uključujući rub. */
+export function tockaJeUnutarPravokutnika(
+  x: number,
+  y: number,
+  pravokutnik: Pravokutnik,
+): boolean {
+  return (
+    x >= pravokutnik.left &&
+    x <= pravokutnik.right &&
+    y >= pravokutnik.top &&
+    y <= pravokutnik.bottom
+  );
+}
+
+/**
+ * Pošalji i Ne znam: samo isti pritisak koji je počeo na gumbu i završio na njemu.
+ * Klizanje prsta van ne aktivira, čak i kad touch capture ipak pošalje pointerup.
+ */
+export function smijeAktiviratiOtpustanjePointera(ulaz: {
+  button: number;
+  pointerId: number;
+  zapamceniPointerId: number | null;
+  unutar: boolean;
+  onemogucen: boolean;
+}): boolean {
+  return (
+    ulaz.button === 0 &&
+    ulaz.zapamceniPointerId != null &&
+    ulaz.zapamceniPointerId === ulaz.pointerId &&
+    ulaz.unutar &&
+    !ulaz.onemogucen
+  );
+}

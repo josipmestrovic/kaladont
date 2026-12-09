@@ -22,7 +22,15 @@
   import CekanjeReda from './CekanjeReda.svelte';
   import IkonaPosalji from './IkonaPosalji.svelte';
   import KaladontTipkovnica from './KaladontTipkovnica.svelte';
-  import { ponoviPotres, profilTipkovnice } from '$lib/kaladont-tipkovnica.js';
+  import {
+    clickJeDuplikatPointera,
+    ponoviPotres,
+    profilTipkovnice,
+    smijeAktiviratiOtpustanjePointera,
+    tockaJeUnutarPravokutnika,
+    zapamtiAktivacijuPointera,
+    type AktivacijePointera,
+  } from '$lib/kaladont-tipkovnica.js';
   import type { StatusMobilnogUnosa } from '$lib/mobilni-gameplay.js';
 
   /** Stalni mobilni unos riječi (#222 C02/C03). */
@@ -284,27 +292,47 @@
     }
   }
 
-  let slanjeIzPointera = false;
+  let enterPointerId: number | null = null;
+  let aktivacijaEntera: AktivacijePointera = {};
 
   function naPointerDownEnter(event: PointerEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
+    enterPointerId = event.pointerId;
   }
 
   function naPointerUpEnter(event: PointerEvent) {
-    if (event.button !== 0 || !mozePoslati) return;
-    slanjeIzPointera = true;
+    const zapamceni = enterPointerId;
+    if (zapamceni === event.pointerId) enterPointerId = null;
+    const gumb = event.currentTarget;
+    const unutar =
+      gumb instanceof HTMLElement &&
+      tockaJeUnutarPravokutnika(event.clientX, event.clientY, gumb.getBoundingClientRect());
+    if (zapamceni === event.pointerId && event.button === 0) {
+      aktivacijaEntera = zapamtiAktivacijuPointera(aktivacijaEntera, 'enter', performance.now());
+    }
+    if (
+      !smijeAktiviratiOtpustanjePointera({
+        button: event.button,
+        pointerId: event.pointerId,
+        zapamceniPointerId: zapamceni,
+        unutar,
+        onemogucen: !mozePoslati || (gumb instanceof HTMLButtonElement && gumb.disabled),
+      })
+    ) {
+      return;
+    }
     naKlikEnter();
-    queueMicrotask(() => {
-      slanjeIzPointera = false;
-    });
+  }
+
+  function naPrekidEnterPointera(event: PointerEvent) {
+    if (enterPointerId !== event.pointerId) return;
+    enterPointerId = null;
+    aktivacijaEntera = zapamtiAktivacijuPointera(aktivacijaEntera, 'enter', performance.now());
   }
 
   function naAktivacijuEnter() {
-    if (slanjeIzPointera) {
-      slanjeIzPointera = false;
-      return;
-    }
+    if (clickJeDuplikatPointera(aktivacijaEntera, 'enter', performance.now())) return;
     naKlikEnter();
   }
 
@@ -533,6 +561,7 @@
       inert={skrivena || undefined}
       onpointerdown={naPointerDownEnter}
       onpointerup={naPointerUpEnter}
+      onpointercancel={naPrekidEnterPointera}
       onclick={naAktivacijuEnter}
     >
       <span class="mobilni-enter-ikona" class:potres={potres > 0}>
