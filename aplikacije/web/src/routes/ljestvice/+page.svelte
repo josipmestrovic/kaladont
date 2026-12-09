@@ -97,8 +97,8 @@
   let generacijaSkrola = 0;
   /** Zadnji odabir koji smije scrollati nakon goto. */
   let namjeraSkrola: { generacija: number; fokusiraj: boolean; kljuc: string } | null = null;
-  /** Praznina ispod panela da kratka ljestvica može dovesti naslov na vrh. */
-  let odstojnikPx = $state(0);
+  /** Scroll odgođen dok panel još prikazuje „Učitavanje…”. */
+  let poravnanje: { generacija: number; fokusiraj: boolean } | null = null;
 
   const ID_NASLOVA = 'naslov-panela-ljestvice';
 
@@ -127,7 +127,15 @@
       else novi.searchParams.set(kljuc, vrijednost);
     }
     if (izmjene.kategorija === 'igraci') novi.searchParams.delete('prikaz');
-    return goto(`${novi.pathname}${novi.search}`, { noScroll: true, keepFocus: true });
+    const snimljenaNamjera = namjeraSkrola;
+    const navigacija = goto(`${novi.pathname}${novi.search}`, { noScroll: true, keepFocus: true });
+    void navigacija.catch(() => {
+      if (snimljenaNamjera && namjeraSkrola === snimljenaNamjera) {
+        namjeraSkrola = null;
+        poravnanje = null;
+      }
+    });
+    return navigacija;
   }
 
   function ponasanjeSkrola(): ScrollBehavior {
@@ -142,10 +150,13 @@
     return url.hash.length > 1;
   }
 
-  function potrebanOdstojnik(naslov: HTMLElement): number {
-    const cilj = naslov.getBoundingClientRect().top + window.scrollY - 16;
-    const maxBezOdstojnika = document.documentElement.scrollHeight - odstojnikPx - window.innerHeight;
-    return Math.max(0, Math.ceil(cilj - maxBezOdstojnika));
+  function panelSeUcitava(): boolean {
+    if (kategorija === 'najopasnije') return !greskaRijeci && (ucitavaRijeci || !rijeciZatrazene);
+    return metrika !== null && !greska && (ucitava || !podaci);
+  }
+
+  function ponistiPoravnanje() {
+    poravnanje = null;
   }
 
   function sacekajKrajSkrola(ponasanje: ScrollBehavior) {
@@ -175,33 +186,37 @@
       }
       await new Promise<void>((razrijesi) => requestAnimationFrame(() => razrijesi()));
     }
-    if (!naslov || generacija !== generacijaSkrola || imaHash()) return;
+    if (!naslov || generacija !== generacijaSkrola) return;
     if (fokusiraj) naslov.focus({ preventScroll: true });
     if (!uzakZaslon()) {
-      odstojnikPx = 0;
+      ponistiPoravnanje();
       return;
     }
+    if (panelSeUcitava()) {
+      poravnanje = { generacija, fokusiraj };
+      return;
+    }
+    ponistiPoravnanje();
     const naslovEl = naslov;
-    const primijeniOdstojnik = async () => {
-      const potreban = potrebanOdstojnik(naslovEl);
-      if (potreban === odstojnikPx) return;
-      odstojnikPx = potreban;
-      await tick();
-    };
     const odvedi = (ponasanje: ScrollBehavior) => {
       const vrh = naslovEl.getBoundingClientRect().top + window.scrollY - 16;
       window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanje });
     };
-    await primijeniOdstojnik();
-    if (generacija !== generacijaSkrola) return;
     const ponasanje = ponasanjeSkrola();
     odvedi(ponasanje);
     if (naslovEl.getBoundingClientRect().top <= 32) return;
     await sacekajKrajSkrola(ponasanje);
-    if (generacija !== generacijaSkrola || naslovEl.getBoundingClientRect().top <= 32) return;
-    await primijeniOdstojnik();
-    if (generacija !== generacijaSkrola) return;
+    if (generacija !== generacijaSkrola || !uzakZaslon() || naslovEl.getBoundingClientRect().top <= 32) return;
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (window.scrollY >= max - 2) return;
     odvedi('auto');
+  }
+
+  function poravnajNakonSadrzaja() {
+    const ceka = poravnanje;
+    if (!ceka || ceka.generacija !== generacijaSkrola) return;
+    poravnanje = null;
+    void skrolajNaPanel(ceka.generacija, ceka.fokusiraj);
   }
 
   function kljucPrikaza(): string {
@@ -252,6 +267,7 @@
 
   function odaberiIgrace() {
     generacijaSkrola += 1;
+    ponistiPoravnanje();
     if (kategorija === 'igraci' && metrika === null) return;
     podaci = null;
     greska = null;
@@ -262,11 +278,12 @@
 
   function vratiNaIzbornik() {
     generacijaSkrola += 1;
+    ponistiPoravnanje();
     const cilj = document.querySelector<HTMLElement>(
       kategorija === 'najopasnije' ? '#tab-najopasnije' : '.metrika-kartica.aktivan',
     );
     cilj?.focus({ preventScroll: true });
-    if (!uzakZaslon() || imaHash()) return;
+    if (!uzakZaslon()) return;
     const vrh = (cilj?.getBoundingClientRect().top ?? 0) + window.scrollY - 16;
     window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanjeSkrola() });
   }
@@ -277,7 +294,10 @@
       return;
     }
     if (navigacija.type === 'goto' && namjeraSkrola && namjeraSkrola.generacija === generacijaSkrola) {
-      if (kljucPrikaza() !== namjeraSkrola.kljuc) return;
+      if (kljucPrikaza() !== namjeraSkrola.kljuc) {
+        namjeraSkrola = null;
+        return;
+      }
       const namjera = namjeraSkrola;
       namjeraSkrola = null;
       void skrolajNaPanel(namjera.generacija, namjera.fokusiraj);
@@ -313,7 +333,10 @@
     } catch {
       if (idZahtjeva === zadnjiZahtjev) greska = 'Ljestvicu trenutno nije moguće učitati.';
     } finally {
-      if (idZahtjeva === zadnjiZahtjev) ucitava = false;
+      if (idZahtjeva === zadnjiZahtjev) {
+        ucitava = false;
+        poravnajNakonSadrzaja();
+      }
     }
   }
 
@@ -332,7 +355,10 @@
     } catch {
       if (idZahtjeva === zadnjiZahtjevRijeci) greskaRijeci = true;
     } finally {
-      if (idZahtjeva === zadnjiZahtjevRijeci) ucitavaRijeci = false;
+      if (idZahtjeva === zadnjiZahtjevRijeci) {
+        ucitavaRijeci = false;
+        poravnajNakonSadrzaja();
+      }
     }
   }
 
@@ -360,13 +386,13 @@
   });
 
   onMount(() => {
-    const tipNavigacije = (window as Window & {
-      navigation?: { activation?: { navigationType?: string } };
-    }).navigation?.activation?.navigationType;
-    if (tipNavigacije !== 'traverse' && (kategorija === 'najopasnije' || metrika !== null)) {
-      const generacija = ++generacijaSkrola;
-      void skrolajNaPanel(generacija, false);
-    }
+    const upitSirine = matchMedia('(min-width: 1000px)');
+    const naSirinu = () => {
+      if (!upitSirine.matches) return;
+      generacijaSkrola += 1;
+      ponistiPoravnanje();
+    };
+    upitSirine.addEventListener('change', naSirinu);
     void osigurajProfil();
     const novi = new URL(url);
     let trebaZamjena = false;
@@ -394,7 +420,10 @@
     const tik = setInterval(() => {
       sadaMs = Date.now();
     }, 1000);
-    return () => clearInterval(tik);
+    return () => {
+      clearInterval(tik);
+      upitSirine.removeEventListener('change', naSirinu);
+    };
   });
 
   const preostaloMs = $derived(
@@ -607,6 +636,8 @@
               class:aktivan={razdoblje === r}
               onclick={() => {
                 zadnjeVremenskoRazdoblje = r;
+                generacijaSkrola += 1;
+                ponistiPoravnanje();
                 promijeni({ razdoblje: r });
               }}
             >
@@ -936,8 +967,6 @@
   {/if}
 {/if}
 
-<div class="odstojnik-skrola" style:height="{odstojnikPx}px" aria-hidden="true"></div>
-
 <style>
   h1.page-title {
     margin-bottom: var(--razmak-16);
@@ -1053,11 +1082,6 @@
     margin: 0;
     font-size: 1.25rem;
     scroll-margin-top: var(--razmak-16);
-  }
-
-  .odstojnik-skrola {
-    margin: 0;
-    pointer-events: none;
   }
 
   .odaberi-drugu,

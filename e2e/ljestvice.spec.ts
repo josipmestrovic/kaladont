@@ -63,6 +63,35 @@ async function naslovJeMirnoGore(page: Page) {
   }, { timeout: 5_000 }).toBe(true);
 }
 
+/** Naslov je na vrhu ili je stranica na dnu, bez umetnute praznine ispod panela. */
+async function naslovJeDosegnutBezPraznine(page: Page) {
+  const naslov = page.locator('#naslov-panela-ljestvice');
+  await expect(naslov).toBeVisible();
+  let zadnji = '';
+  let isti = 0;
+  await expect.poll(async () => {
+    const kljuc = await page.evaluate(() => {
+      const el = document.getElementById('naslov-panela-ljestvice');
+      const y = el ? Math.round(el.getBoundingClientRect().top) : -1;
+      const max = Math.max(0, Math.round(document.documentElement.scrollHeight - window.innerHeight));
+      const scroll = Math.round(window.scrollY);
+      const panel = document.querySelector('.poredak-stupac');
+      const dno = panel ? panel.getBoundingClientRect().bottom + window.scrollY : 0;
+      const visak = panel
+        ? Math.round(document.documentElement.scrollHeight - Math.max(dno, window.innerHeight))
+        : 9999;
+      const dosegnut = (y >= 0 && y <= 32) || scroll >= max - 2;
+      return `${dosegnut && visak <= 24}`;
+    });
+    if (kljuc === zadnji && kljuc === 'true') isti += 1;
+    else {
+      zadnji = kljuc;
+      isti = 0;
+    }
+    return isti >= 2;
+  }, { timeout: 5_000 }).toBe(true);
+}
+
 test('običan ulazak ne bira ljestvicu i ne šalje zahtjev', async ({ page }) => {
   let broj = 0;
   await page.route(/\/api\/ljestvice\?/, (ruta) => {
@@ -124,7 +153,7 @@ test('deep link s profila otvara metriku i razdoblje i jednom scrolla', async ({
   const naslov = page.locator('#naslov-panela-ljestvice');
   await expect(naslov).toHaveText('Kolekcionari');
   await expect(page.getByRole('button', { name: 'Kolekcionari' })).toHaveAttribute('aria-pressed', 'true');
-  await naslovJeMirnoGore(page);
+  await naslovJeDosegnutBezPraznine(page);
   await expect(naslov).not.toBeFocused();
 
   await page.goto('/ljestvice?kategorija=igraci&metrika=prosjek_bodova&razdoblje=tjedno');
@@ -155,4 +184,39 @@ test('na desktopu odabir ne pomiče stranicu', async ({ page }) => {
   await page.getByRole('button', { name: 'Prosjek bodova' }).click();
   await expect(page.locator('#naslov-panela-ljestvice')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('povratak natrag ne pomiče scroll odabrane ljestvice', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/ljestvice');
+  await page.getByRole('button', { name: 'Prosjek bodova' }).click();
+  await naslovJeMirnoGore(page);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole('link', { name: 'Početna' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/metrika=prosjek_bodova/);
+  const pocetak = Date.now();
+  await expect.poll(async () => {
+    const y = await page.evaluate(() => window.scrollY);
+    return Date.now() - pocetak >= 600 && y === 0;
+  }, { timeout: 3_000 }).toBe(true);
+});
+
+test('nakon podataka nema praznog prostora ispod panela', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.route(/\/api\/ljestvice\?/, (ruta) => (
+    ruta.fulfill({ json: odgovorLjestvice('prosjek_bodova', 'BEZ-PRAZNINE') })
+  ));
+  await page.goto('/ljestvice');
+  await page.getByRole('button', { name: 'Prosjek bodova' }).click();
+  await expect(page.getByText('BEZ-PRAZNINE')).toBeVisible();
+  const razmak = await page.evaluate(() => {
+    const panel = document.querySelector('.poredak-stupac');
+    if (!panel) return 10_000;
+    const dno = panel.getBoundingClientRect().bottom + window.scrollY;
+    return Math.round(document.documentElement.scrollHeight - Math.max(dno, window.innerHeight));
+  });
+  expect(razmak).toBeLessThanOrEqual(24);
 });
