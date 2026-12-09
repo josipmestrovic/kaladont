@@ -46,6 +46,39 @@ test('zaključani ?level= fallback + obavijest', async ({ page }) => {
   await expect(page).toHaveURL(/level=1/);
 });
 
+test('razine se mijenjaju samo strelicama', async ({ page }) => {
+  await otvoriMapu(page);
+  const lijevo = page.getByTestId('izazov-level-lijevo');
+  const desno = page.getByTestId('izazov-level-desno');
+  await expect(lijevo).toBeDisabled();
+  await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByTestId('izazov-level-2')).toHaveAttribute('inert');
+
+  await desno.click();
+  await expect(page.getByTestId('izazov-level-2')).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByTestId('izazov-level-2')).not.toHaveAttribute('inert');
+  await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('inert');
+
+  const klizac = page.locator('[data-testid="izazov-level-tabovi"] .klizac');
+  const kutija = (await klizac.boundingBox())!;
+  const sredinaY = kutija.y + kutija.height / 2;
+  await page.mouse.move(kutija.x + kutija.width * 0.75, sredinaY);
+  await page.mouse.down();
+  await page.mouse.move(kutija.x + 12, sredinaY, { steps: 10 });
+  await page.mouse.up();
+  await klizac.hover();
+  await page.mouse.wheel(200, 0);
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0, 200);
+  await page.keyboard.up('Shift');
+  await expect(page.getByTestId('izazov-level-2')).toHaveAttribute('aria-current', 'true');
+
+  await lijevo.click();
+  await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-current', 'true');
+  await expect(lijevo).toBeDisabled();
+  await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' })).toBeVisible();
+});
+
 test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
   await otvoriMapu(page);
   await page.getByTestId('izazov-kartica-IZ-L1-DV-01').locator('.kartica-broj').click();

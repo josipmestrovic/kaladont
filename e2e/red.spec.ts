@@ -31,8 +31,33 @@ for (const sirina of [320, 390, 1440]) {
     await zanimljivosti.getByRole('button', { name: 'Sljedeća zanimljivost' }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(zanimljivosti.locator('.brojac')).toHaveText('2 / 5');
-    await zanimljivosti.locator('.klizac').evaluate((element) => element.scrollTo({ left: element.clientWidth * 4, behavior: 'instant' }));
-    await expect(zanimljivosti.locator('.brojac')).toHaveText('5 / 5');
+    const klizac = zanimljivosti.locator('.klizac');
+    const skriveni = zanimljivosti.locator('article[aria-hidden="true"]');
+    await expect(skriveni).toHaveCount(4);
+    for (const clanak of await skriveni.all()) {
+      await expect(clanak).toHaveAttribute('inert');
+    }
+    await expect(zanimljivosti.locator('article[aria-hidden="false"]')).not.toHaveAttribute('inert');
+    const kutija = (await klizac.boundingBox())!;
+    const sredinaY = kutija.y + kutija.height / 2;
+    await page.mouse.move(kutija.x + kutija.width * 0.75, sredinaY);
+    await page.mouse.down();
+    await page.mouse.move(kutija.x + 12, sredinaY, { steps: 8 });
+    await page.mouse.up();
+    await klizac.hover();
+    await page.mouse.wheel(180, 0);
+    await page.keyboard.down('Shift');
+    await page.mouse.wheel(0, 180);
+    await page.keyboard.up('Shift');
+    await expect(zanimljivosti.locator('.brojac')).toHaveText('2 / 5');
+    const mozeDolje = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 40);
+    if (mozeDolje) {
+      const prije = await page.evaluate(() => window.scrollY);
+      await klizac.hover();
+      await page.mouse.wheel(0, 280);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(prije);
+      await expect(zanimljivosti.locator('.brojac')).toHaveText('2 / 5');
+    }
     expect((await zanimljivosti.boundingBox())!.height).toBe(visina);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     for (const clanak of await zanimljivosti.locator('article').all()) {

@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
-  import { povuciScroll } from '$lib/povuci-klizac.js';
 
   const zanimljivosti = [
     {
@@ -28,6 +27,11 @@
   let poredak = $state(zanimljivosti);
   let indeks = $state(0);
   let klizac: HTMLDivElement | undefined = $state();
+  /** Dok traje programski pomak, sigurnosna mreža ne vraća traku. */
+  let ciljPomaka: number | null = null;
+  let zadnjiScrollLijevo = -1;
+  let cekanjaCilja = 0;
+  let tajmerCilja: ReturnType<typeof setTimeout> | null = null;
 
   onMount(() => {
     const izmjesano = [...zanimljivosti];
@@ -38,10 +42,92 @@
     poredak = izmjesano;
   });
 
+  function otkaziTajmerCilja() {
+    if (tajmerCilja) clearTimeout(tajmerCilja);
+    tajmerCilja = null;
+  }
+
+  function zakaziOtpustanjeCilja(cilj: number) {
+    otkaziTajmerCilja();
+    tajmerCilja = setTimeout(() => {
+      tajmerCilja = null;
+      if (ciljPomaka !== cilj || !klizac?.clientWidth) return;
+      const lijevo = klizac.scrollLeft;
+      const ciljLijevo = cilj * klizac.clientWidth;
+      if (Math.abs(lijevo - ciljLijevo) < 2) {
+        ciljPomaka = null;
+        cekanjaCilja = 0;
+        return;
+      }
+      if (Math.abs(lijevo - zadnjiScrollLijevo) > 1 && cekanjaCilja < 8) {
+        cekanjaCilja += 1;
+        zadnjiScrollLijevo = lijevo;
+        zakaziOtpustanjeCilja(cilj);
+        return;
+      }
+      cekanjaCilja = 0;
+      ciljPomaka = null;
+      void poravnaj(indeks, false);
+    }, 800);
+  }
+
+  async function poravnaj(cilj: number, glatko: boolean) {
+    await tick();
+    if (!klizac?.clientWidth) {
+      ciljPomaka = null;
+      otkaziTajmerCilja();
+      return;
+    }
+    const lijevo = cilj * klizac.clientWidth;
+    if (Math.abs(klizac.scrollLeft - lijevo) < 2) {
+      ciljPomaka = null;
+      otkaziTajmerCilja();
+      return;
+    }
+    ciljPomaka = cilj;
+    zadnjiScrollLijevo = klizac.scrollLeft;
+    cekanjaCilja = 0;
+    zakaziOtpustanjeCilja(cilj);
+    klizac.scrollTo({
+      left: lijevo,
+      behavior: glatko && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
+    });
+  }
+
+  function osigurajPoravnanje() {
+    if (!klizac?.clientWidth) return;
+    if (ciljPomaka !== null) {
+      const ciljLijevo = ciljPomaka * klizac.clientWidth;
+      if (Math.abs(klizac.scrollLeft - ciljLijevo) >= 2) return;
+      otkaziTajmerCilja();
+      ciljPomaka = null;
+      cekanjaCilja = 0;
+      return;
+    }
+    const ciljLijevo = indeks * klizac.clientWidth;
+    if (Math.abs(klizac.scrollLeft - ciljLijevo) < 2) return;
+    void poravnaj(indeks, false);
+  }
+
+  function poravnajNaSirinu(element: HTMLElement) {
+    let sirina = element.clientWidth;
+    const promatrac = new ResizeObserver(() => {
+      const nova = element.clientWidth;
+      if (nova === sirina) return;
+      sirina = nova;
+      void poravnaj(indeks, false);
+    });
+    promatrac.observe(element);
+    return () => {
+      promatrac.disconnect();
+      otkaziTajmerCilja();
+    };
+  }
+
   function pomakni(pomak: number) {
-    if (!klizac) return;
     const cilj = Math.max(0, Math.min(poredak.length - 1, indeks + pomak));
-    klizac.scrollTo({ left: cilj * klizac.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    indeks = cilj;
+    void poravnaj(cilj, true);
   }
 
   function listajTipkom(dogadaj: KeyboardEvent) {
@@ -61,11 +147,17 @@
       <button type="button" aria-label="Sljedeća zanimljivost" title="Sljedeća zanimljivost" disabled={indeks === poredak.length - 1} onclick={() => pomakni(1)} onkeydown={listajTipkom}><ChevronRight size={20} aria-hidden="true" /></button>
     </div>
   </div>
-  <div class="klizac" bind:this={klizac} use:povuciScroll role="group" aria-label="Zanimljivosti o hrvatskom jeziku"
-    onscroll={() => { if (klizac?.clientWidth) indeks = Math.round(klizac.scrollLeft / klizac.clientWidth); }}
+  <div
+    class="klizac"
+    bind:this={klizac}
+    {@attach poravnajNaSirinu}
+    role="group"
+    aria-label="Zanimljivosti o hrvatskom jeziku"
+    onscroll={osigurajPoravnanje}
+    onscrollend={osigurajPoravnanje}
   >
     {#each poredak as zanimljivost, redniBroj (zanimljivost.naslov)}
-      <article aria-hidden={redniBroj !== indeks}>
+      <article aria-hidden={redniBroj !== indeks} inert={redniBroj !== indeks}>
         <h3>{zanimljivost.naslov}</h3>
         <p>{zanimljivost.tekst}</p>
       </article>
@@ -81,9 +173,8 @@
   button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--boja-obrub-jaci); border-radius: 6px; background: var(--boja-povrsina); color: var(--boja-tekst-osnovni); cursor: pointer; }
   button:disabled { opacity: 0.45; cursor: default; }
   .brojac { min-width: 54px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--boja-tekst-sekundarni); }
-  .klizac { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; overscroll-behavior-x: contain; cursor: grab; touch-action: pan-x; }
-  .klizac:global(.povlace) { scroll-snap-type: none; cursor: grabbing; user-select: none; }
-  article { min-width: 0; padding: 12px 4px; scroll-snap-align: start; overflow-wrap: anywhere; }
+  .klizac { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: hidden; }
+  article { min-width: 0; padding: 12px 4px; overflow-wrap: anywhere; }
   h3 { margin: 0 0 8px; font-size: 16px; color: var(--boja-tekst-naslov); }
   p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--boja-tekst-sekundarni); }
 </style>
