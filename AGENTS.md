@@ -10,6 +10,7 @@ Trajne upute za AI agente koji rade u ovom repozitoriju. Vrijede za cijeli repoz
 - **Plan:** navedi konkretne datoteke, promjene, rizike, testove i kriterije prihvaćanja. Ako postoje otvorena pitanja koja mijenjaju produkt, iznesi ih prije implementacije.
 - **Build:** implementiraj odobreni plan u malim logičkim cjelinama. Testiraj logiku u kodu; lokalni `ci:*` i Playwright samo na zahtjev (vidi §4). Završetak pojedinog commita nije kontrolna točka za GitHub CI i Bugbot (vidi §5). Ne širi opseg bez dogovora.
 - Jedan PR po smislenoj funkcionalnoj ili infrastrukturnoj cjelini. Ne stvaraj dodatne PR-ove ni grane bez potrebe. Ako je zadatak dio postojećeg PR-a, radi u njemu.
+- **Otvori radnu granu `<naziv>`:** kad Josip kaže „otvori radnu granu” i navede naziv: `git fetch origin`; kreni od svježeg `origin/main`; u glavnom checkoutu (ne u novom worktreeju) `git switch -c <naziv> origin/main`; prazan commit `git commit --allow-empty -m "chore: otvori radnu granu za <svrha>"` (primjer: `chore: otvori radnu granu za QA quickfixeve i bugove`, vidi #275); pushaj granu i otvori draft PR prema `main` (naslov = naziv grane; tijelo: kratak sažetak, s kojeg je main commita grananje, test plan s checkboxovima). Ostani na toj grani i čekaj daljnje upute; ništa ne implementiraj dok ne dobiješ zadatak.
 
 ## 2. Jezik, struktura i kvaliteta
 
@@ -30,6 +31,7 @@ Trajne upute za AI agente koji rade u ovom repozitoriju. Vrijede za cijeli repoz
 - Za testove s bazom koristi izolirajuće CI naredbe. Ne pokreći obični `pnpm test` ili E2E iz neprovjerene okoline. Ne koristi zadani Playwright fallback na `kaladont_dev` za automatizirane provjere.
 - Ne zaustavljaj korisnikov razvojni server, PostgreSQL servis ili tuđe procese radi CI-ja. Testni serveri moraju biti novi i ne smiju koristiti zauzete portove ili postojeće procese.
 - Ne instaliraj globalne alate, mijenjaj sistemske postavke, omogućuj virtualizaciju, niti mijenjaj stvarne DB korisnike bez odobrenja. Ne commitaj `.env`, lokalne tajne, testne izvještaje, traceove ni privremene baze.
+- Radi u glavnom checkoutu i mijenjaj grane naredbom `git switch`. Novi git worktree po PR-u ili grani otvaraj samo ako Josip to izričito zatraži: worktree nema `node_modules` ni `.env`, pa svaki prelazak košta puni `pnpm install` i hladni start Vitea. Prije `pnpm dev` provjeri granu, HEAD i je li poslužitelj već pokrenut (portovi 5173 i 3000); ako jest, ne pokreći drugi. `pnpm install` pokreni samo ako se `pnpm-lock.yaml` promijenio u odnosu na prethodnu granu ili ako `node_modules` nedostaje. `.env` ne kopiraj; već postoji u glavnom checkoutu.
 
 ## 4. Lokalne provjere
 
