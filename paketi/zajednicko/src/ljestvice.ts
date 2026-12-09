@@ -7,6 +7,11 @@ import type { ModPartije } from './bodovanje.js';
 
 export const ZONA_LJESTVICA = 'Europe/Zagreb';
 
+/** Najmanje potvrđenih eliminacija da riječ uđe u popis najopasnijih. */
+export const PRAG_ELIMINACIJA_NAJOPASNIJIH = 3;
+/** Gornja granica agregata i „Prikaži sve”. */
+export const MAKSIMALNO_NAJOPASNIJIH_RIJECI = 100;
+
 /** Javne vremenske ljestvice Troboja (imaju razdoblja). */
 export const METRIKE_VREMENSKE_LJESTVICA = [
   'prosjek_bodova',

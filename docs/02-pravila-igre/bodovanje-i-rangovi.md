@@ -125,7 +125,7 @@ Operativni prijenos povijesti: `pnpm --filter posluzitelj backfill-univerzalni-r
 
 ## XP i razine
 
-XP je trajni napredak, ali nije rezultat partije i ne mijenja izravno rang. Dodjeljuje se za normalno završene javne partije; privatne sobe ne daju XP. Razina se računa iz ukupnog XP-a igrača. Maksimalna je razina **100**, a nakon nje dodatni XP više ne povećava razinu.
+XP je trajni napredak, ali nije rezultat partije i ne mijenja izravno rang. Dodjeljuje se za završene javne partije i za privatne sobe. Privatna soba daje XP za riječi, eliminacije i kaladont, ali ne ulazi u ljestvice Brze igre ni u rang, DNK, formu i bodove Brze igre. Razina se računa iz ukupnog XP-a igrača. Maksimalna je razina **100**, a nakon nje dodatni XP više ne povećava razinu.
 
 ### Izvori XP-a
 

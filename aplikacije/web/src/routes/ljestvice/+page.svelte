@@ -10,6 +10,7 @@
     jeVremenskaMetrika,
     METRIKE_NAPRETKA_LJESTVICA,
     METRIKE_VREMENSKE_LJESTVICA,
+    PRAG_ELIMINACIJA_NAJOPASNIJIH,
     RAZDOBLJA_LJESTVICA,
     REGISTAR_METRIKA_LJESTVICA,
     type MetrikaLjestvice,
@@ -27,6 +28,7 @@
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { oblikEliminacija, oblikTroboja } from '$lib/naslovnica-ljestvice.js';
+import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/opis-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -89,7 +91,7 @@
   let zadnjiZahtjev = 0;
   let zadnjiZahtjevRijeci = 0;
   let osvjezenoNaKraju = '';
-  let prikaziPravila = $state(false);
+  let detaljiOtvoreni = $state(false);
   let zadnjiPoslaniKljuc = '';
   let rijeciZatrazene = false;
   /** Zadnji valjani vremenski odabir u sesiji (za povratak s napretka). */
@@ -289,6 +291,7 @@
   }
 
   afterNavigate((navigacija) => {
+    detaljiOtvoreni = false;
     if (navigacija.type === 'popstate') {
       namjeraSkrola = null;
       return;
@@ -314,7 +317,6 @@
     const idZahtjeva = ++zadnjiZahtjev;
     ucitava = true;
     greska = null;
-    prikaziPravila = false;
     podaci = null;
     try {
       const params = new URLSearchParams({ metrika: me, prikaz: 'top' });
@@ -555,6 +557,36 @@
   <title>Ljestvice | Kaladont</title>
 </svelte:head>
 
+{#snippet opisPanela(opis: OpisLjestvice)}
+  <section class="opis-ljestvice" aria-label="Objašnjenje ljestvice">
+    {#each opis.sazetak as recenica, indeks (indeks)}
+      <p>{recenica}</p>
+    {/each}
+    {#if opis.uvjeti}
+      <p class="opis-uvjeti">{opis.uvjeti}</p>
+    {/if}
+    {#if opis.detalji.length > 0}
+      <button
+        type="button"
+        class="veza-pravila"
+        aria-expanded={detaljiOtvoreni}
+        onclick={() => {
+          detaljiOtvoreni = !detaljiOtvoreni;
+        }}
+      >
+        Kako se računa poredak?
+      </button>
+      {#if detaljiOtvoreni}
+        <div class="pravila-sadrzaj">
+          {#each opis.detalji as stavka, indeks (indeks)}
+            <p>{stavka}</p>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+  </section>
+{/snippet}
+
 <h1 class="page-title">Ljestvice</h1>
 
 <div class="tabovi" role="tablist" aria-label="Kategorija">
@@ -624,6 +656,7 @@
         <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">{nazivMetrike(metrika)}</h2>
         <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
       </header>
+      {@render opisPanela(opisLjestvice(metrika, razdoblje))}
 
       {#if jeVremenska}
         <div class="razdoblja" role="tablist" aria-label="Razdoblje">
@@ -636,6 +669,7 @@
               class:aktivan={razdoblje === r}
               onclick={() => {
                 zadnjeVremenskoRazdoblje = r;
+                detaljiOtvoreni = false;
                 generacijaSkrola += 1;
                 ponistiPoravnanje();
                 promijeni({ razdoblje: r });
@@ -683,13 +717,6 @@
                 Reset poretka za {formatirajOdbrojavanje(preostaloMs)}
               </p>
             {/if}
-            {#if metrika === 'prosjek_bodova'}
-              <p class="objasnjenje-bodovanja">
-                Bodovanje Brze igre: 1. mjesto 2 boda (+1 za pobjedu), 2. mjesto 1 bod, 3. mjesto 0;
-                +1 bod za svaku eliminaciju koju izazoveš. Najviše 5 bodova po igri. Ova ljestvica
-                rangira prosjek tih bodova.
-              </p>
-            {/if}
           </section>
         {:else if mojaPozicija?.status === 'nedovoljan_broj_igara' || mojaPozicija?.status === 'nije_igrano'}
           <section class="osobna-kartica napredak" aria-label="Napredak do poretka">
@@ -709,13 +736,6 @@
             <p class="osobna-detalji">
               {mojaPozicija.odigraneIgre ?? 0}/{mojaPozicija.minimumIgara}
             </p>
-            {#if metrika === 'prosjek_bodova'}
-              <p class="objasnjenje-bodovanja">
-                Bodovanje Brze igre: 1. mjesto 2 boda (+1 za pobjedu), 2. mjesto 1 bod, 3. mjesto 0;
-                +1 bod za svaku eliminaciju koju izazoveš. Najviše 5 bodova po igri. Ova ljestvica
-                rangira prosjek tih bodova.
-              </p>
-            {/if}
           </section>
         {:else if mojaPozicija?.status === 'nedovoljan_broj_poteza'}
           <section class="osobna-kartica napredak" aria-label="Napredak do poretka">
@@ -851,39 +871,7 @@
           </aside>
         {/if}
 
-        <div class="ispod-tablice">
-          <button
-            type="button"
-            class="veza-pravila"
-            aria-expanded={prikaziPravila}
-            onclick={() => {
-              prikaziPravila = !prikaziPravila;
-            }}
-          >
-            Kako funkcioniraju ljestvice?
-          </button>
-          {#if prikaziPravila}
-            <div class="pravila-sadrzaj">
-              {#if jeVremenska}
-                <p>
-                  Ovo je ljestvica Brze igre. Privatne sobe, trening i izazovi ne ulaze.
-                </p>
-                <p>
-                  Za ulazak treba: dnevna 5 brzih igara; tjedna, mjesečna, godišnja i svih vremena 10
-                  brzih igara
-                  {#if metrika === 'najbrzi_igraci'}
-                    (te još 30 prihvaćenih poteza dnevno, odnosno 50 na duljim ljestvicama)
-                  {/if}.
-                </p>
-              {:else}
-                <p>
-                  Ovo je ljestvica ukupnog napretka (trenutno stanje računa). Nema minimalnog broja
-                  Brzih igara ni vremenskog filtera.
-                </p>
-              {/if}
-            </div>
-          {/if}
-        </div>
+        <div class="ispod-tablice"></div>
       {/if}
     </div>
     {/if}
@@ -891,9 +879,10 @@
 {:else}
   <header class="poredak-zaglavlje">
     <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">Najopasnije riječi</h2>
-    <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
-  </header>
-  <p class="uvod-rijeci desktop-uvod">
+        <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
+      </header>
+      {@render opisPanela(opisNajopasnijihRijeci())}
+      <p class="uvod-rijeci desktop-uvod">
     Otkrij riječi na kojima igrači najčešće ispadaju i iskoristi ih u sljedećoj igri.
   </p>
   <p class="uvod-rijeci mobilni-uvod">Nauči riječi na kojima igrači najčešće ispadaju.</p>
@@ -963,7 +952,7 @@
         {ucitavaRijeci ? 'Učitavanje…' : 'Prikaži sve'}
       </button>
     {/if}
-    <p class="fusnota">Na ljestvici su riječi koje su uzrokovale najmanje 3 eliminacije.</p>
+    <p class="fusnota">Na ljestvici su riječi koje su uzrokovale najmanje {PRAG_ELIMINACIJA_NAJOPASNIJIH} eliminacija.</p>
   {/if}
 {/if}
 
@@ -1078,6 +1067,22 @@
     margin-bottom: 12px;
   }
 
+  .opis-ljestvice {
+    margin: 0 0 var(--razmak-16);
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-mali);
+    line-height: 1.4;
+  }
+
+  .opis-ljestvice p,
+  .opis-uvjeti {
+    margin: 0 0 var(--razmak-8);
+  }
+
+  .opis-ljestvice .veza-pravila {
+    margin-top: var(--razmak-8);
+  }
+
   .poredak-naslov {
     margin: 0;
     font-size: 1.25rem;
@@ -1149,18 +1154,10 @@
 
   .osobna-detalji,
   .odbrojavanje,
-  .osobni-napredak,
-  .objasnjenje-bodovanja {
+  .osobni-napredak {
     margin: 6px 0 0;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
-  }
-
-  .objasnjenje-bodovanja {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--boja-obrub);
-    line-height: 1.4;
   }
 
   .traka {

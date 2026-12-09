@@ -220,3 +220,60 @@ test('nakon podataka nema praznog prostora ispod panela', async ({ page }) => {
   });
   expect(razmak).toBeLessThanOrEqual(24);
 });
+
+test('objašnjenje je vidljivo dok podaci kasne', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  let pusti: () => void = () => {};
+  const ceka = new Promise<void>((razrijesi) => {
+    pusti = razrijesi;
+  });
+  await page.route(/\/api\/ljestvice\?/, async (ruta) => {
+    await ceka;
+    await ruta.fulfill({ json: odgovorLjestvice('prosjek_bodova', 'KASNI') });
+  });
+  await page.goto('/ljestvice');
+  await page.getByRole('button', { name: 'Prosjek bodova' }).click();
+  await expect(page.locator('.opis-ljestvice')).toContainText('prosjek bodova');
+  await expect(page.getByText('Učitavanje…')).toBeVisible();
+  pusti();
+  await expect(page.getByText('KASNI')).toBeVisible();
+});
+
+test('objašnjenje prati metriku i razdoblje i stane uz naslov', async ({ page }) => {
+  for (const velicina of [
+    { width: 390, height: 700 },
+    { width: 360, height: 640 },
+  ]) {
+    await page.setViewportSize(velicina);
+    await page.goto('/ljestvice');
+    await page.getByRole('button', { name: 'Prosjek bodova' }).click();
+    const opis = page.locator('.opis-ljestvice');
+    const naslov = page.locator('#naslov-panela-ljestvice');
+    await naslovJeMirnoGore(page);
+    const tekstProsjeka = await opis.innerText();
+    await page.getByRole('tab', { name: 'Tjedna' }).click();
+    await expect(opis).not.toHaveText(tekstProsjeka);
+    const naslovKutija = await naslov.boundingBox();
+    const opisKutija = await opis.boundingBox();
+    expect(naslovKutija).not.toBeNull();
+    expect(opisKutija).not.toBeNull();
+    expect(naslovKutija!.y).toBeGreaterThanOrEqual(0);
+    expect(naslovKutija!.y + naslovKutija!.height).toBeLessThanOrEqual(velicina.height);
+    expect(opisKutija!.y).toBeGreaterThanOrEqual(naslovKutija!.y);
+    expect(opisKutija!.y + opisKutija!.height).toBeLessThanOrEqual(velicina.height);
+
+    await page.getByRole('button', { name: 'Niz pobjeda' }).click();
+    await expect(opis).toContainText('uzastopnih pobjeda');
+    await expect(opis).not.toHaveText(/\b5\b|\b10\b/);
+  }
+});
+
+test('najopasnije riječi imaju vlastito objašnjenje', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/ljestvice');
+  await page.getByRole('tab', { name: 'Najopasnije riječi' }).click();
+  const opis = page.locator('.opis-ljestvice');
+  await expect(opis).toContainText('eliminacija');
+  await expect(opis).toContainText('Prikaži sve');
+  await expect(page.getByText('prosjek bodova')).toHaveCount(0);
+});
