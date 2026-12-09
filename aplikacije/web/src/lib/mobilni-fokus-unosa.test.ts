@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { trebaVratitiFokusMobilnogUnosa } from './mobilni-fokus-unosa.js';
+import { jeLegitimanOdabirFokusa, trebaVratitiFokusMobilnogUnosa } from './mobilni-fokus-unosa.js';
 
 function element(
   tag: string,
@@ -89,5 +89,85 @@ describe('trebaVratitiFokusMobilnogUnosa', () => {
       relatedTarget: gumb,
       aktivniElement: gumb,
     })).toBe(true);
+  });
+});
+
+describe('jeLegitimanOdabirFokusa', () => {
+  type Lazni = {
+    tagName: string;
+    isConnected: boolean;
+    parentElement: Lazni | null;
+    atributi: Record<string, string>;
+    getAttribute: (ime: string) => string | null;
+    hasAttribute: (ime: string) => boolean;
+    closest: (selektor: string) => Lazni | null;
+    contains: (cilj: unknown) => boolean;
+  };
+
+  function stablo(
+    tag: string,
+    roditelj: Lazni | null = null,
+    atributi: Record<string, string> = {},
+  ): Lazni {
+    const cvor: Lazni = {
+      tagName: tag,
+      isConnected: true,
+      parentElement: roditelj,
+      atributi,
+      getAttribute: (ime) => atributi[ime] ?? null,
+      hasAttribute: (ime) => ime in atributi,
+      closest(selektor) {
+        let trenutni: Lazni | null = cvor;
+        while (trenutni) {
+          const dijalog = selektor.includes('dialog')
+            && (trenutni.atributi.role === 'dialog' || trenutni.tagName === 'DIALOG');
+          const izlaz = selektor.includes('a[href]') && trenutni.tagName === 'A' && 'href' in trenutni.atributi;
+          const napusti = selektor.includes('napusti-igru') && trenutni.atributi.class?.includes('napusti-igru');
+          if (dijalog || izlaz || napusti) return trenutni;
+          trenutni = trenutni.parentElement;
+        }
+        return null;
+      },
+      contains(cilj) {
+        let trenutni = cilj as Lazni | null;
+        while (trenutni) {
+          if (trenutni === cvor) return true;
+          trenutni = trenutni.parentElement;
+        }
+        return false;
+      },
+    };
+    return cvor;
+  }
+
+  const input = stablo('INPUT') as unknown as HTMLElement;
+
+  it('gumb, dijete gumba, contenteditable i tabindex izvan docka zadržavaju odabir', () => {
+    const gumb = stablo('BUTTON');
+    const dijete = stablo('SPAN', gumb);
+    const uredljivo = stablo('DIV', null, { contenteditable: 'true' });
+    const tab = stablo('DIV', null, { tabindex: '0' });
+    expect(jeLegitimanOdabirFokusa(gumb as unknown as EventTarget, input)).toBe(true);
+    expect(jeLegitimanOdabirFokusa(dijete as unknown as EventTarget, input)).toBe(true);
+    expect(jeLegitimanOdabirFokusa(uredljivo as unknown as EventTarget, input)).toBe(true);
+    expect(jeLegitimanOdabirFokusa(tab as unknown as EventTarget, input)).toBe(true);
+    expect(trebaVratitiFokusMobilnogUnosa({
+      dijalogOtvoren: false,
+      napustaPartiju: false,
+      input,
+      relatedTarget: dijete as unknown as EventTarget,
+      aktivniElement: gumb as unknown as EventTarget,
+    })).toBe(false);
+  });
+
+  it('prazan gameplay i dock i dalje pripadaju unosu', () => {
+    const dock = stablo('DIV', null, { 'data-testid': 'mobilni-unos' });
+    const unos = stablo('INPUT', dock);
+    unos.closest = () => dock;
+    const prazno = stablo('DIV');
+    const gumbDocka = stablo('BUTTON', dock);
+    expect(jeLegitimanOdabirFokusa(prazno as unknown as EventTarget, unos as unknown as HTMLElement)).toBe(false);
+    expect(jeLegitimanOdabirFokusa(gumbDocka as unknown as EventTarget, unos as unknown as HTMLElement)).toBe(false);
+    expect(jeLegitimanOdabirFokusa(dock as unknown as EventTarget, unos as unknown as HTMLElement)).toBe(false);
   });
 });

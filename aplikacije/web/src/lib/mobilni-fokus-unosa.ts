@@ -13,6 +13,7 @@ export type OdlukaPovratkaFokusa = {
 
 const ODABIR_DIJALOGA = '[role="dialog"], dialog, .dijalog-overlay';
 const ODABIR_NAPUSTANJA = 'a[href], .napusti-igru';
+const ODABIR_DOCKA = '[data-testid="mobilni-unos"], .mobilni-unos-host, form.mobilni-unos';
 
 function kaoElement(cilj: EventTarget | null): Element | null {
   if (!cilj || typeof cilj !== 'object' || !('closest' in cilj)) return null;
@@ -20,19 +21,36 @@ function kaoElement(cilj: EventTarget | null): Element | null {
   return cilj as Element;
 }
 
-function jeLegitimanOdabir(el: Element, input: HTMLElement): boolean {
-  if (el === input) return false;
-  if (el.closest(ODABIR_DIJALOGA) || el.closest(ODABIR_NAPUSTANJA)) return true;
-  const dock = input.closest('[data-testid="mobilni-unos"], .mobilni-unos-host, form.mobilni-unos');
-  if (dock?.contains(el)) return false;
+function jeInteraktivniCvor(el: Element): boolean {
   const tag = el.tagName;
-  if (tag === 'A' || tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-    return true;
-  }
+  if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'A' && el.hasAttribute('href')) return true;
+  const uredljivo = el.getAttribute('contenteditable');
+  if (uredljivo !== null && uredljivo !== 'false') return true;
   const role = el.getAttribute('role');
   if (role === 'button' || role === 'link' || role === 'tab') return true;
   const tabindex = el.getAttribute('tabindex');
-  return tabindex !== null && tabindex !== '-1';
+  if (tabindex === null) return false;
+  const broj = Number(tabindex);
+  return Number.isFinite(broj) && broj >= 0;
+}
+
+/**
+ * Dijalog, izlaz ili interaktivni element izvan docka smije zadržati fokus.
+ * Dijete gumba vrijedi kao sam gumb. Dock i prazan gameplay ne.
+ */
+export function jeLegitimanOdabirFokusa(cilj: EventTarget | null, input: HTMLElement | null): boolean {
+  const el = kaoElement(cilj);
+  if (!el || (input && el === input)) return false;
+  if (el.closest(ODABIR_DIJALOGA) || el.closest(ODABIR_NAPUSTANJA)) return true;
+  const dock = input?.closest(ODABIR_DOCKA) ?? null;
+  if (dock?.contains(el)) return false;
+  let cvor: Element | null = el;
+  while (cvor && cvor !== dock) {
+    if (jeInteraktivniCvor(cvor)) return true;
+    cvor = cvor.parentElement;
+  }
+  return false;
 }
 
 /** True = vrati fokus na input. False = dijalog, napuštanje ili drugi legitimni odabir. */
@@ -41,7 +59,7 @@ export function trebaVratitiFokusMobilnogUnosa(ulaz: OdlukaPovratkaFokusa): bool
   const input = ulaz.input;
   if (!input || input.isConnected === false) return false;
   if (ulaz.aktivniElement === input) return false;
-  const cilj = kaoElement(ulaz.relatedTarget) ?? kaoElement(ulaz.aktivniElement);
-  if (cilj && jeLegitimanOdabir(cilj, input)) return false;
+  const cilj = (ulaz.relatedTarget ?? ulaz.aktivniElement) as EventTarget | null;
+  if (jeLegitimanOdabirFokusa(cilj, input)) return false;
   return true;
 }

@@ -127,7 +127,7 @@
     smijePokusatiAutofokus,
     stvoriAutofokusPoteza,
   } from '$lib/mobilni-fokus-autofokus.js';
-  import { trebaVratitiFokusMobilnogUnosa } from '$lib/mobilni-fokus-unosa.js';
+  import { jeLegitimanOdabirFokusa, trebaVratitiFokusMobilnogUnosa } from '$lib/mobilni-fokus-unosa.js';
   import {
     clickJeDuplikatPointera,
     smijeAktiviratiOtpustanjePointera,
@@ -2346,10 +2346,9 @@
 
   function naDodirMobilnogGameplaya(event: Event) {
     if (potvrdenMobilni !== true) return;
-    const cilj = event.target;
-    if (cilj instanceof Element && cilj.closest('a[href], [role="dialog"], .dijalog-overlay')) return;
     const input = unosInput;
     if (!input || mobilniDijalogOtvoren || napustanjeMobilnogFokusa) return;
+    if (jeLegitimanOdabirFokusa(event.target, input)) return;
     if (document.activeElement === input) {
       mobilniFokusUhvacen = true;
       return;

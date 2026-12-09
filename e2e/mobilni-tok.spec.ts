@@ -396,6 +396,18 @@ test('mobilni unos ostaje fokusiran kroz tipku, slanje i tuđi red', async ({ br
     await expect(unos).toHaveAttribute('inputmode', 'none');
     await expect(unos).not.toHaveAttribute('readonly');
 
+    const opcije = stranica.getByRole('button', { name: /^Opcije za / });
+    const brzePoruke = stranica.getByRole('button', { name: 'Otvori brze poruke' });
+    const gumbIzvanDocka = (await opcije.count()) > 0 ? opcije.first() : brzePoruke;
+    await gumbIzvanDocka.click();
+    if ((await opcije.count()) > 0) {
+      await expect(stranica.getByRole('menu', { name: 'Prijava igrača' })).toBeVisible();
+    } else {
+      await expect(stranica.getByRole('menu', { name: 'Brze poruke' })).toBeVisible();
+    }
+    await expect(unos).not.toBeFocused();
+    await gumbIzvanDocka.click();
+
     await stranica.getByTestId('tipka-slovo').filter({ hasText: 'K' }).click();
     await expect(unos).toHaveValue(/k$/i);
     await expect(unos).toBeFocused();
