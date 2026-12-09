@@ -764,6 +764,10 @@
 {/if}
 
 <style>
+  h1.page-title {
+    margin-bottom: var(--razmak-16);
+  }
+
   .tabovi {
     display: flex;
     gap: 12px;
@@ -1224,6 +1228,40 @@
 
     .mobilni-uvod {
       display: inline;
+    }
+
+    p.uvod-rijeci.mobilni-uvod {
+      display: block;
+      margin: 0 0 var(--razmak-16);
+    }
+
+    .tablica-rijeci tbody tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: var(--razmak-8);
+      align-items: baseline;
+    }
+
+    .tablica-rijeci tbody td:first-child {
+      grid-column: 1;
+      grid-row: 1;
+      width: auto;
+      padding: 0;
+      white-space: nowrap;
+    }
+
+    .tablica-rijeci tbody th[scope='row'] {
+      grid-column: 2;
+      grid-row: 1;
+      width: auto;
+      min-width: 0;
+      padding: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .tablica-rijeci tbody td:not(:first-child) {
+      grid-column: 1 / -1;
+      grid-row: 2;
     }
 
     .stupac-pun {
