@@ -14,13 +14,12 @@ export interface KolekcijaSazetak {
 
 const predmemorija = new Map<string, Promise<KolekcijaSazetak>>();
 
-/** Isti sažetak dijeli kartica Zbirke i puni prikaz kolekcije. */
+/** Dijeli samo zahtjev koji je još u tijeku. Završeni sažetak se ne pamti. */
 export function dohvatiKolekcijuSazetak(putanja: string): Promise<KolekcijaSazetak> {
   const postojeci = predmemorija.get(putanja);
   if (postojeci) return postojeci;
-  const zahtjev = api<KolekcijaSazetak>(putanja).catch((greska: unknown) => {
-    predmemorija.delete(putanja);
-    throw greska;
+  const zahtjev = api<KolekcijaSazetak>(putanja).finally(() => {
+    if (predmemorija.get(putanja) === zahtjev) predmemorija.delete(putanja);
   });
   predmemorija.set(putanja, zahtjev);
   return zahtjev;

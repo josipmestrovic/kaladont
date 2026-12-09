@@ -231,27 +231,32 @@
     const ponasanje = ponasanjeSkrola();
     odvedi(ponasanje);
     const yNakonOdvoda = Math.round(window.scrollY);
+    const korisnikJeOdustao = () => {
+      if (korisnikSkrolao) return true;
+      const y = Math.round(window.scrollY);
+      const pomak = Math.abs(y - yNakonOdvoda) > 2;
+      const premaCilju = Math.abs(y - cilj) <= 32
+        || (cilj >= yNakonOdvoda && y >= yNakonOdvoda && y <= cilj + 2)
+        || (cilj <= yNakonOdvoda && y <= yNakonOdvoda && y >= cilj - 2);
+      return pomak && !premaCilju;
+    };
     if (document.readyState !== 'complete') {
       window.addEventListener('load', () => {
+        if (generacija !== generacijaSkrola || panelSeUcitava() || !uzakZaslon() || korisnikJeOdustao()) {
+          prekiniPracenje();
+          return;
+        }
+        if (Math.abs(Math.round(window.scrollY) - cilj) > 2) odvedi('auto');
         prekiniPracenje();
-        if (generacija !== generacijaSkrola || panelSeUcitava() || !uzakZaslon()) return;
-        const y = Math.round(window.scrollY);
-        const pomak = Math.abs(y - yNakonOdvoda) > 2;
-        const premaCilju = Math.abs(y - cilj) <= 32
-          || (cilj >= yNakonOdvoda && y >= yNakonOdvoda && y <= cilj + 2)
-          || (cilj <= yNakonOdvoda && y <= yNakonOdvoda && y >= cilj - 2);
-        if (korisnikSkrolao || (pomak && !premaCilju)) return;
-        if (Math.abs(y - cilj) <= 2) return;
-        odvedi('auto');
       }, { once: true });
-    } else {
-      prekiniPracenje();
     }
     await sacekajKrajSkrola(ponasanje);
-    if (generacija !== generacijaSkrola || !uzakZaslon() || naslovEl.getBoundingClientRect().top <= 32) return;
+    const josNijeNaVrhu = generacija === generacijaSkrola
+      && uzakZaslon()
+      && naslovEl.getBoundingClientRect().top > 32;
     const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    if (window.scrollY >= max - 2) return;
-    odvedi('auto');
+    if (josNijeNaVrhu && window.scrollY < max - 2 && !korisnikJeOdustao()) odvedi('auto');
+    if (document.readyState === 'complete') prekiniPracenje();
   }
 
   function poravnajNakonSadrzaja() {
