@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { jeLegitimanOdabirFokusa, trebaVratitiFokusMobilnogUnosa } from './mobilni-fokus-unosa.js';
+import {
+  jeLegitimanOdabirFokusa,
+  trebaVratitiFokusMobilnogUnosa,
+  trebaVratitiFokusNakonVanjskogKlika,
+} from './mobilni-fokus-unosa.js';
 
 function element(
   tag: string,
@@ -169,5 +173,80 @@ describe('jeLegitimanOdabirFokusa', () => {
     expect(jeLegitimanOdabirFokusa(prazno as unknown as EventTarget, unos as unknown as HTMLElement)).toBe(false);
     expect(jeLegitimanOdabirFokusa(gumbDocka as unknown as EventTarget, unos as unknown as HTMLElement)).toBe(false);
     expect(jeLegitimanOdabirFokusa(dock as unknown as EventTarget, unos as unknown as HTMLElement)).toBe(false);
+  });
+});
+
+describe('trebaVratitiFokusNakonVanjskogKlika', () => {
+  const input = {
+    tagName: 'INPUT',
+    isConnected: true,
+    parentElement: null,
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    closest: () => null,
+  } as unknown as HTMLElement;
+  const tijelo = { tagName: 'BODY', parentElement: null, getAttribute: () => null, hasAttribute: () => false, closest: () => null };
+  const gumb = { tagName: 'BUTTON', parentElement: null, getAttribute: () => null, hasAttribute: () => false, closest: () => null };
+
+  it('vraća fokus kad gumb samo odradi akciju i ništa nije otvoreno', () => {
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: false,
+      napustaPartiju: false,
+      input,
+      aktivniElement: gumb as unknown as EventTarget,
+    })).toBe(true);
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: false,
+      napustaPartiju: false,
+      input,
+      aktivniElement: tijelo as unknown as EventTarget,
+    })).toBe(true);
+  });
+
+  it('ne dira unos dok je izbornik ili dijalog otvoren, ni poveznicu za izlaz', () => {
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: true,
+      napustaPartiju: false,
+      input,
+      aktivniElement: gumb as unknown as EventTarget,
+    })).toBe(false);
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: true,
+      izbornikOtvoren: false,
+      napustaPartiju: false,
+      input,
+      aktivniElement: null,
+    })).toBe(false);
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: false,
+      napustaPartiju: true,
+      input,
+      aktivniElement: null,
+    })).toBe(false);
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: false,
+      napustaPartiju: false,
+      input,
+      aktivniElement: input,
+    })).toBe(false);
+    const izlaz = {
+      tagName: 'A',
+      parentElement: null,
+      getAttribute: () => null,
+      hasAttribute: (ime: string) => ime === 'href',
+      closest: (selektor: string) => (selektor.includes('a[href]') ? izlaz : null),
+    };
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: false,
+      napustaPartiju: false,
+      input,
+      aktivniElement: izlaz as unknown as EventTarget,
+    })).toBe(false);
   });
 });

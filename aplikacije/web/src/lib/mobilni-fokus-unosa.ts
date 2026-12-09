@@ -53,6 +53,27 @@ export function jeLegitimanOdabirFokusa(cilj: EventTarget | null, input: HTMLEle
   return false;
 }
 
+/**
+ * Gumb izvan docka smije držati fokus dok traje dijalog ili izbornik.
+ * Kad akcija završi i ništa od toga nije otvoreno, fokus se vraća na unos.
+ * Poveznica za izlaz i sam unos se ne diraju.
+ */
+export function trebaVratitiFokusNakonVanjskogKlika(ulaz: {
+  dijalogOtvoren: boolean;
+  izbornikOtvoren: boolean;
+  napustaPartiju: boolean;
+  input: HTMLElement | null;
+  aktivniElement: EventTarget | null;
+}): boolean {
+  if (ulaz.napustaPartiju || ulaz.dijalogOtvoren || ulaz.izbornikOtvoren) return false;
+  const input = ulaz.input;
+  if (!input || input.isConnected === false) return false;
+  if (ulaz.aktivniElement === input) return false;
+  const el = kaoElement(ulaz.aktivniElement);
+  if (el?.closest(ODABIR_DIJALOGA) || el?.closest(ODABIR_NAPUSTANJA)) return false;
+  return true;
+}
+
 /** True = vrati fokus na input. False = dijalog, napuštanje ili drugi legitimni odabir. */
 export function trebaVratitiFokusMobilnogUnosa(ulaz: OdlukaPovratkaFokusa): boolean {
   if (ulaz.napustaPartiju || ulaz.dijalogOtvoren) return false;

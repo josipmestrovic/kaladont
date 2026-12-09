@@ -127,7 +127,11 @@
     smijePokusatiAutofokus,
     stvoriAutofokusPoteza,
   } from '$lib/mobilni-fokus-autofokus.js';
-  import { jeLegitimanOdabirFokusa, trebaVratitiFokusMobilnogUnosa } from '$lib/mobilni-fokus-unosa.js';
+  import {
+    jeLegitimanOdabirFokusa,
+    trebaVratitiFokusMobilnogUnosa,
+    trebaVratitiFokusNakonVanjskogKlika,
+  } from '$lib/mobilni-fokus-unosa.js';
   import {
     clickJeDuplikatPointera,
     smijeAktiviratiOtpustanjePointera,
@@ -957,7 +961,12 @@
   }
 
   function zatvoriIzbornikReakcija(vratiFokus = false) {
+    const bioOtvoren = jeOtvorenIzbornikReakcija;
     jeOtvorenIzbornikReakcija = false;
+    if (potvrdenMobilni === true && bioOtvoren) {
+      zakaziPovratakMobilnogFokusa();
+      return;
+    }
     if (vratiFokus) vlastitoSjedaloGumb?.focus();
   }
 
@@ -1086,7 +1095,7 @@
       const sjedalo = document.querySelector(`[data-igrac-id="${CSS.escape(izbornikPrijaveIgracaId)}"]`);
       const otvaracPrijave = sjedalo?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
       if (!klikJeUnutar(cilj, sjedalo) && !klikJeUnutar(cilj, otvaracPrijave)) {
-        izbornikPrijaveIgracaId = null;
+        zatvoriIzbornikPrijave();
       }
     }
     if (!jeOtvorenIzbornikReakcija) return;
@@ -1475,7 +1484,7 @@
         body: JSON.stringify({ partijaId, prijavljeniIgracId: igracId, razlog: 'pogrdan_nadimak' }),
       });
       prijavljeniIgraci = new Set(prijavljeniIgraci).add(igracId);
-      izbornikPrijaveIgracaId = null;
+      zatvoriIzbornikPrijave();
       pokaziUspjeh('Igrač je prijavljen.');
     } catch {
       /* toast nije potreban za grešku; ostaje gumb aktivan */
@@ -1486,11 +1495,19 @@
     }
   }
 
+  function zatvoriIzbornikPrijave() {
+    const bioOtvoren = izbornikPrijaveIgracaId != null;
+    izbornikPrijaveIgracaId = null;
+    if (bioOtvoren) zakaziPovratakMobilnogFokusa();
+  }
+
   function otvoriIzbornikPrijaveIgraca(igracId: string, event: MouseEvent) {
     event.stopPropagation();
     if (jeTrening || igracId.startsWith('racunalo-')) return;
-    izbornikPrijaveIgracaId = izbornikPrijaveIgracaId === igracId ? null : igracId;
+    const zatvara = izbornikPrijaveIgracaId === igracId;
+    izbornikPrijaveIgracaId = zatvara ? null : igracId;
     zatvoriIzbornikReakcija();
+    if (zatvara) zakaziPovratakMobilnogFokusa();
   }
 
   const igraciZaPrijavu = $derived(
@@ -2344,11 +2361,34 @@
     input.focus({ preventScroll: true });
   }
 
+  function zakaziPovratakMobilnogFokusa() {
+    if (potvrdenMobilni !== true) return;
+    requestAnimationFrame(() => {
+      const input = unosInput;
+      if (
+        !trebaVratitiFokusNakonVanjskogKlika({
+          dijalogOtvoren: mobilniDijalogOtvoren,
+          izbornikOtvoren: jeOtvorenIzbornikReakcija || izbornikPrijaveIgracaId != null,
+          napustaPartiju: napustanjeMobilnogFokusa,
+          input,
+          aktivniElement: document.activeElement,
+        })
+      ) {
+        return;
+      }
+      input?.focus({ preventScroll: true });
+      if (document.activeElement === input) mobilniFokusUhvacen = true;
+    });
+  }
+
   function naDodirMobilnogGameplaya(event: Event) {
     if (potvrdenMobilni !== true) return;
     const input = unosInput;
     if (!input || mobilniDijalogOtvoren || napustanjeMobilnogFokusa) return;
-    if (jeLegitimanOdabirFokusa(event.target, input)) return;
+    if (jeLegitimanOdabirFokusa(event.target, input)) {
+      if (event.type === 'click') zakaziPovratakMobilnogFokusa();
+      return;
+    }
     if (document.activeElement === input) {
       mobilniFokusUhvacen = true;
       return;
@@ -2428,11 +2468,23 @@
       if (document.visibilityState === 'visible') vratiMobilniFokusAkoTreba();
     };
     const naPrikazStranice = () => vratiMobilniFokusAkoTreba();
+    const naIzgubljenFokus = (event: FocusEvent) => {
+      if (potvrdenMobilni !== true || !mobilniFokusUhvacen) return;
+      if (jeLegitimanOdabirFokusa(event.relatedTarget, unosInput)) return;
+      requestAnimationFrame(() => {
+        const aktivni = document.activeElement;
+        if (aktivni && aktivni !== document.body) return;
+        if (mobilniDijalogOtvoren || jeOtvorenIzbornikReakcija || izbornikPrijaveIgracaId != null) return;
+        vratiMobilniFokusAkoTreba();
+      });
+    };
     document.addEventListener('visibilitychange', naVidljivost);
     window.addEventListener('pageshow', naPrikazStranice);
+    document.addEventListener('focusout', naIzgubljenFokus);
     return () => {
       document.removeEventListener('visibilitychange', naVidljivost);
       window.removeEventListener('pageshow', naPrikazStranice);
+      document.removeEventListener('focusout', naIzgubljenFokus);
     };
   });
 
