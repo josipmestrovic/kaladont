@@ -634,6 +634,9 @@
     border-color: #1a1815;
     color: var(--boja-isticanje-slova);
   }
+  .plasmani-lista li.pobjednik :global(.nadimak-bota) {
+    color: inherit;
+  }
   .plasman-broj {
     font-family: var(--font-naslov);
     font-size: 18px;
