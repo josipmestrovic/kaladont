@@ -64,13 +64,17 @@ export function trebaVratitiFokusNakonVanjskogKlika(ulaz: {
   napustaPartiju: boolean;
   input: HTMLElement | null;
   aktivniElement: EventTarget | null;
+  /** Meta klika. Na mobitelu poveznica često ne postane activeElement prije sljedećeg framea. */
+  ciljKlika?: EventTarget | null;
 }): boolean {
   if (ulaz.napustaPartiju || ulaz.dijalogOtvoren || ulaz.izbornikOtvoren) return false;
   const input = ulaz.input;
   if (!input || input.isConnected === false) return false;
   if (ulaz.aktivniElement === input) return false;
-  const el = kaoElement(ulaz.aktivniElement);
-  if (el?.closest(ODABIR_DIJALOGA) || el?.closest(ODABIR_NAPUSTANJA)) return false;
+  const aktivni = kaoElement(ulaz.aktivniElement);
+  const cilj = kaoElement(ulaz.ciljKlika ?? null);
+  if (aktivni?.closest(ODABIR_DIJALOGA) || aktivni?.closest(ODABIR_NAPUSTANJA)) return false;
+  if (cilj?.closest(ODABIR_DIJALOGA) || cilj?.closest(ODABIR_NAPUSTANJA)) return false;
   return true;
 }
 

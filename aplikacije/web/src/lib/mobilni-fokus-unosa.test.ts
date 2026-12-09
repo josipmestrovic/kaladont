@@ -248,5 +248,13 @@ describe('trebaVratitiFokusNakonVanjskogKlika', () => {
       input,
       aktivniElement: izlaz as unknown as EventTarget,
     })).toBe(false);
+    expect(trebaVratitiFokusNakonVanjskogKlika({
+      dijalogOtvoren: false,
+      izbornikOtvoren: false,
+      napustaPartiju: false,
+      input,
+      aktivniElement: tijelo as unknown as EventTarget,
+      ciljKlika: izlaz as unknown as EventTarget,
+    })).toBe(false);
   });
 });

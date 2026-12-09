@@ -990,6 +990,7 @@
   }
 
   function ocistiLokalniIzlazak() {
+    napustanjeMobilnogFokusa = true;
     zatvoriIzbornikReakcija();
     // Prvo lokalno: ugasi SFX i ignoriraj kasne evente prije nego server pošalje eliminaciju/poteze.
     napustiLokalnuPartiju();
@@ -1028,6 +1029,7 @@
    * nikad ne dira aktivnu drugu partiju B.
    */
   function napustiNakonZavrsetka(zavrsenaId = partijaId): void {
+    napustanjeMobilnogFokusa = true;
     const akcija = akcijaNakonPregledaZavrsenePartije({
       zavrsenaPartijaId: zavrsenaId,
       stanjePartijaId: stanje.partijaId,
@@ -2361,8 +2363,8 @@
     input.focus({ preventScroll: true });
   }
 
-  function zakaziPovratakMobilnogFokusa() {
-    if (potvrdenMobilni !== true) return;
+  function zakaziPovratakMobilnogFokusa(ciljKlika: EventTarget | null = null) {
+    if (potvrdenMobilni !== true || napustanjeMobilnogFokusa) return;
     requestAnimationFrame(() => {
       const input = unosInput;
       if (
@@ -2372,12 +2374,13 @@
           napustaPartiju: napustanjeMobilnogFokusa,
           input,
           aktivniElement: document.activeElement,
+          ciljKlika,
         })
       ) {
         return;
       }
       input?.focus({ preventScroll: true });
-      if (document.activeElement === input) mobilniFokusUhvacen = true;
+      if (input && document.activeElement === input) mobilniFokusUhvacen = true;
     });
   }
 
@@ -2386,7 +2389,7 @@
     const input = unosInput;
     if (!input || mobilniDijalogOtvoren || napustanjeMobilnogFokusa) return;
     if (jeLegitimanOdabirFokusa(event.target, input)) {
-      if (event.type === 'click') zakaziPovratakMobilnogFokusa();
+      if (event.type === 'click') zakaziPovratakMobilnogFokusa(event.target);
       return;
     }
     if (document.activeElement === input) {
