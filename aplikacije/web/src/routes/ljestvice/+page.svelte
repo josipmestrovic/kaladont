@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/stores';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import {
     formatirajOdbrojavanje,
     grafemi,
@@ -27,6 +27,7 @@
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { oblikEliminacija, oblikTroboja } from '$lib/naslovnica-ljestvice.js';
+  import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/opis-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -64,18 +65,17 @@
       ? 'najopasnije'
       : 'igraci',
   );
-  const metrika = $derived<MetrikaLjestvice>(
+  const metrika = $derived<MetrikaLjestvice | null>(
     jeMetrikaLjestvice(url.searchParams.get('metrika'))
       ? (url.searchParams.get('metrika') as MetrikaLjestvice)
-      : 'prosjek_bodova',
+      : null,
   );
   const razdoblje = $derived<RazdobljeLjestvice>(
     (RAZDOBLJA_LJESTVICA as readonly string[]).includes(url.searchParams.get('razdoblje') ?? '')
       ? (url.searchParams.get('razdoblje') as RazdobljeLjestvice)
       : 'dnevno',
   );
-  const jeVremenska = $derived(jeVremenskaMetrika(metrika));
-  const opisMetrike = $derived(REGISTAR_METRIKA_LJESTVICA[metrika]);
+  const jeVremenska = $derived(metrika !== null && jeVremenskaMetrika(metrika));
 
   let podaci = $state<OdgovorLjestvice | null>(null);
   let ucitava = $state(false);
@@ -90,11 +90,22 @@
   let zadnjiZahtjev = 0;
   let zadnjiZahtjevRijeci = 0;
   let osvjezenoNaKraju = '';
-  let prikaziPravila = $state(false);
+  let detaljiOtvoreni = $state(false);
   let zadnjiPoslaniKljuc = '';
   let rijeciZatrazene = false;
   /** Zadnji valjani vremenski odabir u sesiji (za povratak s napretka). */
   let zadnjeVremenskoRazdoblje: RazdobljeLjestvice = 'dnevno';
+  let generacijaSkrola = 0;
+  /** Zadnji odabir koji smije scrollati nakon goto. */
+  let namjeraSkrola: { generacija: number; fokusiraj: boolean; kljuc: string } | null = null;
+  /** Scroll odgođen dok panel još prikazuje „Učitavanje…”. */
+  let poravnanje: { generacija: number; fokusiraj: boolean } | null = null;
+  /** Back/forward već vraća scroll; onMount ne smije scrollati preko toga. */
+  let preskociSkrolNakonMontiranja = false;
+  /** afterNavigate za enter/link već je odlučio o scrollu. */
+  let ulazJeObradjen = false;
+
+  const ID_NASLOVA = 'naslov-panela-ljestvice';
 
   const vremenski = $derived<OdgovorVremenskeLjestvice | null>(
     podaci?.vrstaOdgovora === 'vremenska' ? podaci : null,
@@ -121,27 +132,238 @@
       else novi.searchParams.set(kljuc, vrijednost);
     }
     if (izmjene.kategorija === 'igraci') novi.searchParams.delete('prikaz');
-    goto(`${novi.pathname}${novi.search}`, { noScroll: true, keepFocus: true });
+    const snimljenaNamjera = namjeraSkrola;
+    const navigacija = goto(`${novi.pathname}${novi.search}`, { noScroll: true, keepFocus: true });
+    void navigacija.catch(() => {
+      if (snimljenaNamjera && namjeraSkrola === snimljenaNamjera) {
+        namjeraSkrola = null;
+        poravnanje = null;
+      }
+    });
+    return navigacija;
+  }
+
+  function ponasanjeSkrola(): ScrollBehavior {
+    return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
+
+  function uzakZaslon(): boolean {
+    return !matchMedia('(min-width: 1000px)').matches;
+  }
+
+  function imaHash(): boolean {
+    return url.hash.length > 1;
+  }
+
+  function panelSeUcitava(): boolean {
+    if (kategorija === 'najopasnije') return !greskaRijeci && (ucitavaRijeci || !rijeciZatrazene);
+    return metrika !== null && !greska && (ucitava || !podaci);
+  }
+
+  function ponistiPoravnanje() {
+    poravnanje = null;
+  }
+
+  function sacekajKrajSkrola(ponasanje: ScrollBehavior) {
+    const cekanjeMs = ponasanje === 'auto' ? 80 : 900;
+    return new Promise<void>((razrijesi) => {
+      let gotovo = false;
+      const zavrsi = () => {
+        if (gotovo) return;
+        gotovo = true;
+        window.removeEventListener('scrollend', zavrsi);
+        razrijesi();
+      };
+      window.addEventListener('scrollend', zavrsi);
+      window.setTimeout(zavrsi, cekanjeMs);
+    });
+  }
+
+  async function skrolajNaPanel(generacija: number, fokusiraj: boolean) {
+    await tick();
+    await document.fonts.ready;
+    let naslov: HTMLElement | null = null;
+    for (let i = 0; i < 10 && generacija === generacijaSkrola; i += 1) {
+      const pronaden = document.getElementById(ID_NASLOVA);
+      if (pronaden instanceof HTMLElement) {
+        naslov = pronaden;
+        break;
+      }
+      await new Promise<void>((razrijesi) => requestAnimationFrame(() => razrijesi()));
+    }
+    if (!naslov || generacija !== generacijaSkrola) return;
+    if (fokusiraj) naslov.focus({ preventScroll: true });
+    if (!uzakZaslon()) {
+      ponistiPoravnanje();
+      return;
+    }
+    if (panelSeUcitava()) {
+      poravnanje = { generacija, fokusiraj };
+      return;
+    }
+    ponistiPoravnanje();
+    const naslovEl = document.getElementById(ID_NASLOVA);
+    if (!(naslovEl instanceof HTMLElement) || !uzakZaslon()) return;
+    const odvedi = (ponasanje: ScrollBehavior) => {
+      const vrh = naslovEl.getBoundingClientRect().top + window.scrollY - 16;
+      window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanje });
+    };
+    let korisnikSkrolao = false;
+    const oznaciKorisnickiSkrol = (dogadaj: Event) => {
+      if (dogadaj.type !== 'keydown') {
+        korisnikSkrolao = true;
+        return;
+      }
+      const tipka = (dogadaj as KeyboardEvent).key;
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(tipka)) {
+        korisnikSkrolao = true;
+      }
+    };
+    window.addEventListener('wheel', oznaciKorisnickiSkrol, { passive: true });
+    window.addEventListener('touchmove', oznaciKorisnickiSkrol, { passive: true });
+    window.addEventListener('keydown', oznaciKorisnickiSkrol);
+    const prekiniPracenje = () => {
+      window.removeEventListener('wheel', oznaciKorisnickiSkrol);
+      window.removeEventListener('touchmove', oznaciKorisnickiSkrol);
+      window.removeEventListener('keydown', oznaciKorisnickiSkrol);
+    };
+    const cilj = Math.max(0, Math.round(naslovEl.getBoundingClientRect().top + window.scrollY - 16));
+    const ponasanje = ponasanjeSkrola();
+    odvedi(ponasanje);
+    const yNakonOdvoda = Math.round(window.scrollY);
+    const korisnikJeOdustao = () => {
+      if (korisnikSkrolao) return true;
+      const y = Math.round(window.scrollY);
+      const pomak = Math.abs(y - yNakonOdvoda) > 2;
+      const premaCilju = Math.abs(y - cilj) <= 32
+        || (cilj >= yNakonOdvoda && y >= yNakonOdvoda && y <= cilj + 2)
+        || (cilj <= yNakonOdvoda && y <= yNakonOdvoda && y >= cilj - 2);
+      return pomak && !premaCilju;
+    };
+    if (document.readyState !== 'complete') {
+      window.addEventListener('load', () => {
+        if (generacija !== generacijaSkrola || panelSeUcitava() || !uzakZaslon() || korisnikJeOdustao()) {
+          prekiniPracenje();
+          return;
+        }
+        if (Math.abs(Math.round(window.scrollY) - cilj) > 2) odvedi('auto');
+        prekiniPracenje();
+      }, { once: true });
+    }
+    await sacekajKrajSkrola(ponasanje);
+    const josNijeNaVrhu = generacija === generacijaSkrola
+      && uzakZaslon()
+      && naslovEl.getBoundingClientRect().top > 32;
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (josNijeNaVrhu && window.scrollY < max - 2 && !korisnikJeOdustao()) odvedi('auto');
+    if (document.readyState === 'complete') prekiniPracenje();
+  }
+
+  function poravnajNakonSadrzaja() {
+    const ceka = poravnanje;
+    if (!ceka || ceka.generacija !== generacijaSkrola) return;
+    poravnanje = null;
+    void skrolajNaPanel(ceka.generacija, ceka.fokusiraj);
+  }
+
+  function kljucPrikaza(): string {
+    if (kategorija === 'najopasnije') return 'najopasnije';
+    return metrika ? `igraci:${metrika}` : 'nista';
+  }
+
+  function zabiljeziNamjeru(generacija: number, fokusiraj: boolean, kljuc: string) {
+    namjeraSkrola = { generacija, fokusiraj, kljuc };
   }
 
   function odaberiMetriku(me: MetrikaLjestvice) {
+    const generacija = ++generacijaSkrola;
+    const ista =
+      kategorija === 'igraci'
+      && metrika === me
+      && (!jeVremenskaMetrika(me) || razdoblje === zadnjeVremenskoRazdoblje);
+    if (ista) {
+      void skrolajNaPanel(generacija, true);
+      return;
+    }
+    podaci = null;
+    greska = null;
+    ucitava = true;
+    zadnjiZahtjev += 1;
+    zabiljeziNamjeru(generacija, true, `igraci:${me}`);
     if (jeVremenskaMetrika(me)) {
-      promijeni({
+      void promijeni({
         kategorija: 'igraci',
         metrika: me,
         razdoblje: zadnjeVremenskoRazdoblje,
       });
       return;
     }
-    if (jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
-    promijeni({ kategorija: 'igraci', metrika: me, razdoblje: null });
+    if (metrika && jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
+    void promijeni({ kategorija: 'igraci', metrika: me, razdoblje: null });
   }
+
+  function odaberiNajopasnije() {
+    const generacija = ++generacijaSkrola;
+    if (kategorija === 'najopasnije') {
+      void skrolajNaPanel(generacija, true);
+      return;
+    }
+    zabiljeziNamjeru(generacija, true, 'najopasnije');
+    void promijeni({ kategorija: 'najopasnije' });
+  }
+
+  function odaberiIgrace() {
+    generacijaSkrola += 1;
+    ponistiPoravnanje();
+    if (kategorija === 'igraci' && metrika === null) return;
+    podaci = null;
+    greska = null;
+    ucitava = false;
+    zadnjiZahtjev += 1;
+    void promijeni({ kategorija: 'igraci', metrika: null, razdoblje: null });
+  }
+
+  function vratiNaIzbornik() {
+    generacijaSkrola += 1;
+    ponistiPoravnanje();
+    const cilj = document.querySelector<HTMLElement>(
+      kategorija === 'najopasnije' ? '#tab-najopasnije' : '.metrika-kartica.aktivan',
+    );
+    cilj?.focus({ preventScroll: true });
+    if (!uzakZaslon()) return;
+    const vrh = (cilj?.getBoundingClientRect().top ?? 0) + window.scrollY - 16;
+    window.scrollTo({ top: Math.max(0, vrh), behavior: ponasanjeSkrola() });
+  }
+
+  afterNavigate((navigacija) => {
+    if (navigacija.type === 'popstate') preskociSkrolNakonMontiranja = true;
+    if (navigacija.type === 'enter' || navigacija.type === 'link') ulazJeObradjen = true;
+    detaljiOtvoreni = false;
+    if (navigacija.type === 'popstate') {
+      namjeraSkrola = null;
+      return;
+    }
+    if (navigacija.type === 'goto' && namjeraSkrola && namjeraSkrola.generacija === generacijaSkrola) {
+      if (kljucPrikaza() !== namjeraSkrola.kljuc) {
+        namjeraSkrola = null;
+        return;
+      }
+      const namjera = namjeraSkrola;
+      namjeraSkrola = null;
+      void skrolajNaPanel(namjera.generacija, namjera.fokusiraj);
+      return;
+    }
+    if (navigacija.type !== 'enter' && navigacija.type !== 'link') return;
+    if (imaHash()) return;
+    if (kategorija !== 'najopasnije' && metrika === null) return;
+    const generacija = ++generacijaSkrola;
+    void skrolajNaPanel(generacija, false);
+  });
 
   async function ucitajLjestvicu(me: MetrikaLjestvice, r: RazdobljeLjestvice | null) {
     const idZahtjeva = ++zadnjiZahtjev;
     ucitava = true;
     greska = null;
-    prikaziPravila = false;
     podaci = null;
     try {
       const params = new URLSearchParams({ metrika: me, prikaz: 'top' });
@@ -160,7 +382,10 @@
     } catch {
       if (idZahtjeva === zadnjiZahtjev) greska = 'Ljestvicu trenutno nije moguće učitati.';
     } finally {
-      if (idZahtjeva === zadnjiZahtjev) ucitava = false;
+      if (idZahtjeva === zadnjiZahtjev) {
+        ucitava = false;
+        poravnajNakonSadrzaja();
+      }
     }
   }
 
@@ -179,12 +404,19 @@
     } catch {
       if (idZahtjeva === zadnjiZahtjevRijeci) greskaRijeci = true;
     } finally {
-      if (idZahtjeva === zadnjiZahtjevRijeci) ucitavaRijeci = false;
+      if (idZahtjeva === zadnjiZahtjevRijeci) {
+        ucitavaRijeci = false;
+        poravnajNakonSadrzaja();
+      }
     }
   }
 
   $effect(() => {
     if (kategorija === 'igraci') {
+      if (!metrika) {
+        zadnjiPoslaniKljuc = '';
+        return;
+      }
       if (jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
       const kljuc = jeVremenskaMetrika(metrika)
         ? `igraci|${metrika}|${razdoblje}`
@@ -203,6 +435,22 @@
   });
 
   onMount(() => {
+    requestAnimationFrame(() => {
+      const unos = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      if (preskociSkrolNakonMontiranja || ulazJeObradjen || unos?.type === 'back_forward') return;
+      if (imaHash()) return;
+      if (kategorija === 'najopasnije' || metrika !== null) {
+        const generacija = ++generacijaSkrola;
+        void skrolajNaPanel(generacija, false);
+      }
+    });
+    const upitSirine = matchMedia('(min-width: 1000px)');
+    const naSirinu = () => {
+      if (!upitSirine.matches) return;
+      generacijaSkrola += 1;
+      ponistiPoravnanje();
+    };
+    upitSirine.addEventListener('change', naSirinu);
     void osigurajProfil();
     const novi = new URL(url);
     let trebaZamjena = false;
@@ -230,7 +478,10 @@
     const tik = setInterval(() => {
       sadaMs = Date.now();
     }, 1000);
-    return () => clearInterval(tik);
+    return () => {
+      clearInterval(tik);
+      upitSirine.removeEventListener('change', naSirinu);
+    };
   });
 
   const preostaloMs = $derived(
@@ -247,7 +498,8 @@
       && preostaloMs <= 0
       && osvjezenoNaKraju !== kraj
       && kategorija === 'igraci'
-      && jeVremenska
+      && metrika
+      && jeVremenskaMetrika(metrika)
     ) {
       osvjezenoNaKraju = kraj;
       void ucitajLjestvicu(metrika, razdoblje);
@@ -361,6 +613,36 @@
   <title>Ljestvice | Kaladont</title>
 </svelte:head>
 
+{#snippet opisPanela(opis: OpisLjestvice)}
+  <section class="opis-ljestvice" aria-label="Objašnjenje ljestvice">
+    {#each opis.sazetak as recenica, indeks (indeks)}
+      <p>{recenica}</p>
+    {/each}
+    {#if opis.uvjeti}
+      <p class="opis-uvjeti">{opis.uvjeti}</p>
+    {/if}
+    {#if opis.detalji.length > 0}
+      <button
+        type="button"
+        class="veza-pravila"
+        aria-expanded={detaljiOtvoreni}
+        onclick={() => {
+          detaljiOtvoreni = !detaljiOtvoreni;
+        }}
+      >
+        Kako se računa poredak?
+      </button>
+      {#if detaljiOtvoreni}
+        <div class="pravila-sadrzaj">
+          {#each opis.detalji as stavka, indeks (indeks)}
+            <p>{stavka}</p>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+  </section>
+{/snippet}
+
 <h1 class="page-title">Ljestvice</h1>
 
 <div class="tabovi" role="tablist" aria-label="Kategorija">
@@ -369,16 +651,17 @@
     role="tab"
     aria-selected={kategorija === 'igraci'}
     class:aktivan={kategorija === 'igraci'}
-    onclick={() => promijeni({ kategorija: 'igraci' })}
+    onclick={() => odaberiIgrace()}
   >
     Igrači
   </button>
   <button
     type="button"
+    id="tab-najopasnije"
     role="tab"
     aria-selected={kategorija === 'najopasnije'}
     class:aktivan={kategorija === 'najopasnije'}
-    onclick={() => promijeni({ kategorija: 'najopasnije' })}
+    onclick={() => odaberiNajopasnije()}
   >
     Najopasnije riječi
   </button>
@@ -386,7 +669,7 @@
 
 {#if kategorija === 'igraci'}
   <div class="raspored-igraci">
-    <aside class="odabir-metrika" aria-label="Odabir ljestvice">
+    <aside id="odabir-ljestvice" class="odabir-metrika" aria-label="Odabir ljestvice">
       <section class="grupa-metrika">
         <h2 class="grupa-naslov">Brza igra</h2>
         <div class="metrike-grid" role="group" aria-label="Brza igra">
@@ -423,11 +706,12 @@
       </section>
     </aside>
 
+    {#if metrika}
     <div class="poredak-stupac">
       <header class="poredak-zaglavlje">
-        <h2 class="poredak-naslov">{opisMetrike.naziv}</h2>
+        <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">{nazivMetrike(metrika)}</h2>
+        <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
       </header>
-
       {#if jeVremenska}
         <div class="razdoblja" role="tablist" aria-label="Razdoblje">
           {#each RAZDOBLJA_LJESTVICA as r (r)}
@@ -439,6 +723,9 @@
               class:aktivan={razdoblje === r}
               onclick={() => {
                 zadnjeVremenskoRazdoblje = r;
+                detaljiOtvoreni = false;
+                generacijaSkrola += 1;
+                ponistiPoravnanje();
                 promijeni({ razdoblje: r });
               }}
             >
@@ -447,6 +734,7 @@
           {/each}
         </div>
       {/if}
+      {@render opisPanela(opisLjestvice(metrika, razdoblje))}
 
       {#if greska}
         <div class="obavijest greska" role="alert">
@@ -484,13 +772,6 @@
                 Reset poretka za {formatirajOdbrojavanje(preostaloMs)}
               </p>
             {/if}
-            {#if metrika === 'prosjek_bodova'}
-              <p class="objasnjenje-bodovanja">
-                Bodovanje Brze igre: 1. mjesto 2 boda (+1 za pobjedu), 2. mjesto 1 bod, 3. mjesto 0;
-                +1 bod za svaku eliminaciju koju izazoveš. Najviše 5 bodova po igri. Ova ljestvica
-                rangira prosjek tih bodova.
-              </p>
-            {/if}
           </section>
         {:else if mojaPozicija?.status === 'nedovoljan_broj_igara' || mojaPozicija?.status === 'nije_igrano'}
           <section class="osobna-kartica napredak" aria-label="Napredak do poretka">
@@ -510,13 +791,6 @@
             <p class="osobna-detalji">
               {mojaPozicija.odigraneIgre ?? 0}/{mojaPozicija.minimumIgara}
             </p>
-            {#if metrika === 'prosjek_bodova'}
-              <p class="objasnjenje-bodovanja">
-                Bodovanje Brze igre: 1. mjesto 2 boda (+1 za pobjedu), 2. mjesto 1 bod, 3. mjesto 0;
-                +1 bod za svaku eliminaciju koju izazoveš. Najviše 5 bodova po igri. Ova ljestvica
-                rangira prosjek tih bodova.
-              </p>
-            {/if}
           </section>
         {:else if mojaPozicija?.status === 'nedovoljan_broj_poteza'}
           <section class="osobna-kartica napredak" aria-label="Napredak do poretka">
@@ -652,43 +926,16 @@
           </aside>
         {/if}
 
-        <div class="ispod-tablice">
-          <button
-            type="button"
-            class="veza-pravila"
-            aria-expanded={prikaziPravila}
-            onclick={() => {
-              prikaziPravila = !prikaziPravila;
-            }}
-          >
-            Kako funkcioniraju ljestvice?
-          </button>
-          {#if prikaziPravila}
-            <div class="pravila-sadrzaj">
-              {#if jeVremenska}
-                <p>
-                  Ovo je ljestvica Brze igre. Privatne sobe, trening i izazovi ne ulaze.
-                </p>
-                <p>
-                  Za ulazak treba: dnevna 5 brzih igara; tjedna, mjesečna, godišnja i svih vremena 10
-                  brzih igara
-                  {#if metrika === 'najbrzi_igraci'}
-                    (te još 30 prihvaćenih poteza dnevno, odnosno 50 na duljim ljestvicama)
-                  {/if}.
-                </p>
-              {:else}
-                <p>
-                  Ovo je ljestvica ukupnog napretka (trenutno stanje računa). Nema minimalnog broja
-                  Brzih igara ni vremenskog filtera.
-                </p>
-              {/if}
-            </div>
-          {/if}
-        </div>
       {/if}
     </div>
+    {/if}
   </div>
 {:else}
+  <header class="poredak-zaglavlje">
+    <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">Najopasnije riječi</h2>
+    <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
+  </header>
+  {@render opisPanela(opisNajopasnijihRijeci())}
   <p class="uvod-rijeci desktop-uvod">
     Otkrij riječi na kojima igrači najčešće ispadaju i iskoristi ih u sljedećoj igri.
   </p>
@@ -704,7 +951,7 @@
   {:else if ucitavaRijeci && najopasnije.length === 0}
     <p class="ucitavanje">Učitavanje…</p>
   {:else if najopasnije.length === 0}
-    <p>Još nema riječi s najmanje 3 eliminacije.</p>
+    <p>Još nema riječi koje ulaze u ovaj popis.</p>
   {:else}
     {#if prvaRijec}
       {@const dijelovi = dijeloviRijeci(prvaRijec.rijec)}
@@ -759,11 +1006,14 @@
         {ucitavaRijeci ? 'Učitavanje…' : 'Prikaži sve'}
       </button>
     {/if}
-    <p class="fusnota">Na ljestvici su riječi koje su uzrokovale najmanje 3 eliminacije.</p>
   {/if}
 {/if}
 
 <style>
+  h1.page-title {
+    margin-bottom: var(--razmak-16);
+  }
+
   .tabovi {
     display: flex;
     gap: 12px;
@@ -861,9 +1111,52 @@
     }
   }
 
+  .poredak-zaglavlje {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 12px;
+  }
+
+  .opis-ljestvice {
+    margin: 0 0 var(--razmak-16);
+    color: var(--boja-tekst-osnovni);
+    font-size: var(--tekst-mali);
+    line-height: 1.4;
+  }
+
+  .opis-ljestvice p,
+  .opis-uvjeti {
+    margin: 0 0 var(--razmak-8);
+  }
+
+  .opis-ljestvice .veza-pravila {
+    margin-top: var(--razmak-8);
+  }
+
   .poredak-naslov {
-    margin: 0 0 12px;
+    margin: 0;
     font-size: 1.25rem;
+    scroll-margin-top: var(--razmak-16);
+  }
+
+  .odaberi-drugu,
+  #odabir-ljestvice,
+  .metrika-kartica,
+  #tab-najopasnije {
+    scroll-margin-top: var(--razmak-16);
+  }
+
+  .odaberi-drugu {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--boja-tekst-sekundarni);
+    font: inherit;
+    font-size: var(--tekst-sitni);
+    cursor: pointer;
   }
 
   .razdoblja {
@@ -914,18 +1207,10 @@
 
   .osobna-detalji,
   .odbrojavanje,
-  .osobni-napredak,
-  .objasnjenje-bodovanja {
+  .osobni-napredak {
     margin: 6px 0 0;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
-  }
-
-  .objasnjenje-bodovanja {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--boja-obrub);
-    line-height: 1.4;
   }
 
   .traka {
@@ -1115,11 +1400,6 @@
     font-weight: 700;
   }
 
-  .ispod-tablice {
-    margin-top: 16px;
-    padding-bottom: 72px;
-  }
-
   .veza-pravila {
     background: none;
     border: none;
@@ -1187,8 +1467,7 @@
     font-size: 1.6rem;
   }
 
-  .najopasnija-opis,
-  .fusnota {
+  .najopasnija-opis {
     margin: 10px 0 0;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-sitni);
@@ -1224,6 +1503,40 @@
 
     .mobilni-uvod {
       display: inline;
+    }
+
+    p.uvod-rijeci.mobilni-uvod {
+      display: block;
+      margin: 0 0 var(--razmak-16);
+    }
+
+    .tablica-rijeci tbody tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: var(--razmak-8);
+      align-items: baseline;
+    }
+
+    .tablica-rijeci tbody td:first-child {
+      grid-column: 1;
+      grid-row: 1;
+      width: auto;
+      padding: 0;
+      white-space: nowrap;
+    }
+
+    .tablica-rijeci tbody th[scope='row'] {
+      grid-column: 2;
+      grid-row: 1;
+      width: auto;
+      min-width: 0;
+      padding: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .tablica-rijeci tbody td:not(:first-child) {
+      grid-column: 1 / -1;
+      grid-row: 2;
     }
 
     .stupac-pun {

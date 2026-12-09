@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { replaceState } from '$app/navigation';
+  import { pushState, replaceState } from '$app/navigation';
   import { page } from '$app/stores';
   import { get } from 'svelte/store';
   import { api } from '$lib/api.js';
@@ -11,16 +11,19 @@
   import ProfileTabs from './ProfileTabs.svelte';
   import ProfileOverview from './ProfileOverview.svelte';
   import ProfileAchievements from './ProfileAchievements.svelte';
+  import ZbirkaPregled from './ZbirkaPregled.svelte';
   import {
     invalidirajProfil,
     osigurajProfil,
     stanjeProfila,
   } from '$lib/stanje-profila.svelte.js';
   import {
-    hashZaPogled,
-    pogledIzHasha,
+    hashZaStanje,
+    stanjeIzHasha,
+    type DetaljZbirke,
     type JavniProfil,
     type PogledProfila,
+    type StanjeProfilaPogleda,
     type VlastitiProfil,
   } from './tipovi.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -52,7 +55,9 @@
       : greskaJavnogProfila,
   );
   let aktivniPogled = $state<PogledProfila>('pregled');
-  let ucitaniPogledi = $state<Set<PogledProfila>>(new Set(['pregled']));
+  let detaljZbirke = $state<DetaljZbirke>('kartice');
+  let ucitanaAktivnost = $state(false);
+  let fokusNakonKartica = $state<'dostignuca' | 'kolekcija' | null>(null);
   let zahtjevId = 0;
 
   const vlasnik = $derived(nacin === 'vlastiti');
@@ -62,35 +67,75 @@
       : Boolean((profil as JavniProfil | null)?.mozeVidjetiAktivnost),
   );
 
-  function promijeniPogled(pogled: PogledProfila, azurirajHash = true) {
-    if (pogled === 'povijest' && !prikaziAktivnost) return;
-    aktivniPogled = pogled;
-    ucitaniPogledi = new Set([...ucitaniPogledi, pogled]);
-    if (azurirajHash && typeof window !== 'undefined') {
-      const cilj = hashZaPogled(pogled);
-      if (window.location.hash !== cilj) {
-        // SvelteKit replaceState zadržava router indekse (ne raw history.replaceState).
-        replaceState(
-          `${window.location.pathname}${window.location.search}${cilj}`,
-          get(page).state,
-        );
-      }
-    }
+  function zapisiHash(stanje: StanjeProfilaPogleda, povijest: 'push' | 'replace') {
+    if (typeof window === 'undefined') return;
+    const hash = hashZaStanje(stanje);
+    if (window.location.hash === hash) return;
+    const url = `${window.location.pathname}${window.location.search}${hash}`;
+    const trenutno = get(page).state;
+    if (povijest === 'push') pushState(url, { ...trenutno, zbirkaIzKartica: true });
+    else replaceState(url, trenutno);
   }
 
-  async function primijeniHashPogled() {
-    if (!profil) return;
-    const izHasha = pogledIzHasha(window.location.hash);
-    const cilj = izHasha ?? 'pregled';
-    if (cilj === 'povijest' && !prikaziAktivnost) {
-      promijeniPogled('pregled', true);
+  function postaviStanje(stanje: StanjeProfilaPogleda, povijest: 'push' | 'replace' | 'ne') {
+    if (stanje.pogled === 'povijest' && !prikaziAktivnost) return;
+    aktivniPogled = stanje.pogled;
+    detaljZbirke = stanje.pogled === 'zbirka' ? stanje.detaljZbirke : 'kartice';
+    if (stanje.pogled === 'povijest') ucitanaAktivnost = true;
+    if (povijest !== 'ne') zapisiHash(
+      { pogled: stanje.pogled, detaljZbirke: stanje.pogled === 'zbirka' ? stanje.detaljZbirke : 'kartice' },
+      povijest,
+    );
+  }
+
+  async function fokusirajVidiSve() {
+    const koji = fokusNakonKartica;
+    fokusNakonKartica = null;
+    if (!koji) return;
+    await tick();
+    const id = koji === 'kolekcija' ? 'zbirka-vidi-kolekcija' : 'zbirka-vidi-dostignuca';
+    document.getElementById(id)?.focus({ preventScroll: true });
+  }
+
+  async function fokusirajNaslovDetalja() {
+    await tick();
+    document.getElementById('naslov-zbirka-detalj')?.focus({ preventScroll: true });
+  }
+
+  function otvoriDetalj(detalj: 'dostignuca' | 'kolekcija') {
+    postaviStanje({ pogled: 'zbirka', detaljZbirke: detalj }, 'push');
+    void fokusirajNaslovDetalja();
+  }
+
+  function natragNaKartice() {
+    fokusNakonKartica = detaljZbirke === 'kolekcija' ? 'kolekcija' : 'dostignuca';
+    if (get(page).state.zbirkaIzKartica) {
+      history.back();
       return;
     }
-    promijeniPogled(cilj, !izHasha);
-    // Pregled je vrh stranice; smooth scroll tu zatvara tooltipe tijekom učitavanja.
-    if (!izHasha || cilj === 'pregled') return;
-    await tick();
-    document.getElementById(cilj)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    postaviStanje({ pogled: 'zbirka', detaljZbirke: 'kartice' }, 'replace');
+    void fokusirajVidiSve();
+  }
+
+  function odaberiTab(pogled: PogledProfila) {
+    if (pogled === 'zbirka' && aktivniPogled === 'zbirka' && detaljZbirke !== 'kartice') {
+      natragNaKartice();
+      return;
+    }
+    if (pogled === aktivniPogled) return;
+    postaviStanje({ pogled, detaljZbirke: 'kartice' }, 'replace');
+  }
+
+  function primijeniHashPogled() {
+    if (!profil) return;
+    const izHasha = stanjeIzHasha(window.location.hash);
+    if (!izHasha || (izHasha.pogled === 'povijest' && !prikaziAktivnost)) {
+      postaviStanje({ pogled: 'pregled', detaljZbirke: 'kartice' }, 'replace');
+      return;
+    }
+    // Stari hash ostaje u adresi. Ne skrolamo: tab i detalj ostaju gdje jesu.
+    postaviStanje(izHasha, 'ne');
+    if (izHasha.pogled === 'zbirka' && izHasha.detaljZbirke === 'kartice') void fokusirajVidiSve();
   }
 
   async function ucitaj() {
@@ -115,8 +160,10 @@
   onMount(() => {
     const naPromjenuHasha = () => { void primijeniHashPogled(); };
     window.addEventListener('hashchange', naPromjenuHasha);
+    window.addEventListener('popstate', naPromjenuHasha);
     return () => {
       window.removeEventListener('hashchange', naPromjenuHasha);
+      window.removeEventListener('popstate', naPromjenuHasha);
       zahtjevId += 1;
     };
   });
@@ -160,30 +207,57 @@
       <ProfileTabs
         {aktivniPogled}
         {prikaziAktivnost}
-        onPromjena={promijeniPogled}
+        onPromjena={odaberiTab}
       />
 
-      {#if aktivniPogled === 'pregled'}
-        <ProfileOverview {profil} />
-      {/if}
+      <div
+        role="tabpanel"
+        id="panel-profil-pregled"
+        aria-labelledby="tab-profil-pregled"
+        hidden={aktivniPogled !== 'pregled'}
+      >
+        {#if aktivniPogled === 'pregled'}
+          <ProfileOverview {profil} />
+        {/if}
+      </div>
 
-      {#if aktivniPogled === 'dostignuca'}
-        <ProfileAchievements {profil} {vlasnik} />
-      {/if}
+      <div
+        role="tabpanel"
+        id="panel-profil-zbirka"
+        aria-labelledby="tab-profil-zbirka"
+        hidden={aktivniPogled !== 'zbirka'}
+      >
+        {#if aktivniPogled === 'zbirka' && detaljZbirke === 'kartice'}
+          <ZbirkaPregled {profil} javni={nacin === 'javni'} onDetalj={otvoriDetalj} />
+        {:else if aktivniPogled === 'zbirka'}
+          <div class="zbirka-detalj">
+            <button type="button" class="natrag" onclick={natragNaKartice}>← Zbirka</button>
+            <h2 id="naslov-zbirka-detalj" tabindex="-1">
+              {detaljZbirke === 'dostignuca' ? 'Dostignuća' : 'Kolekcija riječi'}
+            </h2>
+            {#if detaljZbirke === 'dostignuca'}
+              <ProfileAchievements {profil} {vlasnik} bezNaslova />
+            {:else}
+              <KolekcijaRijeci
+                igracId={profil.igracId}
+                igracNaziv={profil.nadimak}
+                javni={nacin === 'javni'}
+              />
+            {/if}
+          </div>
+        {/if}
+      </div>
 
-      {#if ucitaniPogledi.has('rijeci')}
-        <div id="rijeci" hidden={aktivniPogled !== 'rijeci'}>
-          <KolekcijaRijeci
-            igracId={profil.igracId}
-            igracNaziv={profil.nadimak}
-            javni={nacin === 'javni'}
-          />
-        </div>
-      {/if}
-
-      {#if prikaziAktivnost && ucitaniPogledi.has('povijest')}
-        <div hidden={aktivniPogled !== 'povijest'}>
-          <AktivnostPartije igracId={profil.igracId} />
+      {#if prikaziAktivnost}
+        <div
+          role="tabpanel"
+          id="panel-profil-povijest"
+          aria-labelledby="tab-profil-povijest"
+          hidden={aktivniPogled !== 'povijest'}
+        >
+          {#if ucitanaAktivnost}
+            <AktivnostPartije igracId={profil.igracId} />
+          {/if}
         </div>
       {/if}
     {/if}
@@ -214,6 +288,28 @@
     gap: 24px;
   }
   .greska { color: var(--boja-akcent); }
+  .zbirka-detalj { display: grid; gap: 12px; }
+  .natrag {
+    justify-self: start;
+    padding: 8px 12px;
+    border: 1px solid var(--boja-obrub);
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-povrsina);
+    color: var(--boja-tekst-osnovni);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .natrag:focus-visible,
+  #naslov-zbirka-detalj:focus {
+    outline: 2px solid var(--boja-fokus);
+    outline-offset: 2px;
+  }
+  #naslov-zbirka-detalj {
+    margin: 0;
+    font-family: var(--font-naslov);
+    font-size: 1.4rem;
+  }
   .gost-upozorenje {
     background: var(--boja-zlato-pozadina);
     border: 2px solid var(--boja-zlato-obrub);

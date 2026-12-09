@@ -96,7 +96,7 @@ Ovo su **smjernice prema pregledanom `main` 4. 11. 2026.**, ne tvrdnja da je kod
 | `paketi/zajednicko/src/protokol.ts` | `KrajPartije` trenutačno nema pohvale; proširiti tipizirani dio samo za dvije pohvale. Ne dodavati misije u PR 01. |
 | `aplikacije/web/src/routes/partija/[id]/+page.svelte` | Prikaz zaključka već koristi `stanje.kraj`; dodati mali semantički blok za pohvalu. **Ne preslagivati ostale sekcije**, to je PR 02. |
 | Profil/katalog dostignuća | Postojeću logiku prikaza i isticanja dopuniti s dva nova ID-a; provjeriti fallback ikonice i prikaz pet zvjezdica. |
-| `aplikacije/posluzitelj/src/igra/politika-ucinka.ts` | Javna daje puni napredak; privatna zadržava postojeću kolekciju/dostignuća, ali nema XP; trening ima zaseban režim. Ne dirati tu politiku samo da bi nova značajka radila. |
+| `aplikacije/posluzitelj/src/igra/politika-ucinka.ts` | Javna daje puni napredak. Privatna soba daje XP za riječi, eliminacije i kaladont te zadržava kolekciju i dostignuća, ali ne ulazi u rang, DNK, formu ni bodove Brze igre. Trening ima zaseban režim. Ne dirati tu politiku samo da bi nova značajka radila. |
 
 ### 4.1. Posebna opasnost: obračun XP-a u dvije faze
 

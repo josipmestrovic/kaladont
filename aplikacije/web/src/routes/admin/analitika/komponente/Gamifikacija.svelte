@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AgregatGamifikacije } from '../tipovi.js';
   import { formatSekundi, nazivKonteksta, neprimjenjivoIli, postotak } from '../format.js';
+  import { grupeOstvarenostiZaPrikaz, naslovGrupeOstvarenosti } from '../globalna-ostvarenost-prikaz.js';
   import AnalitikaKpi from './AnalitikaKpi.svelte';
 
   const PREDLOSCI_PO_STRANICI = 25;
@@ -32,6 +33,9 @@
   {@const predlosciStranica = predlosciSvi.slice(predlosciOd, predlosciOd + PREDLOSCI_PO_STRANICI)}
   {@const predlosciUkupnoStranica = Math.max(1, Math.ceil(predlosciSvi.length / PREDLOSCI_PO_STRANICI))}
   {@const misijeDostupne = agregat.razdoblje.doprinosiINagradeMisija?.dostupno !== false}
+  {@const grupeOstvarenosti = agregat.globalnaOstvarenost
+    ? grupeOstvarenostiZaPrikaz(agregat.globalnaOstvarenost.redovi, agregat.globalnaOstvarenost.nazivnik)
+    : []}
 
   <section aria-labelledby="gamifikacija-naslov">
     <h2 id="gamifikacija-naslov">Gamifikacija</h2>
@@ -432,5 +436,75 @@
         </tbody>
       </table>
     {/if}
+
+    <h3>Globalna ostvarenost</h3>
+    <p class="meta">
+      Nazivnik: {agregat.globalnaOstvarenost ? agregat.globalnaOstvarenost.nazivnik : '—'}
+      · Izračunato: {agregat.globalnaOstvarenost
+        ? new Date(agregat.globalnaOstvarenost.izracunatoU).toLocaleString('hr-HR')
+        : '—'}
+    </p>
+    <p class="meta">
+      Udio igrača koji su dosegli barem navedenu razinu. Ovo je trenutačni presjek, ne povijesni prikaz.
+    </p>
+    {#if grupeOstvarenosti.length === 0}
+      <p class="meta">Podatak trenutačno nije dostupan.</p>
+    {:else}
+      <div class="ostvarenost-grupe">
+        {#each grupeOstvarenosti as grupa (grupa.id)}
+          <details>
+            <summary>{naslovGrupeOstvarenosti(grupa)}</summary>
+            <table class="tablica tablica-mobilni-retci ostvarenost-tablica">
+              <thead>
+                <tr>
+                  <th scope="col">Vrsta / Dostignuće</th>
+                  <th scope="col">Razina</th>
+                  <th scope="col">Ostvarenost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each grupa.redovi as red (red.kljuc)}
+                  <tr>
+                    <td>{red.naziv}</td>
+                    <td data-label="Razina">{red.razina}</td>
+                    <td data-label="Ostvarenost">{red.ostvarenost}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </details>
+        {/each}
+      </div>
+    {/if}
   </section>
 {/if}
+
+<style>
+  .ostvarenost-grupe {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .ostvarenost-grupe details {
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+
+  .ostvarenost-grupe summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .ostvarenost-tablica {
+    min-width: 0;
+    width: 100%;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .ostvarenost-grupe details {
+      border-color: #444;
+    }
+  }
+</style>

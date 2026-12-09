@@ -131,17 +131,54 @@ export interface JavniProfil extends JavniDioProfila {
   jeBot?: boolean;
 }
 
-export type PogledProfila = 'pregled' | 'dostignuca' | 'rijeci' | 'povijest';
+export type PogledProfila = 'pregled' | 'zbirka' | 'povijest';
+export type DetaljZbirke = 'kartice' | 'dostignuca' | 'kolekcija';
 
-export function pogledIzHasha(hash: string): PogledProfila | null {
+export type StanjeProfilaPogleda = {
+  pogled: PogledProfila;
+  detaljZbirke: DetaljZbirke;
+};
+
+/** Stari `#dostignuca` i `#rijeci` ostaju u adresi; kanonski hash se piše tek na novi klik. */
+export function stanjeIzHasha(hash: string): StanjeProfilaPogleda | null {
   const cisti = hash.replace(/^#/, '');
-  if (cisti === 'pregled' || cisti === 'opcenito' || cisti === 'statistika') return 'pregled';
-  if (cisti === 'dostignuca' || cisti === 'rijeci' || cisti === 'povijest') return cisti;
+  if (cisti === '' ) return null;
+  if (cisti === 'pregled' || cisti === 'opcenito' || cisti === 'statistika') {
+    return { pogled: 'pregled', detaljZbirke: 'kartice' };
+  }
+  if (cisti === 'zbirka') return { pogled: 'zbirka', detaljZbirke: 'kartice' };
+  if (cisti === 'zbirka-dostignuca' || cisti === 'dostignuca') {
+    return { pogled: 'zbirka', detaljZbirke: 'dostignuca' };
+  }
+  if (cisti === 'zbirka-kolekcija' || cisti === 'rijeci') {
+    return { pogled: 'zbirka', detaljZbirke: 'kolekcija' };
+  }
+  if (cisti === 'povijest') return { pogled: 'povijest', detaljZbirke: 'kartice' };
   return null;
 }
 
-export function hashZaPogled(pogled: PogledProfila): string {
-  return `#${pogled}`;
+export function hashZaStanje(stanje: StanjeProfilaPogleda): string {
+  if (stanje.pogled === 'zbirka') {
+    if (stanje.detaljZbirke === 'dostignuca') return '#zbirka-dostignuca';
+    if (stanje.detaljZbirke === 'kolekcija') return '#zbirka-kolekcija';
+    return '#zbirka';
+  }
+  return `#${stanje.pogled}`;
+}
+
+/** Strelice i Home/End. Na krajevima tab ostaje, ne omata se. */
+export function pomakniTabProfila(
+  trenutni: PogledProfila,
+  tipka: string,
+  tabovi: readonly PogledProfila[],
+): PogledProfila | null {
+  const indeks = tabovi.indexOf(trenutni);
+  if (indeks < 0 || tabovi.length === 0) return null;
+  if (tipka === 'Home') return tabovi[0]!;
+  if (tipka === 'End') return tabovi[tabovi.length - 1]!;
+  if (tipka === 'ArrowRight') return indeks < tabovi.length - 1 ? tabovi[indeks + 1]! : trenutni;
+  if (tipka === 'ArrowLeft') return indeks > 0 ? tabovi[indeks - 1]! : trenutni;
+  return null;
 }
 
 export function formaTroboja(profil: JavniDioProfila): FormaProfil | null {

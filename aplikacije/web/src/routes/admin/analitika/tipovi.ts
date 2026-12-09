@@ -190,6 +190,19 @@ export interface PredlozakZamjene {
   broj: number;
 }
 
+export interface RedGlobalneOstvarenosti {
+  id: string;
+  naziv: string;
+  razina: number;
+  postotak: number | null;
+}
+
+export interface GlobalnaOstvarenostAdmin {
+  nazivnik: number;
+  izracunatoU: string;
+  redovi: RedGlobalneOstvarenosti[];
+}
+
 export interface AgregatGamifikacije {
   od: string;
   do: string;
@@ -293,6 +306,7 @@ export interface AgregatGamifikacije {
       raspodjelaVelicine: { raspon: string; broj: number }[];
     };
   };
+  globalnaOstvarenost: GlobalnaOstvarenostAdmin | null;
 }
 
 export interface TrajanjeStat {

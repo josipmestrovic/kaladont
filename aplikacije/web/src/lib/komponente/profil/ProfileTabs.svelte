@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { PogledProfila } from './tipovi.js';
+  import { tick } from 'svelte';
+  import { pomakniTabProfila, type PogledProfila } from './tipovi.js';
 
   let {
     aktivniPogled,
@@ -10,37 +11,67 @@
     prikaziAktivnost?: boolean;
     onPromjena: (pogled: PogledProfila) => void;
   } = $props();
+
+  const tabovi = $derived<PogledProfila[]>(
+    prikaziAktivnost ? ['pregled', 'zbirka', 'povijest'] : ['pregled', 'zbirka'],
+  );
+
+  function idTaba(pogled: PogledProfila): string {
+    return `tab-profil-${pogled}`;
+  }
+
+  function idPanela(pogled: PogledProfila): string {
+    return `panel-profil-${pogled}`;
+  }
+
+  function naziv(pogled: PogledProfila): string {
+    if (pogled === 'pregled') return 'Pregled';
+    if (pogled === 'zbirka') return 'Zbirka';
+    return 'Aktivnost';
+  }
+
+  async function naTipku(dogadaj: KeyboardEvent, pogled: PogledProfila) {
+    const sljedeci = pomakniTabProfila(pogled, dogadaj.key, tabovi);
+    if (sljedeci === null) return;
+    dogadaj.preventDefault();
+    if (sljedeci !== pogled) onPromjena(sljedeci);
+    await tick();
+    document.getElementById(idTaba(sljedeci))?.focus({ preventScroll: true });
+  }
 </script>
 
-<nav class="pogled-tabovi" aria-label="Sadržaj profila">
-  <button type="button" class:aktivan={aktivniPogled === 'pregled'} onclick={() => onPromjena('pregled')}>
-    Pregled
-  </button>
-  <button type="button" class:aktivan={aktivniPogled === 'dostignuca'} onclick={() => onPromjena('dostignuca')}>
-    Dostignuća
-  </button>
-  <button type="button" class:aktivan={aktivniPogled === 'rijeci'} onclick={() => onPromjena('rijeci')}>
-    <span class="puni">Kolekcija riječi</span>
-    <span class="kratki">Kolekcija</span>
-  </button>
-  {#if prikaziAktivnost}
-    <button type="button" class:aktivan={aktivniPogled === 'povijest'} onclick={() => onPromjena('povijest')}>
-      Aktivnost
+<div class="pogled-tabovi" role="tablist" aria-label="Sadržaj profila">
+  {#each tabovi as pogled (pogled)}
+    <button
+      type="button"
+      role="tab"
+      id={idTaba(pogled)}
+      class:aktivan={aktivniPogled === pogled}
+      aria-selected={aktivniPogled === pogled}
+      aria-controls={idPanela(pogled)}
+      tabindex={aktivniPogled === pogled ? 0 : -1}
+      onclick={() => onPromjena(pogled)}
+      onkeydown={(dogadaj) => void naTipku(dogadaj, pogled)}
+    >
+      {naziv(pogled)}
     </button>
-  {/if}
-</nav>
+  {/each}
+</div>
 
 <style>
   .pogled-tabovi {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    border-bottom: 1px solid var(--boja-obrub);
   }
   button {
-    padding: 10px 14px;
-    border: 1px solid var(--boja-obrub);
-    border-radius: var(--radijus-kontrola);
-    background: var(--boja-povrsina-2);
+    margin: 0 0 -1px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: var(--radijus-kontrola) var(--radijus-kontrola) 0 0;
+    background: transparent;
     color: var(--boja-tekst-osnovni);
     font: inherit;
     font-weight: 700;
@@ -49,17 +80,10 @@
   button.aktivan {
     background: var(--boja-povrsina);
     color: var(--boja-tekst-naslov);
-    border-color: var(--boja-obrub-jaci, var(--boja-obrub));
+    border-color: var(--boja-obrub);
   }
   button:focus-visible {
     outline: 2px solid var(--boja-fokus);
     outline-offset: 2px;
-  }
-  .kratki { display: none; }
-
-  @media (max-width: 620px) {
-    .pogled-tabovi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .puni { display: none; }
-    .kratki { display: inline; }
   }
 </style>

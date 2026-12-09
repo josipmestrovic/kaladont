@@ -83,8 +83,9 @@
   .forma-zaglavlje strong { color: var(--boja-pozadina-primarna); font-family: var(--font-naslov); font-size: 1.35rem; }
   .forma-uzorak { color: var(--boja-tekst-sekundarni); font-size: var(--tekst-sitni); }
   .forma-trend { margin: 0; color: var(--boja-tekst-sekundarni); }
-  .forma-trend.gore { color: var(--boja-mint-tamni); }
-  .forma-trend.dolje { color: var(--boja-akcent); }
+  .forma-trend.gore { color: var(--boja-uspjeh-tekst); }
+  .forma-trend.dolje { color: var(--boja-akcent-tekst); }
+  :global(html[data-tema='svijetla']) .forma-trend.dolje { color: var(--boja-poraz-tekst); }
   .forma-statistike { display: flex; flex-wrap: wrap; gap: 12px 18px; color: var(--boja-tekst-sekundarni); font-size: var(--tekst-sitni); }
   .forma-statistike strong { color: var(--boja-tekst-naslov); }
   .mini-povijest { display: grid; gap: 8px; }

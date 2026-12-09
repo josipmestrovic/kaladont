@@ -13,6 +13,7 @@ describe('postotakZaPrikazKartice', () => {
     poDostignucu: new Map([
       ['zagrijan', [null, 40, 20, 10, 5, 1]],
     ]),
+    poRaziniIskustva: [null, 100],
     izracunatoU: Date.now(),
   };
 
@@ -39,6 +40,7 @@ describe('dohvatiGlobalnuOstvarenost — otpornost na grešku', () => {
     const stara: SnimkaGlobalneOstvarenosti = {
       nazivnik: 10,
       poDostignucu: new Map([['zagrijan', [null, 50]]]),
+      poRaziniIskustva: [null, 100],
       izracunatoU: Date.now() - 10 * 60 * 1000,
     };
     postaviCacheGlobalneOstvarenostiZaTest(stara);

@@ -81,6 +81,9 @@
   let prethodniIgraci: Set<string> | null = null;
   const brojIgraca = $derived(stanje.mjesta.filter((mjesto) => mjesto !== null).length);
   const preostaloIgraca = $derived(Math.max(0, ukupnoMjesta - brojIgraca));
+  const tekstCekanja = $derived(
+    preostaloIgraca === 1 ? 'Čeka se još 1 igrač' : `Čekamo ${preostaloIgraca} igrača`,
+  );
   const stanjeUskladjeno = $derived(stanje.mod === trazeneMod);
   const objasnjenjeLobbyja = 'Igra utječe na rang i mjesto na ljestvici.';
 
@@ -489,7 +492,7 @@
 {:else if countdown !== null}
   <h1 data-testid="red-odbrojavanje" aria-live="polite">Igra kreće za {countdown}</h1>
 {:else if !prijelazNaPartiju}
-  <h1>Čekamo još {preostaloIgraca} {preostaloIgraca === 1 ? 'igrač' : 'igrača'}...</h1>
+  <h1 data-testid="red-cekanje">{tekstCekanja}<span class="tockice-cekanja"><span>.</span><span>.</span><span>.</span></span></h1>
 {/if}
 
 <p class="objasnjenje-reda">{objasnjenjeLobbyja}</p>
@@ -645,6 +648,35 @@
     margin: 0 0 4px;
     font-size: var(--naslov-3);
     color: var(--boja-tekst-osnovni);
+  }
+
+  .tockice-cekanja {
+    display: inline-block;
+    width: 1.2em;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  .tockice-cekanja span {
+    display: inline-block;
+    width: 0.38em;
+    text-align: center;
+    animation: tockica-cekanja 1.2s ease-in-out infinite;
+  }
+
+  .tockice-cekanja span:nth-child(2) { animation-delay: 0.2s; }
+  .tockice-cekanja span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes tockica-cekanja {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tockice-cekanja span {
+      animation: none;
+      opacity: 1;
+    }
   }
 
   @media (max-width: 999px) {

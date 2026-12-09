@@ -147,9 +147,9 @@ export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
       'Čim dosegneš mjesto od 1 do 10 na dnevnoj, tjednoj ili mjesečnoj ljestvici. Ne treba ostati do kraja razdoblja niti otvoriti ljestvice.',
   },
   {
-    pitanje: 'Zašto privatna soba ne daje XP?',
+    pitanje: 'Daje li privatna soba XP?',
     odgovor:
-      'Ima svoju ljestvicu. XP, rang i DNK ostaju za javne igre. U sobi napreduju Rijetkolovac, Dugometraš i Jezik u plamenu.',
+      'Da, za riječi, eliminacije i kaladont, ali ne ulazi u ljestvice Brze igre ni u rang, DNK, formu i bodove.',
   },
   {
     pitanje: 'Kako prenijeti napredak ili promijeniti avatar?',

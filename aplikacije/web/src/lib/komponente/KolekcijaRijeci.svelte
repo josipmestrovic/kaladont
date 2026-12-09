@@ -2,13 +2,8 @@
   import { onMount } from 'svelte';
   import { BookOpen, CheckCircle2, ChevronRight } from 'lucide-svelte';
   import { api } from '$lib/api.js';
-
-  interface Kolekcija {
-    ukupnoOtkljucano: number;
-    ukupnoDostupno: number;
-    kolekcionarskaRazina: { naziv: string; sljedeciNaziv: string | null; sljedeciPrag: number | null; doSljedece: number | null };
-    kategorije: { vrsta: string; otkljucano: number; ukupno: number }[];
-  }
+  import RazinaKolekcije from '$lib/komponente/RazinaKolekcije.svelte';
+  import { dohvatiKolekcijuSazetak, type KolekcijaSazetak } from '$lib/komponente/kolekcija-sazetak.js';
 
   interface NedavnaRijec {
     rijec: string;
@@ -18,7 +13,7 @@
 
   interface Props { igracId?: string; igracNaziv?: string; javni?: boolean; }
   let { igracId = '', igracNaziv = '', javni = false }: Props = $props();
-  let kolekcija = $state<Kolekcija | null>(null);
+  let kolekcija = $state<KolekcijaSazetak | null>(null);
   let nedavno = $state<NedavnaRijec[]>([]);
   let kategorija = $state<string | null>(null);
   let rijeci = $state<string[]>([]);
@@ -52,7 +47,7 @@
   async function ucitaj() {
     try {
       const [sazetak, nedavne] = await Promise.all([
-        api<Kolekcija>(putanja),
+        dohvatiKolekcijuSazetak(putanja),
         api<{ rijeci: NedavnaRijec[] }>(putanjaNedavno).catch(() => ({ rijeci: [] as NedavnaRijec[] })),
       ]);
       kolekcija = sazetak;
@@ -107,39 +102,14 @@
   {#if greska}
     <p class="greska" role="alert">{greska}</p>
   {:else if kolekcija}
-    <div class="razina">
-      <div class="razina-sazetak">
-        <div class="razina-sljedeca">
-          <span>Kolekcijska razina</span>
-          <strong>{kolekcija.kolekcionarskaRazina.naziv}</strong>
-        </div>
-        <div class="ukupno-otkljucano">
-          <b>{kolekcija.ukupnoOtkljucano.toLocaleString('hr-HR')} / {kolekcija.ukupnoDostupno.toLocaleString('hr-HR')} riječi</b>
-          <span>Ukupno otključanih riječi</span>
-        </div>
-      </div>
-      {#if kolekcija.kolekcionarskaRazina.sljedeciPrag !== null}
-        <div class="napredak-kolekcije">
-          <div class="napredak-zaglavlje">
-            <small>Sljedeća razina: {kolekcija.kolekcionarskaRazina.sljedeciNaziv}</small>
-            <span class="brojac-napretka">{kolekcija.ukupnoOtkljucano} / {kolekcija.kolekcionarskaRazina.sljedeciPrag}</span>
-          </div>
-          <div class="traka-kolekcije" aria-label={`${kolekcija.ukupnoOtkljucano} od ${kolekcija.kolekcionarskaRazina.sljedeciPrag} riječi`}>
-            <span style={`width: ${Math.min(100, kolekcija.ukupnoOtkljucano / kolekcija.kolekcionarskaRazina.sljedeciPrag * 100)}%`}></span>
-          </div>
-          <small>Još {kolekcija.kolekcionarskaRazina.doSljedece} novih riječi do sljedeće razine.</small>
-        </div>
-      {:else}
-        <small>Najviša razina dosegnuta</small>
-      {/if}
-    </div>
+    <RazinaKolekcije {kolekcija} />
 
     <div class="kategorije-zaglavlje">
       <h3>{javni ? (igracNaziv ? `Zbirka — ${igracNaziv}` : 'Zbirka') : 'Tvoja zbirka'}</h3>
       <span>{kolekcija.kategorije.length} kategorija</span>
     </div>
     <div class="kategorije">
-      {#each kolekcija.kategorije as stavka}
+      {#each kolekcija.kategorije as stavka (stavka.vrsta)}
         <button type="button" onclick={() => otvoriKategoriju(stavka.vrsta)} aria-label={`${nazivi[stavka.vrsta] ?? stavka.vrsta}, ${stavka.otkljucano} od ${stavka.ukupno}`}>
           <span class="kat-glavno">
             <span>{nazivi[stavka.vrsta] ?? stavka.vrsta}</span>
@@ -156,7 +126,7 @@
         <p class="prazno">Još nema otključanih riječi.</p>
       {:else}
         <ul>
-          {#each nedavno as stavka}
+          {#each nedavno as stavka, indeks (`${stavka.rijec}-${indeks}`)}
             <li>
               <span class="ikona" aria-hidden="true"><BookOpen size={16} /></span>
               <span class="tekst">
@@ -195,7 +165,7 @@
       {:else}
         <p class="modal-opis">{nazivi[kategorija] ?? kategorija} iz kolekcije igrača {igracNaziv}</p>
       {/if}
-      {#if ucitavanje}<p>Učitavanje...</p>{:else}<div class="rijeci">{#each rijeci as rijec}<span>{rijec}</span>{/each}</div>{/if}
+      {#if ucitavanje}<p>Učitavanje...</p>{:else}<div class="rijeci">{#each rijeci as rijec, indeks (`${rijec}-${indeks}`)}<span>{rijec}</span>{/each}</div>{/if}
       {#if imaJos || prethodniCursori.length > 0}
         <nav class="paginacija" aria-label="Kolekcija riječi">
           <button type="button" disabled={prethodniCursori.length === 0 || ucitavanje} onclick={prethodnaStranica}>Prethodna</button>
@@ -208,21 +178,10 @@
 {/if}
 
 <style>
-  .razina { display: grid; gap: 12px; margin: 0 0 18px; padding: 18px; border: 1px solid var(--boja-obrub); border-radius: 8px; background: var(--boja-povrsina-2); }
   .kolekcija-kostur { display: grid; gap: 12px; }
   .kolekcija-kostur-sažetak { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; min-height: 112px; margin: 18px 0; padding: 18px; border: 1px solid var(--boja-obrub); border-radius: 8px; background: var(--boja-povrsina-2); }
   .kolekcija-kostur-kategorije { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .kolekcija-kostur-polje { min-height: 92px; border: 1px solid var(--boja-obrub); border-radius: 8px; background: var(--boja-povrsina-2); }
-  .razina-sazetak { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
-  .razina-sljedeca, .ukupno-otkljucano { display: grid; gap: 5px; }
-  .razina strong { font-family: var(--font-naslov); font-size: 1.6rem; color: var(--boja-isticanje-tekst); }
-  .razina b { font-size: 1.2rem; }
-  .razina small { color: var(--boja-tekst-sekundarni); }
-  .napredak-kolekcije { display: grid; gap: 5px; }
-  .napredak-zaglavlje { display: flex; justify-content: space-between; gap: 12px; }
-  .brojac-napretka { color: var(--boja-tekst-sekundarni); font-size: .9rem; font-weight: 700; }
-  .traka-kolekcije { width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: var(--boja-obrub); }
-  .traka-kolekcije span { display: block; height: 100%; border-radius: inherit; background: var(--boja-isticanje-slova); transition: width .25s ease; }
   .kategorije-zaglavlje { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 8px; }
   .kategorije-zaglavlje h3 { margin: 0; font-family: var(--font-naslov); font-size: 1.2rem; }
   .kategorije-zaglavlje span { color: var(--boja-tekst-sekundarni); font-size: var(--tekst-sitni); }
@@ -272,7 +231,6 @@
   .paginacija button:disabled { cursor: not-allowed; opacity: .45; }
   .greska { color: var(--boja-poraz-tekst); }
   @media (max-width: 999px) {
-    .razina-sazetak { align-items: start; flex-direction: column; gap: 12px; }
     .kolekcija-kostur-sažetak { grid-template-columns: 1fr; }
   }
   @media (max-width: 520px) {

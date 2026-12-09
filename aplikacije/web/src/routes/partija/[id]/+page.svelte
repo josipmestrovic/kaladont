@@ -7729,8 +7729,8 @@
     background: #1a1815;
     color: var(--boja-isticanje-slova);
   }
-  .plasmani-lista li.pobjednik :global(.bot-oznaka) {
-    color: #8a3b00;
+  .plasmani-lista li.pobjednik :global(.nadimak-bota) {
+    color: inherit;
   }
   .plasmani-lista li.pobjednik .plasman-ocjena img {
     filter: drop-shadow(0 0 0.5px #1a1815) brightness(0.55) contrast(1.2);

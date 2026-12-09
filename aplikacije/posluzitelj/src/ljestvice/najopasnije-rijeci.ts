@@ -2,13 +2,17 @@
  * Agregat najopasnijih riječi: potvrđene eliminacije, prag 3, samo aktivne riječi u rječniku.
  */
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
-import type { OdgovorNajopasnijihRijeci, StavkaNajopasnijeRijeci } from 'zajednicko';
+import {
+  MAKSIMALNO_NAJOPASNIJIH_RIJECI,
+  PRAG_ELIMINACIJA_NAJOPASNIJIH,
+  type OdgovorNajopasnijihRijeci,
+  type StavkaNajopasnijeRijeci,
+} from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { eliminacijePoRijeci, rijeci } from '../baza/shema.js';
 
 export const TRAJANJE_PRIVREMENE_MEMORIJE_NAJOPASNIJIH_MS = 30_000;
-export const PRAG_ELIMINACIJA_NAJOPASNIJIH = 3;
-export const MAKSIMALNO_NAJOPASNIJIH_RIJECI = 100;
+export { MAKSIMALNO_NAJOPASNIJIH_RIJECI, PRAG_ELIMINACIJA_NAJOPASNIJIH };
 
 interface ZapisMemorije {
   generacija: number;

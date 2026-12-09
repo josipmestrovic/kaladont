@@ -34,8 +34,6 @@
     zadaniLevelIzazova,
   } from '$lib/izazovi-klijent.js';
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
-  import { povuciScroll } from '$lib/povuci-klizac.js';
-  import { pratiKrajGesteScrolla, type PratiteljScrolla } from '$lib/kraj-geste-klizaca.js';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
 
   const IKONA_FORMATA: Record<FormatIzazova, string> = {
@@ -101,14 +99,11 @@
   let odabraniLevel = $state<LevelIzazova>(1);
   let indeksKlizaca = $state(0);
   let klizac = $state<HTMLDivElement | undefined>(undefined);
-  /** Dok traje programski pomak, međupoložaji scrolla ne mijenjaju razinu. */
+  /** Dok traje programski pomak, sigurnosna mreža ne vraća traku. */
   let ciljPomaka: number | null = null;
-  /** Prst ili miš drži klizač; scrollend tijekom povlačenja ne bira razinu. */
-  let korisnikDrziKlizac = false;
-  /** Nakon otpuštanja čekamo da se scroll umiri, da međupoložaj ne upiše URL. */
-  let cekaKrajGesta = false;
+  let zadnjiScrollLijevo = -1;
+  let cekanjaCilja = 0;
   let tajmerCilja: ReturnType<typeof setTimeout> | null = null;
-  let pratiteljGesta: PratiteljScrolla | null = null;
   let levelObavijest = $state<string | null>(null);
 
   /** Kratki prikaz protivnika po razini. Ne otkriva unutarnje postotke. */
@@ -237,6 +232,8 @@
       return;
     }
     ciljPomaka = indeks;
+    zadnjiScrollLijevo = klizac.scrollLeft;
+    cekanjaCilja = 0;
     zakaziOtpustanjeCilja(indeks);
     klizac.scrollTo({
       left: lijevo,
@@ -254,18 +251,46 @@
     otkaziTajmerCilja();
     tajmerCilja = setTimeout(() => {
       tajmerCilja = null;
-      if (ciljPomaka !== cilj || korisnikDrziKlizac) return;
+      if (ciljPomaka !== cilj || !klizac?.clientWidth) return;
+      const lijevo = klizac.scrollLeft;
+      const ciljLijevo = cilj * klizac.clientWidth;
+      if (Math.abs(lijevo - ciljLijevo) < 2) {
+        ciljPomaka = null;
+        cekanjaCilja = 0;
+        return;
+      }
+      if (Math.abs(lijevo - zadnjiScrollLijevo) > 1 && cekanjaCilja < 8) {
+        cekanjaCilja += 1;
+        zadnjiScrollLijevo = lijevo;
+        zakaziOtpustanjeCilja(cilj);
+        return;
+      }
+      cekanjaCilja = 0;
       ciljPomaka = null;
+      void poravnajKlizac(indeksKlizaca, false);
     }, 800);
   }
 
-  function uskladiIndeksIzScrolla() {
-    if (!klizac?.clientWidth) return;
-    const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
-    if (i === indeksKlizaca || i < 0 || i >= leveli.length) return;
-    indeksKlizaca = i;
-    const level = leveli[i];
-    if (level && level.status !== 'zakljucan') odaberiLevel(level.level);
+  /** Kotačić ili fokus ne smiju promijeniti razinu. Ne dira glatki programski pomak. */
+  function osigurajPoravnanjeKlizaca() {
+    if (!klizac?.clientWidth || ciljPomaka !== null) return;
+    const ciljLijevo = indeksKlizaca * klizac.clientWidth;
+    if (Math.abs(klizac.scrollLeft - ciljLijevo) < 2) return;
+    void poravnajKlizac(indeksKlizaca, false);
+  }
+
+  function poravnajNaSirinu(element: HTMLElement) {
+    let sirina = element.clientWidth;
+    const promatrac = new ResizeObserver(() => {
+      const nova = element.clientWidth;
+      if (nova === sirina) return;
+      sirina = nova;
+      void poravnajKlizac(indeksKlizaca, false);
+    });
+    promatrac.observe(element);
+    return () => {
+      promatrac.disconnect();
+    };
   }
 
   function pomakniLevel(smjer: -1 | 1) {
@@ -277,59 +302,21 @@
     void poravnajKlizac(cilj, true);
   }
 
-  function otkaziPratiteljaGesta() {
-    pratiteljGesta?.otkazi();
-    pratiteljGesta = null;
-  }
-
-  function naPritisakKlizaca() {
-    korisnikDrziKlizac = true;
-    cekaKrajGesta = false;
-    otkaziPratiteljaGesta();
-    otkaziTajmerCilja();
-    ciljPomaka = null;
-  }
-
-  function naOtpustanjeKlizaca() {
-    if (!korisnikDrziKlizac) return;
-    korisnikDrziKlizac = false;
-    if (!klizac) {
-      cekaKrajGesta = false;
-      return;
-    }
-    cekaKrajGesta = true;
-    otkaziPratiteljaGesta();
-    const element = klizac;
-    pratiteljGesta = pratiKrajGesteScrolla(() => element.scrollLeft, () => {
-      pratiteljGesta = null;
-      if (!cekaKrajGesta) return;
-      cekaKrajGesta = false;
-      uskladiIndeksIzScrolla();
-    });
-  }
-
   function naScrollKlizaca() {
-    if (!klizac?.clientWidth || korisnikDrziKlizac || cekaKrajGesta) return;
-    const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
+    if (!klizac?.clientWidth) return;
     if (ciljPomaka !== null) {
-      if (i !== ciljPomaka) return;
+      const ciljLijevo = ciljPomaka * klizac.clientWidth;
+      if (Math.abs(klizac.scrollLeft - ciljLijevo) >= 2) return;
       otkaziTajmerCilja();
       ciljPomaka = null;
+      cekanjaCilja = 0;
+      return;
     }
-    uskladiIndeksIzScrolla();
+    osigurajPoravnanjeKlizaca();
   }
 
   function naKrajScrollaKlizaca() {
-    // Gesta čeka umiren scroll. Rani scrollend ne smije upisati međupoložaj.
-    if (korisnikDrziKlizac || cekaKrajGesta || !klizac?.clientWidth) return;
-    const i = Math.round(klizac.scrollLeft / klizac.clientWidth);
-    if (ciljPomaka !== null && i !== ciljPomaka) return;
-    cekaKrajGesta = false;
-    if (ciljPomaka !== null) {
-      otkaziTajmerCilja();
-      ciljPomaka = null;
-    }
-    uskladiIndeksIzScrolla();
+    naScrollKlizaca();
   }
 
   function sinkronizirajUrl(level: LevelIzazova, replace: boolean) {
@@ -543,7 +530,6 @@
     timeoutPotvrde = null;
     if (pollTimer) clearInterval(pollTimer);
     otkaziTajmerCilja();
-    otkaziPratiteljaGesta();
     // Invalidiraj zakašnjele ACK/socket handlere. Uspješan odlazak na partiju
     // ne gasi pending kroz cleanup (goto već u tijeku / gotov).
     startPokusaj += 1;
@@ -634,12 +620,9 @@
         class="klizac"
         role="group"
         bind:this={klizac}
-        use:povuciScroll={{ jedanKorak: true }}
+        {@attach poravnajNaSirinu}
         onscroll={naScrollKlizaca}
         onscrollend={naKrajScrollaKlizaca}
-        onpointerdown={naPritisakKlizaca}
-        onpointerup={naOtpustanjeKlizaca}
-        onpointercancel={naOtpustanjeKlizaca}
       >
         {#each leveli as L, i (L.level)}
           <article
@@ -647,6 +630,7 @@
             class:zakljucan={L.status === 'zakljucan'}
             data-testid={`izazov-level-${L.level}`}
             aria-hidden={i !== indeksKlizaca}
+            inert={i !== indeksKlizaca}
             aria-current={i === indeksKlizaca ? 'true' : undefined}
           >
             <p class="tab-naziv">{L.naziv}</p>
@@ -938,21 +922,7 @@
     grid-auto-flow: column;
     grid-auto-columns: 100%;
     width: 100%;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
-    touch-action: pan-x;
-  }
-
-  .klizac::-webkit-scrollbar {
-    display: none;
-  }
-
-  .klizac:global(.povlace) {
-    scroll-snap-type: none;
-    cursor: grabbing;
-    user-select: none;
+    overflow-x: hidden;
   }
 
   .level-slajd {
@@ -965,7 +935,6 @@
     gap: 6px;
     width: 100%;
     padding: 16px;
-    scroll-snap-align: start;
     overflow: visible;
     border: 1px solid var(--boja-obrub);
     border-radius: 12px;
