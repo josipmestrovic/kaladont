@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('mobilni: jedna razina u slideru i kartice bez horizontalnog scrolla', async ({ page }) => {
+test('mobilni: jedna razina u slideru i kartice bez horizontalnog scrolla', async ({ page, browserName }) => {
   await page.goto('/izazovi');
   await expect(page.getByRole('heading', { level: 1, name: 'Izazovi' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('izazov-level-tabovi')).toBeVisible();
@@ -24,8 +24,11 @@ test('mobilni: jedna razina u slideru i kartice bez horizontalnog scrolla', asyn
   await page.mouse.down();
   await page.mouse.move(kutija.x + 8, kutija.y + kutija.height / 2, { steps: 8 });
   await page.mouse.up();
-  await klizac.hover();
-  await page.mouse.wheel(160, 0);
+  // Playwright na mobilnom WebKitu ne podržava mouse.wheel. Kotačić je pokriven u izazovi.spec.ts.
+  if (browserName !== 'webkit') {
+    await klizac.hover();
+    await page.mouse.wheel(160, 0);
+  }
   await expect(page.getByTestId('izazov-level-2')).toHaveAttribute('aria-current', 'true');
   await page.getByTestId('izazov-level-lijevo').click();
   await expect(page.getByTestId('izazov-level-1')).toHaveAttribute('aria-current', 'true');
