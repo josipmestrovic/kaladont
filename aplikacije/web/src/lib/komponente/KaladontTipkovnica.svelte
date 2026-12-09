@@ -21,12 +21,14 @@
     mozeUrediti,
     turnToken,
     niski = false,
+    skrivena = false,
     onZnak,
     onBackspace,
   }: {
     mozeUrediti: boolean;
     turnToken: string | null;
     niski?: boolean;
+    skrivena?: boolean;
     onZnak: (znak: string, turnTokenGesta: string) => void;
     onBackspace: (turnTokenGesta: string) => void;
   } = $props();
@@ -152,6 +154,7 @@
   class="kaladont-tipkovnica"
   class:niski
   data-testid="kaladont-tipkovnica"
+  inert={skrivena || undefined}
   style:--kk-tipka="{profil.visinaTipke}px"
   style:--kk-akcija="{profil.visinaAkcije}px"
   style:--kk-oznaka="{profil.velicinaOznake}px"

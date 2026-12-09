@@ -1181,7 +1181,8 @@ test('#178: predajePotez false ne stavlja žrtvu na potez prije eliminacije', as
     // Bez naPotezuId nema uređivanja; stalni mobilni sklop ostaje, ali je neaktivan.
     const mobilni = stranica.getByTestId('mobilni-unos');
     await expect(mobilni).toBeVisible();
-    await expect(mobilni.getByRole('textbox')).toBeDisabled();
+    await expect(mobilni.getByRole('textbox')).toHaveAttribute('readonly', '');
+    await expect(mobilni.getByRole('textbox')).toHaveAttribute('aria-disabled', 'true');
 
     await stranica.evaluate(async (zrtvaId) => {
       const putanja = '/src/lib/socket.ts';

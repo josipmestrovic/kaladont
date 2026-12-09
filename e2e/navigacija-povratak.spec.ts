@@ -188,7 +188,7 @@ test('#208: eksplicitni ponovni ulazak u Brzu igru nakon odustajanja', async ({ 
   });
 });
 
-test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browser }) => {
+test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const igraci = await stvoriIgrace(browser, 3);
   try {
@@ -246,11 +246,18 @@ test('#208: višestruki mobilni focus/blur ne gomilaju history', async ({ browse
       .toMatch(/^(Dovrši|Dokaži)/);
 
     const duljinaPrije = await stranica.evaluate(() => history.length);
+    const mobilniProjekt =
+      testInfo.project.name === 'android-chrome' || testInfo.project.name === 'iphone-webkit';
+    const imaMobilniDock = (await stranica.getByTestId('mobilni-unos').count()) > 0;
+    // Mobilni projekt i mobilni dock (ovaj test forsira 390 px) vraćaju fokus nakon blura.
+    // desktop-chrome bez mobilnog docka ostavlja input nefokusiran.
+    const blurVracaFokus = mobilniProjekt || imaMobilniDock;
     for (let i = 0; i < 4; i += 1) {
       await unos.focus();
       await expect(unos).toBeFocused();
       await unos.blur();
-      await expect(unos).not.toBeFocused();
+      if (blurVracaFokus) await expect(unos).toBeFocused();
+      else await expect(unos).not.toBeFocused();
     }
     const duljinaPoslije = await stranica.evaluate(() => history.length);
     // Fokus/blur ciklusi ne smiju rasti history više od jednog zaštitnog entryja.

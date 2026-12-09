@@ -341,6 +341,123 @@ for (const brojSjedala of [2, 3, 4, 8]) {
   });
 }
 
+test('mobilni unos ostaje fokusiran kroz tipku, slanje i tuđi red', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const igraci = await dodajIgrace(browser, 3);
+  const stranica = igraci[0]!.stranica;
+  try {
+    await stranica.setViewportSize({ width: 390, height: 844 });
+    await udjiUJavniRed(igraci);
+    await cekajIstuPartiju(igraci);
+    await stranica.evaluate(async () => {
+      const prozor = window as Window & {
+        __KALADONT_E2E_STANJE__?: {
+          partijaId: string | null;
+          sjedala: Array<{ igracId: string }>;
+          mojIgracId: string | null;
+          turnToken: string | null;
+          verzijaStanja?: number;
+        };
+        __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+      };
+      const stanje = prozor.__KALADONT_E2E_STANJE__;
+      if (!stanje || typeof prozor.__KALADONT_E2E_EMIT__ !== 'function') {
+        throw new Error('Nema E2E kuke stanja');
+      }
+      const sjedalo = stanje.sjedala.find((igrac) => igrac.igracId === stanje.mojIgracId);
+      prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
+        ...JSON.parse(JSON.stringify(stanje)),
+        turnToken: stanje.turnToken ?? 'e2e-fokus-ja',
+        sjedala: [
+          { ...sjedalo, igracId: stanje.mojIgracId, nadimak: 'Igrac0' },
+          { ...sjedalo, igracId: 'protivnik-1', nadimak: 'Igrac1' },
+        ],
+        naPotezuId: stanje.mojIgracId,
+        sustavBiraRijec: false,
+        timerAktivan: false,
+        zadnjaRijec: 'prepoznavanje',
+        zadnjaRijecIgracId: 'protivnik-1',
+        zadnjaRijecVrsta: 'rijec',
+        trazenaSlova: 'ča',
+        trajanjePotezaSek: 0,
+        istekPotezaIso: '',
+        eliminacije: [],
+        statusSpremanja: 'nije_zavrsena',
+        faza: 'obican_potez',
+        fazaPocetka: null,
+        runda: 1,
+        verzijaStanja: Math.max(stanje.verzijaStanja ?? 0, 90_000) + 1,
+      });
+    });
+
+    const unos = stranica.getByTestId('mobilni-unos').getByRole('textbox');
+    await expect(unos).toBeVisible();
+    await expect(unos).toBeFocused();
+    await expect(unos).toHaveAttribute('inputmode', 'none');
+    await expect(unos).not.toHaveAttribute('readonly');
+
+    const opcije = stranica.getByRole('button', { name: /^Opcije za / }).first();
+    const prijava = stranica.getByRole('menu', { name: 'Prijava igrača' });
+    await opcije.click();
+    await expect(prijava).toBeVisible();
+    await opcije.click();
+    await expect(prijava).toBeHidden();
+    await expect(unos).toBeFocused();
+
+    const brzePoruke = stranica.getByRole('button', { name: 'Otvori brze poruke' });
+    if ((await brzePoruke.count()) > 0) {
+      await brzePoruke.click();
+      const izbornikPoruka = stranica.getByRole('menu', { name: 'Brze poruke' });
+      await expect(izbornikPoruka).toBeVisible();
+      await expect(unos).not.toBeFocused();
+      await izbornikPoruka.getByRole('menuitem', { name: /Bok/ }).click();
+      await expect(izbornikPoruka).toBeHidden();
+      await expect(unos).toBeFocused();
+    }
+
+    await stranica.getByTestId('tipka-slovo').filter({ hasText: 'K' }).click();
+    await expect(unos).toHaveValue(/k$/i);
+    await expect(unos).toBeFocused();
+
+    await stranica.getByTestId('mobilni-unos').getByRole('button', { name: 'Pošalji', exact: true }).click({ force: true });
+    await expect(unos).toBeFocused();
+
+    await stranica.evaluate(async () => {
+      const prozor = window as Window & {
+        __KALADONT_E2E_STANJE__?: { verzijaStanja?: number };
+        __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+      };
+      const stanje = prozor.__KALADONT_E2E_STANJE__;
+      if (!stanje || typeof prozor.__KALADONT_E2E_EMIT__ !== 'function') {
+        throw new Error('Nema E2E kuke stanja');
+      }
+      prozor.__KALADONT_E2E_EMIT__('partija:stanje', {
+        ...JSON.parse(JSON.stringify(stanje)),
+        naPotezuId: 'protivnik-1',
+        turnToken: 'e2e-fokus-protivnik',
+        trazenaSlova: 'ča',
+        verzijaStanja: Math.max(stanje.verzijaStanja ?? 0, 90_000) + 2,
+      });
+    });
+
+    const forma = stranica.locator('form.mobilni-unos');
+    await expect(forma).toHaveClass(/sivo/);
+    await expect(stranica.getByText('Čekaš svoj red')).toBeVisible();
+    await expect(unos).toBeFocused();
+    await expect(unos).toHaveAttribute('readonly', '');
+    await expect(unos).toHaveAttribute('aria-disabled', 'true');
+    await expect(unos).toHaveAttribute('inputmode', 'none');
+    await expect(unos).toHaveValue('');
+    await unos.press('a');
+    await expect(unos).toHaveValue('');
+    await expect(unos).toBeFocused();
+    await stranica.getByText('Čekaš svoj red').click({ force: true });
+    await expect(unos).toBeFocused();
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
+
 test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#191)', async ({
   browser,
 }) => {
@@ -411,7 +528,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     const greska = stranica.getByTestId('mobilna-greska-poteza');
 
     await expect(unos).toBeVisible();
-    await expect(unos).not.toBeFocused();
+    await expect(unos).toBeFocused();
     await expect(stranica.locator('.zona-poteza')).toHaveCount(0);
     // TODO(C04): mobilni header/timer vizualne tvrdnje — čeka C04/C05 layout.
     await expect(stranica.locator('.mobilni-zaglavlje')).toHaveCount(0);
@@ -457,6 +574,14 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     // C04 popup — kratki jezični tekst; sticky i dalje onemogućuje Pošalji.
     await expect(greska).toBeVisible();
     await expect(greska).toContainText('Riječ ne postoji');
+    // Isti sadržaj u drugom zapisu ne skida popup. Provjera je odmah, prije
+    // niza tvrdnji koje na WebKitu pojedu 4 s životnog vijeka poruke.
+    await unos.evaluate((el) => {
+      (el as HTMLInputElement).value = 'VBJ';
+      el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+    await expect(greska).toBeVisible();
+    await expect(posalji).toBeDisabled();
     await expect(unos).toBeFocused();
     await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
     await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
@@ -492,14 +617,6 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       return broj;
     });
     expect(pokusajiIstog).toBe(0);
-
-    // Samo normalizacija (isti sadržaj) ne skida grešku.
-    await unos.evaluate((el) => {
-      (el as HTMLInputElement).value = 'VBJ';
-      el.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    });
-    await expect(greska).toBeVisible();
-    await expect(posalji).toBeDisabled();
 
     await unos.fill('vb');
     // C04: istek popupa nije uvjet za skidanje stickyja — nova riječ otključava Pošalji.

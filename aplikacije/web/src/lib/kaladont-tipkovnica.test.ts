@@ -16,6 +16,8 @@ import {
   sveSlovneTipke,
   zapamtiAktivacijuPointera,
   clickJeDuplikatPointera,
+  smijeAktiviratiOtpustanjePointera,
+  tockaJeUnutarPravokutnika,
   PROZOR_KLIKA_NAKON_POINTERA_MS,
   type AktivacijePointera,
 } from './kaladont-tipkovnica.js';
@@ -188,5 +190,28 @@ describe('click nakon pointera', () => {
       { vrsta: 'click', tipkaId: 'slovo-k', vrijeme: 1_000 + PROZOR_KLIKA_NAKON_POINTERA_MS },
     ]);
     expect(upis).toEqual([]);
+  });
+});
+
+describe('otpuštanje Pošalji i Ne znam', () => {
+  const pritisak = {
+    button: 0,
+    pointerId: 4,
+    zapamceniPointerId: 4,
+    unutar: true,
+    onemogucen: false,
+  };
+
+  it('aktivira samo isti pritisak koji je još na gumbu', () => {
+    expect(smijeAktiviratiOtpustanjePointera(pritisak)).toBe(true);
+    expect(tockaJeUnutarPravokutnika(10, 10, { left: 0, right: 20, top: 0, bottom: 20 })).toBe(true);
+  });
+
+  it('ne aktivira klizanje van, tuđi pointer ni onemogućen gumb', () => {
+    expect(smijeAktiviratiOtpustanjePointera({ ...pritisak, unutar: false })).toBe(false);
+    expect(smijeAktiviratiOtpustanjePointera({ ...pritisak, zapamceniPointerId: null })).toBe(false);
+    expect(smijeAktiviratiOtpustanjePointera({ ...pritisak, pointerId: 9 })).toBe(false);
+    expect(smijeAktiviratiOtpustanjePointera({ ...pritisak, onemogucen: true })).toBe(false);
+    expect(tockaJeUnutarPravokutnika(21, 10, { left: 0, right: 20, top: 0, bottom: 20 })).toBe(false);
   });
 });
