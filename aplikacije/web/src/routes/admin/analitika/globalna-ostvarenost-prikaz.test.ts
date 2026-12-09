@@ -7,6 +7,7 @@ import {
 import {
   grupeOstvarenostiZaPrikaz,
   ID_ISKUSTVA_GLOBALNE_OSTVARENOSTI,
+  naslovGrupeOstvarenosti,
 } from './globalna-ostvarenost-prikaz.js';
 import type { RedGlobalneOstvarenosti } from './tipovi.js';
 
@@ -41,6 +42,7 @@ describe('prikaz globalne ostvarenosti', () => {
     expect(iskustvo?.redovi).toHaveLength(MAKSIMALNA_RAZINA);
     expect(iskustvo?.redovi[0]).toMatchObject({ razina: 'LVL 1', ostvarenost: '12,4 %' });
     expect(iskustvo?.redovi.at(-1)).toMatchObject({ razina: `LVL ${MAKSIMALNA_RAZINA}`, ostvarenost: '0 %' });
+    expect(naslovGrupeOstvarenosti(iskustvo!)).toBe(`Iskustvo · ${MAKSIMALNA_RAZINA} razina`);
 
     const vidljive = DEFINICIJE_DOSTIGNUCA.filter((d) => jeDostignuceVidljivo(d.id));
     const zvjezdice = grupe
@@ -50,6 +52,8 @@ describe('prikaz globalne ostvarenosti', () => {
     expect(zvjezdice).toHaveLength(vidljive.reduce((zbroj, d) => zbroj + d.pragovi.length, 0));
     expect(zvjezdice.every((red) => red.ostvarenost === '0 %')).toBe(true);
     expect(zvjezdice[0]?.razina).toBe('1 ★');
+    const dugometras = grupe.find((grupa) => grupa.id === 'dugometras');
+    expect(naslovGrupeOstvarenosti(dugometras!)).toBe(`Dugometraš · ${dugometras!.redovi.length} ★`);
   });
 
   it('bez nazivnika prikazuje crtu, ne 0 %', () => {

@@ -15,6 +15,7 @@ import {
 } from 'zajednicko';
 import { postotak, razinaDostignucaZaIgraca } from '../analitika/gamifikacija-pomoc.js';
 
+export const TTL_GLOBALNE_OSTVARENOSTI_MS = 5 * 60 * 1000;
 export const VRSTE_NAZIVNIKA_GLOBALNE_OSTVARENOSTI = ['registriran', 'admin'] as const;
 export const PREFIKS_TESTNOG_NADIMKA_GLOBALNE_OSTVARENOSTI = 'Testni igrač ';
 export const ID_ISKUSTVA_GLOBALNE_OSTVARENOSTI = 'iskustvo';
@@ -138,6 +139,42 @@ export function serijalizirajGlobalnuOstvarenost(
     }
   }
   return redovi;
+}
+
+/** Isti TTL i ponašanje kao dohvat snimke, bez baze. `sada` je samo za testove. */
+export function kreirajCacheGlobalneOstvarenosti(ttlMs = TTL_GLOBALNE_OSTVARENOSTI_MS) {
+  let cache: SnimkaGlobalneOstvarenosti | null = null;
+  let uTijeku: Promise<SnimkaGlobalneOstvarenosti | null> | null = null;
+  return {
+    resetiraj() {
+      cache = null;
+      uTijeku = null;
+    },
+    postavi(snimka: SnimkaGlobalneOstvarenosti | null) {
+      cache = snimka;
+    },
+    dohvati(
+      izracunaj: () => Promise<SnimkaGlobalneOstvarenosti>,
+      sada = Date.now(),
+    ): Promise<SnimkaGlobalneOstvarenosti | null> {
+      if (cache && sada - cache.izracunatoU < ttlMs) return Promise.resolve(cache);
+      if (uTijeku) return uTijeku;
+      const prethodni = cache;
+      uTijeku = izracunaj()
+        .then((snimka) => {
+          cache = snimka;
+          return snimka;
+        })
+        .catch((greska) => {
+          console.error('Globalna ostvarenost dostignuća nije dostupna:', greska);
+          return prethodni;
+        })
+        .finally(() => {
+          uTijeku = null;
+        });
+      return uTijeku;
+    },
+  };
 }
 
 /** Postotak za prikazanu zvjezdicu na kartici (zaključano → 1). */

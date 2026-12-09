@@ -20,7 +20,9 @@ import {
 } from '../baza/shema.js';
 import {
   izracunajSnimkuGlobalneOstvarenosti,
+  kreirajCacheGlobalneOstvarenosti,
   PREFIKS_TESTNOG_NADIMKA_GLOBALNE_OSTVARENOSTI,
+  TTL_GLOBALNE_OSTVARENOSTI_MS,
   VRSTE_NAZIVNIKA_GLOBALNE_OSTVARENOSTI,
   type SnimkaGlobalneOstvarenosti,
   type UlazIgracaGlobalneOstvarenosti,
@@ -33,43 +35,23 @@ export {
   type SnimkaGlobalneOstvarenosti,
 } from './globalna-ostvarenost-izracun.js';
 
-const TTL_MS = 5 * 60 * 1000;
 /** Drizzle/PG prag za velike IN liste — jednostavni chunk bez N+1 po igraču. */
 const VELICINA_CHUNKA_ID = 500;
-
-let cache: SnimkaGlobalneOstvarenosti | null = null;
-let uTijeku: Promise<SnimkaGlobalneOstvarenosti | null> | null = null;
+const cacheOstvarenosti = kreirajCacheGlobalneOstvarenosti(TTL_GLOBALNE_OSTVARENOSTI_MS);
 
 export function resetirajCacheGlobalneOstvarenostiZaTest(): void {
-  cache = null;
-  uTijeku = null;
+  cacheOstvarenosti.resetiraj();
 }
 
 /** Samo za testove: postavi snimku kao da je uspješno izračunata. */
 export function postaviCacheGlobalneOstvarenostiZaTest(snimka: SnimkaGlobalneOstvarenosti | null): void {
-  cache = snimka;
+  cacheOstvarenosti.postavi(snimka);
 }
 
-export async function dohvatiGlobalnuOstvarenost(
+export function dohvatiGlobalnuOstvarenost(
   izracunaj: () => Promise<SnimkaGlobalneOstvarenosti> = izracunajGlobalnuOstvarenost,
 ): Promise<SnimkaGlobalneOstvarenosti | null> {
-  const sada = Date.now();
-  if (cache && sada - cache.izracunatoU < TTL_MS) return cache;
-  if (uTijeku) return uTijeku;
-  const prethodni = cache;
-  uTijeku = izracunaj()
-    .then((snimka) => {
-      cache = snimka;
-      return snimka;
-    })
-    .catch((greska) => {
-      console.error('Globalna ostvarenost dostignuća nije dostupna:', greska);
-      return prethodni;
-    })
-    .finally(() => {
-      uTijeku = null;
-    });
-  return uTijeku;
+  return cacheOstvarenosti.dohvati(izracunaj);
 }
 
 async function dohvatiUChunkovima<T>(

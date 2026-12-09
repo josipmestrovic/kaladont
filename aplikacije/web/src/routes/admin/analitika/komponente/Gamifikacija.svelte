@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AgregatGamifikacije } from '../tipovi.js';
   import { formatSekundi, nazivKonteksta, neprimjenjivoIli, postotak } from '../format.js';
-  import { grupeOstvarenostiZaPrikaz } from '../globalna-ostvarenost-prikaz.js';
+  import { grupeOstvarenostiZaPrikaz, naslovGrupeOstvarenosti } from '../globalna-ostvarenost-prikaz.js';
   import AnalitikaKpi from './AnalitikaKpi.svelte';
 
   const PREDLOSCI_PO_STRANICI = 25;
@@ -453,7 +453,7 @@
       <div class="ostvarenost-grupe">
         {#each grupeOstvarenosti as grupa (grupa.id)}
           <details>
-            <summary>{grupa.naziv}</summary>
+            <summary>{naslovGrupeOstvarenosti(grupa)}</summary>
             <table class="tablica tablica-mobilni-retci ostvarenost-tablica">
               <thead>
                 <tr>

@@ -17,6 +17,21 @@ export type GrupaPrikazaOstvarenosti = {
   redovi: RedPrikazaOstvarenosti[];
 };
 
+export function naslovGrupeOstvarenosti(grupa: { id: string; naziv: string; redovi: readonly unknown[] }): string {
+  const broj = grupa.redovi.length;
+  if (grupa.id === ID_ISKUSTVA_GLOBALNE_OSTVARENOSTI) {
+    const ostatak10 = broj % 10;
+    const ostatak100 = broj % 100;
+    const rijec = ostatak10 === 1 && ostatak100 !== 11
+      ? 'razina'
+      : ostatak10 >= 2 && ostatak10 <= 4 && (ostatak100 < 12 || ostatak100 > 14)
+        ? 'razine'
+        : 'razina';
+    return `${grupa.naziv} · ${broj} ${rijec}`;
+  }
+  return `${grupa.naziv} · ${broj} ★`;
+}
+
 export function grupeOstvarenostiZaPrikaz(
   redovi: readonly RedGlobalneOstvarenosti[],
   nazivnik: number,

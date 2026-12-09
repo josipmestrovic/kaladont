@@ -8,9 +8,12 @@ import {
 import {
   ID_ISKUSTVA_GLOBALNE_OSTVARENOSTI,
   izracunajSnimkuGlobalneOstvarenosti,
+  kreirajCacheGlobalneOstvarenosti,
   postotakZaPrikazKartice,
   serijalizirajGlobalnuOstvarenost,
+  TTL_GLOBALNE_OSTVARENOSTI_MS,
   ulaziUNazivnikGlobalneOstvarenosti,
+  type SnimkaGlobalneOstvarenosti,
   type UlazIgracaGlobalneOstvarenosti,
 } from '../src/dostignuca/globalna-ostvarenost-izracun.js';
 
@@ -111,5 +114,35 @@ describe('nazivnik globalne ostvarenosti', () => {
     expect(ulaziUNazivnikGlobalneOstvarenosti({ ...ukljucen, upravljac: 'bot' })).toBe(false);
     expect(ulaziUNazivnikGlobalneOstvarenosti({ ...ukljucen, vrsta: 'gost' })).toBe(false);
     expect(ulaziUNazivnikGlobalneOstvarenosti({ ...ukljucen, nadimak: 'Testni igrač 3' })).toBe(false);
+  });
+});
+
+describe('cache globalne ostvarenosti', () => {
+  function snimka(izracunatoU: number): SnimkaGlobalneOstvarenosti {
+    return {
+      nazivnik: 1,
+      poDostignucu: new Map(),
+      poRaziniIskustva: [null, 100],
+      izracunatoU,
+    };
+  }
+
+  it('unutar 5 min vraća isti izracunatoU, a nakon isteka novi', async () => {
+    const cache = kreirajCacheGlobalneOstvarenosti(TTL_GLOBALNE_OSTVARENOSTI_MS);
+    let poziv = 0;
+    const izracunaj = () => {
+      poziv += 1;
+      return Promise.resolve(snimka(poziv === 1 ? 1_000 : 1_000 + TTL_GLOBALNE_OSTVARENOSTI_MS));
+    };
+
+    const prva = await cache.dohvati(izracunaj, 1_000);
+    const unutar = await cache.dohvati(izracunaj, 1_000 + TTL_GLOBALNE_OSTVARENOSTI_MS - 1);
+    expect(unutar?.izracunatoU).toBe(prva?.izracunatoU);
+    expect(poziv).toBe(1);
+
+    const nakon = await cache.dohvati(izracunaj, 1_000 + TTL_GLOBALNE_OSTVARENOSTI_MS);
+    expect(nakon?.izracunatoU).toBe(1_000 + TTL_GLOBALNE_OSTVARENOSTI_MS);
+    expect(nakon?.izracunatoU).not.toBe(prva?.izracunatoU);
+    expect(poziv).toBe(2);
   });
 });
