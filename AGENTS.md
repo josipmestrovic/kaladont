@@ -6,13 +6,15 @@ Trajne upute za AI agente u repozitoriju. Kaladont razvija jedan autor, serijski
 
 ### 1.0. Temeljno pravilo: jedan PR, jedna grana, jedan worktree
 
+- **Worktree = glavni checkout:** "pripadajući worktree" u cijelom ovom dokumentu znači glavni checkout `C:\Users\Josip\Desktop\Projekti\Kaladont`. Rad se odvija u njemu, a grane se mijenjaju naredbom `git switch`. Novi git worktree (`git worktree add`) ne otvarati, osim ako Josip to izričito zatraži: novi worktree nema `node_modules` ni `.env`, pa svaki prelazak traži puni `pnpm install` i hladni start Vitea. Zaostale worktreeje ne koristiti kao radno mjesto aktivnog PR-a.
+
 **U svakom trenutku radi se samo na jednom PR-u.** Nema paralelnog razvoja. PR služi za pregled s korisnikom i ChatGPT-om, Bugbot review i GitHub CI, a ne za koordinaciju više razvojnih timova. Ovo pravilo vrijedi za sve razine kompleksnosti, uključujući quick fix.
 
 - **Prije svakog zadatka i nakon nastavka sesije:** provjeriti `git worktree list`, `git rev-parse --show-toplevel`, `git branch --show-current`, `git status --short --branch` i status aktivnog PR-a na GitHubu (ako je pristup dostupan). Utvrditi da se lokalna grana, worktree i head grana PR-a podudaraju. Ne pretpostavljati da je trenutačno otvoreni direktorij ispravan.
 - **Dok PR traje:** koristiti isključivo njegovu postojeću radnu granu i pripadajući worktree. Svi commitovi, popravci CI-ja i Bugbota te međukontrolne točke ostaju u istom PR-u. Ne stvarati dodatne grane, worktreeje ni PR-ove; ne prebacivati se na `main` radi implementacije. Ne osvježavati bazu usred razvoja samostalnim mergeom ili rebaseom `main` grane.
 - **Novi zadatak izvan opsega:** može se evidentirati kao issue ili planirati za kasnije, ali se ne implementira paralelno. Ako ga korisnik izričito uključi u trenutačni PR, nastaviti u istoj grani i worktreeju.
 - **Završetak aktivnog PR-a:** potvrditi završni zeleni CI, aktualni Bugbot review bez blokirajućih nalaza i merge na `main` uz odobrenje korisnika. Tek nakon potvrđenog mergea smije započeti implementacija sljedećeg PR-a. Zatvaranje bez mergea nije redovan završetak; napuštanje PR-a zahtijeva izričitu odluku korisnika.
-- **Početak novog PR-a:** provjeriti da nema prethodnog aktivnog razvojnog PR-a, pokrenuti `git fetch origin`, provjeriti aktualni `origin/main` i novu radnu granu stvoriti izravno iz te svježe revizije. Ne koristiti stari lokalni `main`, prethodnu feature granu ili zaostali worktree kao bazu. Novi PR uvijek cilja `main` i otvara se kao draft. Koristiti samo jedan worktree za novi PR.
+- **Početak novog PR-a:** provjeriti da nema prethodnog aktivnog razvojnog PR-a, pokrenuti `git fetch origin`, provjeriti aktualni `origin/main` i novu radnu granu stvoriti izravno iz te svježe revizije. Ne koristiti stari lokalni `main`, prethodnu feature granu ili zaostali worktree kao bazu. Novi PR uvijek cilja `main` i otvara se kao draft. Koristiti samo glavni checkout za novi PR (`git switch`), ne novi worktree.
 - **Prije commita i pusha:** ponovno provjeriti radni direktorij, granu i pripadnost aktivnom PR-u; pregledati diff i odredišnu udaljenu granu. Nikad ne commitati ili pushati na pogrešnu granu, iz pogrešnog worktreeja ili izravno na `main`.
 - **Ako postoji neslaganje:** stati prije izmjene koda, commita ili pusha. Prijaviti očekivani i stvarni PR, granu, putanju worktreeja i lokalne promjene. Ako status PR-a nije moguće potvrditi, tražiti potvrdu korisnika. Ne premještati promjene, resetirati grane, stashati ili brisati worktreeje radi automatskog usklađivanja. Stare grane/worktreeje čistiti samo prema dogovoru, nakon provjere da nemaju nesačuvani rad.
 
@@ -20,9 +22,9 @@ Trajne upute za AI agente u repozitoriju. Kaladont razvija jedan autor, serijski
 
 Agent diže i održava lokalni razvojni server. Cilj: korisnik lokalno uvijek vidi aktivni PR i najnovije promjene, bez ručnog pogađanja worktreeja.
 
-- **Jedan razvojni `pnpm dev`:** web + poslužitelj smiju biti dignuti samo iz worktreeja aktivnog razvojnog PR-a / grane (§1.0), na aktualnom lokalnom HEAD-u (uključujući nesačuvane izmjene koje Vite/`tsx watch` prate).
-- **Prije svakog `pnpm dev`:** potvrditi `git rev-parse --show-toplevel`, `git branch --show-current` i podudaranje s aktivnim PR-om. Pokretati isključivo iz te apsolutne putanje worktreeja. Nikad iz starog worktreeja, `main`, detached HEAD-a ili Cursor foldera koji nije aktivni razvojni worktree.
-- **Ako je server već dignut:** provjeriti cwd/PID u terminalima. Ako prati krivu granu, krivi worktree ili zastarjelu reviziju u odnosu na aktivni razvoj, zaustaviti taj `pnpm dev` i dignuti ga iz aktivnog worktreeja. To je dopušteno usklađivanje razvojnog servera, ne „zaustavljanje tuđih procesa”.
+- **Jedan razvojni `pnpm dev`:** web + poslužitelj smiju biti dignuti samo iz glavnog checkouta aktivnog razvojnog PR-a / grane (§1.0), na aktualnom lokalnom HEAD-u (uključujući nesačuvane izmjene koje Vite/`tsx watch` prate).
+- **Prije svakog `pnpm dev`:** potvrditi `git rev-parse --show-toplevel`, `git branch --show-current` i podudaranje s aktivnim PR-om. Pokretati isključivo iz glavnog checkouta. Nikad iz starog worktreeja, `main`, detached HEAD-a ili Cursor foldera koji nije glavni checkout.
+- **Ako je server već dignut:** provjeriti cwd/PID u terminalima. Ako prati krivu granu, krivi worktree ili zastarjelu reviziju u odnosu na aktivni razvoj, zaustaviti taj `pnpm dev` i dignuti ga iz glavnog checkouta. To je dopušteno usklađivanje razvojnog servera, ne „zaustavljanje tuđih procesa”.
 - **Ne dirati** PostgreSQL, sistemske servise, tuđe aplikacije ni izolirane testne servere radi ovoga.
 - **Nakon usklađivanja** kratko javiti: grana, apsolutna putanja worktreeja, HEAD SHA i URL (npr. `http://localhost:5173/`).
 
