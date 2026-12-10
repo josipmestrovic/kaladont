@@ -6,6 +6,8 @@ import {
   odlukaDopunePropn,
 } from '../../../skripte/uvoz-rjecnika/src/odluka-dopune.js';
 import { spojiVlastitoIme, trebaAzurirati } from '../../../skripte/uvoz-rjecnika/src/spoji-vlastito-ime.js';
+import { uTransakcijiRezerviraneVeze } from '../../../skripte/uvoz-rjecnika/src/transakcija-rezervirane-veze.js';
+import type { ReservedSql } from 'postgres';
 
 describe('odluka dopune PROPN', () => {
   it('prag je isti kao bootstrap punog rječnika', () => {
@@ -61,5 +63,33 @@ describe('spoj vlastitog imena u postojeći redak', () => {
       grupe: ['vlastito_ime:zagreb'],
     });
     expect(trebaAzurirati(postojeci, spojeno)).toBe(false);
+  });
+});
+
+describe('transakcija rezervirane veze', () => {
+  function laznaVeza() {
+    const naredbe: string[] = [];
+    const veza = (async () => []) as unknown as ReservedSql;
+    veza.unsafe = (async (upit: string) => {
+      naredbe.push(upit);
+      return [];
+    }) as ReservedSql['unsafe'];
+    return { veza, naredbe };
+  }
+
+  it('na uspjehu šalje BEGIN pa COMMIT i ne traži begin()', async () => {
+    const { veza, naredbe } = laznaVeza();
+    const rezultat = await uTransakcijiRezerviraneVeze(veza, async () => 'gotovo');
+    expect(rezultat).toBe('gotovo');
+    expect(naredbe).toEqual(['BEGIN', 'COMMIT']);
+    expect('begin' in veza).toBe(false);
+  });
+
+  it('na grešci radi ROLLBACK i ne šalje COMMIT', async () => {
+    const { veza, naredbe } = laznaVeza();
+    await expect(uTransakcijiRezerviraneVeze(veza, async () => {
+      throw new Error('chunk');
+    })).rejects.toThrow('chunk');
+    expect(naredbe).toEqual(['BEGIN', 'ROLLBACK']);
   });
 });
