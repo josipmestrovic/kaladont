@@ -33,6 +33,10 @@ export type StatusRegistracijeNaCekanju =
       istice: string;
       smijeResendati: boolean;
       resendCooldownMs: number;
+      metoda: 'email' | 'google' | string;
+      trebaLozinku: boolean;
+      trebaUvjete: boolean;
+      predlozeniNadimak: string | null;
     }
   | {
       aktivan: false;
@@ -87,7 +91,11 @@ export async function dohvatiStatusRegistracije(): Promise<StatusRegistracijeNaC
   return apiSKolacicima<StatusRegistracijeNaCekanju>('/racuni/registracija/status');
 }
 
-export async function zapocniEmailRegistraciju(ulaz: { email: string; lozinka: string }): Promise<{
+export async function zapocniEmailRegistraciju(ulaz: {
+  email: string;
+  potvrdaDob16: true;
+  prihvacamUvjete: true;
+}): Promise<{
   registracijaId: string;
   slanjeEmaila: 'poslano' | 'nepotvrdeno';
   istice: string;
@@ -148,8 +156,9 @@ export function jeKljucRevizijeRegistracije(kljuc: string | null): boolean {
 
 export async function dovrsiRegistraciju(ulaz: {
   nadimak: string;
-  potvrdaDob16: true;
-  prihvacamUvjete: true;
+  lozinka?: string;
+  potvrdaDob16?: true;
+  prihvacamUvjete?: true;
 }): Promise<
   ApiOdgovorSAuthTokenom<{
     igracId: string;
@@ -190,6 +199,8 @@ export function jeDopustenaGoogleAutorizacijskaAdresa(adresa: string): boolean {
 export async function zapocniGoogleAutentikaciju(ulaz: {
   namjera: GoogleNamjera;
   povratniPut: string;
+  potvrdaDob16?: true;
+  prihvacamUvjete?: true;
 }): Promise<string> {
   const odgovor = await api<{ preusmjeriNa: string }>('/racuni/google/pocetak', {
     method: 'POST',

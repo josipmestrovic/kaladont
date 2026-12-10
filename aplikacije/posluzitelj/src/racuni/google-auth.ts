@@ -313,6 +313,16 @@ export async function obradiGoogleCallback(
       ulaz.claims.email,
       ulaz.claims.hostedDomain,
     );
+    const prihvatIzTransakcije = ulaz.oauth.namjera === 'registracija'
+      && ulaz.oauth.potvrdaDob16
+      && ulaz.oauth.uvjetiVerzija
+      && ulaz.oauth.uvjetiPrihvaceniAt
+      ? {
+          potvrdaDob16: true,
+          uvjetiVerzija: ulaz.oauth.uvjetiVerzija,
+          uvjetiPrihvaceniAt: ulaz.oauth.uvjetiPrihvaceniAt,
+        }
+      : {};
     try {
       const pending = await stvoriRegistracijuNaCekanju(
         {
@@ -324,6 +334,7 @@ export async function obradiGoogleCallback(
           inicijalnaSesijaVrsta: binding.vrsta,
           inicijalnaSesijaId: binding.sesijaId,
           inicijalniIgracId: binding.igracId,
+          ...prihvatIzTransakcije,
         },
         tx,
       );

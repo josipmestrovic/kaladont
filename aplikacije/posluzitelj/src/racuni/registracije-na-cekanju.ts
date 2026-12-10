@@ -93,6 +93,9 @@ export interface UlazNoveRegistracijeNaCekanju {
   metoda: MetodaRegistracijeNaCekanju;
   email?: string | null;
   lozinkaHash?: string | null;
+  potvrdaDob16?: boolean;
+  uvjetiVerzija?: string | null;
+  uvjetiPrihvaceniAt?: Date | null;
   providerSubject?: string | null;
   inicijalnaSesijaVrsta: InicijalnaSesijaVrsta;
   inicijalnaSesijaId: string;
@@ -286,6 +289,9 @@ async function stvoriUnutarTx(
         : null,
       emailPotvrdjen: ulaz.emailPotvrdjen ?? false,
       lozinkaHash: ulaz.lozinkaHash ?? null,
+      potvrdaDob16: ulaz.potvrdaDob16 ?? false,
+      uvjetiVerzija: ulaz.uvjetiVerzija ?? null,
+      uvjetiPrihvaceniAt: ulaz.uvjetiPrihvaceniAt ?? null,
       providerSubject: ulaz.providerSubject ?? null,
       inicijalnaSesijaVrsta: ulaz.inicijalnaSesijaVrsta,
       inicijalnaSesijaId: ulaz.inicijalnaSesijaId,

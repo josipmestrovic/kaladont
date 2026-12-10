@@ -4,7 +4,6 @@
  * pending rute i dalje dovršavaju već započet email/Google tok do isteka.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { hash as argonHash } from '@node-rs/argon2';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -63,7 +62,8 @@ import { objaviOpozivSesije } from './sesija-opozivi.js';
 
 const ShemaPocetka = z.object({
   email: z.string().email(),
-  lozinka: z.string().min(8),
+  potvrdaDob16: z.literal(true, { message: 'Potvrdi da imaš najmanje 16 godina.' }),
+  prihvacamUvjete: z.literal(true, { message: 'Prihvati Uvjete korištenja.' }),
 });
 
 const ShemaPotvrde = z.object({
@@ -79,8 +79,9 @@ const ShemaDovrsavanja = z.object({
     .min(MINIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA)
     .max(MAKSIMALNA_DULJINA_NADIMKA, PORUKA_NEVALJANOG_NADIMKA)
     .regex(UZORAK_NADIMKA, PORUKA_NEVALJANOG_NADIMKA),
-  potvrdaDob16: z.literal(true, { message: 'Potvrdi da imaš najmanje 16 godina.' }),
-  prihvacamUvjete: z.literal(true, { message: 'Prihvati Uvjete korištenja.' }),
+  lozinka: z.string().min(8).optional(),
+  potvrdaDob16: z.literal(true, { message: 'Potvrdi da imaš najmanje 16 godina.' }).optional(),
+  prihvacamUvjete: z.literal(true, { message: 'Prihvati Uvjete korištenja.' }).optional(),
 });
 
 const OVAJ_EMAIL_LIMIT = Symbol('ovaj-email-limit');
@@ -229,7 +230,7 @@ export async function registrirajOnboardingRegistracijeRute(
       }
 
       const preglednikToken = osigurajPreglednikToken(zahtjev);
-      const lozinkaHash = await argonHash(parsed.data.lozinka);
+      const prihvaceno = new Date();
 
       let stvoreno: Awaited<ReturnType<typeof stvoriRegistracijuNaCekanju>>;
       try {
@@ -238,7 +239,10 @@ export async function registrirajOnboardingRegistracijeRute(
           preglednikToken,
           metoda: 'email',
           email: normaliziraniEmail,
-          lozinkaHash,
+          lozinkaHash: null,
+          potvrdaDob16: true,
+          uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
+          uvjetiPrihvaceniAt: prihvaceno,
           inicijalnaSesijaVrsta: 'gost',
           inicijalnaSesijaId: sesija.id,
           inicijalniIgracId: gost.id,
@@ -368,16 +372,34 @@ export async function registrirajOnboardingRegistracijeRute(
         return { ok: true, aktivan: false };
       }
       const cooldownMs = preostaliResendCooldownMs(red.ponovnoSlanjeAt);
+      let predlozeniNadimak: string | null = null;
+      if (red.inicijalniIgracId) {
+        const [kandidat] = await baza
+          .select({ nadimak: igraci.nadimak, vrsta: igraci.vrsta })
+          .from(igraci)
+          .where(eq(igraci.id, red.inicijalniIgracId))
+          .limit(1);
+        if (kandidat?.vrsta === 'gost') predlozeniNadimak = kandidat.nadimak;
+      }
+      const trebaUvjete = !(
+        red.potvrdaDob16
+        && red.uvjetiVerzija
+        && red.uvjetiPrihvaceniAt
+      );
       return {
         ok: true,
         aktivan: true,
         registracijaId: red.id,
         status: red.status,
+        metoda: red.metoda,
         emailPotvrdjen: red.emailPotvrdjen,
         maskiraniEmail: red.email ? maskirajEmailZaPrikaz(red.email) : null,
         istice: red.istice.toISOString(),
         smijeResendati: !red.emailPotvrdjen && cooldownMs === 0 && red.ponovnoSlanjeBroj < MAKS_PENDING_RESEND_BROJ,
         resendCooldownMs: cooldownMs,
+        trebaLozinku: red.metoda === 'email' && !red.lozinkaHash,
+        trebaUvjete,
+        predlozeniNadimak,
       };
     },
   );
@@ -577,8 +599,9 @@ export async function registrirajOnboardingRegistracijeRute(
           trenutniSesijskiToken,
           trenutniSesijskiTokeni: aktivneSesije.map(({ token }) => token),
           nadimak: parsed.data.nadimak,
-          potvrdaDob16: true,
-          prihvacamUvjete: true,
+          lozinka: parsed.data.lozinka,
+          potvrdaDob16: parsed.data.potvrdaDob16,
+          prihvacamUvjete: parsed.data.prihvacamUvjete,
         });
         postaviSesijskiKolacic(odgovor, rezultat.sesija.token);
         obrisiPendingKolacic(odgovor);

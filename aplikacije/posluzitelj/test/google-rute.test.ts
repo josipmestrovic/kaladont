@@ -200,6 +200,7 @@ describe('Google OIDC HTTP i handoff', () => {
     gost: { token: string },
     kolacici?: Map<string, string>,
     namjera: 'prijava' | 'registracija' | 'povezivanje' = 'prijava',
+    dodatno?: { potvrdaDob16?: boolean; prihvacamUvjete?: boolean },
   ) {
     const odgovor = await fetch(`${adresa}/api/racuni/google/pocetak`, {
       method: 'POST',
@@ -209,7 +210,7 @@ describe('Google OIDC HTTP i handoff', () => {
         authorization: `Bearer ${gost.token}`,
         ...(kolacici ? { cookie: cookieHeader(kolacici, 'kaladont_auth_preglednik') } : {}),
       },
-      body: JSON.stringify({ namjera, povratniPut: '/' }),
+      body: JSON.stringify({ namjera, povratniPut: '/', ...dodatno }),
     });
     expect(odgovor.status).toBe(200);
     const tijelo = (await odgovor.json()) as { preusmjeriNa: string };
@@ -404,7 +405,7 @@ describe('Google OIDC HTTP i handoff', () => {
           'content-type': 'application/json',
           authorization: `Bearer ${gost.token}`,
         },
-        body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+        body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
       });
       expect(pocetak.status).toBe(200);
       const kolacici = cookieMapa(pocetak);
@@ -420,7 +421,12 @@ describe('Google OIDC HTTP i handoff', () => {
             'kaladont_auth_pending',
           ),
         },
-        body: JSON.stringify({ namjera: 'registracija', povratniPut: '/' }),
+        body: JSON.stringify({
+          namjera: 'registracija',
+          povratniPut: '/',
+          potvrdaDob16: true,
+          prihvacamUvjete: true,
+        }),
       });
       expect(odgovor.status).toBe(503);
       expect(odgovor.headers.get('set-cookie') ?? '').not.toContain(
@@ -645,6 +651,99 @@ describe('Google OIDC HTTP i handoff', () => {
       .from(autentikacijskiIdentiteti)
       .where(eq(autentikacijskiIdentiteti.providerSubject, subject));
     expect(identity).toBeUndefined();
+  });
+
+  it('Google s prijave ne sprema uvjete, a registracija s kvačicama sprema', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const stariOnboardingFlag = process.env.EMAIL_ONBOARDING_OMOGUCEN;
+    process.env.EMAIL_ONBOARDING_OMOGUCEN = 'true';
+    try {
+      const gostPrijave = await gostSesija();
+      const bezUvjeta = await fetch(`${adresa}/api/racuni/google/pocetak`, {
+        method: 'POST',
+        headers: {
+          origin,
+          'content-type': 'application/json',
+          authorization: `Bearer ${gostPrijave.token}`,
+        },
+        body: JSON.stringify({ namjera: 'registracija', povratniPut: '/' }),
+      });
+      expect(bezUvjeta.status).toBe(400);
+
+      const prijava = await pokreniGoogle(gostPrijave, undefined, 'prijava', {
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      });
+      const subjectPrijave = `gmail-prijava-${randomUUID()}`;
+      mock.postaviClaimsZaSljedeciKod({
+        sub: subjectPrijave,
+        email: `prijava-${randomUUID().slice(0, 6)}@gmail.com`,
+      });
+      const callbackPrijave = await izvrsiCallback(prijava, mock.dodajKod(prijava.autorizacija));
+      expect(callbackPrijave.odgovor.status).toBe(303);
+      const [pendingPrijave] = await baza
+        .select()
+        .from(registracijeNaCekanju)
+        .where(eq(registracijeNaCekanju.inicijalniIgracId, gostPrijave.igracId));
+      expect(pendingPrijave).toMatchObject({
+        metoda: 'google',
+        lozinkaHash: null,
+        potvrdaDob16: false,
+        uvjetiVerzija: null,
+        uvjetiPrihvaceniAt: null,
+      });
+      const statusPrijave = await fetch(`${adresa}/api/racuni/registracija/status`, {
+        headers: {
+          cookie: cookieHeader(
+            new Map([...prijava.kolacici, ...callbackPrijave.kolacici]),
+            'kaladont_auth_preglednik',
+            'kaladont_auth_pending',
+          ),
+        },
+      });
+      expect(await statusPrijave.json()).toMatchObject({
+        aktivan: true,
+        metoda: 'google',
+        trebaLozinku: false,
+        trebaUvjete: true,
+      });
+
+      const gostRegistracije = await gostSesija();
+      const registracija = await pokreniGoogle(gostRegistracije, undefined, 'registracija', {
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      });
+      mock.postaviClaimsZaSljedeciKod({
+        sub: `gmail-reg-${randomUUID()}`,
+        email: `reg-${randomUUID().slice(0, 6)}@gmail.com`,
+      });
+      const callbackRegistracije = await izvrsiCallback(
+        registracija,
+        mock.dodajKod(registracija.autorizacija),
+      );
+      expect(callbackRegistracije.odgovor.status).toBe(303);
+      const statusRegistracije = await fetch(`${adresa}/api/racuni/registracija/status`, {
+        headers: {
+          cookie: cookieHeader(
+            new Map([...registracija.kolacici, ...callbackRegistracije.kolacici]),
+            'kaladont_auth_preglednik',
+            'kaladont_auth_pending',
+          ),
+        },
+      });
+      const tijeloRegistracije = await statusRegistracije.json();
+      expect(tijeloRegistracije).toMatchObject({
+        aktivan: true,
+        metoda: 'google',
+        trebaLozinku: false,
+        trebaUvjete: false,
+      });
+      expect(typeof tijeloRegistracije.predlozeniNadimak).toBe('string');
+      expect(tijeloRegistracije.predlozeniNadimak.length).toBeGreaterThan(0);
+    } finally {
+      if (stariOnboardingFlag === undefined) delete process.env.EMAIL_ONBOARDING_OMOGUCEN;
+      else process.env.EMAIL_ONBOARDING_OMOGUCEN = stariOnboardingFlag;
+    }
   });
 
   it('vanjski verificirani Google email stvara pending i šalje confirmation izvan DB transakcije', async ({ skip }) => {

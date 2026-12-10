@@ -36,7 +36,7 @@ async function zapocniRegistraciju(ip: string, email: string) {
       'x-forwarded-for': ip,
       'content-type': 'application/json',
     },
-    payload: { email, lozinka: 'lozinka123' },
+    payload: { email, potvrdaDob16: true, prihvacamUvjete: true },
   });
 }
 

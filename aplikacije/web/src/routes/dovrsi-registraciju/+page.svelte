@@ -11,12 +11,16 @@
     dohvatiAuthToken,
     zapocniAuthPrijelaz,
   } from '$lib/identitet.js';
+  import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
   import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
 
   let ucitavanje = $state(true);
   let pendingSpreman = $state(false);
+  let trebaLozinku = $state(false);
+  let trebaUvjete = $state(false);
   let nadimak = $state('');
+  let lozinka = $state('');
   let statusNadimka = $state<StatusNadimka>('prazno');
   let potvrdaDob16 = $state(false);
   let prihvacamUvjete = $state(false);
@@ -47,6 +51,9 @@
         pendingSpreman = false;
         return;
       }
+      trebaLozinku = status.trebaLozinku;
+      trebaUvjete = status.trebaUvjete;
+      if (status.predlozeniNadimak) nadimak = status.predlozeniNadimak;
       pendingSpreman = true;
     } catch (razlog) {
       greska = razlog instanceof Error
@@ -68,8 +75,8 @@
       slanjeUTijeku
       || !pendingSpreman
       || statusNadimka !== 'dostupan'
-      || !potvrdaDob16
-      || !prihvacamUvjete
+      || (trebaLozinku && lozinka.length < 8)
+      || (trebaUvjete && (!potvrdaDob16 || !prihvacamUvjete))
     ) {
       return;
     }
@@ -80,8 +87,10 @@
     try {
       const odgovor = await dovrsiRegistraciju({
         nadimak: nadimak.trim(),
-        potvrdaDob16: true,
-        prihvacamUvjete: true,
+        ...(trebaLozinku ? { lozinka } : {}),
+        ...(trebaUvjete
+          ? { potvrdaDob16: true as const, prihvacamUvjete: true as const }
+          : {}),
       });
       const primijenjeno = await primijeniAutentificiranuSesiju(
         odgovor.tijelo.sesijskiToken,
@@ -140,27 +149,38 @@
         onStatusPromjena={(status) => { statusNadimka = status; }}
       />
 
-      <label class="checkbox-redak">
-        <input type="checkbox" bind:checked={potvrdaDob16} />
-        <span>Potvrđujem da imam najmanje 16 godina.</span>
-      </label>
-      <label class="checkbox-redak">
-        <input type="checkbox" bind:checked={prihvacamUvjete} />
-        <span>
-          Pročitao/la sam i prihvaćam
-          <a href="/uvjeti" target="_blank" rel="noopener noreferrer">Uvjete korištenja</a>.
-        </span>
-      </label>
-      <p class="napomena-privatnost">
-        Pročitaj i <a href="/privatnost" target="_blank" rel="noopener noreferrer">Pravila privatnosti</a>.
-      </p>
+      {#if trebaLozinku}
+        <UnosLozinke
+          bind:vrijednost={lozinka}
+          oznaka="Lozinka (min. 8 znakova)"
+          najmanjaDuljina={8}
+          autocomplete="new-password"
+        />
+      {/if}
+
+      {#if trebaUvjete}
+        <label class="checkbox-redak">
+          <input type="checkbox" bind:checked={potvrdaDob16} />
+          <span>Potvrđujem da imam najmanje 16 godina.</span>
+        </label>
+        <label class="checkbox-redak">
+          <input type="checkbox" bind:checked={prihvacamUvjete} />
+          <span>
+            Pročitao/la sam i prihvaćam
+            <a href="/uvjeti" target="_blank" rel="noopener noreferrer">Uvjete korištenja</a>.
+          </span>
+        </label>
+        <p class="napomena-privatnost">
+          Pročitaj i <a href="/privatnost" target="_blank" rel="noopener noreferrer">Pravila privatnosti</a>.
+        </p>
+      {/if}
 
       <button
         type="submit"
         disabled={
           statusNadimka !== 'dostupan'
-          || !potvrdaDob16
-          || !prihvacamUvjete
+          || (trebaLozinku && lozinka.length < 8)
+          || (trebaUvjete && (!potvrdaDob16 || !prihvacamUvjete))
           || slanjeUTijeku
         }
       >

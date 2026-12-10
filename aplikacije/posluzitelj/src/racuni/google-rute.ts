@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { AKTUALNA_VERZIJA_UVJETA } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
+import { konfiguracija } from '../konfiguracija.js';
 import { jeDopustenOrigin, type Okruzenje } from '../sigurnost/origin.js';
 import {
   odrediJednuAktivnuSesiju,
@@ -60,7 +62,16 @@ const ShemaPocetka = z.object({
     .max(300)
     .refine(jeSiguranPovratniPut, 'Neispravan povratni put.')
     .default('/'),
+  potvrdaDob16: z.boolean().optional(),
+  prihvacamUvjete: z.boolean().optional(),
 });
+
+function emailOnboardingUkljucen(): boolean {
+  return (
+    process.env.EMAIL_ONBOARDING_OMOGUCEN
+    ?? konfiguracija.EMAIL_ONBOARDING_OMOGUCEN
+  ) === 'true';
+}
 
 const ShemaCallbacka = z
   .object({
@@ -214,6 +225,17 @@ export async function registrirajGoogleRute(
         });
       }
 
+      const traziPrihvat = namjera === 'registracija' && emailOnboardingUkljucen();
+      if (
+        traziPrihvat
+        && (parsed.data.potvrdaDob16 !== true || parsed.data.prihvacamUvjete !== true)
+      ) {
+        return odgovor.code(400).send({
+          ok: false,
+          greska: 'Prihvati uvjete prije nastavka s Googleom.',
+        });
+      }
+
       const preglednikToken = osigurajPreglednikToken(zahtjev);
       const inicijalnaVrsta = gostStart ? 'gost' as const : 'registriran' as const;
       await opcije.kontrolneTocke?.prijeStvaranjaOAutha?.();
@@ -240,6 +262,13 @@ export async function registrirajGoogleRute(
           inicijalnaSesijaId: identitet.sesija.id,
           inicijalniIgracId: identitet.igrac.id,
           povratniPut: parsed.data.povratniPut,
+          ...(traziPrihvat
+            ? {
+                potvrdaDob16: true,
+                uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
+                uvjetiPrihvaceniAt: new Date(),
+              }
+            : {}),
           prijeOpoziva: async (nacrt) => {
             preusmjeriNa = await klijent.izgradiAutorizacijskiUrl({
               stateToken: nacrt.stateToken,

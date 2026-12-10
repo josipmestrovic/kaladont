@@ -1,3 +1,4 @@
+import { hash as argonHash } from '@node-rs/argon2';
 import { and, eq, sql } from 'drizzle-orm';
 import { AKTUALNA_VERZIJA_UVJETA, ZADANI_AVATAR_CONFIG } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
@@ -64,8 +65,9 @@ export interface UlazDovrsavanjaRegistracije {
   /** Svi prisutni kandidati; kad je zadano, Bearer ne smije sakriti drugi cookie token. */
   trenutniSesijskiTokeni?: readonly string[];
   nadimak: string;
-  potvrdaDob16: true;
-  prihvacamUvjete: true;
+  lozinka?: string;
+  potvrdaDob16?: boolean;
+  prihvacamUvjete?: boolean;
 }
 
 export interface RezultatDovrsavanjaRegistracije {
@@ -169,18 +171,46 @@ export async function dovrsiRegistracijuNaCekanju(
       if (!pending.emailPotvrdjen) {
         throw new GreskaDovrsavanjaRegistracije('PENDING_NIJE_POTVRDJEN', 'Prvo potvrdi email adresu.', 400);
       }
-      if (
-        !pending.email
-        || (pending.metoda === 'email'
-          && (!pending.lozinkaHash || pending.providerSubject))
-        || (pending.metoda === 'google'
-          && (!pending.providerSubject || pending.lozinkaHash))
-      ) {
+      if (!pending.email) {
         throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
       }
 
+      const prihvatSpremljen = Boolean(
+        pending.potvrdaDob16
+        && pending.uvjetiVerzija
+        && pending.uvjetiPrihvaceniAt,
+      );
+      let lozinkaHash = pending.lozinkaHash;
+      if (pending.metoda === 'email') {
+        if (pending.providerSubject) {
+          throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
+        }
+        if (lozinkaHash) {
+          if (!prihvatSpremljen && (!ulaz.potvrdaDob16 || !ulaz.prihvacamUvjete)) {
+            throw new GreskaDovrsavanjaRegistracije('UVJETI', 'Prihvati uvjete korištenja.', 400);
+          }
+        } else if (!prihvatSpremljen) {
+          throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
+        } else if (!ulaz.lozinka || ulaz.lozinka.length < 8) {
+          throw new GreskaDovrsavanjaRegistracije(
+            'PENDING_NEVALJAN',
+            'Lozinka mora imati najmanje 8 znakova.',
+            400,
+          );
+        } else {
+          lozinkaHash = await argonHash(ulaz.lozinka);
+        }
+      } else if (
+        pending.metoda !== 'google'
+        || !pending.providerSubject
+        || pending.lozinkaHash
+      ) {
+        throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
+      } else if (!prihvatSpremljen && (!ulaz.potvrdaDob16 || !ulaz.prihvacamUvjete)) {
+        throw new GreskaDovrsavanjaRegistracije('UVJETI', 'Prihvati uvjete korištenja.', 400);
+      }
+
       const email = pending.email;
-      const lozinkaHash = pending.lozinkaHash;
       const providerSubject = pending.providerSubject;
       if (pending.metoda === 'google' && providerSubject) {
         const providerPostoji =
@@ -195,11 +225,17 @@ export async function dovrsiRegistracijuNaCekanju(
           );
         }
       }
-      const prihvatUvjeta = {
-        potvrdaDob16: true as const,
-        uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
-        uvjetiPrihvaceniAt: new Date(),
-      };
+      const prihvatUvjeta = prihvatSpremljen
+        ? {
+            potvrdaDob16: true as const,
+            uvjetiVerzija: pending.uvjetiVerzija!,
+            uvjetiPrihvaceniAt: pending.uvjetiPrihvaceniAt!,
+          }
+        : {
+            potvrdaDob16: true as const,
+            uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
+            uvjetiPrihvaceniAt: new Date(),
+          };
 
       const [azurirani] = await tx
         .update(igraci)
