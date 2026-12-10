@@ -18,6 +18,9 @@ export interface UlazNoveOAuthTransakcije {
   inicijalnaSesijaId: string;
   inicijalniIgracId: string;
   povratniPut: string;
+  potvrdaDob16?: boolean;
+  uvjetiVerzija?: string | null;
+  uvjetiPrihvaceniAt?: Date | null;
   prijeOpoziva?: (nacrt: {
     stateToken: string;
     nonce: string;
@@ -72,6 +75,9 @@ async function stvoriOAuthTransakcijuUTransakciji(
       inicijalnaSesijaId: ulaz.inicijalnaSesijaId,
       inicijalniIgracId: ulaz.inicijalniIgracId,
       povratniPut: ulaz.povratniPut,
+      potvrdaDob16: ulaz.potvrdaDob16 ?? false,
+      uvjetiVerzija: ulaz.uvjetiVerzija ?? null,
+      uvjetiPrihvaceniAt: ulaz.uvjetiPrihvaceniAt ?? null,
       stvoren: sada,
       istice: new Date(sada.getTime() + TTL_OAUTH_MS),
     })

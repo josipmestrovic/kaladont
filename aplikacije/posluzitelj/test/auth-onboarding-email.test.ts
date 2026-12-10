@@ -3,6 +3,7 @@
  * U CI tablice 0081 moraju postojati (bez tihog skipa DB asercija).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { hash as argonHash } from '@node-rs/argon2';
 import { randomUUID } from 'node:crypto';
 import { io as ioClient } from 'socket.io-client';
 import { eq, sql } from 'drizzle-orm';
@@ -17,6 +18,12 @@ import {
 } from '../src/email.js';
 import { izdajTokenPotvrdeEmaila } from '../src/racuni/tokeni.js';
 import { izdajSesiju, opozoviSesiju } from '../src/racuni/sesije.js';
+import {
+  generirajOpaqueToken,
+  hashirajOpaqueToken,
+  PREFIKS_PENDING,
+  PREFIKS_PREGLEDNIK,
+} from '../src/racuni/opaque-tokeni.js';
 import { dovrsiEmailRegistraciju } from '../src/racuni/registracija-dovrsi.js';
 import { maskirajEmailZaPrikaz } from '../src/racuni/registracija-onboarding-rute.js';
 import { izgradiPosluzitelj } from '../src/server.js';
@@ -128,7 +135,7 @@ describe('email onboarding C03', () => {
     const odg = await fetch(`${adresa}/api/racuni/registracija/pocetak`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'x@example.com', lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email: 'x@example.com', potvrdaDob16: true, prihvacamUvjete: true }),
     });
     expect(odg.status).toBe(404);
     process.env.EMAIL_ONBOARDING_OMOGUCEN = 'true';
@@ -175,7 +182,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     const potvrda = await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
@@ -212,7 +219,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     expect(pocetak.status).toBe(503);
     expect(await pocetak.json()).toMatchObject({ kod: 'EMAIL_NIJE_POSLAN' });
@@ -238,7 +245,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     expect(pocetak.status).toBe(200);
     const pocetakTijelo = (await pocetak.json()) as { registracijaId: string };
@@ -292,7 +299,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     expect(pocetak.status).toBe(200);
     const pocetakTijelo = (await pocetak.json()) as { registracijaId: string };
@@ -422,7 +429,7 @@ describe('email onboarding C03', () => {
         authorization: `Bearer ${gost.token}`,
         cookie: `${cookieHeader(kolacici, 'kaladont_auth_preglednik', 'kaladont_auth_pending')}; kaladont_sesija=${zastarjelaSesija.token}`,
       },
-      body: JSON.stringify({ nadimak, potvrdaDob16: true, prihvacamUvjete: true }),
+      body: JSON.stringify({ nadimak, lozinka: 'lozinka123' }),
     });
     expect(dovrsi.status).toBe(200);
     const dovrsiTijelo = (await dovrsi.json()) as { igracId: string; sesijskiToken: string };
@@ -466,7 +473,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
@@ -526,7 +533,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     const potvrdaToken = zadnjiPotvrdaToken();
@@ -588,7 +595,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
@@ -639,7 +646,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
@@ -696,7 +703,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
@@ -715,8 +722,7 @@ describe('email onboarding C03', () => {
       preglednikToken: kolacici.get('kaladont_auth_preglednik')!,
       trenutniSesijskiToken: gost.token,
       nadimak: `Fp${randomUUID().slice(0, 8)}`,
-      potvrdaDob16: true,
-      prihvacamUvjete: true,
+      lozinka: 'lozinka123',
     }, {
       prijeCommit: async () => {
         prijeCommita.otvori();
@@ -767,7 +773,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
@@ -795,7 +801,10 @@ describe('email onboarding C03', () => {
       .where(eq(registracijeNaCekanju.email, email.toLowerCase()));
     expect(jos?.status).toBe('aktivna');
     expect(jos?.emailPotvrdjen).toBe(true);
-    expect(jos?.lozinkaHash).toBeTruthy();
+    expect(jos?.lozinkaHash).toBeNull();
+    expect(jos?.potvrdaDob16).toBe(true);
+    expect(jos?.uvjetiVerzija).toBeTruthy();
+    expect(jos?.uvjetiPrihvaceniAt).toBeTruthy();
 
     await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.id, jos!.id));
     await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
@@ -813,7 +822,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     expect(prvi.status).toBe(200);
     expect(dohvatiTestneEmaile().length).toBe(1);
@@ -824,7 +833,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     expect(drugi.status).toBe(429);
     expect((await drugi.json()).kod).toBe('RESEND_COOLDOWN');
@@ -848,7 +857,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     const pocetakTijelo = (await pocetak.json()) as { registracijaId: string };
@@ -866,7 +875,7 @@ describe('email onboarding C03', () => {
           'content-type': 'application/json',
           authorization: `Bearer ${gost.token}`,
         },
-        body: JSON.stringify({ email, lozinka: 'druga-lozinka123' }),
+        body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
       }),
       fetch(`${adresa}/api/racuni/registracija/ponovno-poslati`, {
         method: 'POST',
@@ -904,7 +913,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     const pocetakTijelo = (await pocetak.json()) as { registracijaId: string };
@@ -962,7 +971,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email: seedEmail, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email: seedEmail, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const preglednikKolacici = cookieMapa(seed);
 
@@ -990,7 +999,7 @@ describe('email onboarding C03', () => {
           'kaladont_auth_pending',
         ),
       },
-      body: JSON.stringify({ email: stariEmail, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email: stariEmail, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     await slanjeZapoceto.spremnost;
     const [stariPending] = await baza
@@ -1011,7 +1020,7 @@ describe('email onboarding C03', () => {
           'kaladont_auth_pending',
         ),
       },
-      body: JSON.stringify({ email: noviEmail, lozinka: 'druga-lozinka123' }),
+      body: JSON.stringify({ email: noviEmail, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     expect(noviStart.status).toBe(200);
     const noviStartTijelo = (await noviStart.json()) as { registracijaId: string };
@@ -1069,7 +1078,7 @@ describe('email onboarding C03', () => {
         'content-type': 'application/json',
         authorization: `Bearer ${gost.token}`,
       },
-      body: JSON.stringify({ email, lozinka: 'lozinka123' }),
+      body: JSON.stringify({ email, potvrdaDob16: true, prihvacamUvjete: true }),
     });
     const kolacici = cookieMapa(pocetak);
     await fetch(`${adresa}/api/racuni/registracija/potvrda`, {
@@ -1104,8 +1113,7 @@ describe('email onboarding C03', () => {
         },
         body: JSON.stringify({
           nadimak: finishNadimak,
-          potvrdaDob16: true,
-          prihvacamUvjete: true,
+          lozinka: 'lozinka123',
         }),
       }),
     ]);
@@ -1152,5 +1160,103 @@ describe('email onboarding C03', () => {
     expect(potvrda.status).toBe(200);
     await baza.delete(sesije).where(eq(sesije.igracId, tijelo.igracId));
     await baza.delete(igraci).where(eq(igraci.id, tijelo.igracId));
+  });
+
+  it('0085 prima stari red s hashom i novi red s prihvatom, a finish starog ne rehashira', async ({ skip }) => {
+    if (!tabliceOk) skip();
+    const gostOdg = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
+    const gost = (await gostOdg.json()) as { token: string; igracId: string };
+    const [sesija] = await baza
+      .select({ id: sesije.id })
+      .from(sesije)
+      .where(eq(sesije.igracId, gost.igracId))
+      .limit(1);
+    if (!sesija) throw new Error('Nedostaje gostujuća sesija.');
+
+    const preglednik = generirajOpaqueToken(PREFIKS_PREGLEDNIK);
+    const stariToken = generirajOpaqueToken(PREFIKS_PENDING);
+    const noviToken = generirajOpaqueToken(PREFIKS_PENDING);
+    const stariHash = await argonHash('lozinka123');
+    const stariEmail = `${PREFIKS}-stari-hash-${randomUUID().slice(0, 6)}@example.com`;
+    const noviEmail = `${PREFIKS}-novi-prihvat-${randomUUID().slice(0, 6)}@example.com`;
+    const zajednicko = {
+      preglednikHash: hashirajOpaqueToken(preglednik),
+      metoda: 'email' as const,
+      emailPotvrdjen: true,
+      inicijalnaSesijaVrsta: 'gost' as const,
+      inicijalnaSesijaId: sesija.id,
+      inicijalniIgracId: gost.igracId,
+      status: 'aktivna' as const,
+      istice: new Date(Date.now() + 60 * 60 * 1000),
+    };
+
+    const [stari] = await baza
+      .insert(registracijeNaCekanju)
+      .values({
+        ...zajednicko,
+        tokenHash: hashirajOpaqueToken(stariToken),
+        email: stariEmail,
+        lozinkaHash: stariHash,
+      })
+      .returning({ id: registracijeNaCekanju.id });
+    const [novi] = await baza
+      .insert(registracijeNaCekanju)
+      .values({
+        ...zajednicko,
+        tokenHash: hashirajOpaqueToken(noviToken),
+        email: noviEmail,
+        lozinkaHash: null,
+        potvrdaDob16: true,
+        uvjetiVerzija: 'test-0085',
+        uvjetiPrihvaceniAt: new Date(),
+      })
+      .returning({ id: registracijeNaCekanju.id });
+    expect(stari?.id).toBeTruthy();
+    expect(novi?.id).toBeTruthy();
+
+    await expect(
+      baza.insert(registracijeNaCekanju).values({
+        ...zajednicko,
+        tokenHash: hashirajOpaqueToken(generirajOpaqueToken(PREFIKS_PENDING)),
+        email: `${PREFIKS}-bez-prihvata-${randomUUID().slice(0, 6)}@example.com`,
+        lozinkaHash: null,
+        potvrdaDob16: false,
+      }),
+    ).rejects.toThrow();
+
+    const kolacici = `kaladont_auth_preglednik=${preglednik}; kaladont_auth_pending=${stariToken}`;
+    const status = await fetch(`${adresa}/api/racuni/registracija/status`, {
+      headers: { cookie: kolacici },
+    });
+    expect(await status.json()).toMatchObject({
+      aktivan: true,
+      metoda: 'email',
+      trebaLozinku: false,
+      trebaUvjete: true,
+    });
+
+    const dovrsi = await fetch(`${adresa}/api/racuni/registracija/dovrsi`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+        cookie: kolacici,
+      },
+      body: JSON.stringify({
+        nadimak: `St${randomUUID().slice(0, 8)}`,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      }),
+    });
+    expect(dovrsi.status).toBe(200);
+    const [igrac] = await baza
+      .select({ lozinkaHash: igraci.lozinkaHash })
+      .from(igraci)
+      .where(eq(igraci.id, gost.igracId));
+    expect(igrac?.lozinkaHash).toBe(stariHash);
+
+    await baza.delete(registracijeNaCekanju).where(eq(registracijeNaCekanju.inicijalniIgracId, gost.igracId));
+    await baza.delete(sesije).where(eq(sesije.igracId, gost.igracId));
+    await baza.delete(igraci).where(eq(igraci.id, gost.igracId));
   });
 });

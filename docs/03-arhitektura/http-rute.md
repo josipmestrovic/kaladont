@@ -22,11 +22,11 @@ Zastavica `EMAIL_ONBOARDING_OMOGUCEN` (default `false`) omogućuje novi `/poceta
 | Ruta | Uloga |
 | --- | --- |
 | `GET /api/racuni/auth-konfiguracija` | Javni `no-store` capability odgovor za email onboarding i obje Google zastavice |
-| `POST /api/racuni/registracija/pocetak` | Email+lozinka; obavezan `gost.` bearer; browser cookie `kaladont_auth_preglednik` + pending cookie `kaladont_auth_pending`; **bez** sesije/računa |
-| `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend i maskirani email |
+| `POST /api/racuni/registracija/pocetak` | Email + potvrda 16+ i prihvat uvjeta; lozinka se ne šalje; obavezan `gost.` bearer; browser cookie `kaladont_auth_preglednik` + pending cookie `kaladont_auth_pending`; **bez** sesije/računa |
+| `GET /api/racuni/registracija/status` | Samo čitanje (no-store); status, istek, resend, maskirani email, `metoda`, `trebaLozinku`, `trebaUvjete` i `predlozeniNadimak` |
 | `POST /api/racuni/registracija/potvrda` | Confirmation token + browser/pending veza; GET nikad ne potvrđuje |
 | `POST /api/racuni/registracija/ponovno-poslati` | Cooldown 60 s; ne produžuje TTL; zaključani svježi snapshot + neovisni IP/email hash limiti |
-| `POST /api/racuni/registracija/dovrsi` | Nadimak + 16+ + uvjeti; upgrade gosta + RS-20; sesija nakon commit |
+| `POST /api/racuni/registracija/dovrsi` | Nadimak; lozinka samo ako je email pending bez hasha; kvačice samo ako prihvat nije spremljen (stari email pending ili Google s prijave); upgrade gosta + RS-20; sesija nakon commit |
 
 ## Računi — Google OIDC (C04, feature-gated)
 

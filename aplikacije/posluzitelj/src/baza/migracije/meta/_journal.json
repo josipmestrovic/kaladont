@@ -596,6 +596,13 @@
       "when": 1796000000000,
       "tag": "0084_oznaka_dopune_propn",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796100000000,
+      "tag": "0085_registracija_prihvat_bez_lozinke",
+      "breakpoints": true
     }
   ]
 }

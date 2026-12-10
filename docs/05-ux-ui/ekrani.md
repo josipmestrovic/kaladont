@@ -144,7 +144,7 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 
 ## 6. Registracija / Prijava (`/registracija` i `/prijava`)
 
-- `/registracija` najprije čita javne auth capabilityje s poslužitelja. Kada je novi tok uključen, ekran nudi **„Nastavi s Googleom”** (ako je Google prijava dopuštena) ili Email + Lozinka. Novi korisnik najprije potvrđuje email; nadimak, potvrda 16+ i prihvat Uvjeta dolaze tek poslije uspješne potvrde na `/dovrsi-registraciju`.
+- `/registracija` najprije čita javne auth capabilityje s poslužitelja. Kada je novi tok uključen, ekran traži email i jednu kvačicu (16+, Uvjeti i privatnost), zatim **Registriraj se**, razdjelnik **ILI** i ikonski Google gumb. Lozinka i nadimak dolaze na `/dovrsi-registraciju` nakon potvrde emaila. Google pokrenut s prijave, bez spremljenog prihvata, na istom ekranu traži kvačice. Legacy tok bez zastavice ostaje nadimak-prvo.
 - `/potvrda-registracije?token=…` samo objašnjava korak. Otvaranje stranice ne mijenja račun; eksplicitni gumb potvrđuje token POST zahtjevom. Email mora koristiti isti preglednik koji je započeo postupak.
 - `/potvrdi-email` prikazuje samo poslužiteljski maskirani email, cooldown ponovnog slanja i mogućnost restartanja toka. Podržava i postojeće nepotvrđene legacy račune i Google adrese kojima treba dodatna email potvrda.
 - `/prijava` nudi Google gumb samo kada je capability uključen i zadržava postojeću email/lozinka prijavu. Google email konflikt nikad se ne tumači kao automatsko povezivanje računa.

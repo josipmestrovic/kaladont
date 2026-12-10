@@ -3,6 +3,9 @@ export const SCRUB_REGISTRACIJE_NA_CEKANJU = {
   email: null,
   emailLimitHash: null,
   lozinkaHash: null,
+  potvrdaDob16: false,
+  uvjetiVerzija: null,
+  uvjetiPrihvaceniAt: null,
   potvrdaEmailTokenHash: null,
   providerSubject: null,
 } as const;
@@ -11,6 +14,9 @@ export const SCRUB_REGISTRACIJE_NA_CEKANJU = {
 export const SCRUB_OPPOZVANE_REGISTRACIJE_NA_CEKANJU = {
   email: null,
   lozinkaHash: null,
+  potvrdaDob16: false,
+  uvjetiVerzija: null,
+  uvjetiPrihvaceniAt: null,
   potvrdaEmailTokenHash: null,
   providerSubject: null,
 } as const;

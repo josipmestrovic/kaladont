@@ -200,6 +200,9 @@ export const registracijeNaCekanju = pgTable(
     emailLimitHash: text('email_limit_hash'),
     emailPotvrdjen: boolean('email_potvrdjen').notNull().default(false),
     lozinkaHash: text('lozinka_hash'),
+    potvrdaDob16: boolean('potvrda_dob_16').notNull().default(false),
+    uvjetiVerzija: text('uvjeti_verzija'),
+    uvjetiPrihvaceniAt: timestamp('uvjeti_prihvaceni_at', { withTimezone: true }),
     providerSubject: text('provider_subject'),
     inicijalnaSesijaVrsta: text('inicijalna_sesija_vrsta').notNull(),
     inicijalnaSesijaId: uuid('inicijalna_sesija_id').references(() => sesije.id, { onDelete: 'set null' }),
@@ -223,7 +226,20 @@ export const registracijeNaCekanju = pgTable(
       'chk_registracije_na_cekanju_metoda_polja',
       sql`(
         (${tablica.status} <> 'aktivna')
-        or (${tablica.metoda} = 'email' and ${tablica.email} is not null and ${tablica.lozinkaHash} is not null and ${tablica.providerSubject} is null)
+        or (
+          ${tablica.metoda} = 'email'
+          and ${tablica.email} is not null
+          and ${tablica.providerSubject} is null
+          and (
+            ${tablica.lozinkaHash} is not null
+            or (
+              ${tablica.lozinkaHash} is null
+              and ${tablica.potvrdaDob16} = true
+              and ${tablica.uvjetiPrihvaceniAt} is not null
+              and ${tablica.uvjetiVerzija} is not null
+            )
+          )
+        )
         or (${tablica.metoda} = 'google' and ${tablica.providerSubject} is not null and ${tablica.lozinkaHash} is null)
       )`,
     ),
@@ -247,6 +263,9 @@ export const oauthTransakcije = pgTable(
     inicijalnaSesijaId: uuid('inicijalna_sesija_id').references(() => sesije.id, { onDelete: 'set null' }),
     inicijalniIgracId: uuid('inicijalni_igrac_id').references(() => igraci.id, { onDelete: 'set null' }),
     povratniPut: text('povratni_put').notNull(),
+    potvrdaDob16: boolean('potvrda_dob_16').notNull().default(false),
+    uvjetiVerzija: text('uvjeti_verzija'),
+    uvjetiPrihvaceniAt: timestamp('uvjeti_prihvaceni_at', { withTimezone: true }),
     stvoren: timestamp('stvoren', { withTimezone: true }).notNull().defaultNow(),
     istice: timestamp('istice', { withTimezone: true }).notNull(),
     potrosenoAt: timestamp('potroseno_at', { withTimezone: true }),
