@@ -41,7 +41,7 @@ export function mobilniTekstJezičneGreske(ulaz: {
       return 'Riječ je već bila.';
     }
     case 'VLASTITO_IME':
-      return 'Nema osobnih imena.';
+      return 'Nema osobnih imena i naziva.';
     case 'KRIVA_SLOVA': {
       const prefiks = ulaz.prefiks?.normalize('NFC').trim();
       if (prefiks) return `Riječ mora početi na ${prefiks}.`;

@@ -737,10 +737,10 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await unos.fill('zagreb');
     await injektirajOdbijanje({
       kod: 'VLASTITO_IME',
-      poruka: 'Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.',
+      poruka: 'Nema osobnih imena i naziva.',
     });
     await expect(greska).toBeVisible();
-    await expect(greska).toContainText('Nema osobnih imena.');
+    await expect(greska).toContainText('Nema osobnih imena i naziva.');
     await expect(greska).not.toContainText('dazagreb');
     await expect(unos).toBeFocused();
     await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
@@ -1210,6 +1210,15 @@ test('desktop: RIJEC_NE_POSTOJI ostaje poruka iznad unosa, ne na gumbu (#191)', 
     await expect(stranica.locator('.poruka-poteza')).toContainText('dobar');
     await expect(posalji).not.toHaveText('Riječ već bila');
     await expect(posalji).toBeDisabled();
+
+    await unos.fill('greb');
+    await injektirajOdbijanjeDesktop({
+      kod: 'VLASTITO_IME',
+      poruka: 'Nema osobnih imena i naziva.',
+    });
+    await expect(stranica.locator('.poruka-poteza')).toBeVisible();
+    await expect(stranica.locator('.poruka-poteza')).toContainText('Nema osobnih imena i naziva.');
+    await expect(stranica.locator('.poruka-poteza')).not.toContainText('ne priznajemo');
   } finally {
     await zatvoriIgrace(igraci);
   }

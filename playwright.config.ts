@@ -79,6 +79,7 @@ export default defineConfig({
         KALADONT_PRESKOCI_DOTENV: process.env.KALADONT_PRESKOCI_DOTENV ?? '',
         ODGODA_POCETKA_PARTIJE_MS: '0',
         ONEMOGUCI_TIMER_POTEZA: 'true',
+        DOPUSTI_VLASTITA_IMENA: 'false',
         TOLERANCIJA_PREKIDA_MS: '10000',
         SOCKET_HANDSHAKE_PO_IP_MINUTI: '1000',
         EMAIL_API_KLJUC: '',

@@ -4423,7 +4423,7 @@
       {:else if greskaIskoristenaKaoPoruka && iskoristenaRijec}
         <strong class="odbijena-rijec">{iskoristenaRijec}</strong> je već bila.
       {:else if vlastitoImeRijec}
-        <strong class="odbijena-rijec">{vlastitoImeRijec}</strong> — Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.
+        {PORUKE.vlastitoImeNijeDopusteno()}
       {:else}
         {porukaPoteza}
       {/if}
