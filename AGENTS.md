@@ -1,129 +1,157 @@
 # AGENTS.md — Kaladont
 
-Trajne upute za AI agente koji rade u ovom repozitoriju. Vrijede za cijeli repozitorij, osim gdje konkretnije upute za poddirektorij propisuju dodatna pravila. Korisnik odobrava opseg, merge i objavu. Push nakon dovršene odobrene cjeline u **draft** PR je zadano (vidi §5.2). Ovaj dokument ne daje ovlast za izmjene produkcije.
+Trajne upute za AI agente u repozitoriju. Kaladont razvija jedan autor, serijski: u svakom trenutku samo jedan aktivni razvojni PR, jedna radna grana i jedan pripadajući worktree. Rad se odvija commit po commit, uz dogovorene GitHub kontrolne točke. Korisnik odobrava opseg, push prema dogovoru, merge i objavu. Ovaj dokument ne daje ovlast za izmjene produkcije. Konkretnije upute u poddirektorijima mogu propisati dodatna pravila.
 
-## 1. Način rada
+## 1. Glavni workflow
 
-- Prije rada pročitaj ovaj dokument, postojeće Cursor rules, `README.md`, relevantne ADR-ove i dokumentaciju iz `docs/README.md`. Provjeri stvarni kod; dokumentacija može biti zastarjela.
-- Provjeri `git status --short --branch`, trenutnu granu i postojeće lokalne promjene. Nikad ne prepisuj tuđi rad, ne resetiraj granu, ne briši nepoznate datoteke i ne radi force-push.
-- **Ask:** razumij problem, postojeće ponašanje, rubne slučajeve i opseg. Ne implementiraj bez odobrenja.
-- **Plan:** navedi konkretne datoteke, promjene, rizike, testove i kriterije prihvaćanja. Ako postoje otvorena pitanja koja mijenjaju produkt, iznesi ih prije implementacije.
-- **Build:** implementiraj odobreni plan u malim logičkim cjelinama. Testiraj logiku u kodu; lokalni `ci:*` i Playwright samo na zahtjev (vidi §4). Završetak pojedinog commita nije kontrolna točka za GitHub CI i Bugbot (vidi §5). Ne širi opseg bez dogovora.
-- Jedan PR po smislenoj funkcionalnoj ili infrastrukturnoj cjelini. Ne stvaraj dodatne PR-ove ni grane bez potrebe. Ako je zadatak dio postojećeg PR-a, radi u njemu.
-- **Otvori radnu granu `<naziv>`:** kad Josip kaže „otvori radnu granu” i navede naziv: `git fetch origin`; kreni od svježeg `origin/main`; u glavnom checkoutu (ne u novom worktreeju) `git switch -c <naziv> origin/main`; prazan commit `git commit --allow-empty -m "chore: otvori radnu granu za <svrha>"` (primjer: `chore: otvori radnu granu za QA quickfixeve i bugove`, vidi #275); pushaj granu i otvori draft PR prema `main` (naslov = naziv grane; tijelo: kratak sažetak, s kojeg je main commita grananje, test plan s checkboxovima). Ostani na toj grani i čekaj daljnje upute; ništa ne implementiraj dok ne dobiješ zadatak.
+### 1.0. Temeljno pravilo: jedan PR, jedna grana, jedan worktree
 
-## 2. Jezik, struktura i kvaliteta
+**U svakom trenutku radi se samo na jednom PR-u.** Nema paralelnog razvoja. PR služi za pregled s korisnikom i ChatGPT-om, Bugbot review i GitHub CI, a ne za koordinaciju više razvojnih timova. Ovo pravilo vrijedi za sve razine kompleksnosti, uključujući quick fix.
 
-- Komunikacija, dokumentacija, poruke u sučelju, nazivi testova, novi projektni identifikatori i komentari u pravilu su na hrvatskom, u skladu s postojećim kodom. Standardni tehnički identifikatori, nazivi vanjskih API-ja, biblioteka, protokola i Git konvencije ostaju u izvornom obliku. Ne preimenuj postojeće ugovore samo radi jezika.
-- Commit poruke: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:` i jasan opis na hrvatskom.
-- Poštuj postojeću arhitekturu: `aplikacije/web`, `aplikacije/posluzitelj`, `paketi/zajednicko`, `e2e`, `skripte` i `docs`. Zajedničke tipove i pravila ne dupliciraj.
-- Koristi postojeće komponente, stilove, obrasce i testove. Ne dodaj ovisnost ako postojeća rješenja dostaju. Ne radi masovno formatiranje, preimenovanja, prepisivanje dokumentacije ili veliki refaktor izvan zadatka.
-- Poslužitelj je autoritet za stanje igre, tajmere, završetak, nagrade i trajni napredak. Klijent prikazuje potvrđeno stanje. Obrada ponovljenih događaja i retryja mora ostati idempotentna.
-- Kod promjena gameplaya uzmi u obzir Brzu igru, Trening, Privatne sobe i Izazove. Ne pretpostavljaj da svi konteksti imaju jednaka pravila gamifikacije.
-- Testiraj stvarno ponašanje, uključujući rubne slučajeve i regresije. Nove testove, proširenje postojećih testova, nove funkcionalnosti, ovisnosti, refaktore ili druge izmjene izvan odobrenog plana nemoj dodavati na svoju ruku. Predloži ih korisniku uz konkretan razlog, prednosti, nedostatke, cijenu održavanja i preporuku; čekaj odobrenje. Testovi izričito uključeni u odobreni plan smiju se implementirati. Pokretanje lokalnog `ci:*` / Playwrighta: vidi §4.
+- **Prije svakog zadatka i nakon nastavka sesije:** provjeriti `git worktree list`, `git rev-parse --show-toplevel`, `git branch --show-current`, `git status --short --branch` i status aktivnog PR-a na GitHubu (ako je pristup dostupan). Utvrditi da se lokalna grana, worktree i head grana PR-a podudaraju. Ne pretpostavljati da je trenutačno otvoreni direktorij ispravan.
+- **Dok PR traje:** koristiti isključivo njegovu postojeću radnu granu i pripadajući worktree. Svi commitovi, popravci CI-ja i Bugbota te međukontrolne točke ostaju u istom PR-u. Ne stvarati dodatne grane, worktreeje ni PR-ove; ne prebacivati se na `main` radi implementacije. Ne osvježavati bazu usred razvoja samostalnim mergeom ili rebaseom `main` grane.
+- **Novi zadatak izvan opsega:** može se evidentirati kao issue ili planirati za kasnije, ali se ne implementira paralelno. Ako ga korisnik izričito uključi u trenutačni PR, nastaviti u istoj grani i worktreeju.
+- **Završetak aktivnog PR-a:** potvrditi završni zeleni CI, aktualni Bugbot review bez blokirajućih nalaza i merge na `main` uz odobrenje korisnika. Tek nakon potvrđenog mergea smije započeti implementacija sljedećeg PR-a. Zatvaranje bez mergea nije redovan završetak; napuštanje PR-a zahtijeva izričitu odluku korisnika.
+- **Početak novog PR-a:** provjeriti da nema prethodnog aktivnog razvojnog PR-a, pokrenuti `git fetch origin`, provjeriti aktualni `origin/main` i novu radnu granu stvoriti izravno iz te svježe revizije. Ne koristiti stari lokalni `main`, prethodnu feature granu ili zaostali worktree kao bazu. Novi PR uvijek cilja `main` i otvara se kao draft. Koristiti samo jedan worktree za novi PR.
+- **Prije commita i pusha:** ponovno provjeriti radni direktorij, granu i pripadnost aktivnom PR-u; pregledati diff i odredišnu udaljenu granu. Nikad ne commitati ili pushati na pogrešnu granu, iz pogrešnog worktreeja ili izravno na `main`.
+- **Ako postoji neslaganje:** stati prije izmjene koda, commita ili pusha. Prijaviti očekivani i stvarni PR, granu, putanju worktreeja i lokalne promjene. Ako status PR-a nije moguće potvrditi, tražiti potvrdu korisnika. Ne premještati promjene, resetirati grane, stashati ili brisati worktreeje radi automatskog usklađivanja. Stare grane/worktreeje čistiti samo prema dogovoru, nakon provjere da nemaju nesačuvani rad.
 
-## 3. Lokalni razvoj i izolacija
+### 1.0a. Lokalni `pnpm dev` uvijek na aktivnoj razvojnoj grani
 
-- Koristi Node.js 22, pnpm 9.15.9 i PostgreSQL 16, odnosno verzije koje propisuju `package.json` i aktualni `.github/workflows/ci.yml`. Instalacija: `pnpm install --frozen-lockfile`.
-- Windows je primarna lokalna razvojna okolina. Docker, WSL i virtualizacija nisu preduvjet lokalnih aplikacijskih provjera.
-- Ručni razvoj i igranje (`pnpm dev`) koriste razvojnu bazu i stvarni rječnik. Automatizirani lokalni CI koristi zasebnu, privremenu lokalnu testnu bazu s postojećim `ci-fixture` podacima.
-- **Nikad ne pokreći migracije, fixture, integracijske ili destruktivne testove prema razvojnoj, staging ili produkcijskoj bazi.** Provjeri i `BAZA_URL` i `BAZA_URL_MIGRACIJE`. Testna konfiguracija ne smije naslijediti razvojne tajne, stvarne API ključeve ili adrese vanjskih servisa.
-- Za testove s bazom koristi izolirajuće CI naredbe. Ne pokreći obični `pnpm test` ili E2E iz neprovjerene okoline. Ne koristi zadani Playwright fallback na `kaladont_dev` za automatizirane provjere.
-- Ne zaustavljaj korisnikov razvojni server, PostgreSQL servis ili tuđe procese radi CI-ja. Testni serveri moraju biti novi i ne smiju koristiti zauzete portove ili postojeće procese.
-- Ne instaliraj globalne alate, mijenjaj sistemske postavke, omogućuj virtualizaciju, niti mijenjaj stvarne DB korisnike bez odobrenja. Ne commitaj `.env`, lokalne tajne, testne izvještaje, traceove ni privremene baze.
-- Radi u glavnom checkoutu i mijenjaj grane naredbom `git switch`. Novi git worktree po PR-u ili grani otvaraj samo ako Josip to izričito zatraži: worktree nema `node_modules` ni `.env`, pa svaki prelazak košta puni `pnpm install` i hladni start Vitea. Prije `pnpm dev` provjeri granu, HEAD i je li poslužitelj već pokrenut (portovi 5173 i 3000); ako jest, ne pokreći drugi. `pnpm install` pokreni samo ako se `pnpm-lock.yaml` promijenio u odnosu na prethodnu granu ili ako `node_modules` nedostaje. `.env` ne kopiraj; već postoji u glavnom checkoutu.
+Agent diže i održava lokalni razvojni server. Cilj: korisnik lokalno uvijek vidi aktivni PR i najnovije promjene, bez ručnog pogađanja worktreeja.
 
-## 4. Lokalne provjere
+- **Jedan razvojni `pnpm dev`:** web + poslužitelj smiju biti dignuti samo iz worktreeja aktivnog razvojnog PR-a / grane (§1.0), na aktualnom lokalnom HEAD-u (uključujući nesačuvane izmjene koje Vite/`tsx watch` prate).
+- **Prije svakog `pnpm dev`:** potvrditi `git rev-parse --show-toplevel`, `git branch --show-current` i podudaranje s aktivnim PR-om. Pokretati isključivo iz te apsolutne putanje worktreeja. Nikad iz starog worktreeja, `main`, detached HEAD-a ili Cursor foldera koji nije aktivni razvojni worktree.
+- **Ako je server već dignut:** provjeriti cwd/PID u terminalima. Ako prati krivu granu, krivi worktree ili zastarjelu reviziju u odnosu na aktivni razvoj, zaustaviti taj `pnpm dev` i dignuti ga iz aktivnog worktreeja. To je dopušteno usklađivanje razvojnog servera, ne „zaustavljanje tuđih procesa”.
+- **Ne dirati** PostgreSQL, sistemske servise, tuđe aplikacije ni izolirane testne servere radi ovoga.
+- **Nakon usklađivanja** kratko javiti: grana, apsolutna putanja worktreeja, HEAD SHA i URL (npr. `http://localhost:5173/`).
 
-GitHub Actions (puni suite, migracije, E2E) i Bugbot služe za neovisnu provjeru na dogovorenim kontrolnim točkama i na kraju PR-a. Lokalno agent ne pokreće puni CI bez eksplicitnog zahtjeva korisnika.
+### 1.1. Kompleksnost zadatka i način rada
 
-**Zabranjeno bez eksplicitnog zahtjeva korisnika** (nikad „usput”, „nakon cjeline” ni „prije pusha”):
-- svi lokalni `pnpm ci:*` profili: `ci:brzi`, `ci:test`, `ci:e2e`, `ci:lokalni`, `ci:puni` i ekvivalenti
-- Playwright / E2E na bilo koji način (`pnpm ci:e2e`, `pnpm exec playwright`, …)
+Količina analize i planiranja mora biti proporcionalna kompleksnosti, neizvjesnosti i riziku zadatka. Korisnik i ChatGPT pri pripremi uputa određuju početni način rada; agent može predložiti promjenu razine.
 
-Kad korisnik **izričito** zatraži takvu naredbu:
-- Preferiraj najuži smisleni filter (datoteka / grep / project); ne širi na cijeli paket ili suite „za svaki slučaj”.
-- `pnpm ci:e2e` **uvijek** uz filter; nikad cijeli Playwright suite osim ako korisnik to eksplicitno zatraži.
-- Ako zatražena provjera padne, analiziraj uzrok i predloži/popravi u odobrenom opsegu; ponovno pokretanje opet samo na zahtjev (osim ako korisnik kaže „popravi i ponovi”).
-- Za nestabilnost, kad je zatraženo: ciljano ponavljanje (npr. `pnpm ci:e2e -- e2e/izazovi.spec.ts:37 --project=desktop-chrome --repeat-each=5 --retries=0`). Retry nije zamjena za popravak.
-- Ne uklanjaj test, ne mijenjaj očekivanje, ne povećavaj timeout, ne dodaj `skip`, `only`, proizvoljan sleep ili retry samo radi zelenog statusa.
-- Ako zatražena lokalna provjera ne može raditi zbog okoline, reci što nedostaje. Push bez lokalnog `ci:*`/Playwrighta je uobičajen; GitHub obvezne provjere ostaju uključene.
+| Razina | Vrsta zadatka | Način rada |
+| --- | --- | --- |
+| L1 | Jasna, mala i niskorizična izmjena (tekst, CSS, ikona, poznati quick fix) | Agent |
+| L2 | Poznat cilj, ali izvedbu treba razraditi (nova funkcionalnost, redizajn, složeniji fix) | Plan → Agent |
+| L3 | Kompleksna, rizična ili nedovoljno istražena izmjena (gameplay, timeri, botovi, baza, autentifikacija) | Ask → Plan → Agent |
 
-**Referenca — `ci:*` / Playwright (samo na zahtjev):**
+**Načini rada:**
 
-| Naredba | Što provjerava |
-| --- | --- |
-| `pnpm ci:brzi` | Zajednički build, lint, Svelte/TypeScript; bez DB-a i browsera. |
-| `pnpm ci:test -- <datoteka ili filter>` | Odabrani Vitest na izoliranoj testnoj bazi. |
-| `pnpm ci:e2e -- <Playwright argumenti>` | Odabrani E2E (datoteka, grep, project). |
-| `pnpm ci:lokalni` / `pnpm ci:puni` | Širi lokalni CI profili (ne pokretati bez zahtjeva). |
+- **Ask:** Istražiti postojeći kod, ponašanje, uzroke, ovisnosti i rizike. Vratiti potvrđene nalaze, otvorena pitanja i opcije s prednostima, nedostacima i preporukom. Ne mijenjati kod, ne commitati i ne pushati.
+- **Plan:** Na temelju dostupnog konteksta razraditi tehničku izvedbu, zahvaćene datoteke, logičke commitove, kriterije prihvaćanja, minimalne lokalne provjere i kontrolne točke. Ne implementirati, commitati ni pushati prije odobrenja.
+- **Agent:** Implementirati samo odobrenu cjelinu, provesti minimalne relevantne lokalne provjere, commitati i pushati prema dogovoru, izvijestiti i stati.
 
-Paketni Vitest / `node:test` (`pnpm --filter … test`) nisu `ci:*` ni Playwright; ne pokreći ih masovno ni „za svaki slučaj”, a ciljano samo kad ima smisla za zadatak ili kad korisnik zatraži.
+**Pravila prijelaza:**
 
-## 5. Git, draft PR, CI i Bugbot
+- Korisnik odobrava prijelaz u sljedeću fazu. L1 može izravno u implementaciju bez zasebnog Ask ili Plan koraka ako je opseg jasan i odobren.
+- Nalaze iz Ask faze vratiti korisniku za raspravu u izvornom ChatGPT razgovoru; odobrene odluke prenijeti u Plan, a odobreni plan u Agent. Ne ponavljati već završenu analizu ili planiranje.
+- Ako se pojavi neočekivana kompleksnost, rizik ili potreba za širenjem opsega, stati, obrazložiti i predložiti prelazak na višu razinu. Ne prelaziti samostalno.
+- Razina PR-a ne određuje automatski razinu svakog commita. Jednostavan commit unutar L3 PR-a može ići izravno u Agent ako su analiza, plan i opseg već odobreni.
+- Sve razine podliježu pravilima draft PR-a, kontrolnim točkama, CI-ju, Bugbotu i objavi. L1 nije iznimka od završne kontrole.
+- Pri predaji zadatka navesti, kada je primjenjivo: razinu (L1/L2/L3), način rada (Ask/Plan/Agent), PR/granu/worktree, trenutačnu cjelinu, je li kontrolna točka, zadatak i ograničenja. Za quick fix dovoljna je kratka jasna uputa.
 
-**Osnovno pravilo: commit je logička razvojna cjelina, a kontrolna točka je trenutak za puni CI i Bugbot. To nisu iste stvari.** Tijekom razvoja nije potrebno imati zelen CI i završen Bugbot nakon svakog commita. Cilj je dovršiti odobreni opseg uz kvalitetan kod, a skupe provjere i popravke grupirati.
+### 1.2. Brainstorm i plan PR-a
 
-### 5.1. Planiranje kontrolnih točaka
+- Rad započinje GitHub issueom ili brainstormom korisnika s ChatGPT-om. U ovoj fazi nema implementacije.
+- Definirati problem, postojeće i željeno ponašanje, rubne slučajeve, opseg i kriterije prihvaćanja. Provjeriti stvarni kod.
+- Za L2/L3 prije implementacije podijeliti PR na logičke commitove, navesti njihov redoslijed, rizike, ciljane provjere i predložene međukontrolne točke. Za L1 dovoljna je jasno odobrena izmjena, obično jedan commit. Završna kontrola uvijek je obvezna.
+- Korisnik odobrava opseg i, kada je potreban, plan. Ako je plan već dogovoren u issueu ili uputama iz ChatGPT-a, ne izrađivati novi paralelni plan niti širiti opseg.
 
-- Pri planiranju PR-a predloži logičke cjeline (commitove), redoslijed i eventualne međukontrolne točke. Kontrolne točke dogovori s korisnikom; nemoj ih uvoditi samostalno nakon svake cjeline.
-- Zadano je dovoljna **jedna završna kontrolna točka** nakon cijelog odobrenog opsega. Za veće ili rizične PR-ove predloži najviše tri ukupno: početnu nakon temelja, srednju nakon najosjetljivijih tehničkih cjelina i obveznu završnu. Dodatne kontrolne točke samo po dogovoru ili zbog stvarne blokade.
-- Početna i srednja kontrolna točka nisu obvezne. Odaberi ih prema riziku (npr. migracije, autentikacija, matchmaking, zajednički protokoli ili promjene arhitekture), a ne prema broju commitova.
-- Ne pokreći niti čekaj puni GitHub CI ili Bugbot samo zato što je dovršen commit, push ili pojedinačna funkcionalna cjelina. Korisnik može izričito zatražiti raniju provjeru.
+### 1.3. Razvoj (Agent / Draft)
 
-### 5.2. Razvoj (draft)
+- Jedan aktivni PR po smislenoj cjelini, bez paralelnog razvoja. Za novi PR krenuti iz svježeg `origin/main` tek nakon završetka prethodnog PR-a; za postojeći nastaviti isključivo u njegovoj grani i worktreeju prema §1.0.
+- Svaki novi PR otvoriti kao draft. Draft je zadano stanje tijekom razvoja.
+- Implementirati samo trenutačno odobreni commit ili jasno odobreni L1 zadatak. Pregledati diff, pokrenuti samo smislene kratke lokalne provjere prema §2 i commitati.
+- Push prema dogovoru, bez obveznog čekanja punog CI-ja ili Bugbota tijekom draft razvoja. Ne pushati svaku sitnu izmjenu.
+- Nakon cjeline dati kratak izvještaj prema §5 i stati. Korisnik nastavlja planiranje i pregled u istom ChatGPT razgovoru. Ne prelaziti samostalno na sljedeći commit, osim ako je korisnik izričito odobrio više cjelina zajedno.
+- Ne dodavati nove funkcionalnosti, refaktore, ovisnosti ili testove izvan odobrenog opsega. Predložiti ih odvojeno uz razlog, prednosti, nedostatke, trošak održavanja i preporuku.
 
-- Svaki novi PR otvaraj kao draft. Tijekom razvoja PR **mora ostati draft** — draft je namjera da se ne pokreću skupi GitHub CI jobovi ni automatski Bugbot.
-- Commitaj odobrene logičke cjeline lokalno. **Nakon svake dovršene odobrene cjeline** (kad bi inače stao i izvijestio): commit → `git diff --check` i ciljane lokalne provjere prema §4 → **odmah push** na granu draft PR-a. Ne čekaj da korisnik kaže „pushaj”. Ne pushaj svaku sitnu međuizmjenu unutar još nedovršene cjeline.
-- Prije pusha: potvrdi da je PR draft (`gh pr ready --undo` / `gh pr view` ako treba); pregledaj diff, status, baznu granu i udaljene promjene (`git fetch`, usporedba). Kod konflikta ili neočekivanih promjena stani; ne prepisuj povijest.
-- Ne pokreći lokalni `ci:*` / Playwright bez eksplicitnog zahtjeva. Nemoj dodavati neodobrene testove ili širiti opseg. Ne čekaj GitHub CI ni Bugbot nakon pusha u draft.
-- Ako je odobreno više cjelina, nastavi na sljedeću bez čekanja CI-ja ili Bugbota. Ako je odobrena samo jedna cjelina, pushaj je u draft i zaustavi se uz izvještaj (§6). Zastoj radi odluke o opsegu nije kontrolna točka.
-- Ciljana konfiguracija: draft PR preskače skupe GitHub CI jobove i automatski Bugbot review. Dopuštena je kratka GitHub kontrola draft statusa; ona nije dokaz prolaza. Dok konfiguracija nije primijenjena i provjerena, ne tvrdi da draft gasi CI ili Bugbot. Ako se provjere ipak pokreću, ne čekaj ih tijekom razvoja. Promjene workflowa ili Bugbot konfiguracije predloži zasebno; ne mijenjaj ih bez odobrenja.
-- Ako se nakon dogovorene kontrolne točke nastavlja implementacija novih funkcionalnih cjelina, vrati PR u draft prije nastavka razvoja (i prije pusha nove cjeline). Ako je postojeći PR već Ready, a korisnik odobri nastavak razvoja, također ga vrati u draft. Ne vraćaj ga u draft između pojedinačnih popravaka unutar iste review ture.
+### 1.3a. Ručni pregled pojedinačnih commitova
 
-### 5.3. Nalazi tijekom razvoja
+Ako je dogovoren serijski razvoj commit po commit, agent nakon svakog dovršenog logičkog commita izvršava push na postojeću radnu granu, dostavlja SHA i izvještaj te zaustavlja implementaciju.
 
-- Ako CI ili Bugbot ipak prijave problem tijekom razvoja, evidentiraj nalaz, zahvaćeni SHA, prioritet i dokaz. Ne prekidaj razvoj radi svakog nalaza i ne pokreći novu turu provjera nakon svakog popravka.
-- Potvrđene kritične probleme koji ugrožavaju sigurnost, privatnost, integritet podataka, migracije, gameplay ili mogućnost nastavka razvoja riješi odmah unutar odobrenog opsega. Ako popravak izlazi iz opsega, prijavi blokadu i zatraži odluku korisnika.
-- Ostale potvrđene nalaze grupiraj za dogovorenu kontrolnu točku, osim ako ih je jednostavnije i sigurnije riješiti unutar aktualne cjeline bez širenja opsega. Ne zanemaruj ih i ne označavaj riješenima bez dokaza.
-- Pri kontrolnoj točki ponovno provjeri vrijedi li raniji nalaz za aktualni kod. Ne popravljaj zastarjele nalaze samo zato što su ostali u komentaru.
+Korisnik i ChatGPT pregledavaju pushani diff prije odobrenja sljedećeg commita. Eventualne korekcije izvršavaju se unutar iste razvojne cjeline i istog PR-a.
 
-### 5.4. Prijelaz u review na kontrolnoj točki
+Ručni pregled pojedinačnog commita nije formalna CI/Bugbot kontrolna točka. PR ostaje draft, a puni CI i Bugbot pokreću se isključivo na unaprijed dogovorenim kontrolnim točkama.
 
-- Kad je dogovorena kontrolna točka dosegnuta, izvijesti korisnika što je gotovo, koje provjere su stvarno izvršene i što ostaje GitHubu. Lokalni `ci:*` / Playwright predloži; pokreni samo na zahtjev.
-- Pushaj grupirano stanje na kontrolnoj točki, zatim označi PR **Ready for review** na zadnjem SHA-u. Na završnoj kontrolnoj točki učini to odmah nakon dovršetka cijelog odobrenog opsega; ne čekaj lokalni `ci:*` / Playwright ni dodatno odobrenje samo za Ready. Push ostaje prema dogovoru s korisnikom.
-- Provjeri da su se puni GitHub CI i Bugbot za aktualni SHA stvarno pokrenuli. Ne radi prazne commitove za pokretanje reviewa. Ako se provjere ne pokrenu, prijavi konkretan razlog i koristi postojeći podržani način pokretanja, ako je dostupan i odobren.
-- Na kontrolnoj točki čekaj relevantne rezultate za aktualni SHA i riješi potvrđene nalaze u grupiranim turama prema §5.5. Tijekom ove faze ne miješaj razvoj novih funkcionalnosti s review popravcima.
-- Nakon uspješne međukontrolne točke izvijesti korisnika i nastavi preostali odobreni razvoj u draftu. Zeleni rezultati međukontrolne točke nisu zamjena za završnu provjeru cijelog PR-a.
+### 1.4. Kontrolne točke (CI + Bugbot)
 
-### 5.5. Review: popravci u turama (chunkovima)
+Kontrolna točka dolazi nakon dogovorene skupine commitova ili na kraju cijelog PR-a. Ne otvarati review nakon svakog commita.
 
-- Prati CI jobove, logove, artefakte i Bugbot komentare/status za posljednji head SHA i odgovarajući PR merge SHA; pričekaj završetak relevantnih jobova i reviewa prije planiranja ture, osim kod potvrđene blokade ili otkazivanja. Ne tretiraj starije zelene rezultate ni neutralni Bugbot status kao dokaz odsutnosti nalaza.
-- Prikupi sve nalaze iste ture, uključujući još relevantne nalaze iz razvoja. Razvrstaj: potvrđena greška u odobrenom opsegu, povezani simptomi istog uzroka, infrastrukturni/flaky problem, neutemeljen nalaz, prijedlog izvan opsega. Navedi dokaz i prioritet. Popravi potvrđene greške unutar odobrenog opsega; za sve ostalo predloži opcije, razlog, prednosti, nedostatke i preporuku te čekaj odobrenje. Ne proširuj opseg prema Bugbotu na svoju ruku.
-- Analiziraj padove iz GitHub logova/artefakata; lokalni `ci:*` / Playwright za reprodukciju pokreni **samo** na eksplicitni zahtjev. Popravi grupu povezanih uzroka u odobrenom opsegu. Nove testove ili promjene testnih očekivanja mimo odobrenog plana samo predloži. Ne iskrivljuj test radi zelenog statusa.
-- Kad su svi popravci ture gotovi, commitaj logičke cjeline i napravi jedan grupirani push u isti PR. Ne pushaj nakon svakog pojedinačnog nalaza i ne pokreći lokalni `ci:*` / Playwright bez zahtjeva. PR ostaje Ready for review tijekom review popravaka. Prati novi GitHub CI i Bugbot za novi SHA i ponovi postupak.
-- Potvrđenu prolaznu infrastrukturnu grešku rješavaj ograničenim rerunom neuspjelih jobova istog SHA, bez praznih commitova. Kod ponavljajućeg istog pada ili nedostupnog reviewa prijavi blokadu umjesto beskonačnih pokušaja.
-- Ne zatvaraj Bugbot nalaz samo radi zelenog statusa. Za potvrđeni popravak navedi commit/test; za pogrešan nalaz obrazloži dokaz; za stvarni nalaz izvan opsega zatraži odluku. Ne tvrdi da je review dovršen bez potvrde. Ako agent nema pristup statusima/logovima, ne glumi praćenje; zatraži odgovarajući pristup ili rezultat korisnika.
+1. Dovršiti odobrenu cjelinu, pregledati diff i pushati aktualni HEAD prema dogovoru.
+2. Označiti PR kao Ready for review i provjeriti da su se puni GitHub CI i Bugbot pokrenuli za aktualnu reviziju. Na kraju odobrenog opsega ne čekati dodatno odobrenje samo za Ready.
+3. Pričekati relevantne rezultate. Pregledati CI logove, artefakte i Bugbot nalaze za aktualni head SHA i odgovarajući PR merge SHA. Stari zeleni rezultati ili neutralni Bugbot status nisu dokaz prolaza.
+4. Prikupiti nalaze u jednu turu: potvrđene greške, povezane simptome, flaky/infrastrukturne probleme, neutemeljene nalaze i prijedloge izvan opsega.
+5. Popraviti potvrđene greške unutar odobrenog opsega. Za proširenje opsega tražiti odobrenje. Commitati popravke i napraviti jedan grupirani push, ostavljajući PR u Ready stanju.
+6. Ponoviti pregled za novi SHA. Ne zatvarati nalaze bez obrazloženja i dokaza. Za potvrđeni prolazni infrastrukturni problem dopušten je ograničen rerun neuspjelih jobova istog SHA-a; kod ponavljajućeg pada ili nedostupnog reviewa prijaviti blokadu.
+7. Kontrolna točka prolazi tek kada je obvezni CI zelen, Bugbot pregled aktualan i nema neriješenih blokirajućih nalaza. Evidentirati odobrene iznimke. Nakon međukontrole vratiti PR u draft i stati do upute za nastavak. Nakon završne kontrole ostaviti PR Ready i čekati odobrenje mergea.
 
-### 5.6. Završna kontrolna točka i merge
+Draft bi trebao preskakati skupe GitHub jobove i automatski Bugbot review. Kratka provjera draft statusa je dopuštena, ali nije dokaz prolaza. Stvarno ponašanje određuje aktualna konfiguracija; ne tvrditi da se provjere preskaču ako to nije potvrđeno. Ne raditi prazne commitove radi pokretanja reviewa.
 
-- Završna kontrolna točka je obvezna za cijeli aktualni PR, neovisno o broju ranijih zelenih provjera. Ako se nakon nje izmijeni kod, potrebno je ponovno potvrditi relevantne obvezne provjere za novu reviziju.
-- Spremno za merge tek kad je puni obvezni GitHub CI zelen za aktualnu reviziju, Bugbot pregled aktualan i nema neriješenih blokirajućih nalaza, a sva ograničenja i odobrene iznimke su evidentirane.
-- Ako provjere još traju ili nisu dostupne, izvijesti korisnika o stvarnom stanju. Ne predstavljaj PR kao spreman za merge.
-- Nikad ne zaobilazi granske zaštite, ne mergeaj i ne objavljuj bez eksplicitnog odobrenja. Staging, ručni QA i produkcija slijede postojeće procedure.
+Ako agent nema pristup GitHub statusima ili logovima, mora to jasno prijaviti, a ne pretpostaviti prolaz.
 
-## 6. Izvještaj na kraju rada
+### 1.5. Merge, staging i produkcija
 
-Nakon pojedine razvojne cjeline: pushaj u draft (§5.2), zatim navedi sažeto što je dovršeno, commit SHA, lokalne provjere, potvrdu pusha i draft statusa PR-a, poznate nalaze i rizike te sljedeću odobrenu cjelinu ili kontrolnu točku. CI i Bugbot tijekom draft razvoja: „ODGOĐENO DO KONTROLNE TOČKE” (ne čekaj ih). Ako su se ipak automatski pokrenuli, navedi stvarni poznati status bez čekanja.
+- Merge na `main` samo nakon završne kontrole aktualne revizije i eksplicitnog odobrenja korisnika. Ne zaobilaziti granske zaštite. Potvrditi merge prije početka implementacije sljedećeg PR-a prema §1.0.
+- Nakon mergea slijedi deploy na staging prema postojećoj proceduri, pa QA relevantnih funkcionalnosti i regresija (desktop/mobitel prema opsegu).
+- Produkcijski deploy tek nakon potvrđenog staging testiranja i eksplicitnog odobrenja korisnika. Ako staging otkrije problem, prijaviti ga i dogovoriti popravak prije produkcije.
+- Ne tvrditi da je ručno testiran browser, mobitel ili staging ako nije.
 
-Na kontrolnoj točki i pri završetku PR-a navedi: što je promijenjeno i zašto; relevantne datoteke; stvarno pokrenute naredbe (`ci:*`/Playwright samo ako ih je korisnik zatražio), broj prolaznih/neuspjelih/flaky testova ako je poznat, trajanje i status (`PROŠLO`, `PALO`, `BLOKIRANO`, `NIJE POKRENUTO`, `NIJE PRIMJENJIVO`); što ostaje za GitHub/staging; eventualne rizike i odstupanja; status CI-ja i Bugbota po SHA-u, popis nalaza i popravaka po turama te prijedloge neimplementiranih dodatnih testova/izmjena s pros/cons; commit SHA-ove i PR ako postoje. Ne tvrdi da je CI zelen ako nije potvrđen za točan commit. Ne tvrdi da si ručno testirao browser, mobilni uređaj ili produkcijsku sliku ako nisi.
+### 1.6. Povezivanje i zatvaranje issueova
 
-## 7. Dokumentacija
+U opis PR-a za svaki issue koji će biti u potpunosti riješen dodati zaseban `Closes #BROJ`. Za djelomično riješene issueove, povezane zadatke i zadatke koji zahtijevaju dodatnu ručnu verifikaciju koristiti `Refs #BROJ`.
 
-- [Kazalo dokumentacije](docs/README.md)
-- [Lokalno postavljanje okoline](docs/06-razvoj/postavljanje-okoline.md)
-- [Testiranje](docs/06-razvoj/testiranje.md)
+Prije završne kontrolne točke provjeriti odgovaraju li navedeni issueovi stvarno implementiranom opsegu.
+
+Nakon mergea provjeriti jesu li pripadajući issueovi ispravno zatvoreni. Issueove koji zahtijevaju staging QA ne zatvarati prije potvrde kriterija prihvaćanja.
+
+## 2. Testiranje: lokalno minimalno, GitHub potpuno
+
+- Lokalno pokretati samo najkraće relevantne provjere: ciljani paketni Vitest / `node:test` bez baze ili kratku provjeru zahvaćenog koda kad ima smisla. Ne vrtjeti testove cijelog paketa ili suitea „za svaki slučaj”.
+- Ako nema korisne kratke provjere, navesti što nije pokrenuto. Puni GitHub CI i Bugbot na kontrolnim točkama su neovisna obvezna provjera.
+- Lokalni `pnpm ci:*` (uključujući `ci:brzi`, `ci:test`, `ci:e2e`, `ci:lokalni`, `ci:puni`), Playwright/E2E i dulje provjere samo uz eksplicitno odobrenje korisnika. Za posebno rizičnu promjenu predložiti konkretan test, razlog, opseg i procijenjeni trošak vremena. Bez odobrenja ne pokretati.
+- Kada je dulja provjera odobrena, koristiti najuži filter. E2E uvijek filtrirati osim ako je izričito odobren cijeli suite. Ponovno pokretanje samo prema odobrenju (npr. „popravi i ponovi”).
+- Za testove s bazom koristiti isključivo izolirajuće CI naredbe uz prethodno odobrenje; ne pokretati obični `pnpm test` ili E2E iz neprovjerene okoline.
+- Ne uklanjati testove, mijenjati očekivanja, dodavati `skip`, `only`, proizvoljne sleepove, timeoutove ili retry samo radi zelenog statusa. Nove testove i proširenja postojećih implementirati samo ako su u odobrenom planu.
+
+## 3. Sigurnost repozitorija i lokalne okoline
+
+- Prije rada pročitati `AGENTS.md`, relevantne Cursor rules, `README.md`, ADR-ove i potrebnu dokumentaciju iz `docs/README.md`. Stvarni kod ima prednost nad zastarjelom dokumentacijom.
+- Provjeriti aktivni PR, granu, worktree i lokalne promjene prema §1.0. Prije pusha pregledati diff, baznu granu i udaljene promjene (`git fetch`). Kod konflikta ili neočekivanih promjena stati. Ne prepisivati tuđi rad, resetirati granu, brisati nepoznate datoteke ili raditi force-push.
+- Koristiti verzije Node.js, pnpm i PostgreSQL koje propisuje projekt. Instalacija: `pnpm install --frozen-lockfile`. Windows je primarna lokalna okolina; Docker/WSL nisu preduvjet aplikacijskih provjera.
+- `pnpm dev` koristi razvojnu bazu i stvarni rječnik. Automatizirani lokalni CI koristi zasebnu privremenu testnu bazu i postojeći `ci-fixture`.
+- **Nikad ne pokretati migracije, fixture, integracijske ili destruktivne testove prema razvojnoj, staging ili produkcijskoj bazi.** Provjeriti `BAZA_URL` i `BAZA_URL_MIGRACIJE`. Ne koristiti Playwright fallback na `kaladont_dev`. Testna okolina ne smije naslijediti stvarne tajne ni vanjske servise.
+- Ne zaustavljati PostgreSQL, tuđe procese ni izolirane testne servere. Iznimka: lokalni razvojni `pnpm dev` smije se zaustaviti i ponovno dignuti radi usklađivanja s aktivnom razvojnom granom prema §1.0a. Testni serveri moraju biti izolirani i koristiti slobodne portove. Ne mijenjati sistemske postavke, virtualizaciju, globalne alate ili stvarne DB korisnike bez odobrenja.
+- Ne commitati `.env`, tajne, privremene baze, traceove ni testne izvještaje.
+- Svaka izmjena AGENTS.md mora odmah ići u commit na trenutnoj radnoj grani; necommitana lokalna izmjena AGENTS.md nije dopuštena.
+
+## 4. Projektni standardi
+
+- Komunikacija, dokumentacija, UI, nazivi testova, novi projektni identifikatori i komentari u pravilu su na hrvatskom. Standardni tehnički identifikatori, vanjski API-ji, biblioteke, protokoli i Git konvencije ostaju u izvornom obliku.
+- Commit poruke: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:` + jasan hrvatski opis.
+- Poštovati postojeću arhitekturu: `aplikacije/web`, `aplikacije/posluzitelj`, `paketi/zajednicko`, `e2e`, `skripte`, `docs`. Koristiti postojeće komponente, obrasce i zajedničke tipove; ne duplicirati pravila.
+- Poslužitelj je autoritet za stanje igre, tajmere, završetak, nagrade i trajni napredak. Klijent prikazuje potvrđeno stanje; ponovljeni događaji i retry moraju ostati idempotentni.
+- Kod gameplay promjena uzeti u obzir Brzu igru, Trening, Privatne sobe i Izazove, njihove posebnosti i relevantne rubne slučajeve.
+- Bez masovnog formatiranja, preimenovanja, nepotrebnih ovisnosti i refaktora izvan zadatka.
+
+## 5. Izvještavanje i predaja sljedeće cjeline
+
+Nakon svakog commita sažeto navesti:
+
+- što je napravljeno i koje su ključne datoteke promijenjene;
+- što je stvarno testirano (naredbe, rezultat, broj testova i trajanje ako su poznati), a što nije;
+- commit SHA, granu/PR, apsolutnu putanju worktreeja, je li pushano i je li PR draft ili Ready;
+- eventualne rizike, blokade, odstupanja i prijedlog sljedećeg commita ili kontrolne točke.
+
+Na kontrolnoj točki dodatno navesti CI i Bugbot status za točnu reviziju, nalaze i njihove popravke, neriješene rizike te je li kontrola prošla. Razlikovati `PROŠLO`, `PALO`, `BLOKIRANO`, `NIJE POKRENUTO` i `NIJE PRIMJENJIVO`. Izvještaj neka bude dovoljno jasan da ga korisnik može prenijeti u isti ChatGPT razgovor bez ponovne analize cijelog projekta.
+
+## 6. Dokumentacija
+
+- [Kazalo](docs/README.md)
+- [Lokalna okolina](docs/06-razvoj/postavljanje-okoline.md)
+- [Testiranje i CI naredbe](docs/06-razvoj/testiranje.md)
 - [CI/CD](docs/07-operacije/ci-cd.md)
 - [Pravila igre](docs/02-pravila-igre/pravila-igre.md)
 
-Aktualni kod i `.github/workflows/ci.yml` određuju stvarno tehničko ponašanje; odobrene produktne odluke određuju cilj. Ako se ne slažu, navedi razliku i predloži ciljanu korekciju. Dokumentiraj novu operativnu naredbu uz njezinu implementaciju.
+Aktualni kod i `.github/workflows/ci.yml` određuju stvarno tehničko ponašanje; odobrene produktne odluke određuju cilj. Ako se razlikuju, prijaviti razliku i predložiti ciljanu korekciju. Nove operativne naredbe dokumentirati uz implementaciju.
