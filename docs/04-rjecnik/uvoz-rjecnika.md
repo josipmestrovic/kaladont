@@ -2,7 +2,9 @@
 
 Skripta `skripte/uvoz-rjecnika` pretvara hrLex u tablicu `rijeci`. Uvoz je **idempotentan** (ponovno pokretanje ne duplicira) i ispisuje statistiku za ljudsku provjeru.
 
-**Operaterski put iz Docker slike** (staging/produkcija): deploy skripte nakon migracija pokreću `node dist/cli/provjeri-rjecnik.js` (prag ≥ 1 000 000 redaka). Ako padne, pokreću `node dist/cli/uvezi-rjecnik.js`, koji poziva spakirani uvoznik u `/app/alati/uvoz-rjecnika` i kešira gz u `HRLEX_PODACI_DIR` (zadano `/tmp/kaladont-hrlex`). Lokalno i dalje: `pnpm --filter uvoz-rjecnika start`.
+**Operaterski put iz Docker slike** (staging/produkcija): deploy skripte nakon migracija pokreću `node dist/cli/provjeri-rjecnik.js` (prag ≥ 1 000 000 redaka). Ako padne, pokreću `node dist/cli/uvezi-rjecnik.js`, koji poziva spakirani uvoznik u `/app/alati/uvoz-rjecnika` i kešira gz u `HRLEX_PODACI_DIR` (zadano `/tmp/kaladont-hrlex`). Zatim, u zasebnom `compose run` prije restarta aplikacije, `node dist/cli/dopuni-vlastita-imena.js` dopunjava PROPN ako u `oznake_uvoza` nema ključa `propn_hrlex_1_3` i rječnik je iznad praga. Ispod praga (CI fixture) i kad oznaka postoji, naredba odmah izađe. Gz nije u slici: `preuzmiAkoNedostaje` ga skida s Clarin URL-a u `/tmp` tog one-shot kontejnera. Healthcheck aplikacije ostaje `start_period: 120s` jer dopuna ne drži `listen()`. Lokalno i dalje: `pnpm --filter uvoz-rjecnika start`.
+
+Ručno postavljanje oznake, samo ako je PROPN već potpun i ne želiš parsiranje: `INSERT INTO oznake_uvoza (kljuc) VALUES ('propn_hrlex_1_3') ON CONFLICT DO NOTHING;`
 
 ## Cjevovod
 

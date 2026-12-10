@@ -795,6 +795,12 @@ export const vlastitaImena = pgTable('vlastita_imena', {
   frekvencija: integer('frekvencija').notNull().default(0),
 });
 
+/** Završetak idempotentnih dopuna rječnika. Odluka o pokretanju gleda ovu oznaku, ne broj PROPN redaka. */
+export const oznakeUvoza = pgTable('oznake_uvoza', {
+  kljuc: text('kljuc').primaryKey(),
+  zavrsenoU: timestamp('zavrseno_u', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const prijave = pgTable('prijave', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
   partijaId: uuid('partija_id')

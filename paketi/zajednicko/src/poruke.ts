@@ -5,8 +5,7 @@
 
 export const PORUKE = {
   rijecNePostoji: (rijec: string) => `${rijec} ne postoji u našoj bazi.`,
-  vlastitoImeNijeDopusteno: () =>
-    'Osobna imena, nazive mjesta, marki i slične vlastite nazive ne priznajemo. Probaj s drugom riječi.',
+  vlastitoImeNijeDopusteno: () => 'Nema osobnih imena i naziva.',
   rijecIskoristena: 'Ta riječ je već iskorištena.',
   rijecIskoristenaOblik: (oblik: string) => `Već je iskorišten oblik te riječi: '${oblik}'.`,
   nedopustenaVrsta: 'Ta vrsta riječi nije dopuštena u ovoj privatnoj sobi.',

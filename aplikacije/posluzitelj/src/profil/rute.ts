@@ -31,6 +31,7 @@ import {
   type ModPartije,
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
+import { stranicaKolekcije, type CursorKolekcije } from './paginacija-kolekcije.js';
 import {
   dostignucaIgraca,
   dnkStatistikeIgraca,
@@ -330,7 +331,7 @@ async function dohvatiStranicuRijeci(igracId: string, kategorija: KategorijaRije
   };
 }
 
-async function dohvatiStranicuKolekcije(igracId: string, kategorija: KategorijaKolekcije, limit: number, cursor: CursorRijeci | null) {
+async function dohvatiStranicuKolekcije(igracId: string, kategorija: KategorijaKolekcije, limit: number, cursor: CursorKolekcije | null) {
   if (KATEGORIJE_RIJECI.includes(kategorija as KategorijaRijeci)) {
     return dohvatiStranicuRijeci(igracId, kategorija as KategorijaRijeci, limit, cursor);
   }
@@ -339,16 +340,17 @@ async function dohvatiStranicuKolekcije(igracId: string, kategorija: KategorijaK
   }
   if (kategorija === 'osnovne' || kategorija === 'vlastita_imena' || kategorija === 'imenica' || kategorija === 'glagol' || kategorija === 'pridjev_prilog' || kategorija === 'zamjenica' || kategorija === 'broj' || kategorija === 'prijedlog' || kategorija === 'veznik' || kategorija === 'cestica' || kategorija === 'uzvik') {
     const retci = await baza.select({ grupa: otkljucaneGrupeIgraca.grupa }).from(otkljucaneGrupeIgraca).where(eq(otkljucaneGrupeIgraca.igracId, igracId));
-    const rijeci = [...new Map(retci
+    const stavke = [...new Map(retci
       .map((redak) => ({ grupa: kolekcijskiKljucGrupe(redak.grupa), osnovnaRijec: osnovnaRijecIzGrupe(redak.grupa) }))
       .filter((redak) => kategorija === 'osnovne' || (kategorija === 'vlastita_imena' ? redak.grupa.startsWith('vlastito_ime:') : kategorija === 'pridjev_prilog' ? redak.grupa.startsWith('pridjev:') || redak.grupa.startsWith('prilog:') : redak.grupa.startsWith(`${kategorija}:`)))
       .map((redak) => [redak.grupa, redak.osnovnaRijec] as const))]
-      .sort((a, b) => a[1].localeCompare(b[1], 'hr'))
-      .filter(([, rijec]) => !cursor || rijec > cursor.rijec);
-    const stranica = rijeci.slice(0, limit + 1);
-    const imaJos = stranica.length > limit;
-    const prikazane = imaJos ? stranica.slice(0, limit) : stranica;
-    return { rijeci: prikazane.map(([, rijec]) => rijec), imaJos, sljedeciCursor: imaJos && prikazane.at(-1) ? kodirajCursor({ rijec: prikazane.at(-1)![1] }) : null };
+      .map(([kljuc, rijec]) => ({ kljuc, rijec }));
+    const stranica = stranicaKolekcije(stavke, limit, cursor);
+    return {
+      rijeci: stranica.rijeci,
+      imaJos: stranica.imaJos,
+      sljedeciCursor: stranica.sljedeciCursor ? kodirajCursor(stranica.sljedeciCursor) : null,
+    };
   }
   return { rijeci: [], imaJos: false, sljedeciCursor: null };
 }
@@ -745,7 +747,7 @@ export async function registrirajProfilRute(
       if (!igracId || !kategorija) return odgovor.code(400).send({ ok: false, greska: 'Neispravna kategorija kolekcije.' });
       if (zahtjev.params.igracId && !await dohvatiJavniProfil(igracId)) return odgovor.code(404).send({ ok: false, greska: 'Profil nije pronađen.' });
       const limit = Math.min(Math.max(parseInt(zahtjev.query.limit ?? '20', 10) || 20, 1), 50);
-      const cursor = dekodirajCursor<CursorRijeci>(zahtjev.query.cursor);
+      const cursor = dekodirajCursor<CursorKolekcije>(zahtjev.query.cursor);
       if (zahtjev.query.cursor && !cursor?.rijec) return odgovor.code(400).send({ ok: false, greska: 'Neispravan cursor kolekcije.' });
       return { ok: true, kategorija, ...(await dohvatiStranicuKolekcije(igracId, kategorija, limit, cursor)) };
     });

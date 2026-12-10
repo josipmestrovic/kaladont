@@ -1,19 +1,12 @@
 <script lang="ts">
-  import { Trophy } from 'lucide-svelte';
   import type { NapredakIzazovaProfil } from './tipovi.js';
 
   let { napredak }: { napredak: NapredakIzazovaProfil } = $props();
-
-  const postotak = $derived(
-    napredak.napredakDoSljedeceg && napredak.napredakDoSljedeceg.ukupno > 0
-      ? Math.min(100, (100 * napredak.napredakDoSljedeceg.zavrseno) / napredak.napredakDoSljedeceg.ukupno)
-      : napredak.napredakDoSljedeceg === null ? 100 : 0,
-  );
 </script>
 
 <section class="napredak-izazova" aria-labelledby="napredak-izazova-naslov">
   <h3 id="napredak-izazova-naslov">
-    <Trophy size={18} strokeWidth={2.2} aria-hidden="true" />
+    <img src="/ikone/06-trofej.webp" alt="" width="22" height="22" />
     Napredak u izazovima
   </h3>
   <div class="metrike">
@@ -25,25 +18,7 @@
       <strong>{napredak.zavrseniIzazovi}</strong>
       <span>Završeni izazovi</span>
     </div>
-    <div>
-      <strong>{napredak.zvjezdice}</strong>
-      <span>Zvjezdice</span>
-    </div>
   </div>
-  {#if napredak.napredakDoSljedeceg}
-    <p class="opis">
-      Napredak prema sljedećem LVL-u:
-      {napredak.napredakDoSljedeceg.zavrseno} / {napredak.napredakDoSljedeceg.ukupno}
-    </p>
-    <div
-      class="traka"
-      aria-label={`Napredak: ${napredak.napredakDoSljedeceg.zavrseno} od ${napredak.napredakDoSljedeceg.ukupno}`}
-    >
-      <span style={`width: ${postotak}%`}></span>
-    </div>
-  {:else}
-    <p class="opis">Sve razine izazova su završene.</p>
-  {/if}
 </section>
 
 <style>
@@ -63,9 +38,15 @@
     font-family: var(--font-naslov);
     font-size: 1.25rem;
   }
+  h3 img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    flex: none;
+  }
   .metrike {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
   .metrike div { display: grid; gap: 4px; }
@@ -76,16 +57,4 @@
   }
   .lvl { color: var(--boja-isticanje-tekst); }
   .metrike span { color: var(--boja-tekst-sekundarni); font-size: var(--tekst-sitni); }
-  .opis { margin: 0; color: var(--boja-tekst-sekundarni); font-size: var(--tekst-mali); }
-  .traka {
-    height: 8px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--boja-obrub);
-  }
-  .traka span {
-    display: block;
-    height: 100%;
-    background: var(--boja-isticanje-slova);
-  }
 </style>

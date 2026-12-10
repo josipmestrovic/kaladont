@@ -196,11 +196,4 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .mobilna-greska-poteza__progress {
-      animation: none;
-      transform: scaleX(var(--mg-progress-start, 1));
-    }
-  }
-
 </style>

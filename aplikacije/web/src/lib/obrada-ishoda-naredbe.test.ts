@@ -401,7 +401,7 @@ describe('legacySmijeObradjivatiZahtjev', () => {
 describe('mobilniTekstJezičneGreske', () => {
   it('C04: mapira odobrene tekstove', () => {
     expect(mobilniTekstJezičneGreske({ kod: 'VLASTITO_IME', poruka: 'x' })).toBe(
-      'Nema osobnih imena.',
+      'Nema osobnih imena i naziva.',
     );
     expect(
       mobilniTekstJezičneGreske({ kod: 'KRIVA_SLOVA', poruka: 'x', prefiks: 'ab' }),

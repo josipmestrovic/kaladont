@@ -582,6 +582,20 @@
       "when": 1795800000000,
       "tag": "0082_google_link_i_reauth",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795900000000,
+      "tag": "0083_makni_nocu_pocetnu",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796000000000,
+      "tag": "0084_oznaka_dopune_propn",
+      "breakpoints": true
     }
   ]
 }

@@ -62,7 +62,6 @@ export const POCETNI_SEED_SIGURNIH_RIJECI = [
   'unaprijed',
   'još',
   'blizu',
-  'noću',
 ] as const;
 
 /** @deprecated Koristi `POCETNI_SEED_SIGURNIH_RIJECI` ili runtime listu iz baze. */
@@ -75,7 +74,8 @@ interface OpcijeSigurnogOdabira {
   vrsteZa(rijec: string): readonly VrstaRijeci[];
   rijeciNa(prefiks: string): readonly string[];
   jeIgriva(rijec: string, iskoristeneGrupe: ReadonlySet<string>, dopusteneVrste?: ReadonlySet<VrstaRijeci>): boolean;
-  nasumicniPomak?: number;
+  /** [0, 1). Zadano je Math.random. Testovi ubacuju vlastiti generator. */
+  rng?: () => number;
   /** Runtime kandidati; default seed (za unit testove bez baze). */
   kandidati?: readonly string[];
 }
@@ -86,35 +86,60 @@ function dodajGrupe(iskoristeneGrupe: ReadonlySet<string>, grupe: readonly strin
   return rezultat;
 }
 
+function izmijesaj<T>(stavke: readonly T[], rng: () => number): T[] {
+  const kopija = [...stavke];
+  for (let i = kopija.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    const trenutna = kopija[i]!;
+    kopija[i] = kopija[j]!;
+    kopija[j] = trenutna;
+  }
+  return kopija;
+}
+
+function grupePoNastavku(kandidati: readonly string[]): Map<string, string[]> {
+  const grupe = new Map<string, string[]>();
+  for (const rijec of kandidati) {
+    const nastavak = zadnjaDva(rijec);
+    const postojece = grupe.get(nastavak);
+    if (postojece) postojece.push(rijec);
+    else grupe.set(nastavak, [rijec]);
+  }
+  return grupe;
+}
+
+/** Svaki nastavak ima istu šansu; unutar nastavka riječi su isto tako ravnomjerne. */
+function odaberiPoNastavku(kandidati: readonly string[], rng: () => number, prolazi: (rijec: string) => boolean): string | null {
+  if (kandidati.length === 0) return null;
+  const grupe = grupePoNastavku(kandidati);
+  for (const nastavak of izmijesaj([...grupe.keys()], rng)) {
+    for (const rijec of izmijesaj(grupe.get(nastavak) ?? [], rng)) {
+      if (prolazi(rijec)) return rijec;
+    }
+  }
+  return null;
+}
+
 export function odaberiSigurnuPocetnuRijec(opcije: OpcijeSigurnogOdabira): string | null {
   const kandidati = opcije.kandidati ?? POCETNI_SEED_SIGURNIH_RIJECI;
-  const brojKandidata = kandidati.length;
-  if (brojKandidata === 0) return null;
-  const pomak = opcije.nasumicniPomak ?? Math.floor(Math.random() * brojKandidata);
-
-  for (let indeks = 0; indeks < brojKandidata; indeks += 1) {
-    const kandidat = kandidati[(pomak + indeks) % brojKandidata]!;
-    // Već spremljen nedopušten kandidat (završetak „ka”) se preskače.
-    if (!nijeSistemskoOtvaranjeNaKa(kandidat)) continue;
-    if (!opcije.jeIgriva(kandidat, opcije.iskoristeneGrupe, opcije.dopusteneVrste)) continue;
+  const rng = opcije.rng ?? Math.random;
+  return odaberiPoNastavku(kandidati, rng, (kandidat) => {
+    if (!nijeSistemskoOtvaranjeNaKa(kandidat)) return false;
+    if (!opcije.jeIgriva(kandidat, opcije.iskoristeneGrupe, opcije.dopusteneVrste)) return false;
 
     const nakonKandidata = dodajGrupe(opcije.iskoristeneGrupe, opcije.grupeZa(kandidat));
     const odgovori = opcije
       .rijeciNa(zadnjaDva(kandidat))
       .filter((rijec) => opcije.jeIgriva(rijec, nakonKandidata, opcije.dopusteneVrste));
-    if (odgovori.length === 0) continue;
+    if (odgovori.length === 0) return false;
 
-    const svakiOdgovorImaNastavak = odgovori.every((odgovor) => {
+    return odgovori.every((odgovor) => {
       const nakonOdgovora = dodajGrupe(nakonKandidata, opcije.grupeZa(odgovor));
       return opcije
         .rijeciNa(zadnjaDva(odgovor))
         .some((rijec) => opcije.jeIgriva(rijec, nakonOdgovora, opcije.dopusteneVrste));
     });
-
-    if (svakiOdgovorImaNastavak) return kandidat;
-  }
-
-  return null;
+  });
 }
 
 interface OpcijeRezervnogOdabira {
@@ -123,7 +148,8 @@ interface OpcijeRezervnogOdabira {
   dopusteneVrste?: ReadonlySet<VrstaRijeci>;
   jeIgriva: (rijec: string, iskoristeneGrupe: ReadonlySet<string>, dopusteneVrste?: ReadonlySet<VrstaRijeci>) => boolean;
   imaSlobodanNastavak: (rijec: string) => boolean;
-  nasumicniPomak?: number;
+  /** [0, 1). Zadano je Math.random. Testovi ubacuju vlastiti generator. */
+  rng?: () => number;
 }
 
 /**
@@ -131,16 +157,10 @@ interface OpcijeRezervnogOdabira {
  * Koriste ga oba rezervna puta u `nasumicnaPocetnaRijec`.
  */
 export function odaberiRezervnuPocetnuRijec(opcije: OpcijeRezervnogOdabira): string | null {
-  const broj = opcije.kandidati.length;
-  if (broj === 0) return null;
-  const pomak = opcije.nasumicniPomak ?? Math.floor(Math.random() * broj);
-
-  for (let indeks = 0; indeks < broj; indeks += 1) {
-    const kandidat = opcije.kandidati[(pomak + indeks) % broj]!;
-    if (!nijeSistemskoOtvaranjeNaKa(kandidat)) continue;
-    if (!opcije.jeIgriva(kandidat, opcije.iskoristeneGrupe, opcije.dopusteneVrste)) continue;
-    if (!opcije.imaSlobodanNastavak(kandidat)) continue;
-    return kandidat;
-  }
-  return null;
+  const rng = opcije.rng ?? Math.random;
+  return odaberiPoNastavku(opcije.kandidati, rng, (kandidat) => {
+    if (!nijeSistemskoOtvaranjeNaKa(kandidat)) return false;
+    if (!opcije.jeIgriva(kandidat, opcije.iskoristeneGrupe, opcije.dopusteneVrste)) return false;
+    return opcije.imaSlobodanNastavak(kandidat);
+  });
 }

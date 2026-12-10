@@ -171,6 +171,8 @@ elif [ "$rjecnik_kod" -ne 0 ]; then
   echo "Provjera rječnika pala s kodom $rjecnik_kod (nije djelomičan rječnik)." >&2
   na_gresku "$rjecnik_kod"
 fi
+faza='dopuna_propn'
+docker compose --env-file "$kandidat_env" -f "$compose_datoteka" run --rm --no-deps aplikacija node dist/cli/dopuni-vlastita-imena.js
 faza='rjecnik_spreman'
 zapisi_env "$novi_release_zapis"
 osiguraj_staging_botove .env
