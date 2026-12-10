@@ -80,7 +80,7 @@
   .forma-igraca { display: grid; gap: 12px; margin-top: 18px; padding: 16px; border: 1px solid var(--boja-obrub); border-radius: 8px; background: var(--boja-povrsina-2); }
   .forma-zaglavlje { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   h3 { margin: 0 0 4px; }
-  .forma-zaglavlje strong { color: var(--boja-pozadina-primarna); font-family: var(--font-naslov); font-size: 1.35rem; }
+  .forma-zaglavlje strong { color: var(--boja-pozadina-primarna); font-size: var(--tekst-baza); font-weight: 800; line-height: 1.25; }
   .forma-uzorak { color: var(--boja-tekst-sekundarni); font-size: var(--tekst-sitni); }
   .forma-trend { margin: 0; color: var(--boja-tekst-sekundarni); }
   .forma-trend.gore { color: var(--boja-uspjeh-tekst); }

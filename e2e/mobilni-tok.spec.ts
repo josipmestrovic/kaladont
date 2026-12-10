@@ -539,6 +539,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
 
     const yUnosaPrije = (await unos.boundingBox())!.y;
 
+    await stranica.emulateMedia({ reducedMotion: 'reduce' });
     await unos.fill('vbj');
     await stranica.evaluate(async () => {
       const putanja = '/src/lib/socket.ts';
@@ -574,6 +575,14 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     // C04 popup — kratki jezični tekst; sticky i dalje onemogućuje Pošalji.
     await expect(greska).toBeVisible();
     await expect(greska).toContainText('Riječ ne postoji');
+    // #281: crta roka ostaje animirana i kad je reduced motion uključen.
+    const animacijaCrte = await greska.locator('.mobilna-greska-poteza__progress').evaluate((el) => {
+      const stil = getComputedStyle(el);
+      return { ime: stil.animationName, trajanje: stil.animationDuration };
+    });
+    expect(animacijaCrte.ime).toBe('mobilna-greska-progress');
+    expect(animacijaCrte.trajanje).not.toBe('0s');
+    await stranica.emulateMedia({ reducedMotion: 'no-preference' });
     // Isti sadržaj u drugom zapisu ne skida popup. Provjera je odmah, prije
     // niza tvrdnji koje na WebKitu pojedu 4 s životnog vijeka poruke.
     await unos.evaluate((el) => {
