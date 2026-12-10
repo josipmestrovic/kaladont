@@ -3,11 +3,12 @@
  * Ne dira aktivna, napomenu, ručne grupe ni frekvenciju postojećih riječi.
  * Oznaka se upisuje tek kad svi chunkovi prođu. Pokreće se kao one-shot, ne iz listen().
  */
-import type { TransactionSql } from 'postgres';
+import type { ReservedSql } from 'postgres';
 import { sqlKlijent } from './baza.js';
 import { agregirajHrLex, preuzmiAkoNedostaje, provjeriMd5 } from './hrlex.js';
 import { OZNAKA_DOPUNE_PROPN, odlukaDopunePropn } from './odluka-dopune.js';
 import { spojiVlastitoIme, trebaAzurirati } from './spoji-vlastito-ime.js';
+import { uTransakcijiRezerviraneVeze } from './transakcija-rezervirane-veze.js';
 
 const VELICINA_CHUNKA = 1000;
 const LOKOT = 804280;
@@ -31,7 +32,7 @@ interface PostojeciRed {
 }
 
 async function upisiChunk(
-  tx: TransactionSql,
+  tx: ReservedSql,
   chunk: readonly Stavka[],
 ): Promise<{ umetnuto: number; azurirano: number; imena: number }> {
   const trazene = chunk.map((stavka) => stavka.rijec);
@@ -165,7 +166,7 @@ async function dopuni(): Promise<void> {
       let imena = 0;
       for (let i = 0; i < stavke.length; i += VELICINA_CHUNKA) {
         const chunk = stavke.slice(i, i + VELICINA_CHUNKA);
-        const ishod = await veza.begin(async (tx) => upisiChunk(tx, chunk));
+        const ishod = await uTransakcijiRezerviraneVeze(veza, (tx) => upisiChunk(tx, chunk));
         umetnuto += ishod.umetnuto;
         azurirano += ishod.azurirano;
         imena += ishod.imena;
