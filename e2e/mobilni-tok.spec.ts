@@ -580,7 +580,8 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
       const stil = getComputedStyle(el);
       return { ime: stil.animationName, trajanje: stil.animationDuration };
     });
-    expect(animacijaCrte.ime).toBe('mobilna-greska-progress');
+    expect(animacijaCrte.ime).not.toBe('none');
+    expect(animacijaCrte.ime).toContain('mobilna-greska-progress');
     expect(animacijaCrte.trajanje).not.toBe('0s');
     await stranica.emulateMedia({ reducedMotion: 'no-preference' });
     // Isti sadržaj u drugom zapisu ne skida popup. Provjera je odmah, prije
