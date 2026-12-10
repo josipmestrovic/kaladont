@@ -1113,8 +1113,7 @@ describe('email onboarding C03', () => {
         },
         body: JSON.stringify({
           nadimak: finishNadimak,
-          potvrdaDob16: true,
-          prihvacamUvjete: true,
+          lozinka: 'lozinka123',
         }),
       }),
     ]);

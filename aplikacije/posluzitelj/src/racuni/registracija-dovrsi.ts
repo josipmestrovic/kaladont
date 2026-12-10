@@ -91,6 +91,10 @@ export async function dovrsiRegistracijuNaCekanju(
   kontrolneTocke: KontrolneTockeDovrsavanjaRegistracije = {},
 ): Promise<RezultatDovrsavanjaRegistracije> {
   let rezultat: RezultatDovrsavanjaRegistracije | undefined;
+  // Argon je spor. Hash ide prije auth lokota da finish ne drži email, preglednik i igrača.
+  const pripremljeniHash = ulaz.lozinka && ulaz.lozinka.length >= 8
+    ? await argonHash(ulaz.lozinka)
+    : null;
 
   try {
     await baza.transaction(async (tx) => {
@@ -191,14 +195,14 @@ export async function dovrsiRegistracijuNaCekanju(
           }
         } else if (!prihvatSpremljen) {
           throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
-        } else if (!ulaz.lozinka || ulaz.lozinka.length < 8) {
+        } else if (!pripremljeniHash) {
           throw new GreskaDovrsavanjaRegistracije(
             'PENDING_NEVALJAN',
             'Lozinka mora imati najmanje 8 znakova.',
             400,
           );
         } else {
-          lozinkaHash = await argonHash(ulaz.lozinka);
+          lozinkaHash = pripremljeniHash;
         }
       } else if (
         pending.metoda !== 'google'
