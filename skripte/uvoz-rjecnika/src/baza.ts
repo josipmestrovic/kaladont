@@ -51,5 +51,5 @@ export const izmjeneRjecnika = pgTable('izmjene_rjecnika', {
   vrijeme: timestamp('vrijeme', { withTimezone: true }).notNull().defaultNow(),
 });
 
-const klijent = postgres(process.env.BAZA_URL);
-export const baza = drizzle(klijent);
+export const sqlKlijent = postgres(process.env.BAZA_URL);
+export const baza = drizzle(sqlKlijent);
