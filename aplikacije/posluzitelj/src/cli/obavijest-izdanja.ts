@@ -16,6 +16,7 @@ import {
 interface Opcije {
   oznaka: string;
   datoteka: string | null;
+  stdin: boolean;
   suho: boolean;
   primatelj: string | null;
 }
@@ -25,6 +26,7 @@ export function procitajOpcije(argumenti: readonly string[]): Opcije {
   return {
     oznaka: vrijednost('--oznaka'),
     datoteka: vrijednost('--datoteka') || null,
+    stdin: argumenti.includes('--stdin'),
     suho: argumenti.includes('--suho'),
     primatelj: vrijednost('--primatelj').trim().toLowerCase() || null,
   };
@@ -68,10 +70,11 @@ async function kandidati(oznaka: string): Promise<KandidatObavijesti[]> {
 
 async function glavno(): Promise<void> {
   const opcije = procitajOpcije(process.argv.slice(2));
-  if (!opcije.oznaka || !opcije.datoteka) {
-    throw new Error('Potrebni su --oznaka=vYYYY.MM.DD i --datoteka=izdanja.json.');
+  if (!opcije.oznaka || (!opcije.datoteka && !opcije.stdin)) {
+    throw new Error('Potrebni su --oznaka=vYYYY.MM.DD i --datoteka=izdanja.json ili --stdin.');
   }
-  const zapisi = JSON.parse(readFileSync(opcije.datoteka, 'utf8')) as ZapisIzdanja[];
+  const sirovo = opcije.stdin ? readFileSync(0, 'utf8') : readFileSync(opcije.datoteka!, 'utf8');
+  const zapisi = JSON.parse(sirovo) as ZapisIzdanja[];
   const izdanje = izdanjeZaOznaku(zapisi, opcije.oznaka);
   if (!izdanje) throw new Error(`Oznaka ${opcije.oznaka} nije u datoteci izdanja.`);
 

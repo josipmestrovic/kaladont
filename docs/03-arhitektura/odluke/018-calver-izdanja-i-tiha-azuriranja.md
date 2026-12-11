@@ -22,6 +22,7 @@ Uz to, staging i produkcija dobivaju isti nepromjenjivi Docker image ([ADR-011](
 4. **Datum živi u repozitoriju, a čuva ga workflow.** U `izdanja.json` se upisuje dan produkcijske objave. Workflow „Promoviraj produkciju” prepoznaje izdanje po tome što oznaka najnovijeg datiranog zapisa još ne postoji. Tada datum zapisa mora biti jednak današnjem; inače promocija staje prije backupa i prije nego što dirne produkciju. Postojeća oznaka znači „već objavljeno”, pa su ponovna promocija i rollback tiha ažuriranja.
 5. **Oznaku i GitHub Release stvara workflow.** Nakon uspješne produkcijske provjere zaseban job potvrdi da produkcija prikazuje izdanje i tek tada stvori oznaku na commitu promovirane slike i GitHub Release. Pisanje u repozitorij dopušteno je samo tom jobu.
 6. **Nema hitne grane.** Produkcija dobiva samo ono što je na `main`. Brzi popravak ide istim putem kao i sve drugo (PR, CI, staging, ručna promocija), samo bez novog datiranog zapisa.
+7. **Email o izdanju ide samo nakon uspješne oznake.** Zaseban job nakon GitHub Releasea pokreće CLI u produkcijskom kontejneru. Tiho ažuriranje, rollback, ponovna promocija i staging ne šalju ništa. Isto izdanje istom igraču ide najviše jednom. Zastavica `EMAIL_OBAVIJEST_IZDANJA_OMOGUCENA` je zadano ugašena; prva masovna pošiljka čeka potvrdu privole. Odjava ne gasi potvrdu emaila ni reset lozinke. Pad slanja ne vraća već objavljenu produkciju.
 
 CalVer je oznaka izdanja, a ne identitet artefakta: za deploy, migracije i rollback i dalje vrijede isključivo puni image digest i commit SHA.
 

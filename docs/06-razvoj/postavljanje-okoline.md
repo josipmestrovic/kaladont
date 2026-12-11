@@ -74,6 +74,7 @@ stagingu i produkciji.
 | `POSLUZUJ_WEB`              | `true` kada isti Fastify proces treba posluživati izgrađeni SvelteKit frontend; u lokalnom razvoju ostaje `false`.                                                                             |
 | `TRENING_OMOGUCEN`          | Zagrijavanje protiv „Računala” (ADR-017). Zadano `true`; `false` isključuje pokretanje novih treninga.                                                                                              |
 | `EMAIL_ONBOARDING_OMOGUCEN` | `true` prikazuje novi tok registracije (email prvo). Zadano `false` (stari tok s nadimkom). |
+| `EMAIL_OBAVIJEST_IZDANJA_OMOGUCENA` | Masovni email o novom izdanju nakon GitHub Releasea. Zadano `false`. |
 | `GOOGLE_AUTH_OMOGUCEN` | Uključuje Google prijavu. Traži `GOOGLE_CLIENT_ID` i `GOOGLE_CLIENT_SECRET`. |
 | `GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA` | Nove Google registracije. Smije biti `true` samo uz `GOOGLE_AUTH_OMOGUCEN=true`. Promjena na stagingu: [auth-google-rollout.md](../07-operacije/auth-google-rollout.md). `docker compose restart` ne učitava novi `.env`. |
 | `BOTOVI_DVOBOJ`, `BOTOVI_TROBOJ`, `BOTOVI_CETVEROBOJ` | Popuna javnog reda botovima po modu (Dvoboj ~30 s; Troboj ~20/30 s; Četveroboj ~20/30/40 s). Staging Compose zadano `true` (uz seedani fond); lokalni `.env.primjer` i produkcijski Compose zadano `false` (opt-in). Isključivanje zaustavlja nove rezervacije. |

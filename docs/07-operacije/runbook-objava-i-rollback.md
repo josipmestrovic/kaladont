@@ -47,7 +47,7 @@ Izdanje je redovna objava koja igračima donosi novi datirani zapis u Novostima 
 1. **Na dan objave** otvori PR koji u `aplikacije/web/src/lib/izdanja.json` nacrtu mijenja `"objavljeno": null` u današnji datum (npr. `"2026-11-23"`) i po potrebi usklađuje stavke sa stvarnim sadržajem. Datum mora biti dan stvarne promocije u zoni Europe/Zagreb. PR smiješ spojiti i dan ranije, sa sutrašnjim datumom: staging tada upozorava da bi promocija danas bila blokirana, a sutradan isti digest prolazi.
 2. Nakon spajanja prođi korake 1–7 redovne objave. Sažetak runa **Objaviti staging** mora najaviti `IZDANJE v2026.11.23`; na stagingu provjeri naslovnicu i `/novosti`.
 3. **Na dan upisan u `izdanja.json`** pokreni **Promoviraj produkciju**. Ako datum u slici nije današnji, workflow staje prije backupa i produkcije, a sažetak kaže što popraviti.
-4. Nakon deploya pričekaj job **Objaviti CalVer oznaku i GitHub Release**. Zatim provjeri naslovnicu, `/novosti` i stranicu Releases na GitHubu.
+4. Nakon deploya pričekaj job **Objaviti CalVer oznaku i GitHub Release**. Zatim provjeri naslovnicu, `/novosti` i stranicu Releases na GitHubu. Job **Poslati email o izdanju** ide tek nakon toga i ne vraća deploy ako padne. Dok je `EMAIL_OBAVIJEST_IZDANJA_OMOGUCENA=false`, job završi bez slanja.
 5. U evidenciju uz digest upiši i oznaku izdanja.
 
 Oznaku i GitHub Release ne stvaraj ručno unaprijed. Postojeća oznaka za workflow znači „već objavljeno”, pa bi promocija prošla kao tiho ažuriranje.
