@@ -3,14 +3,17 @@ import type { GovornoOkruzenje } from './glasovni-manager.js';
 export const KLJUC_POTVRDE_CITANJA = 'kaladont_glas_obavijest_potvrdjena_v1';
 
 const UVOD =
-  'Kaladont čita nove riječi koristeći glasove tvog uređaja. Za ispravan izgovor potreban je hrvatski glas.';
-const BEZ_HRVATSKOG_GLASA = 'Hrvatski glas nije pronađen.';
+  'Kaladont čita odigrane riječi koristeći glasove tvog uređaja. Za ispravan izgovor potreban je hrvatski glas.';
+const BEZ_HRVATSKOG_GLASA =
+  'Hrvatski glas nije pronađen. Bolje isključi čitanje naglas — bez hrvatskog glasa neće dobro zvučati.';
 const BEZ_SINTEZE = 'Ovaj preglednik ne podržava čitanje naglas.';
 
 export interface SazetakCitanjaNaglas {
-  naslov: 'Čitanje naglas';
+  naslov: string;
   uvod: string;
   napomena: string | null;
+  /** Label-upozorenje (npr. nema hrvatskog glasa). */
+  napomenaUpozorenje: boolean;
   tekstPoveznice: 'Upute za postavljanje glasa';
   tekstGumba: 'Razumijem';
 }
@@ -19,12 +22,19 @@ export function sazetakCitanjaNaglas(
   okruzenje: Pick<GovornoOkruzenje, 'podrzavaSintezu' | 'hrvatskiGlas'>,
 ): SazetakCitanjaNaglas {
   let napomena: string | null = null;
-  if (!okruzenje.podrzavaSintezu) napomena = BEZ_SINTEZE;
-  else if (!okruzenje.hrvatskiGlas) napomena = BEZ_HRVATSKOG_GLASA;
+  let napomenaUpozorenje = false;
+  if (!okruzenje.podrzavaSintezu) {
+    napomena = BEZ_SINTEZE;
+    napomenaUpozorenje = true;
+  } else if (!okruzenje.hrvatskiGlas) {
+    napomena = BEZ_HRVATSKOG_GLASA;
+    napomenaUpozorenje = true;
+  }
   return {
-    naslov: 'Čitanje naglas',
+    naslov: 'Čitanje naglas odigranih riječi unutar igre',
     uvod: UVOD,
     napomena,
+    napomenaUpozorenje,
     tekstPoveznice: 'Upute za postavljanje glasa',
     tekstGumba: 'Razumijem',
   };

@@ -21,8 +21,13 @@ export const TIP_SANDUCIC_NOVA_KOLEKCIONARSKA_RAZINA = 'nova_kolekcionarska_razi
 export const TIP_SANDUCIC_PROMJENA_RANGA = 'promjena_ranga' as const;
 export const TIP_SANDUCIC_FORMA_10 = 'forma_10' as const;
 export const TIP_SANDUCIC_GOST_SAZETAK_5 = 'gost_sazetak_5' as const;
+/** Jednokratni savjet nakon 3. dovršene igre (svi načini), samo ako nema drugih nepročitanih. */
+export const TIP_SANDUCIC_NAJOPASNIJE_SAVJET = 'najopasnije_savjet' as const;
 
 export const KLJUC_PREKRETNICE_PRVA_IGRA = 'prva_igra' as const;
+export const KLJUC_PREKRETNICE_NAJOPASNIJE_SAVJET = 'najopasnije_savjet' as const;
+export const POVEZNICA_NAJOPASNIJE_RIJECI = '/ljestvice?kategorija=najopasnije' as const;
+export const TEKST_POVEZNICE_NAJOPASNIJE_RIJECI = 'liste najopasnijih riječi' as const;
 
 export type TipSanducicPoruke =
   | typeof TIP_SANDUCIC_TEST
@@ -42,6 +47,7 @@ export type TipSanducicPoruke =
   | typeof TIP_SANDUCIC_PROMJENA_RANGA
   | typeof TIP_SANDUCIC_FORMA_10
   | typeof TIP_SANDUCIC_GOST_SAZETAK_5
+  | typeof TIP_SANDUCIC_NAJOPASNIJE_SAVJET
   | (string & {});
 
 export function kljucPrekretniceForme10(mod: string, prag: number): string {
@@ -277,7 +283,19 @@ const PREDLOSCI: Record<string, Predlozak> = {
     },
     poveznica: (podaci) => (podaci.registriran === true ? null : '/registracija'),
   },
+  [TIP_SANDUCIC_NAJOPASNIJE_SAVJET]: {
+    naslov: 'Savjet za bolju igru',
+    tekst: () =>
+      `Možeš puno bolje igrati ako naučiš riječi s ${TEKST_POVEZNICE_NAJOPASNIJE_RIJECI}.`,
+    poveznica: () => POVEZNICA_NAJOPASNIJE_RIJECI,
+  },
 };
+
+/** Oznaka gumba/linke za poznate tipove; inače „Otvori”. */
+export function tekstPovezniceSanducica(tip: string): string {
+  if (tip === TIP_SANDUCIC_NAJOPASNIJE_SAVJET) return TEKST_POVEZNICE_NAJOPASNIJE_RIJECI;
+  return 'Otvori';
+}
 
 function brojPolje(podaci: Record<string, unknown>, kljuc: string): number | null {
   const vrijednost = podaci[kljuc];
