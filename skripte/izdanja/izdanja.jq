@@ -41,6 +41,12 @@ def provjeri_zapise:
         else . end
     );
 
+# Ravne stavke iz grupa ili starog polja stavke.
+def ravne_stavke:
+  if (.grupe | type) == "array" then [.grupe[].stavke[]]
+  else (.stavke // [])
+  end;
+
 # Datirani zapis -> zapis s izvedenim poljima.
 def izvedi:
   (.nastavak // 0 | floor) as $nastavak
@@ -54,7 +60,8 @@ def izvedi:
       oznaka: ("v" + ($datum | split("-") | join(".")) + (if $nastavak == 0 then "" else ".\($nastavak)" end)),
       naslov_releasea: ("Kaladont | " + ($datum | datum_hr) + (if $nastavak == 0 then "" else " (\($nastavak + 1))" end)),
       naslov: .naslov,
-      stavke: .stavke
+      grupe: (if (.grupe | type) == "array" then .grupe else null end),
+      stavke: ravne_stavke
     };
 
 # Datirana izdanja od najnovijeg prema najstarijem; redoslijed u datoteci nije bitan.
@@ -152,6 +159,16 @@ def biljeske($oznaka; $adresa):
     else . end
   | "**\(.naslov)**",
     "",
-    (.stavke[] | "- \(.)"),
-    "",
+    (
+      if (.grupe | type) == "array" and (.grupe | length) > 0 then
+        .grupe[]
+        | "### \(.naslov)",
+          "",
+          (.stavke[] | "- \(.)"),
+          ""
+      else
+        (.stavke[] | "- \(.)"),
+        ""
+      end
+    ),
     "Javni zapis: \($adresa)/novosti#\(.sidro)";

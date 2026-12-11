@@ -6,6 +6,12 @@ import sirovaIzdanja from './izdanja.json';
  * podataka izvode Git oznaku i GitHub Release. Pravila izvođenja (`sidro`,
  * `oznaka`) moraju ostati jednaka onima u `skripte/izdanja/izdanja.jq`.
  */
+export interface GrupaIzdanja {
+  /** Kratki podnaslov sekcije unutar izdanja. */
+  naslov: string;
+  stavke: readonly string[];
+}
+
 export interface Izdanje {
   /** `2026-11-23`, odnosno `2026-11-23-1` za drugo izdanje istoga dana. */
   id: string;
@@ -14,6 +20,9 @@ export interface Izdanje {
   /** 0 za prvo izdanje dana, 1 za drugo, 2 za treće… */
   nastavak: number;
   naslov: string;
+  /** Tematske sekcije unutar izdanja. */
+  grupe: readonly GrupaIzdanja[];
+  /** Sve stavke redom (email, Release bilješke, stariji potrošači). */
   stavke: readonly string[];
   /** HTML sidro zapisa na stranici Novosti. */
   sidro: string;
@@ -24,7 +33,7 @@ export interface Izdanje {
 }
 
 const OBLIK_DATUMA = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DOPUSTENA_POLJA = new Set(['objavljeno', 'nastavak', 'naslov', 'stavke']);
+const DOPUSTENA_POLJA = new Set(['objavljeno', 'nastavak', 'naslov', 'stavke', 'grupe']);
 
 function rastaviDatum(iso: string): { godina: number; mjesec: number; dan: number } | null {
   const dijelovi = OBLIK_DATUMA.exec(iso);
@@ -48,6 +57,41 @@ function idIzdanja(objavljeno: string, nastavak: number): string {
   return nastavak === 0 ? objavljeno : `${objavljeno}-${nastavak}`;
 }
 
+function jeNeprazanTekst(vrijednost: unknown): vrijednost is string {
+  return typeof vrijednost === 'string' && vrijednost.trim() !== '';
+}
+
+function parsajStavke(stavke: unknown, opis: string): string[] {
+  if (
+    !Array.isArray(stavke) ||
+    stavke.length === 0 ||
+    !stavke.every((stavka) => jeNeprazanTekst(stavka))
+  ) {
+    throw new Error(`${opis}: stavke moraju biti neprazno polje nepraznih tekstova.`);
+  }
+  return stavke.map((stavka) => stavka.trim());
+}
+
+function parsajGrupe(grupe: unknown, opis: string): GrupaIzdanja[] {
+  if (!Array.isArray(grupe) || grupe.length === 0) {
+    throw new Error(`${opis}: grupe moraju biti neprazno polje.`);
+  }
+  return grupe.map((grupa, indeks) => {
+    const opisGrupe = `${opis}, grupa #${indeks + 1}`;
+    if (typeof grupa !== 'object' || grupa === null || Array.isArray(grupa)) {
+      throw new Error(`${opisGrupe} mora biti objekt.`);
+    }
+    const { naslov, stavke } = grupa as Record<string, unknown>;
+    if (!jeNeprazanTekst(naslov) || /[\r\n]/.test(naslov)) {
+      throw new Error(`${opisGrupe}: naslov mora biti neprazan tekst u jednom retku.`);
+    }
+    return {
+      naslov: naslov.trim(),
+      stavke: parsajStavke(stavke, opisGrupe),
+    };
+  });
+}
+
 /**
  * Datum se rastavlja kao tekst; `new Date(iso)` bi ga tumačio u vremenskoj zoni
  * poslužitelja i mogao pomaknuti dan.
@@ -64,6 +108,10 @@ export function formatirajDatumHr(iso: string): string {
  * Validira sirove zapise, izbacuje nacrte (`objavljeno: null`) i vraća objavljena
  * izdanja od najnovijeg prema najstarijem. Neispravni podaci bacaju grešku, da
  * testovi i prikaz padnu glasno umjesto da prikažu krivi datum.
+ *
+ * Preferirani oblik su tematske `grupe`. Stariji ravni `stavke` i dalje prolaze
+ * i pretvaraju se u jednu grupu bez podnaslova samo u runtime modelu
+ * (u JSON-u ostaju kao `stavke`).
  */
 export function pripremiIzdanja(sirova: unknown): Izdanje[] {
   if (!Array.isArray(sirova)) {
@@ -82,18 +130,29 @@ export function pripremiIzdanja(sirova: unknown): Izdanje[] {
       throw new Error(`${opis} ima nepoznata polja: ${nepoznataPolja.join(', ')}.`);
     }
 
-    const { objavljeno, nastavak, naslov, stavke } = zapis as Record<string, unknown>;
+    const { objavljeno, nastavak, naslov, stavke, grupe } = zapis as Record<string, unknown>;
 
     if (typeof naslov !== 'string' || naslov.trim() === '' || /[\r\n]/.test(naslov)) {
       throw new Error(`${opis}: naslov mora biti neprazan tekst u jednom retku.`);
     }
-    if (
-      !Array.isArray(stavke) ||
-      stavke.length === 0 ||
-      !stavke.every((stavka): stavka is string => typeof stavka === 'string' && stavka.trim() !== '')
-    ) {
-      throw new Error(`${opis} („${naslov}”): stavke moraju biti neprazno polje nepraznih tekstova.`);
+
+    const imaGrupe = grupe !== undefined;
+    const imaStavke = stavke !== undefined;
+    if (imaGrupe && imaStavke) {
+      throw new Error(`${opis} („${naslov}”): ne smije imati i grupe i stavke.`);
     }
+    if (!imaGrupe && !imaStavke) {
+      throw new Error(`${opis} („${naslov}”): treba grupe ili stavke.`);
+    }
+
+    let grupeIzdanja: GrupaIzdanja[];
+    if (imaGrupe) {
+      grupeIzdanja = parsajGrupe(grupe, `${opis} („${naslov}”)`);
+    } else {
+      const ravne = parsajStavke(stavke, `${opis} („${naslov}”)`);
+      grupeIzdanja = [{ naslov: '', stavke: ravne }];
+    }
+    const stavkeIzdanja = grupeIzdanja.flatMap((grupa) => [...grupa.stavke]);
 
     if (objavljeno === null) {
       if (nastavak !== undefined) {
@@ -120,7 +179,8 @@ export function pripremiIzdanja(sirova: unknown): Izdanje[] {
       objavljeno,
       nastavak: brojNastavka,
       naslov,
-      stavke: [...stavke],
+      grupe: grupeIzdanja,
+      stavke: stavkeIzdanja,
       sidro: `izdanje-${id}`,
       oznaka: `v${objavljeno.split('-').join('.')}${brojNastavka === 0 ? '' : `.${brojNastavka}`}`,
       datumHr: formatirajDatumHr(objavljeno),

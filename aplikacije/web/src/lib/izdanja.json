@@ -2,56 +2,101 @@
   {
     "objavljeno": "2026-12-11",
     "naslov": "Brza igra i nova pravila igre",
-    "stavke": [
-      "brza igra — novi javni format za točno 3 igrača i 30 sekundi po potezu; to je glavni (i trenutno jedini) javni način igre",
-      "univerzalno pravilo: ispada onaj tko ne zna nastavak, a privatne sobe mogu podešavati pravila",
-      "KA-zna — kad padne kaladont, ispada onaj tko je rekao prethodnu riječ na „ka“",
-      "dokaži nastavak — na „Ne znam“ ili istek vremena autor prethodne riječi mora dokazati da nastavak postoji; ako ne uspije, ispada on",
-      "riječi bez nastavka automatski eliminiraju svog autora",
-      "više načina za XP: duge i rijetke riječi, nizovi prihvaćenih riječi, nizovi pobjeda, ocjena igre te pobjede u izazovima i treningu",
-      "izazovi — potpuno novi sustav: 60 izazova u 4 razine (od Početnika do Velemajstora), 3 formata i 5 varijanti posebnih uvjeta koji postaju sve teži",
-      "izazovi se otključavaju redom; što više završiš, više zvjezdica Izazivača dobivaš — do 5★ za svih 60",
-      "specijalni ciljevi (bez greške, duge riječi, bez završetka na „ka“), brži tajmeri i teži botovi na višim razinama",
-      "velike količine XP-a za pobjede protiv botova",
-      "misije — novi paket dnevnih i tjednih zadataka: brza igra, dokazi nastavka te Klasični i KA-zna pravilnik",
-      "pohvale na kraju javne igre: najdulji niz bez greške i najviše XP-a u toj igri (među ljudima)",
-      "nova dostignuća uz pohvale (Vladar niza, XP prvak) i prošireni katalog postojećih — rijetke i duge riječi, kaladonti, eliminacije, aktivni dani, pobjede u treningu",
-      "prijava i registracija Google računom — brže i sigurnije",
-      "jednostavnija registracija potvrdom emaila",
-      "u postavkama: povezivanje Google računa, promjena lozinke ili emaila i sigurno brisanje računa",
-      "gosti i dalje igraju odmah; statistika se čuva lokalno do registracije",
-      "ljestvice za brzu igru s više metrika (prosjek bodova, niz pobjeda…) i razdobljima",
-      "osobna kartica na ljestvici — tvoje mjesto ili koliko ti nedostaje do poretka",
-      "najopasnije riječi — posebna lista riječi koje najčešće izazivaju eliminaciju",
-      "ljestvice osobnog napretka — XP, dostignuća i prelazak izazova",
-      "mobitel: bolja prilagodba zone unosa i vlastite tipkovnice",
-      "kontrole (Pošalji / Odustani / X) ostaju vidljive i poravnate i na kraćim zaslonima i kad je tipkovnica otvorena",
-      "obavijesti o greškama i nagradama ostaju pri vrhu i ne smetaju igranju",
-      "sjedala u mreži umjesto vodoravnog skrolanja",
-      "ispravci viewporta, fokusa i visine — sve stane bez odrezivanja",
-      "čitanje riječi naglas i font za disleksiju",
-      "prijava sumnjivih riječi izravno iz povijesti igre",
-      "povratne informacije pomažu otključati dostignuće „Glas zajednice“",
-      "preglednije obavijesti o prihvaćenim riječima, nagradama, kolekciji, kaladontu i eliminacijama",
-      "privatne sobe i dalje za 2–8 igrača, s odabirom pravilnika, tajmera i vrsta riječi",
-      "zagrijavanje protiv računala s odabirom težine i broja botova",
-      "sandučić s obavijestima i bolje upravljanje njima",
-      "gumb za slanje sve jače „gori“ kako raste niz prihvaćenih riječi — na mobitelu i na računalu",
-      "administratorima: brže ažuriranje rječnika i lakše rješavanje prijava igrača"
+    "grupe": [
+      {
+        "naslov": "Brza igra i pravila",
+        "stavke": [
+          "brza igra — novi javni format za točno 3 igrača i 30 sekundi po potezu; to je glavni (i trenutno jedini) javni način igre",
+          "univerzalno pravilo: ispada onaj tko ne zna nastavak, a privatne sobe mogu podešavati pravila",
+          "KA-zna — kad padne kaladont, ispada onaj tko je rekao prethodnu riječ na „ka“",
+          "dokaži nastavak — na „Ne znam“ ili istek vremena autor prethodne riječi mora dokazati da nastavak postoji; ako ne uspije, ispada on",
+          "riječi bez nastavka automatski eliminiraju svog autora"
+        ]
+      },
+      {
+        "naslov": "Izazovi",
+        "stavke": [
+          "izazovi — potpuno novi sustav: 60 izazova u 4 razine (od Početnika do Velemajstora), 3 formata i 5 varijanti posebnih uvjeta koji postaju sve teži",
+          "izazovi se otključavaju redom; što više završiš, više zvjezdica Izazivača dobivaš — do 5★ za svih 60",
+          "specijalni ciljevi (bez greške, duge riječi, bez završetka na „ka“), brži tajmeri i teži botovi na višim razinama",
+          "velike količine XP-a za pobjede protiv botova"
+        ]
+      },
+      {
+        "naslov": "XP, misije i dostignuća",
+        "stavke": [
+          "više načina za XP: duge i rijetke riječi, nizovi prihvaćenih riječi, nizovi pobjeda, ocjena igre te pobjede u izazovima i treningu",
+          "misije — novi paket dnevnih i tjednih zadataka: brza igra, dokazi nastavka te Klasični i KA-zna pravilnik",
+          "pohvale na kraju javne igre: najdulji niz bez greške i najviše XP-a u toj igri (među ljudima)",
+          "nova dostignuća uz pohvale (Vladar niza, XP prvak) i prošireni katalog postojećih — rijetke i duge riječi, kaladonti, eliminacije, aktivni dani, pobjede u treningu"
+        ]
+      },
+      {
+        "naslov": "Računi i prijava",
+        "stavke": [
+          "prijava i registracija Google računom — brže i sigurnije",
+          "jednostavnija registracija potvrdom emaila",
+          "u postavkama: povezivanje Google računa, promjena lozinke ili emaila i sigurno brisanje računa",
+          "gosti i dalje igraju odmah; statistika se čuva lokalno do registracije"
+        ]
+      },
+      {
+        "naslov": "Ljestvice",
+        "stavke": [
+          "ljestvice za brzu igru s više metrika (prosjek bodova, niz pobjeda…) i razdobljima",
+          "osobna kartica na ljestvici — tvoje mjesto ili koliko ti nedostaje do poretka",
+          "najopasnije riječi — posebna lista riječi koje najčešće izazivaju eliminaciju",
+          "ljestvice osobnog napretka — XP, dostignuća i prelazak izazova"
+        ]
+      },
+      {
+        "naslov": "Mobitel i sučelje",
+        "stavke": [
+          "mobitel: bolja prilagodba zone unosa i vlastite tipkovnice",
+          "kontrole (Pošalji / Odustani / X) ostaju vidljive i poravnate i na kraćim zaslonima i kad je tipkovnica otvorena",
+          "obavijesti o greškama i nagradama ostaju pri vrhu i ne smetaju igranju",
+          "sjedala u mreži umjesto vodoravnog skrolanja",
+          "ispravci viewporta, fokusa i visine — sve stane bez odrezivanja",
+          "gumb za slanje sve jače „gori“ kako raste niz prihvaćenih riječi — na mobitelu i na računalu",
+          "preglednije obavijesti o prihvaćenim riječima, nagradama, kolekciji, kaladontu i eliminacijama",
+          "sandučić s obavijestima i bolje upravljanje njima"
+        ]
+      },
+      {
+        "naslov": "Ostalo",
+        "stavke": [
+          "čitanje riječi naglas i font za disleksiju",
+          "prijava sumnjivih riječi izravno iz povijesti igre",
+          "povratne informacije pomažu otključati dostignuće „Glas zajednice“",
+          "privatne sobe i dalje za 2–8 igrača, s odabirom pravilnika, tajmera i vrsta riječi",
+          "zagrijavanje protiv računala s odabirom težine i broja botova",
+          "administratorima: brže ažuriranje rječnika i lakše rješavanje prijava igrača"
+        ]
+      }
     ]
   },
   {
     "objavljeno": "2026-11-14",
     "naslov": "Prvo javno izdanje",
-    "stavke": [
-      "Klasični Kaladont — igra na zadnja dva grafema, 30 s po potezu, hrLex rječnik",
-      "javni formati Dvoboj i Četveroboj",
-      "privatna soba (2–8 igrača) i zagrijavanje protiv računala",
-      "računi, profil i javni profil",
-      "XP, razine, dnevne i tjedne misije te dostignuća",
-      "javne ljestvice",
-      "kolekcija riječi, editor avatara i sandučić obavijesti",
-      "popuna javnog reda botovima"
+    "grupe": [
+      {
+        "naslov": "Igra",
+        "stavke": [
+          "Klasični Kaladont — igra na zadnja dva grafema, 30 s po potezu, hrLex rječnik",
+          "javni formati Dvoboj i Četveroboj",
+          "privatna soba (2–8 igrača) i zagrijavanje protiv računala",
+          "popuna javnog reda botovima"
+        ]
+      },
+      {
+        "naslov": "Računi i napredak",
+        "stavke": [
+          "računi, profil i javni profil",
+          "XP, razine, dnevne i tjedne misije te dostignuća",
+          "javne ljestvice",
+          "kolekcija riječi, editor avatara i sandučić obavijesti"
+        ]
+      }
     ]
   }
 ]

@@ -3,11 +3,19 @@
  * Bez baze: slanje i evidencija su u CLI-ju.
  */
 
+export interface GrupaZapisaIzdanja {
+  naslov: string;
+  stavke: string[];
+}
+
 export interface ZapisIzdanja {
   objavljeno: string | null;
   nastavak?: number | null;
   naslov: string;
-  stavke: string[];
+  /** Stariji ravni oblik; zanemari ako postoje grupe. */
+  stavke?: string[];
+  /** Tematske sekcije; prioritet nad ravnim stavkama. */
+  grupe?: GrupaZapisaIzdanja[];
 }
 
 export interface IzdanjeZaObavijest {
@@ -16,6 +24,13 @@ export interface IzdanjeZaObavijest {
   naslov: string;
   datumHr: string;
   stavke: string[];
+}
+
+export function ravneStavkeIzdanja(zapis: ZapisIzdanja): string[] {
+  if (Array.isArray(zapis.grupe) && zapis.grupe.length > 0) {
+    return zapis.grupe.flatMap((grupa) => [...grupa.stavke]);
+  }
+  return [...(zapis.stavke ?? [])];
 }
 
 export interface KandidatObavijesti {
@@ -50,7 +65,7 @@ export function izdanjeZaOznaku(
       sidro: `izdanje-${id}`,
       naslov: zapis.naslov,
       datumHr: datumHr(zapis.objavljeno),
-      stavke: [...zapis.stavke],
+      stavke: ravneStavkeIzdanja(zapis),
     };
   }
   return null;

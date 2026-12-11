@@ -23,11 +23,20 @@
           <h2><time datetime={izdanje.objavljeno}>{izdanje.datumHr}</time></h2>
           <p class="objava-naslov">{izdanje.naslov}</p>
         </header>
-        <ul class="stavke">
-          {#each izdanje.stavke as stavka}
-            <li>{stavka}</li>
+        <div class="grupe">
+          {#each izdanje.grupe as grupa, indeks (`${izdanje.id}-${indeks}`)}
+            <section class="grupa">
+              {#if grupa.naslov}
+                <h3 class="grupa-naslov">{grupa.naslov}</h3>
+              {/if}
+              <ul class="stavke">
+                {#each grupa.stavke as stavka (stavka)}
+                  <li>{stavka}</li>
+                {/each}
+              </ul>
+            </section>
           {/each}
-        </ul>
+        </div>
         <p class="poveznice">
           <a href="/o-igri">O igri</a>
           ·
@@ -96,6 +105,20 @@
   .objava-naslov {
     margin: 4px 0 0;
     font-weight: 700;
+  }
+
+  .grupe {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .grupa-naslov {
+    margin: 0 0 6px;
+    font-family: var(--font-naslov);
+    font-weight: 800;
+    font-size: 16px;
+    color: var(--boja-tekst-naslov);
   }
 
   .stavke {
