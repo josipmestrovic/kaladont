@@ -1277,8 +1277,16 @@
     }
 
     .podnozje-red {
-      flex-direction: column;
-      gap: 10px;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 12px;
+    }
+
+    .podnozje-lijevo {
+      flex: 1 0 100%;
+      justify-content: center;
     }
 
     .landing-footer a {
@@ -1287,14 +1295,15 @@
       line-height: 1.3;
     }
 
-    .copyright {
-      font-size: 13px;
-      line-height: 1.3;
-      order: 3;
+    .podnozje-desno {
+      order: 1;
+      justify-content: flex-start;
     }
 
-    .podnozje-desno {
+    .copyright {
       order: 2;
+      font-size: 13px;
+      line-height: 1.3;
     }
   }
 
