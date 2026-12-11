@@ -244,11 +244,9 @@ export const registracijeNaCekanju = pgTable(
           and ${tablica.email} is not null
           and ${tablica.providerSubject} is null
           and (
-            ${tablica.lozinkaHash} is not null
+            ${tablica.potvrdaDob16} = false
             or (
-              ${tablica.lozinkaHash} is null
-              and ${tablica.potvrdaDob16} = true
-              and ${tablica.uvjetiPrihvaceniAt} is not null
+              ${tablica.uvjetiPrihvaceniAt} is not null
               and ${tablica.uvjetiVerzija} is not null
             )
           )

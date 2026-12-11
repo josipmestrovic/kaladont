@@ -247,16 +247,10 @@ export async function registrirajGoogleRute(
         });
       }
 
-      const traziPrihvat = namjera === 'registracija' && emailOnboardingUkljucen();
-      if (
-        traziPrihvat
-        && (parsed.data.potvrdaDob16 !== true || parsed.data.prihvacamUvjete !== true)
-      ) {
-        return odgovor.code(400).send({
-          ok: false,
-          greska: 'Prihvati uvjete prije nastavka s Googleom.',
-        });
-      }
+      const spremiPrihvat = namjera === 'registracija'
+        && emailOnboardingUkljucen()
+        && parsed.data.potvrdaDob16 === true
+        && parsed.data.prihvacamUvjete === true;
 
       const preglednikToken = osigurajPreglednikToken(zahtjev);
       const inicijalnaVrsta = gostStart ? 'gost' as const : 'registriran' as const;
@@ -284,7 +278,7 @@ export async function registrirajGoogleRute(
           inicijalnaSesijaId: identitet.sesija.id,
           inicijalniIgracId: identitet.igrac.id,
           povratniPut: parsed.data.povratniPut,
-          ...(traziPrihvat
+          ...(spremiPrihvat
             ? {
                 potvrdaDob16: true,
                 uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,

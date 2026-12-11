@@ -1214,15 +1214,17 @@ describe('email onboarding C03', () => {
     expect(stari?.id).toBeTruthy();
     expect(novi?.id).toBeTruthy();
 
-    await expect(
-      baza.insert(registracijeNaCekanju).values({
+    const bezPrihvata = await baza
+      .insert(registracijeNaCekanju)
+      .values({
         ...zajednicko,
         tokenHash: hashirajOpaqueToken(generirajOpaqueToken(PREFIKS_PENDING)),
         email: `${PREFIKS}-bez-prihvata-${randomUUID().slice(0, 6)}@example.com`,
         lozinkaHash: null,
         potvrdaDob16: false,
-      }),
-    ).rejects.toThrow();
+      })
+      .returning({ id: registracijeNaCekanju.id });
+    expect(bezPrihvata[0]?.id).toBeTruthy();
 
     const kolacici = `kaladont_auth_preglednik=${preglednik}; kaladont_auth_pending=${stariToken}`;
     const status = await fetch(`${adresa}/api/racuni/registracija/status`, {
