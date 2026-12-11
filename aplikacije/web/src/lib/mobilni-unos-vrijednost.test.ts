@@ -38,6 +38,17 @@ describe('normalizirajNastavak / selekcija', () => {
   });
 });
 
+describe('prihvaćanje nastavka kad je prefiks izvan inputa', () => {
+  it('ne skida nastavak koji počinje istim slovima kao prefiks (#291)', () => {
+    expect(prihvatiIzmjenuNastavka({
+      mozeUrediti: true,
+      kandidat: 'koš',
+      maxlength: 40,
+    })).toBe('koš');
+    expect(sastaviRijecUnosa('ko', 'koš')).toBe('kokoš');
+  });
+});
+
 describe('zaštita prefiksa u jednoj vrijednosti inputa', () => {
   it('sastavlja istu serverovu riječ iz odvojenog i spojenog prikaza', () => {
     expect(sastaviRijecUnosa('ča', '')).toBe('ča');

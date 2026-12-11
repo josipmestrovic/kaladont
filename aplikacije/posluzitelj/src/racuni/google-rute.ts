@@ -5,7 +5,7 @@ import { baza } from '../baza/klijent.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { jeDopustenOrigin, type Okruzenje } from '../sigurnost/origin.js';
 import {
-  odrediJednuAktivnuSesiju,
+  dohvatiBearerSesijskiToken,
   razrijesiSveSesijeZahtjeva,
 } from './autentikacija.js';
 import {
@@ -23,12 +23,18 @@ import {
   dohvatiPreglednikToken,
   obrisiHandoffKolacic,
   obrisiPendingKolacic,
+  obrisiSesijskiKolacic,
   osigurajPreglednikToken,
   postaviHandoffKolacic,
   postaviPendingKolacic,
   postaviPreglednikKolacic,
   postaviSesijskiKolacic,
 } from './kolacici.js';
+import {
+  odrediPrimarnuSesiju,
+  opisSesijaZaLog,
+  trebaUklonitiDrugiSesijskiKolacic,
+} from './primarna-sesija.js';
 import {
   jeSiguranPovratniPut,
   OAuthInicijalnaSesijaNevaljanaError,
@@ -195,13 +201,29 @@ export async function registrirajGoogleRute(
         return odgovor.code(400).send({ ok: false, greska: 'Neispravni Google auth podaci.' });
       }
 
+      const bearer = dohvatiBearerSesijskiToken(zahtjev);
+      const kolacic = zahtjev.cookies?.kaladont_sesija ?? null;
       const sesijeZahtjeva = await razrijesiSveSesijeZahtjeva(zahtjev);
-      const identitet = odrediJednuAktivnuSesiju(sesijeZahtjeva);
+      const identitet = odrediPrimarnuSesiju(sesijeZahtjeva, bearer);
       if (!identitet) {
+        zahtjev.log.warn(
+          {
+            kod: 'SESIJA_ISTEKLA',
+            ...opisSesijaZaLog(
+              sesijeZahtjeva.map((zapis) => ({
+                token: zapis.token,
+                vrsta: zapis.igrac.vrsta,
+              })),
+              bearer,
+              kolacic,
+            ),
+          },
+          'Google start nema primarnu sesiju',
+        );
         return odgovor.code(409).send({
           ok: false,
-          kod: 'SESIJA_NEVALJANA',
-          greska: 'Aktivni identitet nije jednoznačan. Osvježi prijavu i pokušaj ponovno.',
+          kod: 'SESIJA_ISTEKLA',
+          greska: 'Sesija više nije valjana. Osvježi stranicu i pokušaj ponovno.',
         });
       }
 
@@ -305,6 +327,23 @@ export async function registrirajGoogleRute(
       obrisiHandoffKolacic(odgovor);
       obrisiPendingKolacic(odgovor);
       postaviPreglednikKolacic(odgovor, preglednikToken);
+      if (trebaUklonitiDrugiSesijskiKolacic(kolacic, identitet.token)) {
+        obrisiSesijskiKolacic(odgovor);
+        zahtjev.log.info(
+          {
+            kod: 'GOOGLE_POCETAK_KOLACIC_ODVOJEN',
+            ...opisSesijaZaLog(
+              sesijeZahtjeva.map((zapis) => ({
+                token: zapis.token,
+                vrsta: zapis.igrac.vrsta,
+              })),
+              bearer,
+              kolacic,
+            ),
+          },
+          'Google start nastavlja s Bearerom i uklanja drugi sesijski kolačić',
+        );
+      }
       odgovor.header('Cache-Control', 'no-store');
       return { ok: true, preusmjeriNa: preusmjeriNa.toString() };
     },

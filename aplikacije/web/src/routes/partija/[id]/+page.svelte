@@ -1058,6 +1058,16 @@
     event?.preventDefault();
     if (odlazakNakonZavrsetkaUTijeku) return;
     odlazakNakonZavrsetkaUTijeku = true;
+    const kodSobe = stanje.kraj?.kodSobe ?? stanje.kodSobe;
+    const privatna = Boolean(stanje.kraj?.jePrivatna || stanje.jePrivatna);
+    const ostajeUIstojSobi = Boolean(kodSobe && putanja === `/soba/${kodSobe}`);
+    if (privatna && !ostajeUIstojSobi) {
+      try {
+        dohvatiSocket().emit('soba:izadji');
+      } catch {
+        /* socket još nije spreman */
+      }
+    }
     napustiNakonZavrsetka(partijaId);
     if (putanja.startsWith('/red')) {
       postaviNamjeruUlaskaURed();
@@ -3239,6 +3249,10 @@
   }
 
   function naPopstateZastite() {
+    const kodSobe = stanje.kraj?.kodSobe ?? stanje.kodSobe;
+    const privatnaSoba = Boolean(
+      (stanje.kraj?.jePrivatna || stanje.jePrivatna) && kodSobe,
+    );
     const odluka = odlukaPopstateIgre({
       ignorirajSljedeci: ignorirajSljedeciPopstate || odlazakNakonZavrsetkaUTijeku,
       zastitaRutaId,
@@ -3248,6 +3262,7 @@
       rezultatiPregled:
         zastitaPovijesti === 'rezultati' ||
         (prikaziRezultate && stanje.kraj?.partijaId === partijaId),
+      privatnaSoba,
     });
     if (ignorirajSljedeciPopstate) ignorirajSljedeciPopstate = false;
     if (odluka === 'ignoriraj') {
@@ -3257,6 +3272,13 @@
     if (odluka === 'rezultati_naslovnica') {
       zastitaPovijesti = 'nema';
       napustiNakonZavrsetkaNaNaslovnu();
+      return;
+    }
+    if (odluka === 'rezultati_privatna_soba') {
+      zastitaPovijesti = 'nema';
+      // Ostaje član sobe: napustiNakonZavrsetkaNaPutanju šalje soba:izadji samo
+      // kad odredište nije isti lobby.
+      napustiNakonZavrsetkaNaPutanju(kodSobe ? `/soba/${kodSobe}` : '/');
       return;
     }
     // Leave dijalog samo na zaključanom mobilnom pathu (ne matchMedia resize).

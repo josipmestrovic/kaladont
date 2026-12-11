@@ -20,6 +20,8 @@
     oznaciBlokaduProlaznePovijesti,
   } from '$lib/blokada-prolazne-povijesti.js';
   import { azurirajUlazPartijePriNavigaciji } from '$lib/ulaz-partije-povijest.js';
+  import { dohvatiSocket } from '$lib/socket.js';
+  import DijalogZauzeteSobe from '$lib/komponente/DijalogZauzeteSobe.svelte';
   import {
     dohvatiAuthToken,
     inicijalizirajGostSesiju,
@@ -108,13 +110,32 @@
       igra.partijaId && !igra.kraj && igra.statusSpremanja === 'nije_zavrsena'
         ? igra.partijaId
         : null;
+    const izvorPartijaId = fromPath ? izvuciPartijaIdIzPutanje(fromPath) : null;
+    const izvorJeZavrsena = Boolean(
+      izvorPartijaId
+      && izvorPartijaId !== partijaId
+      && jePartijaPoznatoZavrsena(izvorPartijaId),
+    );
+    const kodPrivatneSobe = izvorJeZavrsena && (igra.jePrivatna || igra.kraj?.jePrivatna)
+      ? (igra.kraj?.kodSobe ?? igra.kodSobe ?? null)
+      : null;
     const odluka = odlukaPovratka({
       tip: type,
       odredistePathname: odrediste,
       poznatoZavrsenaPartija: partijaId ? jePartijaPoznatoZavrsena(partijaId) : false,
       aktivnaPartijaId,
+      izvorPathname: fromPath ?? null,
+      izvorJeZavrsenaPartija: izvorJeZavrsena,
+      kodPrivatneSobe,
     });
     if (odluka === 'preusmjeri_naslovnica') {
+      if (izvorJeZavrsena && (igra.jePrivatna || igra.kraj?.jePrivatna)) {
+        try {
+          dohvatiSocket().emit('soba:izadji');
+        } catch {
+          /* socket još nije spreman */
+        }
+      }
       azurirajUlazPartijePriNavigaciji({
         tip: type,
         fromPathname: fromPath,
@@ -134,7 +155,11 @@
       // Završena partija (Obavijesti → Back): cancel+goto ostaje na /obavijesti.
       // Dopusti popstate, ali makni lokalni kraj prije remounta — inače rezultati
       // pushState onečišćuje stack pa replaceState zamijeni krivi zapis.
-      if (partijaId && (igra.kraj?.partijaId === partijaId || igra.partijaId === partijaId)) {
+      const izvorId = fromPath ? izvuciPartijaIdIzPutanje(fromPath) : null;
+      if (
+        (partijaId && (igra.kraj?.partijaId === partijaId || igra.partijaId === partijaId))
+        || (izvorId && (igra.kraj?.partijaId === izvorId || igra.partijaId === izvorId))
+      ) {
         napustiLokalnuPartiju();
       }
       preusmjeriNaslovnicuNakonPopstate = true;
@@ -339,6 +364,7 @@
 </svelte:head>
 
 <div class:landing-shell={$page.url.pathname === '/'} class="aplikacija">
+  <DijalogZauzeteSobe />
   <div class="status-obavijesti">
     <VezaObavijest />
     {#if !identitetPromijenjenUDrugojKartici}

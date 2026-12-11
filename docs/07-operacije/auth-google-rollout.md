@@ -43,6 +43,28 @@ Nazivi idu u okružje; vrijednosti se unose samo na odgovarajući VPS:
 
 Compose prosljeđuje sve varijable u staging i produkcijsku aplikaciju. Prazni `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` dopušteni su samo dok je `GOOGLE_AUTH_OMOGUCEN=false`.
 
+### Promjena zastavica na stagingu
+
+Staging `.env` je `/opt/kaladont/.env`. Deploy ne prepisuje auth zastavice; mijenja ih operator. Compose čita `.env` samo pri **stvaranju** kontejnera. `docker compose restart` ne učitava novi `.env`.
+
+Za novi tok registracije (email prvo, jedna kvačica, Google ikona) u `.env` ostaje točno jedan redak po zastavici, bez navodnika i razmaka:
+
+```env
+EMAIL_ONBOARDING_OMOGUCEN=true
+GOOGLE_AUTH_OMOGUCEN=true
+GOOGLE_NOVA_REGISTRACIJA_OMOGUCENA=true
+```
+
+Primjena, samo servis `aplikacija`:
+
+```bash
+cd /opt/kaladont
+docker compose -f docker-compose.staging.yml config --quiet
+docker compose -f docker-compose.staging.yml up -d --force-recreate --no-deps aplikacija
+```
+
+Provjera iz preglednika koji je već prošao `/pristup`: `GET https://staging.kaladont.hr/api/racuni/auth-konfiguracija` mora vratiti `emailOnboardingOmogucen`, `googleAuthOmogucen` i `googleNovaRegistracijaOmogucena` kao `true`. Bez staging kolačića endpoint vraća 401. Zatim hard refresh na `/registracija`.
+
 ## Migracijski preflight
 
 C06 nema novu migraciju. Deploy ovisi o postojećim migracijama `0081` i `0082`:

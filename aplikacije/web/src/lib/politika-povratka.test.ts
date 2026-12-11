@@ -70,6 +70,51 @@ describe('odlukaPovratka (#208)', () => {
         odredistePathname: '/partija/p1',
         poznatoZavrsenaPartija: true,
         aktivnaPartijaId: null,
+        izvorPathname: '/obavijesti',
+      }),
+    ).toBe('preusmjeri_naslovnica');
+  });
+
+  it('popstate s profila na završenu partiju ostaje na završnom ekranu', () => {
+    expect(
+      odlukaPovratka({
+        tip: 'popstate',
+        odredistePathname: '/partija/p1',
+        poznatoZavrsenaPartija: true,
+        aktivnaPartijaId: null,
+        izvorPathname: '/profil/javni/abc',
+      }),
+    ).toBe('dopusti');
+  });
+
+  it('Back sa završnog ekrana ide na naslovnicu, osim u lobby iste privatne sobe', () => {
+    expect(
+      odlukaPovratka({
+        tip: 'popstate',
+        odredistePathname: '/izazovi',
+        poznatoZavrsenaPartija: false,
+        aktivnaPartijaId: null,
+        izvorJeZavrsenaPartija: true,
+      }),
+    ).toBe('preusmjeri_naslovnica');
+    expect(
+      odlukaPovratka({
+        tip: 'popstate',
+        odredistePathname: '/soba/AB12CD',
+        poznatoZavrsenaPartija: false,
+        aktivnaPartijaId: null,
+        izvorJeZavrsenaPartija: true,
+        kodPrivatneSobe: 'ab12cd',
+      }),
+    ).toBe('dopusti');
+    expect(
+      odlukaPovratka({
+        tip: 'popstate',
+        odredistePathname: '/soba/DRUGA',
+        poznatoZavrsenaPartija: false,
+        aktivnaPartijaId: null,
+        izvorJeZavrsenaPartija: true,
+        kodPrivatneSobe: 'AB12CD',
       }),
     ).toBe('preusmjeri_naslovnica');
   });
@@ -138,8 +183,16 @@ describe('odlukaAplikacijskogPovratka', () => {
       odlukaAplikacijskogPovratka({
         prethodnaPutanja: '/partija/p1',
         poznatoZavrsenaPartija: (id) => id === 'p1',
+        trenutnaPutanja: '/obavijesti',
       }),
     ).toBe('naslovnica');
+    expect(
+      odlukaAplikacijskogPovratka({
+        prethodnaPutanja: '/partija/p1',
+        poznatoZavrsenaPartija: (id) => id === 'p1',
+        trenutnaPutanja: '/profil',
+      }),
+    ).toBe('history_back');
     expect(
       odlukaAplikacijskogPovratka({
         prethodnaPutanja: '/ljestvice',

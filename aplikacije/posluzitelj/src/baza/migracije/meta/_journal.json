@@ -603,6 +603,13 @@
       "when": 1796100000000,
       "tag": "0085_registracija_prihvat_bez_lozinke",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796200000000,
+      "tag": "0086_obavijesti_izdanja",
+      "breakpoints": true
     }
   ]
 }

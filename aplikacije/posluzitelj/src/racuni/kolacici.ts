@@ -20,18 +20,29 @@ function secureKolacic(): boolean {
   return konfiguracija.NODE_ENV === 'staging' || konfiguracija.NODE_ENV === 'production';
 }
 
-export function postaviSesijskiKolacic(odgovor: FastifyReply, token: string): void {
-  odgovor.setCookie(NAZIV_KOLACICA_SESIJE, token, {
+function opcijeSesijskogKolacica(): {
+  httpOnly: true;
+  sameSite: 'lax';
+  secure: boolean;
+  path: '/';
+} {
+  return {
     httpOnly: true,
     sameSite: 'lax',
     secure: secureKolacic(),
-    maxAge: TRAJANJE_SESIJE_MS / 1000,
     path: '/',
+  };
+}
+
+export function postaviSesijskiKolacic(odgovor: FastifyReply, token: string): void {
+  odgovor.setCookie(NAZIV_KOLACICA_SESIJE, token, {
+    ...opcijeSesijskogKolacica(),
+    maxAge: TRAJANJE_SESIJE_MS / 1000,
   });
 }
 
 export function obrisiSesijskiKolacic(odgovor: FastifyReply): void {
-  odgovor.clearCookie(NAZIV_KOLACICA_SESIJE, { path: '/' });
+  odgovor.clearCookie(NAZIV_KOLACICA_SESIJE, opcijeSesijskogKolacica());
 }
 
 export function postaviPreglednikKolacic(odgovor: FastifyReply, token: string): void {

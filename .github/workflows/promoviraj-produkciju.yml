@@ -525,3 +525,55 @@ jobs:
             echo "- Git oznaka: \`${OZNAKA}\` na commitu \`${VERZIJA}\`"
             echo "- GitHub Release: ${NASLOV_RELEASEA}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Nakon oznake. Pad slanja ne vraća deploy: job smije pasti, promocija je već gotova.
+  obavijest-izdanja:
+    name: Poslati email o izdanju
+    needs: [promocija, izdanje]
+    if: ${{ needs.izdanje.result == 'success' && needs.promocija.outputs.vrsta == 'izdanje' }}
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Preuzeti izdanja.json promoviranog commita
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.promocija.outputs.verzija }}
+          persist-credentials: false
+          sparse-checkout: aplikacije/web/src/lib/izdanja.json
+
+      - name: Pripremiti SSH vjerodajnice
+        shell: bash
+        env:
+          SSH_KLJUC: ${{ secrets.PROD_SSH_KLJUC }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SSH_KLJUC" > "$RUNNER_TEMP/ssh/id_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/ssh/id_ed25519" "$RUNNER_TEMP/ssh/known_hosts"
+
+      - name: Pokrenuti slanje u produkcijskom kontejneru
+        shell: bash
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          OZNAKA: ${{ needs.promocija.outputs.oznaka }}
+        run: |
+          set -euo pipefail
+          test -n "$OZNAKA"
+          if ! ssh -i "$RUNNER_TEMP/ssh/id_ed25519" \
+            -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" \
+            -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 \
+            "deploy@${PROD_HOST}" \
+            "docker compose -f /opt/kaladont/docker-compose.prod.yml exec -T aplikacija node dist/cli/obavijest-izdanja.js --oznaka=${OZNAKA} --stdin" \
+            < aplikacije/web/src/lib/izdanja.json; then
+            echo 'Slanje obavijesti o izdanju nije uspjelo. Produkcija i Release ostaju.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "- Email o izdanju ${OZNAKA} pokrenut (ili je zastavica ugašena)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Obrisati SSH vjerodajnice
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/ssh"

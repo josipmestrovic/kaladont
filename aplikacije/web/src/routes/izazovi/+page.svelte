@@ -21,6 +21,10 @@
     PRAG_DUGE_RIJECI_IZAZOVA,
   } from 'zajednicko';
   import { dohvatiSocket } from '$lib/socket.js';
+  import {
+    obavijestOZauzetojSobi,
+    zabiljeziNastavakNakonSobe,
+  } from '$lib/zauzeta-privatna-soba.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
@@ -432,6 +436,12 @@
       }
       if (timeoutPotvrde) clearTimeout(timeoutPotvrde);
       timeoutPotvrde = null;
+      if (ishod.kod === 'VEC_U_SOBI') {
+        startUTijeku = false;
+        zabiljeziNastavakNakonSobe(() => zapocni(challengeId));
+        obavijestOZauzetojSobi();
+        return;
+      }
       if (ishod.kod === 'VEC_U_PARTIJI' && igra.partijaId) {
         ackZaPokusaj = lokalniPokusaj;
         startUTijeku = true;

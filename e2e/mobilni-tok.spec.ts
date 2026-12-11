@@ -88,7 +88,8 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       });
 
       await unos.fill('ŠAČĆŽĐ');
-      await expect(unos).toHaveValue('čašačćžđ');
+      await expect(stranica.getByTestId('mobilni-prefiks')).toHaveText('ča');
+      await expect(unos).toHaveValue('šačćžđ');
       if (brojSjedala === 2) {
         await expect(unos).toHaveCSS('text-transform', 'uppercase');
         const prikazUnosa = await unos.evaluate((el) => {
@@ -115,18 +116,18 @@ for (const brojSjedala of [2, 3, 4, 8]) {
         expect(prikazUnosa.transform).toBe('uppercase');
         expect(prikazUnosa.razmakBlizu).toBe(true);
         expect(prikazUnosa.kvaciceStaju).toBe(true);
-        expect(prikazUnosa.vrijednost).toBe('čašačćžđ');
+        expect(prikazUnosa.vrijednost).toBe('šačćžđ');
         expect(prikazUnosa.vrijednost).toContain('č');
         expect(prikazUnosa.vrijednost).toContain('ć');
 
-        await unos.evaluate((el) => (el as HTMLInputElement).setSelectionRange(5, 5));
+        await unos.evaluate((el) => (el as HTMLInputElement).setSelectionRange(3, 3));
         await stranica.getByTestId('tipka-backspace').evaluate((el) => {
           (el as HTMLButtonElement).click();
         });
-        await expect(unos).toHaveValue('čašaćžđ');
-        await expect.poll(async () => unos.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(4);
+        await expect(unos).toHaveValue('šaćžđ');
+        await expect.poll(async () => unos.evaluate((el) => (el as HTMLInputElement).selectionStart)).toBe(2);
         await unos.fill('ŠAČĆŽĐ');
-        await expect(unos).toHaveValue('čašačćžđ');
+        await expect(unos).toHaveValue('šačćžđ');
       }
       // IME: compositionstart obavezan za MobilniUnos (inače compositionend odbaci residual).
       await unos.evaluate((element) => {
@@ -242,7 +243,7 @@ for (const brojSjedala of [2, 3, 4, 8]) {
       // #156/#191: odbijanje ne smije maknuti fokus (DOM; tipkovnica = ručni QA).
       await expect(unos).toBeFocused();
       await expect(unos).toHaveAttribute('aria-describedby', 'mobilna-greska-poteza-tekst');
-      await expect(unos).toHaveValue('čašačćžđ');
+      await expect(unos).toHaveValue('šačćžđ');
       if (brojSjedala === 2) {
         expect(
           await stranica.evaluate(
@@ -597,7 +598,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
     await expect(posalji).not.toHaveText(/Riječ ne postoji/);
     await expect(posalji).toBeDisabled();
-    await expect(unos).toHaveValue('davbj');
+    await expect(unos).toHaveValue('vbj');
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
 
     const yUnosaPoslije = (await unos.boundingBox())!.y;
@@ -680,7 +681,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(posalji).toHaveAttribute('aria-label', 'Pošalji');
     await expect(posalji).not.toHaveText(/Riječ već bila/);
     await expect(posalji).toBeDisabled();
-    await expect(unos).toHaveValue('daxyz');
+    await expect(unos).toHaveValue('xyz');
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
 
     const pokusajiIskoristene = await stranica.evaluate(async () => {
@@ -724,7 +725,7 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(greska).toContainText('dobar');
     await expect(unos).toBeFocused();
     await expect(posalji).toBeDisabled();
-    await expect(unos).toHaveValue('daane');
+    await expect(unos).toHaveValue('ane');
     await expect(unos).toHaveAttribute('aria-invalid', 'true');
 
     await unos.fill('an');
@@ -761,9 +762,9 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
     await expect(posalji).toBeEnabled();
 
-    // 22 slova ukupno (prefiks „da” + 20) + dulja poruka o obliku: popup i gumbi u VV.
+    // Prefiks je izvan inputa; nastavak od 20 znakova + dulja poruka o obliku: popup i gumbi u VV.
     await unos.fill('abcdefghijklmnopqrst'); // 20 znakova nastavka
-    expect((await unos.inputValue()).length).toBe(22);
+    expect((await unos.inputValue()).length).toBe(20);
     await injektirajOdbijanje({
       kod: 'RIJEC_ISKORISTENA',
       poruka: "Već je iskorišten oblik te riječi: 'prekombiniranioblikriječi'.",
@@ -1275,9 +1276,10 @@ test('mobilni prazan nastavak šalje prefiks kao cijelu riječ (#111)', async ({
     await unos.focus();
     await unos.press('Home');
     await unos.press('Backspace');
-    await expect(unos).toHaveValue('ča');
+    await expect(stranica.getByTestId('mobilni-prefiks')).toHaveText('ča');
+    await expect(unos).toHaveValue('');
     await unos.fill('');
-    await expect(unos).toHaveValue('ča');
+    await expect(unos).toHaveValue('');
     // Mobilni (potvrdenMobilni) → form.mobilni-unos; desktop → form.zona-poteza.
     const poslano = await stranica.evaluate(async () => {
       const putanja = '/src/lib/socket.ts';

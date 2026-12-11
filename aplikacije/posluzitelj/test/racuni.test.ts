@@ -8,7 +8,7 @@ import {
   ocistiTestniEmailUmasnik,
   postaviTestniEmailUmasnik,
 } from '../src/email.js';
-import { izdajTokenPotvrdeEmaila, izdajTokenResetaLozinke } from '../src/racuni/tokeni.js';
+import { izdajTokenOdjaveIzdanja, izdajTokenPotvrdeEmaila, izdajTokenResetaLozinke } from '../src/racuni/tokeni.js';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
 import {
@@ -727,6 +727,65 @@ describe('POST /racuni/odjava', () => {
     expect(
       (await fetch(`${adresa}/api/profil`, {
         headers: { authorization: `Bearer ${zastarjeli}` },
+      })).status,
+    ).toBe(401);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${noviji}` },
+      })).status,
+    ).toBe(200);
+  });
+
+  it('odjava briše kolačić samo kad pripada opozvanoj sesiji', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'N0OdjavaK',
+      }),
+    });
+    const { sesijskiToken } = (await registracija.json()) as { sesijskiToken: string };
+    const prijava = async () => {
+      const odgovor = await fetch(`${adresa}/api/racuni/prijava`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA }),
+      });
+      return ((await odgovor.json()) as { sesijskiToken: string }).sesijskiToken;
+    };
+    const stariji = await prijava();
+    const noviji = await prijava();
+
+    const ista = await fetch(`${adresa}/api/racuni/odjava`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${sesijskiToken}`,
+        cookie: `kaladont_sesija=${sesijskiToken}`,
+      },
+    });
+    expect(ista.status).toBe(200);
+    expect(
+      (ista.headers.getSetCookie?.() ?? []).some(
+        (red) => red.startsWith('kaladont_sesija=') && /(?:^|;\s*)Max-Age=0(?:;|$)/i.test(red),
+      ),
+    ).toBe(true);
+
+    const drugacija = await fetch(`${adresa}/api/racuni/odjava`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${stariji}`,
+        cookie: `kaladont_sesija=${noviji}`,
+      },
+    });
+    expect(drugacija.status).toBe(200);
+    expect(drugacija.headers.get('set-cookie')).toBeNull();
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${stariji}` },
       })).status,
     ).toBe(401);
     expect(
@@ -1601,5 +1660,66 @@ describe('Socket.IO auth sa sesijskim tokenom', () => {
         s.on('connect_error', (greska) => resolve(greska));
       }),
     ).resolves.toBeDefined();
+  });
+});
+
+describe('odjava od obavijesti o izdanju', () => {
+  it('POST prima one-click obrazac i gasi obavijesti, GET vodi na stranicu', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'N026odjava',
+      }),
+    });
+    const { igracId, sesijskiToken } = (await registracija.json()) as {
+      igracId: string;
+      sesijskiToken: string;
+    };
+    const ukljuci = await fetch(`${adresa}/api/profil/obavijesti-izdanja`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${sesijskiToken}`,
+      },
+      body: JSON.stringify({ ukljuceno: true }),
+    });
+    expect(ukljuci.status).toBe(200);
+
+    const token = izdajTokenOdjaveIzdanja(igracId);
+    const odjava = await fetch(
+      `${adresa}/api/racuni/odjava-izdanja?token=${encodeURIComponent(token)}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'List-Unsubscribe=One-Click',
+      },
+    );
+    expect(odjava.status).toBe(200);
+
+    const postavka = await fetch(`${adresa}/api/profil/obavijesti-izdanja`, {
+      headers: { authorization: `Bearer ${sesijskiToken}` },
+    });
+    expect(await postavka.json()).toEqual({ ok: true, ukljuceno: false });
+
+    const preglednik = await fetch(
+      `${adresa}/api/racuni/odjava-izdanja?token=${encodeURIComponent(token)}`,
+      { redirect: 'manual' },
+    );
+    expect(preglednik.status).toBe(302);
+    expect(preglednik.headers.get('location')).toBe(
+      `/odjava-izdanja?token=${encodeURIComponent(token)}`,
+    );
+
+    const bezTokena = await fetch(`${adresa}/api/racuni/odjava-izdanja`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'List-Unsubscribe=One-Click',
+    });
+    expect(bezTokena.status).toBe(400);
   });
 });

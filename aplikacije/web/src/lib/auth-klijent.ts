@@ -1,10 +1,12 @@
 import {
   api,
+  ApiGreska,
   apiSKolacicima,
   apiSOdgovoromSPostojecimTokenom,
   type ApiOdgovorSAuthTokenom,
 } from './api.js';
 import { apiUrl } from './api-url.js';
+import { osvjeziGostSesijuNakon401 } from './identitet.js';
 import { jeSiguranPovratniPut } from 'zajednicko';
 
 const KLJUC_REVIJE_REGISTRACIJE = 'kaladont_registracija_revizija';
@@ -196,7 +198,7 @@ export function jeDopustenaGoogleAutorizacijskaAdresa(adresa: string): boolean {
   }
 }
 
-export async function zapocniGoogleAutentikaciju(ulaz: {
+async function zatraziGooglePocetak(ulaz: {
   namjera: GoogleNamjera;
   povratniPut: string;
   potvrdaDob16?: true;
@@ -211,6 +213,24 @@ export async function zapocniGoogleAutentikaciju(ulaz: {
   }
   objaviPromjenuRegistracije('google-pocetak');
   return odgovor.preusmjeriNa;
+}
+
+export async function zapocniGoogleAutentikaciju(ulaz: {
+  namjera: GoogleNamjera;
+  povratniPut: string;
+  potvrdaDob16?: true;
+  prihvacamUvjete?: true;
+}): Promise<string> {
+  try {
+    return await zatraziGooglePocetak(ulaz);
+  } catch (greska) {
+    if (!(greska instanceof ApiGreska) || greska.kod !== 'SESIJA_ISTEKLA') throw greska;
+    const osvjezen = await osvjeziGostSesijuNakon401({
+      ocekivaniToken: greska.dohvatiAuthTokenZaZahtjev(),
+    });
+    if (!osvjezen) throw greska;
+    return zatraziGooglePocetak(ulaz);
+  }
 }
 
 export async function dovrsiGoogleAutentikaciju(lozinka?: string): Promise<

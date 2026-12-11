@@ -15,6 +15,10 @@ import {
   otkaziAktivnuNavigacijuPartijeAko,
   type RazlogGreskeNavigacijePartije,
 } from './navigacija-partija.js';
+import {
+  obavijestOZauzetojSobi,
+  zabiljeziNastavakNakonSobe,
+} from './zauzeta-privatna-soba.js';
 
 const PRAVILNIK_TRENINGA = 'klasicni' as const;
 const ACK_TIMEOUT_MS = 8_000;
@@ -165,6 +169,12 @@ export function stvoriPokretanjeTreninga(
       }
       ocistiTimeout();
       postaviPending(false);
+      if (ishod.kod === 'VEC_U_SOBI') {
+        postaviPending(false);
+        zabiljeziNastavakNakonSobe(() => zapocni(opcije));
+        obavijestOZauzetojSobi();
+        return;
+      }
       if (ishod.kod === 'VEC_U_PARTIJI') {
         const postojeca = ovisnosti.dohvatiPartijaId();
         if (postojeca) {

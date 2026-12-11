@@ -7,6 +7,7 @@ export interface PorukaEmaila {
   predmet: string;
   tekst: string;
   html?: string;
+  zaglavlja?: Record<string, string>;
 }
 
 export interface PoslaniTestniEmail {
@@ -72,6 +73,14 @@ function hashZaLog(vrijednost: string): string {
   return createHash('sha256').update(vrijednost.trim().toLowerCase()).digest('hex').slice(0, 12);
 }
 
+function htmlTekst(tekst: string): string {
+  return tekst
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
 function osnovniHtml(naslov: string, sadrzaj: string): string {
   return `<!doctype html>
 <html lang="hr">
@@ -79,7 +88,7 @@ function osnovniHtml(naslov: string, sadrzaj: string): string {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5ddc8;border-radius:16px;overflow:hidden;">
       <tr><td style="padding:28px 32px;background:#1d6f5c;color:#ffffff;"><strong style="font-size:28px;line-height:1;">Kaladont</strong><br><span style="font-size:14px;">Hrvatska igra riječi</span></td></tr>
       <tr><td style="padding:32px;font-size:16px;line-height:1.6;">${sadrzaj}</td></tr>
-      <tr><td style="padding:20px 32px;background:#fdfaf2;color:#5c554a;font-size:13px;line-height:1.5;">${naslov}<br>Kaladont</td></tr>
+      <tr><td style="padding:20px 32px;background:#fdfaf2;color:#5c554a;font-size:13px;line-height:1.5;">${htmlTekst(naslov)}<br>Kaladont</td></tr>
     </table>
   </body>
 </html>`;
@@ -100,6 +109,30 @@ export function porukaPotvrdeEmaila(poveznica: string, noviEmail = false): Poruk
   };
 }
 
+export interface SadrzajIzdanjaZaEmail {
+  naslov: string;
+  datumHr: string;
+  stavke: readonly string[];
+  poveznicaNovosti: string;
+  poveznicaOdjave: string;
+}
+
+export function porukaNovogIzdanja(izdanje: SadrzajIzdanjaZaEmail): PorukaEmaila {
+  const stavkeTekst = izdanje.stavke.map((stavka) => `- ${stavka}`).join('\n');
+  const stavkeHtml = izdanje.stavke
+    .map((stavka) => `<li>${htmlTekst(stavka)}</li>`)
+    .join('');
+  const naslov = htmlTekst(izdanje.naslov);
+  return {
+    predmet: izdanje.naslov,
+    tekst: `${izdanje.naslov}\n${izdanje.datumHr}\n\n${stavkeTekst}\n\nNovosti: ${izdanje.poveznicaNovosti}\n\nOdjava od obavijesti o izdanjima: ${izdanje.poveznicaOdjave}\n\nKaladont`,
+    html: osnovniHtml(
+      izdanje.naslov,
+      `<h1 style="margin:0 0 8px;color:#1d6f5c;font-size:26px;">${naslov}</h1><p style="margin:0 0 20px;color:#5c554a;">${htmlTekst(izdanje.datumHr)}</p><ul style="margin:0 0 28px;padding-left:20px;">${stavkeHtml}</ul><p style="margin:0 0 28px;"><a href="${htmlTekst(izdanje.poveznicaNovosti)}" style="display:inline-block;padding:13px 22px;border-radius:999px;background:#1d6f5c;color:#ffffff;font-weight:700;text-decoration:none;">Pogledaj novosti</a></p><p style="margin:0;color:#5c554a;font-size:14px;">Ako ne želiš ove obavijesti, <a href="${htmlTekst(izdanje.poveznicaOdjave)}" style="color:#1d6f5c;">odjavi se</a>. Potvrde računa i reset lozinke i dalje stižu.</p>`,
+    ),
+  };
+}
+
 export function porukaResetaLozinke(poveznica: string): PorukaEmaila {
   const naslov = 'Zatražena je promjena lozinke';
   return {
@@ -112,11 +145,17 @@ export function porukaResetaLozinke(poveznica: string): PorukaEmaila {
   };
 }
 
+export interface OpcijeSlanjaEmaila {
+  /** Resend Idempotency-Key: ponovni pokušaj iste poruke ne šalje duplikat. */
+  kljucIdempotencije?: string;
+}
+
 export async function posaljiEmail(
   log: FastifyBaseLogger,
   prima: string,
   poruka: PorukaEmaila | string,
   kontekst?: string,
+  opcije: OpcijeSlanjaEmaila = {},
 ): Promise<void> {
   const email =
     typeof poruka === 'string' ? { predmet: 'Kaladont obavijest', tekst: poruka } : poruka;
@@ -151,6 +190,9 @@ export async function posaljiEmail(
       headers: {
         Authorization: `Bearer ${konfiguracija.EMAIL_API_KLJUC}`,
         'Content-Type': 'application/json',
+        ...(opcije.kljucIdempotencije
+          ? { 'Idempotency-Key': opcije.kljucIdempotencije }
+          : {}),
       },
       body: JSON.stringify({
         from: konfiguracija.EMAIL_POSILJATELJ,
@@ -158,6 +200,7 @@ export async function posaljiEmail(
         subject: email.predmet,
         text: email.tekst,
         ...(email.html ? { html: email.html } : {}),
+        ...(email.zaglavlja ? { headers: email.zaglavlja } : {}),
       }),
     });
   } catch {
@@ -184,13 +227,20 @@ export async function pokusajPoslatiEmail(
   prima: string,
   poruka: PorukaEmaila | string,
   kontekst: string,
+  opcije: OpcijeSlanjaEmaila = {},
 ): Promise<boolean> {
   return (await pokusajPoslatiEmailDetaljno(
     log,
     prima,
     poruka,
     kontekst,
+    opcije,
   )) === 'poslano';
+}
+
+export function smijePonovitiSlanjeEmaila(greska: unknown): boolean {
+  return greska instanceof EmailProviderGreska
+    && (greska.status === null || greska.status === 429 || greska.status >= 500);
 }
 
 export async function pokusajPoslatiEmailDetaljno(
@@ -198,21 +248,14 @@ export async function pokusajPoslatiEmailDetaljno(
   prima: string,
   poruka: PorukaEmaila | string,
   kontekst: string,
+  opcije: OpcijeSlanjaEmaila = {},
 ): Promise<IshodSlanjaEmaila> {
   try {
-    await posaljiEmail(log, prima, poruka, kontekst);
+    await posaljiEmail(log, prima, poruka, kontekst, opcije);
     return 'poslano';
   } catch (greska) {
     log.error({ greska, kontekst }, 'Ishod slanja emaila nije uspješan');
-    if (
-      greska instanceof EmailProviderGreska
-      && (
-        greska.status === null
-        || (greska.status !== null && greska.status >= 500)
-      )
-    ) {
-      return 'nepotvrdeno';
-    }
+    if (smijePonovitiSlanjeEmaila(greska)) return 'nepotvrdeno';
     return 'odbijeno';
   }
 }

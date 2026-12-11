@@ -64,6 +64,24 @@ export function provjeriTokenPotvrdeEmaila(
 
 export const emailHashPotvrde = hashEmaila;
 
+/** Trajna odjava od obavijesti o izdanjima. Nema isteka: stari mail i dalje odjavljuje. */
+export function izdajTokenOdjaveIzdanja(igracId: string): string {
+  const sadrzaj = `odjava-izdanja.${igracId}`;
+  return `${sadrzaj}.${potpisi(sadrzaj)}`;
+}
+
+export function provjeriTokenOdjaveIzdanja(token: string): { igracId: string } | null {
+  const dijelovi = token.split('.');
+  if (dijelovi.length !== 3) return null;
+  const [svrha, igracId, potpis] = dijelovi;
+  if (svrha !== 'odjava-izdanja' || !igracId || !potpis) return null;
+  const ocekivani = potpisi(`${svrha}.${igracId}`);
+  const a = Buffer.from(potpis);
+  const b = Buffer.from(ocekivani);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  return { igracId };
+}
+
 /**
  * Jednokratni reset token. `verzija` mora odgovarati `igraci.reset_lozinke_verzija`
  * u trenutku izdavanja; uspješan reset atomski povećava verziju pa stari linkovi padaju.

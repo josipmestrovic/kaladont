@@ -115,4 +115,60 @@ describe('auth klijent', () => {
     expect(vrijednosti).toHaveLength(2);
     expect(vrijednosti[0]).not.toBe(vrijednosti[1]);
   });
+
+  it('nakon istekle sesije osvježi gosta i ponovi Google start', async () => {
+    const pohrana = new Map<string, string>([['kaladont_gost_token', 'gost.stari']]);
+    vi.stubGlobal('localStorage', {
+      getItem: (kljuc: string) => pohrana.get(kljuc) ?? null,
+      setItem: (kljuc: string, vrijednost: string) => pohrana.set(kljuc, vrijednost),
+      removeItem: (kljuc: string) => pohrana.delete(kljuc),
+    });
+    let profilPoziv = 0;
+    let googlePoziv = 0;
+    const autorizacije: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (ulaz: string, init?: RequestInit) => {
+      const url = String(ulaz);
+      if (url.endsWith('/api/profil')) {
+        profilPoziv += 1;
+        if (profilPoziv === 1) {
+          return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        }
+        return { ok: false, status: 401, json: async () => ({ ok: false }) };
+      }
+      if (url.endsWith('/api/racuni/gost-sesija')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, token: 'gost.novi' }) };
+      }
+      if (url.endsWith('/api/racuni/google/pocetak')) {
+        googlePoziv += 1;
+        autorizacije.push(new Headers(init?.headers).get('authorization') ?? '');
+        if (googlePoziv === 1) {
+          return {
+            ok: false,
+            status: 409,
+            json: async () => ({
+              ok: false,
+              kod: 'SESIJA_ISTEKLA',
+              greska: 'Sesija više nije valjana. Osvježi stranicu i pokušaj ponovno.',
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            preusmjeriNa: 'https://accounts.google.com/o/oauth2/v2/auth?state=x',
+          }),
+        };
+      }
+      throw new Error(url);
+    }));
+
+    await expect(zapocniGoogleAutentikaciju({
+      namjera: 'registracija',
+      povratniPut: '/',
+    })).resolves.toBe('https://accounts.google.com/o/oauth2/v2/auth?state=x');
+    expect(autorizacije).toEqual(['Bearer gost.stari', 'Bearer gost.novi']);
+    expect(pohrana.get('kaladont_gost_token')).toBe('gost.novi');
+  });
 });

@@ -71,6 +71,12 @@ function cookieMapa(odgovor: Response): Map<string, string> {
   return mapa;
 }
 
+function sesijskiKolacicObrisan(odgovor: Response): boolean {
+  return (odgovor.headers.getSetCookie?.() ?? []).some(
+    (red) => red.startsWith('kaladont_sesija=') && /(?:^|;\s*)Max-Age=0(?:;|$)/i.test(red),
+  );
+}
+
 function cookieHeader(mapa: Map<string, string>, ...imena: string[]): string {
   return imena
     .map((ime) => {
@@ -347,6 +353,221 @@ describe('Google OIDC HTTP i handoff', () => {
       nastavi.otvori();
       await kontrolirani.app.close();
     }
+  });
+
+  it('gost s tuđim registriranim kolačićem pokreće Google i nastavlja bez tog kolačića', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await gostSesija();
+    const racun = await stvoriPoznatiRacun(false);
+    const tudja = await izdajSesiju(racun.id);
+
+    const odgovor = await fetch(`${adresa}/api/racuni/google/pocetak`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+        cookie: `kaladont_sesija=${tudja.token}`,
+      },
+      body: JSON.stringify({
+        namjera: 'registracija',
+        povratniPut: '/',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      }),
+    });
+    expect(odgovor.status).toBe(200);
+    expect(sesijskiKolacicObrisan(odgovor)).toBe(true);
+    const tijelo = (await odgovor.json()) as { preusmjeriNa: string };
+    const autorizacija = new URL(tijelo.preusmjeriNa);
+    const [oauth] = await baza
+      .select({
+        inicijalniIgracId: oauthTransakcije.inicijalniIgracId,
+        inicijalnaSesijaId: oauthTransakcije.inicijalnaSesijaId,
+      })
+      .from(oauthTransakcije)
+      .where(eq(oauthTransakcije.inicijalniIgracId, gost.igracId));
+    expect(oauth).toMatchObject({
+      inicijalniIgracId: gost.igracId,
+      inicijalnaSesijaId: gost.sesijaId,
+    });
+    expect(await dohvatiSesiju(tudja.token)).not.toBeNull();
+
+    const kolacici = cookieMapa(odgovor);
+    expect(kolacici.has('kaladont_sesija')).toBe(false);
+    mock.postaviClaimsZaSljedeciKod({
+      sub: `zaostali-${randomUUID()}`,
+      email: `zaostali-${randomUUID().slice(0, 6)}@gmail.com`,
+    });
+    const callback = await izvrsiCallback(
+      { autorizacija, kolacici },
+      mock.dodajKod(autorizacija),
+    );
+    const handoff = await fetch(`${adresa}/api/racuni/auth/handoff`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+        cookie: cookieHeader(
+          new Map([...kolacici, ...callback.kolacici]),
+          'kaladont_auth_preglednik',
+          'kaladont_auth_handoff',
+        ),
+      },
+      body: JSON.stringify({}),
+    });
+    expect(handoff.status).toBe(200);
+    expect(await handoff.json()).toMatchObject({
+      ok: true,
+      tip: 'potrebno_dovrsavanje_registracije',
+    });
+  });
+
+  it('handoff i dalje odbija tuđu sesiju uz inicijalni gost Bearer', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await gostSesija();
+    const racun = await stvoriPoznatiRacun(false);
+    const tudja = await izdajSesiju(racun.id);
+    const pocetak = await fetch(`${adresa}/api/racuni/google/pocetak`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+        cookie: `kaladont_sesija=${tudja.token}`,
+      },
+      body: JSON.stringify({
+        namjera: 'registracija',
+        povratniPut: '/',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      }),
+    });
+    expect(pocetak.status).toBe(200);
+    const tijelo = (await pocetak.json()) as { preusmjeriNa: string };
+    const pokrenuto = {
+      autorizacija: new URL(tijelo.preusmjeriNa),
+      kolacici: cookieMapa(pocetak),
+    };
+    mock.postaviClaimsZaSljedeciKod({
+      sub: `tudji-${randomUUID()}`,
+      email: `tudji-${randomUUID().slice(0, 6)}@gmail.com`,
+    });
+    const callback = await izvrsiCallback(
+      pokrenuto,
+      mock.dodajKod(pokrenuto.autorizacija),
+    );
+    const osnovniKolacici = cookieHeader(
+      new Map([...pokrenuto.kolacici, ...callback.kolacici]),
+      'kaladont_auth_preglednik',
+      'kaladont_auth_handoff',
+    );
+    const handoff = await fetch(`${adresa}/api/racuni/auth/handoff`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+        cookie: [osnovniKolacici, `kaladont_sesija=${tudja.token}`].filter(Boolean).join('; '),
+      },
+      body: JSON.stringify({}),
+    });
+    expect(handoff.status).toBe(409);
+    expect(await handoff.json()).toMatchObject({
+      ok: false,
+      kod: 'HANDOFF_NEVALJAN',
+    });
+  });
+
+  it('nepostojeći gost Bearer ne preuzima tuđi kolačić', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const racun = await stvoriPoznatiRacun(false);
+    const tudja = await izdajSesiju(racun.id);
+    const odgovor = await fetch(`${adresa}/api/racuni/google/pocetak`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        authorization: `Bearer gost.${'a'.repeat(32)}`,
+        cookie: `kaladont_sesija=${tudja.token}`,
+      },
+      body: JSON.stringify({
+        namjera: 'registracija',
+        povratniPut: '/',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      }),
+    });
+    expect(odgovor.status).toBe(409);
+    expect(await odgovor.json()).toMatchObject({
+      ok: false,
+      kod: 'SESIJA_ISTEKLA',
+    });
+    expect(sesijskiKolacicObrisan(odgovor)).toBe(false);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${tudja.token}` },
+      })).status,
+    ).toBe(200);
+  });
+
+  it('isti gost u Beareru i kolačiću i dalje pokreće Google', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const gost = await gostSesija();
+    const odgovor = await fetch(`${adresa}/api/racuni/google/pocetak`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        authorization: `Bearer ${gost.token}`,
+        cookie: `kaladont_sesija=${gost.token}`,
+      },
+      body: JSON.stringify({
+        namjera: 'registracija',
+        povratniPut: '/',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      }),
+    });
+    expect(odgovor.status).toBe(200);
+    expect(sesijskiKolacicObrisan(odgovor)).toBe(false);
+  });
+
+  it('registrirani Bearer uz drugi registrirani kolačić i dalje traži odjavu', async ({ skip }) => {
+    if (!tabliceDostupne) skip();
+    const prvi = await stvoriPoznatiRacun(false);
+    const drugi = await stvoriPoznatiRacun(false);
+    const bearer = await izdajSesiju(prvi.id);
+    const kolacic = await izdajSesiju(drugi.id);
+    const odgovor = await fetch(`${adresa}/api/racuni/google/pocetak`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        authorization: `Bearer ${bearer.token}`,
+        cookie: `kaladont_sesija=${kolacic.token}`,
+      },
+      body: JSON.stringify({
+        namjera: 'registracija',
+        povratniPut: '/',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+      }),
+    });
+    expect(odgovor.status).toBe(409);
+    expect(await odgovor.json()).toMatchObject({
+      ok: false,
+      kod: 'AKTIVAN_DRUGI_RACUN',
+    });
+    expect(sesijskiKolacicObrisan(odgovor)).toBe(false);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${kolacic.token}` },
+      })).status,
+    ).toBe(200);
   });
 
   it('glavni Google flag blokira start, callback i handoff bez discovery poziva', async ({ skip }) => {

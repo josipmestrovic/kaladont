@@ -42,6 +42,7 @@
     const odluka = odlukaAplikacijskogPovratka({
       prethodnaPutanja,
       poznatoZavrsenaPartija: jePartijaPoznatoZavrsena,
+      trenutnaPutanja: $page.url.pathname,
     });
     if (odluka === 'naslovnica') {
       void goto('/', { replaceState: true });

@@ -47,6 +47,7 @@ import {
   emailHashPotvrde,
   izdajTokenResetaLozinke,
   provjeriTokenPotvrdeEmaila,
+  provjeriTokenOdjaveIzdanja,
   provjeriTokenResetaLozinke,
 } from './tokeni.js';
 import {
@@ -60,7 +61,8 @@ import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { normalizirajEmail } from './email.js';
-import { postaviSesijskiKolacic } from './kolacici.js';
+import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
+import { trebaObrisatiKolacicOdjave } from './primarna-sesija.js';
 import { objaviOpozivSesije, objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import { zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 import { pronadiAktivnuRegistracijuPoEmailu } from './registracije-na-cekanju.js';
@@ -596,11 +598,88 @@ export async function registrirajRacuneRute(
     return { ok: true, igracId: korisnik.id, nadimak: korisnik.nadimak, emailPotvrdjen: korisnik.emailPotvrdjen, sesijskiToken: sesija.token };
   });
 
-  app.post('/racuni/odjava', async (zahtjev) => {
+  async function odjaviObavijestiIzdanja(token: string): Promise<boolean> {
+    const provjera = provjeriTokenOdjaveIzdanja(token);
+    if (!provjera) return false;
+    await baza.update(igraci).set({
+      obavijestiIzdanja: false,
+      obavijestiIzdanjaPrivolaAt: null,
+    }).where(eq(igraci.id, provjera.igracId));
+    return true;
+  }
+
+  function tokenOdjaveIzZahtjeva(zahtjev: {
+    query: unknown;
+    body: unknown;
+  }): string {
+    const upit = zahtjev.query as { token?: unknown };
+    const tijelo = zahtjev.body as { token?: unknown; 'List-Unsubscribe'?: unknown } | null;
+    return (typeof upit.token === 'string' ? upit.token : '')
+      || (tijelo && typeof tijelo.token === 'string' ? tijelo.token : '');
+  }
+
+  async function odgovoriNaOdjavuIzdanja(
+    zahtjev: { query: unknown; body: unknown },
+    odgovor: { code: (status: number) => { send: (tijelo: unknown) => unknown } },
+  ) {
+    if (!await odjaviObavijestiIzdanja(tokenOdjaveIzZahtjeva(zahtjev))) {
+      return odgovor.code(400).send({ ok: false, greska: 'Odjava nije valjana.' });
+    }
+    return { ok: true };
+  }
+
+  if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
+    app.addContentTypeParser(
+      'application/x-www-form-urlencoded',
+      { parseAs: 'string' },
+      (_zahtjev, tijelo, gotovo) => {
+        try {
+          const parametri = new URLSearchParams(String(tijelo));
+          const zapis: Record<string, string> = {};
+          for (const [kljuc, vrijednost] of parametri) zapis[kljuc] = vrijednost;
+          gotovo(null, zapis);
+        } catch (greska) {
+          gotovo(greska as Error, undefined);
+        }
+      },
+    );
+  }
+
+  // One-click (POST, RFC 8058) i GET kad klijent otvori List-Unsubscribe URL.
+  app.post('/racuni/odjava-izdanja', async (zahtjev, odgovor) => odgovoriNaOdjavuIzdanja(zahtjev, odgovor));
+  app.get('/racuni/odjava-izdanja', async (zahtjev, odgovor) => {
+    const token = tokenOdjaveIzZahtjeva(zahtjev);
+    return odgovor.redirect(`/odjava-izdanja?token=${encodeURIComponent(token)}`, 302);
+  });
+
+  app.get('/profil/obavijesti-izdanja', { preHandler: zahtijevajPrijavu }, async (zahtjev) => {
+    const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
+    return { ok: true, ukljuceno: igrac.obavijestiIzdanja };
+  });
+
+  app.post('/profil/obavijesti-izdanja', { preHandler: zahtijevajPrijavu }, async (zahtjev, odgovor) => {
+    const ukljuceno = (zahtjev.body as { ukljuceno?: unknown } | null)?.ukljuceno;
+    if (typeof ukljuceno !== 'boolean') {
+      return odgovor.code(400).send({ ok: false, greska: 'Nedostaje odabir obavijesti.' });
+    }
+    const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
+    await baza.update(igraci).set({
+      obavijestiIzdanja: ukljuceno,
+      obavijestiIzdanjaPrivolaAt: ukljuceno ? new Date() : null,
+    }).where(eq(igraci.id, igrac.id));
+    return { ok: true, ukljuceno };
+  });
+
+  app.post('/racuni/odjava', async (zahtjev, odgovor) => {
+    const token = dohvatiSiroviSesijskiToken(zahtjev);
+    const kolacic = zahtjev.cookies?.kaladont_sesija ?? null;
     const sesija = await dohvatiSesijuZahtjeva(zahtjev);
     if (sesija) {
       await opozoviSesiju(sesija.id);
       await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
+    }
+    if (sesija && trebaObrisatiKolacicOdjave(token, kolacic)) {
+      obrisiSesijskiKolacic(odgovor);
     }
     return { ok: true };
   });

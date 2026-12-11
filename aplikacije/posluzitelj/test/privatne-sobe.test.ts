@@ -244,6 +244,54 @@ describe('privatne sobe', () => {
     }
   }, 20_000);
 
+  it('javni red javlja VEC_U_SOBI dok članstvo traje, a namjerni izlazak odmah pušta red', async () => {
+    const vlasnik = await spojiIgraca();
+    const clan = await spojiIgraca();
+
+    try {
+      const { kod } = await stvoriSobu(vlasnik.socket);
+      await udjiUSobu(clan, kod);
+
+      const zauzeto = cekajDogadaj<{ kod: string }>(clan.socket, 'greska');
+      clan.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' });
+      expect((await zauzeto).kod).toBe('VEC_U_SOBI');
+
+      clan.socket.emit('soba:izadji');
+      const stanje = await new Promise<unknown>((resolve) => {
+        clan.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' }, resolve);
+      });
+      expect(stanje).toEqual(expect.objectContaining({ mod: 'tri_igraca' }));
+    } finally {
+      clan.socket.disconnect();
+      vlasnik.socket.disconnect();
+    }
+  });
+
+  it('prekid veze u čekaonici i dalje drži članstvo dok traje grace', async () => {
+    const vlasnik = await spojiIgraca();
+    const clan = await spojiIgraca();
+
+    try {
+      const { kod } = await stvoriSobu(vlasnik.socket);
+      await udjiUSobu(clan, kod);
+      clan.socket.disconnect();
+
+      const povratak = await spojiIgraca(clan.authToken);
+      const zauzeto = cekajDogadaj<{ kod: string }>(povratak.socket, 'greska');
+      povratak.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' });
+      expect((await zauzeto).kod).toBe('VEC_U_SOBI');
+
+      await cekaj(TEST_GRACE_PREKID_MS + 80);
+      const stanje = await new Promise<unknown>((resolve) => {
+        povratak.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' }, resolve);
+      });
+      expect(stanje).toEqual(expect.objectContaining({ mod: 'tri_igraca' }));
+      povratak.socket.disconnect();
+    } finally {
+      vlasnik.socket.disconnect();
+    }
+  });
+
   it('zatvara sobu i obavještava članove nakon izlaska vlasnika', async () => {
     const vlasnik = await spojiIgraca();
     const drugi = await spojiIgraca();
@@ -257,6 +305,51 @@ describe('privatne sobe', () => {
       vlasnik.socket.emit('soba:izadji');
       expect(await vlasnikNapustio).toEqual({ kod });
     } finally {
+      vlasnik.socket.disconnect();
+      drugi.socket.disconnect();
+    }
+  });
+
+  it('vlasnik koji izađe usred partije predaje vlasništvo i gubi članstvo', async () => {
+    const vlasnik = await spojiIgraca();
+    const drugi = await spojiIgraca();
+
+    try {
+      const { kod } = await stvoriSobu(vlasnik.socket);
+      await udjiUSobu(drugi, kod);
+      const pocetak = cekajDogadaj<PocetakPartije>(vlasnik.socket, 'partija:pocetak');
+      vlasnik.socket.emit('soba:pokreni');
+      await pocetak;
+
+      // pokreni još emitira stanje nakon partija:pocetak, sa starim vlasnikom.
+      const stanje = await new Promise<StanjePrivatneSobe>((resolve) => {
+        const naStanje = (kandidat: StanjePrivatneSobe) => {
+          if (kandidat.vlasnikId !== drugi.token) return;
+          drugi.socket.off('soba:stanje', naStanje);
+          resolve(kandidat);
+        };
+        drugi.socket.on('soba:stanje', naStanje);
+        vlasnik.socket.emit('soba:izadji');
+      });
+      expect(stanje.status).toBe('u_tijeku');
+      expect(stanje.clanovi.map((clan) => clan.igracId)).not.toContain(vlasnik.token);
+
+      // Članstvo u sobi je nestalo. Partija još traje, pa red ne primi igrača
+      // i ne javi VEC_U_SOBI.
+      const kodovi: string[] = [];
+      const naGresku = (poruka: { kod?: string }) => {
+        if (poruka.kod) kodovi.push(poruka.kod);
+      };
+      vlasnik.socket.on('greska', naGresku);
+      const ulaz = await new Promise<unknown>((resolve) => {
+        vlasnik.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' }, resolve);
+      });
+      vlasnik.socket.off('greska', naGresku);
+      expect(kodovi).not.toContain('VEC_U_SOBI');
+      expect(ulaz).toBeNull();
+    } finally {
+      vlasnik.socket.emit('partija:izadji');
+      drugi.socket.emit('partija:izadji');
       vlasnik.socket.disconnect();
       drugi.socket.disconnect();
     }
