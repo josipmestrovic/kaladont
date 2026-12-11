@@ -39,22 +39,13 @@ describe('normalizirajNastavak / selekcija', () => {
 });
 
 describe('prihvaćanje nastavka kad je prefiks izvan inputa', () => {
-  it('skida vodeći prefiks iz zalijepljene cijele riječi (#291)', () => {
+  it('ne skida nastavak koji počinje istim slovima kao prefiks (#291)', () => {
     expect(prihvatiIzmjenuNastavka({
       mozeUrediti: true,
-      kandidat: 'anđeo',
+      kandidat: 'koš',
       maxlength: 40,
-      prefiks: 'an',
-    })).toBe('đeo');
-  });
-
-  it('nastavak koji ne počinje prefiksom ostaje cijeli', () => {
-    expect(prihvatiIzmjenuNastavka({
-      mozeUrediti: true,
-      kandidat: 'đeo',
-      maxlength: 40,
-      prefiks: 'an',
-    })).toBe('đeo');
+    })).toBe('koš');
+    expect(sastaviRijecUnosa('ko', 'koš')).toBe('kokoš');
   });
 });
 

@@ -184,7 +184,6 @@
       kandidat,
       maxlength,
       imeUTijeku,
-      prefiks: prefiksUnosa,
     });
     const startInputa = el.selectionStart ?? kandidat.length;
     const endInputa = el.selectionEnd ?? startInputa;

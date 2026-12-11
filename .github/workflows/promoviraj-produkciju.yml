@@ -564,6 +564,7 @@ jobs:
           if ! ssh -i "$RUNNER_TEMP/ssh/id_ed25519" \
             -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" \
             -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 \
             "deploy@${PROD_HOST}" \
             "docker compose -f /opt/kaladont/docker-compose.prod.yml exec -T aplikacija node dist/cli/obavijest-izdanja.js --oznaka=${OZNAKA} --stdin" \
             < aplikacije/web/src/lib/izdanja.json; then

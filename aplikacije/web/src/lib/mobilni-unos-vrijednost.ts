@@ -114,29 +114,15 @@ export function izdvojiNastavakIzVrijednostiUnosa(ulaz: {
  * Prihvati kandidat nastavka ili vrati null (odbijeno).
  * maxlength broji Unicode code pointove (kao maxlength atribut uz Array.from).
  */
-/**
- * Prefiks je izvan inputa (#291). Lijepljenje cijele riječi i dalje često
- * uključuje ta dva slova, pa ih skidamo prije nego nastavak uđe u stanje.
- */
-export function skiniVodeciPrefiksNastavka(prefiks: string, kandidat: string): string {
-  const zakljucan = normalizirajNastavak(prefiks);
-  const tekst = normalizirajNastavak(kandidat);
-  if (!zakljucan || !tekst.startsWith(zakljucan) || tekst.length <= zakljucan.length) {
-    return tekst;
-  }
-  return tekst.slice(zakljucan.length);
-}
-
 export function prihvatiIzmjenuNastavka(ulaz: {
   mozeUrediti: boolean;
   kandidat: string;
   maxlength: number;
   imeUTijeku?: boolean;
-  prefiks?: string;
 }): string | null {
   if (!ulaz.mozeUrediti) return null;
   if (ulaz.imeUTijeku) return null;
-  const normaliziran = skiniVodeciPrefiksNastavka(ulaz.prefiks ?? '', ulaz.kandidat);
+  const normaliziran = normalizirajNastavak(ulaz.kandidat);
   const max = Math.max(0, ulaz.maxlength);
   const znakovi = Array.from(normaliziran);
   if (znakovi.length > max) {

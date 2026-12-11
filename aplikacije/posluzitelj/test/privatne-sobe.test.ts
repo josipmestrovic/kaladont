@@ -310,6 +310,36 @@ describe('privatne sobe', () => {
     }
   });
 
+  it('vlasnik koji izađe usred partije predaje vlasništvo i gubi članstvo', async () => {
+    const vlasnik = await spojiIgraca();
+    const drugi = await spojiIgraca();
+
+    try {
+      const { kod } = await stvoriSobu(vlasnik.socket);
+      await udjiUSobu(drugi, kod);
+      const pocetak = cekajDogadaj<PocetakPartije>(vlasnik.socket, 'partija:pocetak');
+      vlasnik.socket.emit('soba:pokreni');
+      await pocetak;
+
+      const stanjeNakonIzlaska = cekajDogadaj<StanjePrivatneSobe>(drugi.socket, 'soba:stanje');
+      vlasnik.socket.emit('soba:izadji');
+      const stanje = await stanjeNakonIzlaska;
+      expect(stanje.status).toBe('u_tijeku');
+      expect(stanje.vlasnikId).toBe(drugi.token);
+      expect(stanje.clanovi.map((clan) => clan.igracId)).not.toContain(vlasnik.token);
+
+      const ulaz = await new Promise<unknown>((resolve) => {
+        vlasnik.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' }, resolve);
+      });
+      expect(ulaz).toEqual(expect.objectContaining({ mod: 'tri_igraca' }));
+    } finally {
+      vlasnik.socket.emit('partija:izadji');
+      drugi.socket.emit('partija:izadji');
+      vlasnik.socket.disconnect();
+      drugi.socket.disconnect();
+    }
+  });
+
   it('zadržava sobu nakon prekida veze vlasnika te je zatvara tek nakon grace perioda', async () => {
     const vlasnik = await spojiIgraca();
     const drugi = await spojiIgraca();
