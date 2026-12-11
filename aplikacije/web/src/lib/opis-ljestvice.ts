@@ -1,6 +1,4 @@
 import {
-  MAKSIMALNO_NAJOPASNIJIH_RIJECI,
-  PRAG_ELIMINACIJA_NAJOPASNIJIH,
   minimumIgaraZaMetriku,
   minimumPrihvacenihPotezaZaRazdoblje,
   type MetrikaLjestvice,
@@ -135,20 +133,5 @@ export function opisLjestvice(
     sazetak: ['Rangira se zbroj zvjezdica, ne broj otključanih dostignuća.'],
     uvjeti: null,
     detalji: [],
-  };
-}
-
-export function opisNajopasnijihRijeci(): OpisLjestvice {
-  return {
-    sazetak: [
-      'Riječi su poredane po broju potvrđenih eliminacija koje su izazvale. Svaka žrtva se broji.',
-      `Na listi su aktivne riječi s najmanje ${PRAG_ELIMINACIJA_NAJOPASNIJIH} eliminacija. Više eliminacija je bolje, a pri jednakom broju ide abecedni red.`,
-      `Prikaži sve proširuje popis do ${MAKSIMALNO_NAJOPASNIJIH_RIJECI} riječi.`,
-    ],
-    uvjeti: null,
-    detalji: [
-      'Broje se istek vremena, Ne znam, mrtva slova i kaladont kad je uzrok riječ koju je netko odigrao. Prekid veze dok igrač nije na potezu ne ulazi.',
-      'Zbroj ne gleda vrstu igre ni razdoblje. Ulaze javne igre, privatne sobe, trening, izazovi i botovi, za cijelo vrijeme.',
-    ],
   };
 }
