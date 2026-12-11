@@ -108,11 +108,23 @@
       igra.partijaId && !igra.kraj && igra.statusSpremanja === 'nije_zavrsena'
         ? igra.partijaId
         : null;
+    const izvorPartijaId = fromPath ? izvuciPartijaIdIzPutanje(fromPath) : null;
+    const izvorJeZavrsena = Boolean(
+      izvorPartijaId
+      && izvorPartijaId !== partijaId
+      && jePartijaPoznatoZavrsena(izvorPartijaId),
+    );
+    const kodPrivatneSobe = izvorJeZavrsena && (igra.jePrivatna || igra.kraj?.jePrivatna)
+      ? (igra.kraj?.kodSobe ?? igra.kodSobe ?? null)
+      : null;
     const odluka = odlukaPovratka({
       tip: type,
       odredistePathname: odrediste,
       poznatoZavrsenaPartija: partijaId ? jePartijaPoznatoZavrsena(partijaId) : false,
       aktivnaPartijaId,
+      izvorPathname: fromPath ?? null,
+      izvorJeZavrsenaPartija: izvorJeZavrsena,
+      kodPrivatneSobe,
     });
     if (odluka === 'preusmjeri_naslovnica') {
       azurirajUlazPartijePriNavigaciji({
@@ -134,7 +146,11 @@
       // Završena partija (Obavijesti → Back): cancel+goto ostaje na /obavijesti.
       // Dopusti popstate, ali makni lokalni kraj prije remounta — inače rezultati
       // pushState onečišćuje stack pa replaceState zamijeni krivi zapis.
-      if (partijaId && (igra.kraj?.partijaId === partijaId || igra.partijaId === partijaId)) {
+      const izvorId = fromPath ? izvuciPartijaIdIzPutanje(fromPath) : null;
+      if (
+        (partijaId && (igra.kraj?.partijaId === partijaId || igra.partijaId === partijaId))
+        || (izvorId && (igra.kraj?.partijaId === izvorId || igra.partijaId === izvorId))
+      ) {
         napustiLokalnuPartiju();
       }
       preusmjeriNaslovnicuNakonPopstate = true;
