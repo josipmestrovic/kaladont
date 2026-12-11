@@ -144,8 +144,7 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
       eliminirajIndeksi: [3],
     });
     await expect(unos).toHaveAttribute('data-stalni', 'isti');
-    await expect(stranica.getByTestId('mobilni-prefiks')).toHaveText('an');
-    await expect(unos).toHaveValue('');
+    await expect(unos).toHaveValue('an');
     await expect(stranica.getByTestId('mobilno-sjedalo')).toHaveCount(5);
     await expect(stranica.getByTestId('mobilni-stol')).toHaveAttribute('data-stupci', '4');
 
@@ -243,12 +242,11 @@ test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ bro
     await tapniSlovo(stranica, nastavak[0]!);
     await tapniSlovo(stranica, 'e');
     await stranica.getByTestId('tipka-backspace').click();
-    await expect(stranica.getByTestId('mobilni-prefiks')).toHaveText(prefiks);
-    await expect(unos).toHaveValue(nastavak[0]!);
+    await expect(unos).toHaveValue(`${prefiks}${nastavak[0]}`);
     for (const slovo of [...nastavak].slice(1)) {
       await tapniSlovo(stranica, slovo);
     }
-    await expect(unos).toHaveValue(nastavak);
+    await expect(unos).toHaveValue(rijec);
     await stranica.getByTestId('tipka-enter').click();
     await expect(stranica.getByTestId('mobilni-unos').getByText('Čekaš svoj red')).toBeVisible({
       timeout: 15_000,
@@ -286,8 +284,7 @@ test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ bro
       trajanjePotezaSek: 30,
       istekPotezaIso: new Date(Date.now() - 1_000).toISOString(),
     });
-    await expect(stranica.getByTestId('mobilni-prefiks')).toHaveText('an');
-    await expect(unos).toHaveValue('');
+    await expect(unos).toHaveValue('an');
     await tipkaM.evaluate((el) => {
       el.dispatchEvent(
         new PointerEvent('pointerup', {
@@ -300,8 +297,7 @@ test('tipke slože riječ, a istek vremena ne upisuje staru gestu', async ({ bro
       );
       el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
-    await expect(stranica.getByTestId('mobilni-prefiks')).toHaveText('an');
-    await expect(unos).toHaveValue('');
+    await expect(unos).toHaveValue('an');
   } finally {
     await zatvoriIgrace(igraci);
   }
