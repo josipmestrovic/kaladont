@@ -53,7 +53,10 @@
         <VolumeX size={24} strokeWidth={2} />
       {/if}
     </span>
-    <strong class="brze-postavke__naziv">Čitanje odigranih riječi</strong>
+    <strong class="brze-postavke__naziv">
+      <span class="samo-desktop">Čitanje odigranih riječi</span>
+      <span class="samo-mobilni">Čitanje riječi</span>
+    </strong>
   </PrekidacPostavke>
 
   <PrekidacPostavke

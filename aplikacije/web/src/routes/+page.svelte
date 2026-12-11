@@ -427,7 +427,7 @@
   <div class="landing-prostor landing-prostor--dolje" aria-hidden="true"></div>
 
   <footer class="landing-footer">
-    <p class="podnozje-red">
+    <div class="podnozje-red">
       <span class="podnozje-lijevo">
         {#if NAJNOVIJE_IZDANJE}
           <span class="zadnje-azuriranje">
@@ -443,13 +443,13 @@
           </span>
         {/if}
       </span>
-      <span class="copyright">© {godinaCopyright} Kaladont</span>
       <span class="podnozje-desno">
         <a href="/uvjeti">Uvjeti</a>
         <span class="razdjelnik" aria-hidden="true">·</span>
         <a href="/privatnost">Privatnost</a>
       </span>
-    </p>
+    </div>
+    <p class="copyright">© {godinaCopyright} Kaladont.hr</p>
   </footer>
 </main>
 
@@ -935,19 +935,19 @@
     position: relative;
     z-index: 1;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
     width: min(100%, var(--sirina-grida));
-    text-align: center;
+    text-align: left;
   }
 
   .podnozje-red {
     margin: 0;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: 4px 8px;
+    justify-content: space-between;
+    gap: 12px;
     width: 100%;
     max-width: 100%;
     color: var(--boja-tekst-sekundarni);
@@ -960,8 +960,29 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 4px 8px;
+    min-width: 0;
+  }
+
+  .podnozje-lijevo {
+    justify-content: flex-start;
+  }
+
+  .podnozje-desno {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .copyright {
+    margin: 0;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 6px 14px;
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-povrsina);
+    color: var(--boja-tekst-osnovni);
+    text-align: center;
+    white-space: nowrap;
   }
 
   .podnozje-red .razdjelnik {
@@ -980,8 +1001,11 @@
     white-space: nowrap;
   }
 
+  .landing-footer,
+  .landing-footer a,
+  .podnozje-red,
   .copyright {
-    white-space: nowrap;
+    font-size: var(--tekst-sitni);
   }
 
   .landing-footer a {
@@ -992,7 +1016,7 @@
     background: transparent;
     color: var(--boja-tekst-sekundarni);
     font: inherit;
-    font-size: var(--tekst-sitni);
+    font-size: inherit;
     text-decoration: underline;
     cursor: pointer;
     white-space: nowrap;
@@ -1063,42 +1087,34 @@
     }
 
     .landing-footer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       grid-row: 3;
+      align-items: center;
       align-self: end;
       justify-self: center;
       width: min(100%, var(--sirina-grida));
       margin-bottom: var(--footer-rub);
-      justify-content: stretch;
       text-align: left;
     }
 
     .podnozje-red {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-      gap: 12px 16px;
+      display: contents;
     }
 
     .podnozje-lijevo {
-      flex-wrap: wrap;
-      justify-content: flex-start;
+      grid-column: 1;
       justify-self: start;
-      min-width: 0;
-      max-width: 100%;
     }
 
     .copyright {
-      justify-self: center;
-      text-align: center;
-      min-width: 0;
+      grid-column: 2;
+      grid-row: 1;
     }
 
     .podnozje-desno {
-      flex-wrap: wrap;
-      justify-content: flex-end;
+      grid-column: 3;
       justify-self: end;
-      min-width: 0;
-      max-width: 100%;
     }
 
     .zadnje-azuriranje {
@@ -1276,32 +1292,23 @@
       box-sizing: border-box;
     }
 
-    .podnozje-red {
-      flex-direction: row;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 8px 12px;
-    }
-
-    .podnozje-lijevo {
-      flex: 1 0 100%;
-      justify-content: center;
-    }
-
-    .landing-footer a {
-      padding: 6px 4px;
+    .landing-footer,
+    .podnozje-red,
+    .copyright {
       font-size: 13px;
       line-height: 1.3;
     }
 
-    .podnozje-desno {
-      order: 1;
+    .podnozje-red {
+      align-items: flex-start;
+    }
+
+    .zadnje-azuriranje {
       justify-content: flex-start;
     }
 
-    .copyright {
-      order: 2;
+    .landing-footer a {
+      padding: 6px 4px;
       font-size: 13px;
       line-height: 1.3;
     }

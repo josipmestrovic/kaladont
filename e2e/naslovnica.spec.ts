@@ -27,7 +27,7 @@ for (const sirina of [320, 390, 1440]) {
     const footer = page.locator('.landing-footer');
     const godina = String(new Date().getFullYear());
     // Duži timeout zbog gost-sesije / CI latency.
-    await expect(footer.locator('.copyright')).toContainText(`© ${godina} Kaladont`, {
+    await expect(footer.locator('.copyright')).toContainText(`© ${godina} Kaladont.hr`, {
       timeout: 20_000,
     });
     await page.evaluate(() => document.fonts.ready);
