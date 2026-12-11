@@ -136,8 +136,7 @@
           data-testid="naslovnica-gost-registracija"
           onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' })}
         >
-          <span class="gost-email-dugi">Registriraj se e-mailom</span>
-          <span class="gost-email-kratki">E-mailom</span>
+          Registriraj se e-mailom
         </a>
       </div>
       <p class="naslovnica-gost-prijava">
@@ -250,6 +249,21 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px 16px;
+    padding-bottom: 20px;
+  }
+
+  .naslovnica-napredak-omotac--gost .naslovnica-napredak__sadrzaj {
+    align-self: stretch;
+    width: 100%;
+  }
+
+  .naslovnica-napredak-omotac--gost .naslovnica-napredak__nadimak {
+    flex: 0 1 auto;
+  }
+
+  .naslovnica-napredak-omotac--gost .naslovnica-napredak__traka {
+    align-self: stretch;
+    width: 100%;
   }
 
   .naslovnica-napredak {
@@ -414,10 +428,10 @@
   }
 
   .gost-naslov {
-    margin: 0;
+    margin: 6px 0 2px;
     color: var(--boja-tekst-osnovni);
     font-family: var(--font-naslov);
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
     line-height: 1.2;
   }
@@ -477,25 +491,26 @@
     color: var(--boja-zuta-krema);
   }
 
-  .gost-email-kratki {
-    display: none;
-  }
 
   .naslovnica-gost-prijava {
-    margin: 0;
-    padding: 0 2px 2px;
+    margin: 4px 0 0;
+    padding: 4px 4px 2px;
     color: var(--boja-tekst-sekundarni);
     font-family: var(--font-tijelo);
-    font-size: var(--tekst-sitni);
+    font-size: 16px;
     font-weight: 500;
     line-height: 1.3;
   }
 
   .naslovnica-gost-prijava a {
+    display: inline-block;
+    margin: -6px -4px;
+    padding: 8px 6px;
     color: var(--boja-zuta-krema);
     font: inherit;
     font-weight: 700;
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .naslovnica-gost-prijava a:hover {
@@ -617,15 +632,7 @@
     }
 
     .gost-email {
-      flex: 0.8 1 auto;
-    }
-
-    .gost-email-dugi {
-      display: none;
-    }
-
-    .gost-email-kratki {
-      display: inline;
+      flex: 1 1 auto;
     }
 
     :global(html[data-tema='svijetla']) .naslovnica-gost-cta {
@@ -641,7 +648,8 @@
       justify-content: flex-start;
       width: 100%;
       max-width: 100%;
-      gap: 10px;
+      gap: 18px;
+      padding-bottom: 20px;
     }
 
     .naslovnica-napredak-omotac--gost .naslovnica-napredak {
