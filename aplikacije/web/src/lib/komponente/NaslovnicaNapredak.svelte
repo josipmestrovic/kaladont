@@ -2,10 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { dohvatiAuthKonfiguraciju, zapocniGoogleAutentikaciju } from '$lib/auth-klijent.js';
-  import {
-    izracunajPrikazXp,
-    tekstRegistracijeGosta,
-  } from '$lib/naslovnica-napredak.js';
+  import { izracunajPrikazXp } from '$lib/naslovnica-napredak.js';
   import { stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import Avatar from './Avatar.svelte';
@@ -25,7 +22,6 @@
       ? `${nadimak}, ${prikaz.rang}, razina ${prikaz.razina}`
       : prikaz.natpis,
   );
-  const gostCtaTekst = tekstRegistracijeGosta();
   const linkNaProfil = $derived(stanjeProfila.status === 'spreman' && !jeGostProfil);
   /** Desktop raspored za registrirane — neovisno o broju dostignuća. */
   const prikaziRegistriranRaspored = $derived(linkNaProfil);
@@ -117,16 +113,16 @@
       data-testid={prikaziGostCta ? 'naslovnica-gost-cta' : undefined}
       aria-hidden={gostRezerva && !prikaziGostCta ? true : undefined}
     >
-      <p class="naslovnica-gost-registracija">
-        <span class="naslovnica-gost-registracija__tekst">{gostCtaTekst}</span>
+      <p class="gost-naslov">Sačuvaj svoj napredak</p>
+      <div class="gost-akcije">
         <button
           type="button"
-          class="naslovnica-gost-google"
-          data-testid="naslovnica-gost-registracija"
+          class="gost-google"
+          data-testid="naslovnica-gost-google"
           disabled={googleUTijeku}
           onclick={() => void pokreniGoogle()}
         >
-          <svg class="naslovnica-gost-google__logo" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18">
+          <svg class="gost-google-logo" aria-hidden="true" viewBox="0 0 18 18" width="18" height="18">
             <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z" />
             <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z" />
             <path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.173 0 7.548 0 9s.348 2.827.957 4.042l3.007-2.332z" />
@@ -134,7 +130,16 @@
           </svg>
           <span>{googleUTijeku ? 'Otvaram Google…' : 'Nastavi s Googleom'}</span>
         </button>
-      </p>
+        <a
+          class="gost-email"
+          href="/registracija"
+          data-testid="naslovnica-gost-registracija"
+          onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' })}
+        >
+          <span class="gost-email-dugi">Registriraj se e-mailom</span>
+          <span class="gost-email-kratki">E-mailom</span>
+        </a>
+      </div>
       <p class="naslovnica-gost-prijava">
         Već imaš račun?
         <a
@@ -408,60 +413,72 @@
     text-align: center;
   }
 
-  .naslovnica-gost-registracija {
+  .gost-naslov {
+    margin: 0;
+    color: var(--boja-tekst-osnovni);
+    font-family: var(--font-naslov);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .gost-akcije {
     display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: center;
-    gap: 4px 6px;
-    margin: 0;
-    max-width: 100%;
-    color: var(--boja-crvena);
-    font-family: var(--font-tijelo);
-    font-size: 18px;
-    font-weight: 500;
-    line-height: 1.3;
-    text-align: center;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
   }
 
-  .naslovnica-gost-registracija__tekst {
-    font: inherit;
-  }
-
-  .naslovnica-gost-google {
-    display: inline-flex;
+  .gost-google,
+  .gost-email {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-family: var(--font-tijelo);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    box-sizing: border-box;
+  }
+
+  .gost-google {
     border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-weight: 800;
-    line-height: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    background: var(--boja-krem);
+    color: #1a1815;
     cursor: pointer;
   }
 
-  .naslovnica-gost-google:disabled {
+  .gost-google:disabled {
     cursor: progress;
     opacity: 0.7;
   }
 
-  .naslovnica-gost-google__logo {
+  .gost-google:focus-visible,
+  .gost-email:focus-visible {
+    outline: 3px solid var(--boja-fokus);
+    outline-offset: 2px;
+  }
+
+  .gost-google-logo {
     display: block;
     width: 18px;
     height: 18px;
     flex: 0 0 auto;
   }
 
-  .naslovnica-gost-google:focus-visible {
-    outline: 3px solid var(--boja-fokus);
-    outline-offset: 2px;
-    border-radius: 4px;
+  .gost-email {
+    border: 1.5px solid var(--boja-zuta-krema);
+    background: transparent;
+    color: var(--boja-zuta-krema);
+  }
+
+  .gost-email-kratki {
+    display: none;
   }
 
   .naslovnica-gost-prijava {
@@ -475,11 +492,10 @@
   }
 
   .naslovnica-gost-prijava a {
-    color: inherit;
+    color: var(--boja-zuta-krema);
     font: inherit;
     font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration: none;
   }
 
   .naslovnica-gost-prijava a:hover {
@@ -584,10 +600,32 @@
       flex: 0 0 70%;
       width: 70%;
       max-width: 70%;
-      min-height: 88px;
+      align-items: stretch;
+      gap: 12px;
       box-sizing: border-box;
-      padding-left: 20px;
+      padding-left: 24px;
       border-left: 1px solid color-mix(in srgb, #fff 16%, transparent);
+    }
+
+    .gost-akcije {
+      flex-direction: row;
+      align-items: stretch;
+    }
+
+    .gost-google {
+      flex: 1.5 1 auto;
+    }
+
+    .gost-email {
+      flex: 0.8 1 auto;
+    }
+
+    .gost-email-dugi {
+      display: none;
+    }
+
+    .gost-email-kratki {
+      display: inline;
     }
 
     :global(html[data-tema='svijetla']) .naslovnica-gost-cta {
@@ -614,13 +652,10 @@
 
     .naslovnica-gost-cta {
       align-items: center;
-      gap: 8px;
+      gap: 12px;
       width: 100%;
-      text-align: center;
-    }
-
-    .naslovnica-gost-registracija {
-      justify-content: center;
+      padding-top: 12px;
+      border-top: 1px solid color-mix(in srgb, #fff 16%, transparent);
       text-align: center;
     }
 
@@ -637,11 +672,9 @@
     color: color-mix(in srgb, var(--boja-akcent-tekst) 90%, #8a6a00);
   }
 
-  :global(html[data-tema='svijetla']) .naslovnica-gost-registracija {
-    color: color-mix(in srgb, var(--boja-crvena) 88%, #5a1a08);
-  }
-
-  :global(html:not([data-tema='svijetla'])) .naslovnica-gost-registracija {
-    color: color-mix(in srgb, var(--boja-crvena) 72%, #fff);
+  :global(html[data-tema='svijetla']) .gost-email,
+  :global(html[data-tema='svijetla']) .naslovnica-gost-prijava a {
+    color: var(--boja-isticanje-tekst);
+    border-color: var(--boja-isticanje-tekst);
   }
 </style>

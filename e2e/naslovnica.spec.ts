@@ -153,10 +153,11 @@ test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', as
 
   const gostCta = page.getByTestId('naslovnica-gost-registracija');
   await expect(gostCta).toBeVisible({ timeout: 20_000 });
-  await expect(gostCta).toHaveText('Nastavi s Googleom');
+  await expect(gostCta).toHaveAttribute('href', '/registracija');
+  await expect(gostCta).toHaveText('E-mailom');
   const gostBlok = page.getByTestId('naslovnica-gost-cta');
-  await expect(gostBlok).toContainText('Sačuvaj napredak.');
-  await expect(gostBlok).toContainText('Nastavi s Googleom');
+  await expect(gostBlok).toContainText('Sačuvaj svoj napredak');
+  await expect(gostBlok.getByTestId('naslovnica-gost-google')).toHaveText('Nastavi s Googleom');
   await expect(gostBlok).toContainText('Već imaš račun?');
   await expect(page.getByTestId('naslovnica-gost-prijava')).toHaveAttribute('href', '/prijava');
 
