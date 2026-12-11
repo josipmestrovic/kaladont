@@ -56,11 +56,43 @@ describe('pripremiIzdanja', () => {
       objavljeno: '2026-12-05',
       nastavak: 0,
       naslov: 'Zimsko izdanje',
+      grupe: [{ naslov: '', stavke: ['Prva', 'Druga'] }],
       stavke: ['Prva', 'Druga'],
       sidro: 'izdanje-2026-12-05',
       oznaka: 'v2026.12.05',
       datumHr: '5. 12. 2026.',
     });
+  });
+
+  it('prihvaća tematske grupe i iz njih slaže ravne stavke', () => {
+    const [izdanje] = pripremiIzdanja([
+      {
+        objavljeno: '2026-12-05',
+        naslov: 'Grupirano',
+        grupe: [
+          { naslov: 'Novo', stavke: ['A', 'B'] },
+          { naslov: 'Ispravci', stavke: ['C'] },
+        ],
+      },
+    ]);
+    expect(izdanje.grupe).toEqual([
+      { naslov: 'Novo', stavke: ['A', 'B'] },
+      { naslov: 'Ispravci', stavke: ['C'] },
+    ]);
+    expect(izdanje.stavke).toEqual(['A', 'B', 'C']);
+  });
+
+  it('odbija istovremene grupe i stavke', () => {
+    expect(() =>
+      pripremiIzdanja([
+        {
+          objavljeno: '2026-12-05',
+          naslov: 'Dvostruko',
+          stavke: ['A'],
+          grupe: [{ naslov: 'Novo', stavke: ['B'] }],
+        },
+      ]),
+    ).toThrow(/i grupe i stavke/);
   });
 
   it('podržava više izdanja istoga dana s jedinstvenim sidrima', () => {
@@ -123,6 +155,13 @@ describe('pripremiIzdanja', () => {
       ['bez stavki', [zapis('2026-11-14', { stavke: [] })], /stavke moraju biti/],
       ['prazna stavka', [zapis('2026-11-14', { stavke: ['Prva', ' '] })], /stavke moraju biti/],
       ['stavke nisu polje', [zapis('2026-11-14', { stavke: 'Prva' })], /stavke moraju biti/],
+      ['bez grupa i stavki', [zapis('2026-11-14', { stavke: undefined })], /treba grupe ili stavke/],
+      ['prazne grupe', [zapis('2026-11-14', { stavke: undefined, grupe: [] })], /grupe moraju biti/],
+      [
+        'grupa bez naslova',
+        [zapis('2026-11-14', { stavke: undefined, grupe: [{ naslov: ' ', stavke: ['A'] }] })],
+        /naslov mora biti/,
+      ],
       ['nepoznato polje', [zapis('2026-11-14', { redniBroj: 1 })], /nepoznata polja: redniBroj/],
       ['neispravan nacrt', [zapis(null, { stavke: [] })], /stavke moraju biti/],
     ];
@@ -156,5 +195,17 @@ describe('stvarni podaci izdanja', () => {
     expect(kljucevi).toEqual([...kljucevi].sort().reverse());
     expect(new Set(IZDANJA.map((izdanje) => izdanje.sidro)).size).toBe(IZDANJA.length);
     expect(new Set(IZDANJA.map((izdanje) => izdanje.oznaka)).size).toBe(IZDANJA.length);
+  });
+
+  it('stvarni zapisi imaju tematske grupe s podnaslovima', () => {
+    for (const izdanje of IZDANJA) {
+      expect(izdanje.grupe.length).toBeGreaterThan(0);
+      expect(izdanje.stavke.length).toBeGreaterThan(0);
+      expect(izdanje.stavke).toEqual(izdanje.grupe.flatMap((grupa) => [...grupa.stavke]));
+      for (const grupa of izdanje.grupe) {
+        expect(grupa.naslov.trim().length).toBeGreaterThan(0);
+        expect(grupa.stavke.length).toBeGreaterThan(0);
+      }
+    }
   });
 });

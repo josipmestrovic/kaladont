@@ -9,6 +9,7 @@ import {
   TIP_SANDUCIC_FEEDBACK,
   TIP_SANDUCIC_FORMA_10,
   TIP_SANDUCIC_GOST_SAZETAK_5,
+  TIP_SANDUCIC_NAJOPASNIJE_SAVJET,
   TIP_SANDUCIC_NOVA_KOLEKCIONARSKA_RAZINA,
   TIP_SANDUCIC_NOVA_XP_RAZINA,
   TIP_SANDUCIC_NOVA_ZVJEZDICA,
@@ -35,6 +36,7 @@ import {
   stvoriPorukeZvjezdica,
   stvoriPorukuForme10,
   stvoriPorukuGostSazetak,
+  stvoriPorukuNajopasnijeSavjet,
   stvoriPorukuPotvrdeEmaila,
   stvoriPorukuPromjeneRanga,
 } from '../src/sanducic/okidaci.js';
@@ -580,6 +582,79 @@ describe('sandučic', () => {
     const sazeci = gostPoruke.filter((r) => r.tip === TIP_SANDUCIC_GOST_SAZETAK_5);
     expect(sazeci.length).toBeGreaterThanOrEqual(2);
     expect(sazeci.every((r) => r.podaci?.registriran === true)).toBe(true);
+  });
+
+  it('najopasnije_savjet od ≥3. igre bez drugih nepročitanih; soft backfill; jednokratno', async () => {
+    const igrac = await noviIgrac('gost');
+
+    await baza.transaction(async (tx) => {
+      expect(await stvoriPorukuNajopasnijeSavjet({
+        igracId: igrac.id,
+        dovrseneNakon: 2,
+        tx,
+        izvorTip: 'trening',
+        izvorId: randomUUID(),
+      })).toBe(false);
+    });
+
+    const backfill = await noviIgrac('gost');
+    await baza.transaction(async (tx) => {
+      expect(await stvoriPorukuNajopasnijeSavjet({
+        igracId: backfill.id,
+        dovrseneNakon: 10,
+        tx,
+        izvorTip: 'javna',
+        izvorId: randomUUID(),
+      })).toBe(true);
+    });
+    const backfillPoruke = await baza.select().from(sanducicPoruke).where(eq(sanducicPoruke.igracId, backfill.id));
+    expect(backfillPoruke.filter((r) => r.tip === TIP_SANDUCIC_NAJOPASNIJE_SAVJET)).toHaveLength(1);
+
+    await baza.transaction(async (tx) => {
+      expect(await stvoriPorukuNajopasnijeSavjet({
+        igracId: igrac.id,
+        dovrseneNakon: 3,
+        tx,
+        izvorTip: 'javna',
+        izvorId: randomUUID(),
+      })).toBe(true);
+    });
+
+    const poruke = await baza.select().from(sanducicPoruke).where(eq(sanducicPoruke.igracId, igrac.id));
+    expect(poruke.filter((r) => r.tip === TIP_SANDUCIC_NAJOPASNIJE_SAVJET)).toHaveLength(1);
+
+    await baza.transaction(async (tx) => {
+      expect(await stvoriPorukuNajopasnijeSavjet({
+        igracId: igrac.id,
+        dovrseneNakon: 7,
+        tx,
+        izvorTip: 'privatna',
+        izvorId: randomUUID(),
+      })).toBe(false);
+    });
+
+    const sNeprocitanom = await noviIgrac('registriran');
+    await stvoriPoruku({
+      igracId: sNeprocitanom.id,
+      tip: TIP_SANDUCIC_TEST,
+      deduplikacijskiKljuc: 'test:blokada-savjeta',
+    });
+    await baza.transaction(async (tx) => {
+      expect(await stvoriPorukuNajopasnijeSavjet({
+        igracId: sNeprocitanom.id,
+        dovrseneNakon: 5,
+        tx,
+        izvorTip: 'izazov',
+        izvorId: randomUUID(),
+      })).toBe(false);
+    });
+    const blokirane = await baza.select().from(sanducicPoruke).where(eq(sanducicPoruke.igracId, sNeprocitanom.id));
+    expect(blokirane.filter((r) => r.tip === TIP_SANDUCIC_NAJOPASNIJE_SAVJET)).toHaveLength(0);
+    const prekretnice = await baza
+      .select()
+      .from(sanducicPrekretnice)
+      .where(eq(sanducicPrekretnice.igracId, sNeprocitanom.id));
+    expect(prekretnice.some((p) => p.kljuc === 'najopasnije_savjet')).toBe(true);
   });
 
   it('zadržava najviše 20 najnovijih poruka po igraču i ne dira tuđi sandučić', async () => {

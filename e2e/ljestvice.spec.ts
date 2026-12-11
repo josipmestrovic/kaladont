@@ -284,12 +284,11 @@ test('objašnjenje prati metriku i razdoblje i stane uz naslov', async ({ page }
   }
 });
 
-test('najopasnije riječi imaju vlastito objašnjenje', async ({ page }) => {
+test('najopasnije riječi nemaju panel objašnjenja', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await page.goto('/ljestvice');
   await page.getByRole('tab', { name: 'Najopasnije riječi' }).click();
-  const opis = page.locator('.opis-ljestvice');
-  await expect(opis).toContainText('eliminacija');
-  await expect(opis).toContainText('Prikaži sve');
+  await expect(page.locator('.opis-ljestvice')).toHaveCount(0);
+  await expect(page.getByText('Kako se računa poredak?')).toHaveCount(0);
   await expect(page.getByText('prosjek bodova')).toHaveCount(0);
 });

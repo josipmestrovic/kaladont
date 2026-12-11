@@ -1308,10 +1308,10 @@
 
     .landing-footer {
       flex-direction: row;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: space-between;
-      gap: 4px 8px;
+      gap: 8px;
       max-width: 100%;
       overflow-x: clip;
     }
@@ -1324,17 +1324,18 @@
       flex: 1 1 auto;
       align-items: center;
       justify-content: flex-start;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 0 6px;
       min-width: 0;
-      max-width: 100%;
+      max-width: none;
     }
 
     .podnozje-lijevo,
     .podnozje-desno,
     .zadnje-azuriranje {
       display: inline-flex;
-      flex: 0 1 auto;
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
       justify-content: flex-start;
       min-width: 0;
     }
@@ -1346,23 +1347,23 @@
     }
 
     .copyright {
-      flex: 0 1 auto;
+      flex: 0 0 auto;
       width: auto;
-      max-width: 100%;
+      max-width: none;
       margin: 0;
       padding: 0;
       border-radius: 0;
       background: transparent;
       color: var(--boja-tekst-sekundarni);
       text-align: right;
-      white-space: normal;
+      white-space: nowrap;
     }
 
     .landing-footer a {
       padding: 4px 1px;
       font-size: 13px;
       line-height: 1.3;
-      white-space: normal;
+      white-space: nowrap;
     }
   }
 

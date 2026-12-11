@@ -27,7 +27,7 @@
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { oblikEliminacija, oblikTroboja } from '$lib/naslovnica-ljestvice.js';
-  import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from '$lib/opis-ljestvice.js';
+  import { opisLjestvice, type OpisLjestvice } from '$lib/opis-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -944,7 +944,6 @@
     <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">Najopasnije riječi</h2>
     <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
   </header>
-  {@render opisPanela(opisNajopasnijihRijeci())}
   <p class="uvod-rijeci desktop-uvod">
     Otkrij riječi na kojima igrači najčešće ispadaju i iskoristi ih u sljedećoj igri.
   </p>

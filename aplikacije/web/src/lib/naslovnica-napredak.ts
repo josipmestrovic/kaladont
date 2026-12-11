@@ -20,6 +20,66 @@ export function tekstRegistracijeGosta(): string {
   return 'Sačuvaj napredak.';
 }
 
+/** Dijelovi uvoda — „registrirati” je link na /registracija. */
+export function dijeloviUvodaGostaBezXp(): {
+  pred: string;
+  link: string;
+  poslije: string;
+} {
+  return {
+    pred: 'Kao gost nemaš trajno spremanje napretka, ali uvijek se možeš ',
+    link: 'registrirati',
+    poslije: ' i sve će biti preneseno.',
+  };
+}
+
+/** Uvod uz avatar — samo gost s 0 XP (puni tekst za aria/testove). */
+export function tekstGostBezXpUvod(): string {
+  const dijelovi = dijeloviUvodaGostaBezXp();
+  return `${dijelovi.pred}${dijelovi.link}${dijelovi.poslije}`;
+}
+
+/** Diskretni CTA za otvaranje pravila gosta bez XP-a. */
+export function tekstGostPravilaPokretac(): string {
+  return 'Pravila';
+}
+
+/** Isti gumb kad su pravila otvorena. */
+export function tekstGostPravilaZatvori(): string {
+  return 'Zatvori pravila';
+}
+
+/** Istaknuti dio drugog pravila za gosta bez XP-a. */
+export const istaknutoPraviloGostaBezXp = 'NE ZNA NASTAVAK' as const;
+
+const PRAVILA_GOSTA_BEZ_XP = [
+  'Ispada onaj tko ne zna nastavak',
+  `Ispada onaj tko ${istaknutoPraviloGostaBezXp}`,
+  'Riječ mora započeti na zadnja dva slova prethodne',
+] as const satisfies readonly string[];
+
+/** Tri osnovna pravila — desni stupac / accordion za gosta bez XP-a. */
+export function pravilaGostaBezXp(): readonly string[] {
+  return PRAVILA_GOSTA_BEZ_XP;
+}
+
+export function dijeloviPravilaGostaZaPrikaz(pravilo: string): {
+  pred: string;
+  istaknuto: string | null;
+  poslije: string;
+} {
+  const mark = istaknutoPraviloGostaBezXp;
+  const indeks = pravilo.indexOf(mark);
+  if (indeks < 0) {
+    return { pred: pravilo, istaknuto: null, poslije: '' };
+  }
+  return {
+    pred: pravilo.slice(0, indeks),
+    istaknuto: mark,
+    poslije: pravilo.slice(indeks + mark.length),
+  };
+}
+
 export function gostImaXp(iskustvo: ProfilIskustvo | undefined): boolean {
   if (!iskustvo) return false;
   return (

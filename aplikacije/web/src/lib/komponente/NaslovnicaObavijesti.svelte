@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { SanducicPorukaDetalj } from 'zajednicko';
+  import { tekstPovezniceSanducica, type SanducicPorukaDetalj } from 'zajednicko';
   import { api } from '$lib/api.js';
   import {
     indeksNakonUklanjanja,
@@ -270,6 +270,11 @@
               <a class="naslov-poruke" href={`/obavijesti?id=${aktivna.id}`}>{aktivna.naslov}</a>
             </div>
             <p class="opis">{aktivna.tekst}</p>
+            {#if aktivna.poveznica}
+              <a class="poveznica-poruke" href={aktivna.poveznica}
+                >{tekstPovezniceSanducica(aktivna.tip)}</a
+              >
+            {/if}
             <div class="meta">
               <time datetime={aktivna.stvorenaAt}>{relativnoVrijemeObavijesti(aktivna.stvorenaAt)}</time>
             </div>
@@ -413,6 +418,24 @@
   }
 
   .naslov-poruke:focus-visible {
+    outline: 3px solid var(--boja-fokus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .poveznica-poruke {
+    display: inline-block;
+    margin: 0;
+    color: var(--boja-zuta-krema);
+    font-family: var(--font-tijelo);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .poveznica-poruke:focus-visible {
     outline: 3px solid var(--boja-fokus);
     outline-offset: 2px;
     border-radius: 4px;

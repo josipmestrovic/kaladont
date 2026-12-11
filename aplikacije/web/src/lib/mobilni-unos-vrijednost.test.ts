@@ -14,9 +14,11 @@ import {
   odlukaUlazaNakonImeSesije,
   odlukaZastitePrefiksaPriUnosu,
   prihvatiIzmjenuNastavka,
+  primijeniIzmjenuPrekoGranicePrefiksa,
   primijeniUredivanjeNastavka,
   sastaviRijecUnosa,
   smijeZapocetiIme,
+  umetanjeIzBeforeInput,
 } from './mobilni-unos-vrijednost.js';
 
 describe('normalizirajNastavak / selekcija', () => {
@@ -183,6 +185,7 @@ describe('zaštita prefiksa u jednoj vrijednosti inputa', () => {
         preventDefault: false,
         diraPrefiks: false,
         zamjenjujeCijeluVrijednost: false,
+        urediPrekoGranice: false,
       });
     }
   });
@@ -218,6 +221,68 @@ describe('zaštita prefiksa u jednoj vrijednosti inputa', () => {
         cancelable: true,
       }).preventDefault,
     ).toBe(true);
+  });
+
+  it('selekcija preko granice prefiksa označava urediPrekoGranice', () => {
+    expect(
+      odlukaZastitePrefiksaPriUnosu({
+        prefiks: 'an',
+        vrijednost: 'ananas',
+        selectionStart: 1,
+        selectionEnd: 4,
+        inputType: 'deleteContentBackward',
+        cancelable: true,
+      }),
+    ).toEqual({
+      preventDefault: true,
+      diraPrefiks: true,
+      zamjenjujeCijeluVrijednost: false,
+      urediPrekoGranice: true,
+    });
+  });
+
+  it('brisanje i paste preko granice diraju samo nastavak', () => {
+    expect(umetanjeIzBeforeInput({ inputType: 'deleteContentBackward', data: null })).toBeNull();
+    expect(
+      umetanjeIzBeforeInput({
+        inputType: 'insertFromPaste',
+        data: null,
+        dataTransferText: 'xy',
+      }),
+    ).toBe('xy');
+    expect(
+      primijeniIzmjenuPrekoGranicePrefiksa({
+        prefiks: 'an',
+        nastavak: 'anas',
+        selectionStart: 1,
+        selectionEnd: 4,
+        umetanje: null,
+        mozeUrediti: true,
+        maxlength: 20,
+      }),
+    ).toEqual({ nastavak: 'as', selectionStart: 2, selectionEnd: 2 });
+    expect(
+      primijeniIzmjenuPrekoGranicePrefiksa({
+        prefiks: 'an',
+        nastavak: 'anas',
+        selectionStart: 1,
+        selectionEnd: 4,
+        umetanje: 'xy',
+        mozeUrediti: true,
+        maxlength: 20,
+      }),
+    ).toEqual({ nastavak: 'xyas', selectionStart: 4, selectionEnd: 4 });
+    expect(
+      primijeniIzmjenuPrekoGranicePrefiksa({
+        prefiks: 'an',
+        nastavak: 'anas',
+        selectionStart: 1,
+        selectionEnd: 4,
+        umetanje: '',
+        mozeUrediti: true,
+        maxlength: 20,
+      }),
+    ).toBeNull();
   });
 });
 

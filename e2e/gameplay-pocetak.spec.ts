@@ -123,11 +123,23 @@ test('Trening: injektirani 3s rok daje isto 3-2-1 kao Izazovi (CI ODGODA=0)', as
 
 test('Legacy /zagrijavanje: tihi pending, bez međuekrana savjeta', async ({ page }) => {
   await page.goto('/zagrijavanje?pravila=klasicni&botovi=1&profil=iskusni');
-  await expect(page.getByTestId('zagrijavanje-pending')).toBeVisible();
-  await expect(page.getByText(/Pripremamo trening/)).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Odustani' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Korisne informacije' })).toHaveCount(0);
-  await expect(page.getByText(/Ovo je trening\. XP/)).toHaveCount(0);
+  // CI ODGODA=0 često preskoči pending i odmah otvori partiju — oba su „tihi” prolaz.
+  await expect
+    .poll(async () => {
+      const url = page.url();
+      if (/\/partija\/[0-9a-f-]+$/.test(url)) return 'partija';
+      if (/\/zagrijavanje\?/.test(url) && (await page.getByTestId('zagrijavanje-pending').isVisible().catch(() => false))) {
+        return 'pending';
+      }
+      return 'cekanje';
+    }, { timeout: 20_000 })
+    .toMatch(/^(pending|partija)$/);
+  if (/\/zagrijavanje\?/.test(page.url())) {
+    await expect(page.getByText(/Pripremamo trening/)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Odustani' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Korisne informacije' })).toHaveCount(0);
+    await expect(page.getByText(/Ovo je trening\. XP/)).toHaveCount(0);
+  }
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 20_000 });
 });
 

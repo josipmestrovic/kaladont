@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     imeKontekstVrijedi,
+    izdvojiNastavakIzVrijednostiUnosa,
     izracunajRestoreSelekciju,
     jeImePotvrdaEnter,
     jeLegitimniTipkovnickiZnak,
@@ -13,8 +14,10 @@
     odlukaZastitePrefiksaPriUnosu,
     normalizirajNastavak,
     prihvatiIzmjenuNastavka,
+    primijeniIzmjenuPrekoGranicePrefiksa,
     primijeniUredivanjeNastavka,
     smijeZapocetiIme,
+    umetanjeIzBeforeInput,
     type ImeKontekst,
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
@@ -109,19 +112,6 @@
 
   let logickaSvjeza = false;
 
-  function uLogickuSelekciju(start: number, end: number): { start: number; end: number } {
-    const granica = prefiksUnosa.length;
-    return { start: granica + start, end: granica + end };
-  }
-
-  function uSelekcijuNastavka(start: number, end: number): { start: number; end: number } {
-    const granica = prefiksUnosa.length;
-    return {
-      start: Math.max(0, start - granica),
-      end: Math.max(0, end - granica),
-    };
-  }
-
   function trenutnaSelekcija(): { start: number; end: number } {
     const puna = prefiksUnosa.length + lokalniNastavak.length;
     const el = inputEl;
@@ -132,7 +122,7 @@
       document.activeElement === el &&
       el.selectionStart != null
     ) {
-      return uLogickuSelekciju(el.selectionStart, el.selectionEnd ?? el.selectionStart);
+      return { start: el.selectionStart, end: el.selectionEnd ?? el.selectionStart };
     }
     return logickaSelekcija ?? { start: puna, end: puna };
   }
@@ -143,6 +133,15 @@
   let blokirajSljedeciSubmit = $state(false);
   /** Živi samo dok traje isti fizički Enter pritisak (keydown → keyup / non-compose input). */
   let zadnjiEnterBioImePotvrda = $state(false);
+  let kontekstPrijeUnosa:
+    | {
+        prethodnaVrijednost: string;
+        selectionStart: number | null;
+        selectionEnd: number | null;
+        diraPrefiks: boolean;
+        zamjenjujeCijeluVrijednost: boolean;
+      }
+    | null = null;
 
   function skiniImeZastitePouzdaniGestom() {
     const odluka = odlukaPouzdanogGestaZaImeReset({
@@ -178,34 +177,47 @@
     el: HTMLInputElement,
     kandidat: string,
     imeUTijeku = false,
+    kontekst = kontekstPrijeUnosa,
   ) {
+    const razdvojeno = izdvojiNastavakIzVrijednostiUnosa({
+      prefiks: prefiksUnosa,
+      prethodniNastavak: nastavak,
+      prethodnaVrijednost:
+        kontekst?.prethodnaVrijednost ?? `${prefiksUnosa}${nastavak}`,
+      kandidat,
+      selectionStart: kontekst?.selectionStart ?? el.selectionStart,
+      selectionEnd: kontekst?.selectionEnd ?? el.selectionEnd,
+      diraPrefiks: kontekst?.diraPrefiks ?? false,
+      zamjenjujeCijeluVrijednost: kontekst?.zamjenjujeCijeluVrijednost ?? false,
+    });
     const prihvaceno = prihvatiIzmjenuNastavka({
       mozeUrediti,
-      kandidat,
+      kandidat: razdvojeno.nastavak,
       maxlength,
       imeUTijeku,
     });
     const startInputa = el.selectionStart ?? kandidat.length;
     const endInputa = el.selectionEnd ?? startInputa;
+    const start = startInputa + razdvojeno.pomakSelekcije;
+    const end = endInputa + razdvojeno.pomakSelekcije;
 
     if (prihvaceno === null) {
-      el.value = lokalniNastavak;
-      vratiSelekciju(el, kandidat, lokalniNastavak, startInputa, endInputa);
+      const vrijednost = `${prefiksUnosa}${lokalniNastavak}`;
+      el.value = vrijednost;
+      vratiSelekciju(el, kandidat, vrijednost, start, end);
       return;
     }
 
-    const selekcija = izracunajRestoreSelekciju({
-      staraVrijednost: kandidat,
-      novaVrijednost: prihvaceno,
-      selectionStart: startInputa,
-      selectionEnd: endInputa,
-    });
     zapamtiLokalniNastavak(prihvaceno);
-    logickaSelekcija = uLogickuSelekciju(selekcija.start, selekcija.end);
+    logickaSelekcija = {
+      start: Math.max(0, start),
+      end: Math.max(0, end),
+    };
     onNastavak(prihvaceno);
-    if (prihvaceno !== kandidat) {
-      el.value = prihvaceno;
-      el.setSelectionRange(selekcija.start, selekcija.end);
+    const vrijednost = `${prefiksUnosa}${prihvaceno}`;
+    if (vrijednost !== kandidat) {
+      el.value = vrijednost;
+      vratiSelekciju(el, kandidat, vrijednost, start, end);
     }
   }
 
@@ -228,29 +240,90 @@
       cancelable: event.cancelable,
     });
     if (odluka.preventDefault) {
+      kontekstPrijeUnosa = null;
       event.preventDefault();
       return;
     }
 
     const el = event.currentTarget;
-    if (!(el instanceof HTMLInputElement)) return;
+    if (!(el instanceof HTMLInputElement) || !prefiksUnosa) {
+      kontekstPrijeUnosa = null;
+      return;
+    }
 
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? start;
-    const logicka = uLogickuSelekciju(start, end);
     const zastita = odlukaZastitePrefiksaPriUnosu({
       prefiks: prefiksUnosa,
-      vrijednost: `${prefiksUnosa}${el.value}`,
-      selectionStart: logicka.start,
-      selectionEnd: logicka.end,
+      vrijednost: el.value,
+      selectionStart: start,
+      selectionEnd: end,
       inputType: event.inputType,
       cancelable: event.cancelable,
     });
-    if (zastita.preventDefault) event.preventDefault();
+    if (zastita.preventDefault) {
+      kontekstPrijeUnosa = null;
+      event.preventDefault();
+      const granica = prefiksUnosa.length;
+      if (zastita.urediPrekoGranice) {
+        const umetanje = umetanjeIzBeforeInput({
+          inputType: event.inputType,
+          data: event.data,
+          dataTransferText: event.dataTransfer?.getData('text/plain') ?? null,
+        });
+        if (umetanje !== undefined) {
+          const rezultat = primijeniIzmjenuPrekoGranicePrefiksa({
+            prefiks: prefiksUnosa,
+            nastavak: lokalniNastavak,
+            selectionStart: start,
+            selectionEnd: end,
+            umetanje,
+            mozeUrediti,
+            maxlength,
+          });
+          if (rezultat) {
+            zapamtiLokalniNastavak(rezultat.nastavak);
+            logickaSvjeza = true;
+            logickaSelekcija = {
+              start: rezultat.selectionStart,
+              end: rezultat.selectionEnd,
+            };
+            el.value = `${prefiksUnosa}${rezultat.nastavak}`;
+            el.setSelectionRange(rezultat.selectionStart, rezultat.selectionEnd);
+            onNastavak(rezultat.nastavak);
+            queueMicrotask(() => {
+              logickaSvjeza = false;
+              inputEl?.setSelectionRange(rezultat.selectionStart, rezultat.selectionEnd);
+            });
+            return;
+          }
+        }
+      }
+      el.setSelectionRange(Math.max(start, granica), Math.max(end, granica));
+      return;
+    }
+    kontekstPrijeUnosa = {
+      prethodnaVrijednost: el.value,
+      selectionStart: start,
+      selectionEnd: end,
+      diraPrefiks: zastita.diraPrefiks,
+      zamjenjujeCijeluVrijednost: zastita.zamjenjujeCijeluVrijednost,
+    };
   }
 
   function naPointerDownInput() {
     skiniImeZastitePouzdaniGestom();
+  }
+
+  function naPointerUpInput(event: PointerEvent) {
+    const el = event.currentTarget;
+    if (!(el instanceof HTMLInputElement) || !prefiksUnosa) return;
+
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    if (start === end && start < prefiksUnosa.length) {
+      el.setSelectionRange(prefiksUnosa.length, prefiksUnosa.length);
+    }
   }
 
   let enterPointerId: number | null = null;
@@ -347,6 +420,8 @@
     if (!(el instanceof HTMLInputElement)) return;
     const isComposing = event instanceof InputEvent ? event.isComposing : false;
     if (isComposing) return;
+    const kontekst = kontekstPrijeUnosa;
+    kontekstPrijeUnosa = null;
     const inputType = event instanceof InputEvent ? event.inputType : null;
     const odluka = odlukaUlazaNakonImeSesije({
       imeUTijeku: Boolean(imeKontekst),
@@ -360,10 +435,11 @@
     odbaciRep = odluka.zadrziOdbacivanje;
     if (odluka.ocistiResidual) residual = null;
     if (!odluka.primijeni) {
-      if (el.value !== lokalniNastavak) el.value = lokalniNastavak;
+      const vrijednost = `${prefiksUnosa}${nastavak}`;
+      if (el.value !== vrijednost) el.value = vrijednost;
       return;
     }
-    primijeniKandidat(el, el.value, false);
+    primijeniKandidat(el, el.value, false, kontekst);
   }
 
   function naPaste(event: ClipboardEvent) {
@@ -375,6 +451,7 @@
   }
 
   function naCompositionStart() {
+    kontekstPrijeUnosa = null;
     const sesija = smijeZapocetiIme({ mozeUrediti, partijaId, turnToken });
     imeKontekst = sesija;
     // Nova valjana sesija skida residual zaštitu stare kompozicije.
@@ -392,7 +469,8 @@
     imeKontekst = null;
     if (!imeKontekstVrijedi(kontekst, partijaId, turnToken)) {
       residual = { vrijednost: el.value };
-      if (el.value !== lokalniNastavak) el.value = lokalniNastavak;
+      const vrijednost = `${prefiksUnosa}${nastavak}`;
+      if (el.value !== vrijednost) el.value = vrijednost;
       odbaciRep = true;
       blokirajSljedeciSubmit = true;
       return;
@@ -412,12 +490,12 @@
   }
 
   function zapamtiSelekcijuIzInputa(el: HTMLInputElement) {
-    const duljina = lokalniNastavak.length;
+    const puna = prefiksUnosa.length + lokalniNastavak.length;
     logickaSvjeza = false;
-    logickaSelekcija = uLogickuSelekciju(
-      el.selectionStart ?? duljina,
-      el.selectionEnd ?? el.selectionStart ?? duljina,
-    );
+    logickaSelekcija = {
+      start: el.selectionStart ?? puna,
+      end: el.selectionEnd ?? el.selectionStart ?? puna,
+    };
   }
 
   function primijeniTipku(umetanje: string | null, turnTokenGesta: string) {
@@ -440,8 +518,7 @@
     onNastavak(rezultat.nastavak);
     queueMicrotask(() => {
       logickaSvjeza = false;
-      const dom = uSelekcijuNastavka(rezultat.selectionStart, rezultat.selectionEnd);
-      inputEl?.setSelectionRange(dom.start, dom.end);
+      inputEl?.setSelectionRange(rezultat.selectionStart, rezultat.selectionEnd);
     });
   }
 </script>
@@ -464,20 +541,17 @@
       {:else if status === 'ispao'}
         <span class="mobilni-unos-cekanje" inert={skrivena || undefined}>Ispao si</span>
       {/if}
-      {#if (status === 'aktivan' || status === 'neaktivan') && prefiksUnosa}
-        <span class="mobilni-prefiks" aria-hidden="true" data-testid="mobilni-prefiks">{prefiksUnosa}</span>
-      {/if}
       <input
         bind:this={inputEl}
         type="text"
-        value={mozeUrediti ? lokalniNastavak : ''}
+        value={mozeUrediti ? `${prefiksUnosa}${lokalniNastavak}` : ''}
         autocomplete="off"
         autocapitalize="none"
         autocorrect="off"
         spellcheck={true}
         inputmode="none"
         enterkeyhint="send"
-        maxlength={maxlength}
+        maxlength={prefiksUnosa.length + maxlength}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid}
@@ -490,9 +564,7 @@
         onbeforeinput={naBeforeInput}
         onpointerdown={naPointerDownInput}
         onpointerup={(event) => {
-          if (event.currentTarget instanceof HTMLInputElement) {
-            zapamtiSelekcijuIzInputa(event.currentTarget);
-          }
+          naPointerUpInput(event);
         }}
         onclick={(event) => {
           if (event.currentTarget instanceof HTMLInputElement) {
@@ -553,7 +625,6 @@
   .mobilni-unos.dock-skriven :global(.kaladont-tipkovnica) {
     visibility: hidden;
   }
-  .mobilni-unos.dock-skriven .mobilni-prefiks,
   .mobilni-unos.dock-skriven input {
     opacity: 0;
     clip-path: inset(50%);
@@ -643,44 +714,22 @@
     position: relative;
     display: flex;
     flex: 1 1 auto;
-    align-items: stretch;
     height: 100%;
     min-width: 0;
     min-height: 0;
-    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
-    border-radius: 0.55rem;
-    background: color-mix(in srgb, Canvas 92%, transparent);
-    overflow: hidden;
-  }
-
-  .mobilni-prefiks {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    padding: 0.4rem 0 0.3rem 0.7rem;
-    color: var(--boja-isticanje-slova);
-    font: inherit;
-    font-weight: 600;
-    line-height: 1.4;
-    letter-spacing: var(--razmak-slova-rijeci);
-    text-transform: uppercase;
-    user-select: none;
-    -webkit-user-select: none;
-    pointer-events: none;
   }
 
   input {
-    flex: 1 1 auto;
-    width: auto;
+    width: 100%;
     min-width: 0;
     height: 100%;
     min-height: 0;
     max-height: 100%;
     margin: 0;
-    padding: 0.4rem 0.7rem 0.3rem 0.15rem;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
+    padding: 0.4rem 0.7rem 0.3rem;
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    border-radius: 0.55rem;
+    background: color-mix(in srgb, Canvas 92%, transparent);
     color: inherit;
     font: inherit;
     font-weight: 600;
@@ -689,11 +738,7 @@
     text-transform: uppercase;
   }
 
-  .mobilni-unos-polje:not(:has(.mobilni-prefiks)) input {
-    padding-left: 0.7rem;
-  }
-
-  .mobilni-unos-polje:has(input[aria-invalid='true']) {
+  input[aria-invalid='true'] {
     border-color: var(--boja-crvena);
     background: color-mix(in srgb, var(--boja-crvena) 18%, #100e0c);
     animation: potres-unosa 320ms ease-in-out;
@@ -710,7 +755,7 @@
 
   /* Potres odbijene riječi ostaje i kad je reduced motion uključen. */
   @media (prefers-reduced-motion: reduce) {
-    .mobilni-unos-polje:has(input[aria-invalid='true']) {
+    input[aria-invalid='true'] {
       animation: potres-unosa 320ms ease-in-out;
     }
   }
@@ -729,7 +774,7 @@
     pointer-events: none;
   }
 
-  .mobilni-unos.sivo .mobilni-unos-polje,
+  .mobilni-unos.sivo input,
   .mobilni-unos.sivo :global(.kaladont-tipkovnica) {
     filter: saturate(0.55);
   }

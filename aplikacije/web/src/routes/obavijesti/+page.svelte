@@ -26,6 +26,7 @@
     TIP_SANDUCIC_PRIJAVA_RIJEC_UKLONJENA,
     dohvatiDefinicijuDostignuca,
     normalizirajNapomenuPrijave,
+    tekstPovezniceSanducica,
     type SanducicPorukaDetalj,
   } from 'zajednicko';
 
@@ -332,7 +333,9 @@
                 </time>
               </div>
               {#if poruka.poveznica}
-                <a class="poveznica" href={poruka.poveznica}>Otvori</a>
+                <a class="poveznica" href={poruka.poveznica}
+                  >{tekstPovezniceSanducica(poruka.tip)}</a
+                >
               {/if}
             </div>
           </article>

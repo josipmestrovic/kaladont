@@ -144,22 +144,50 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Čekamo 2 igrača');
 });
 
-test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', async ({ page }) => {
+test('naslovnica prikazuje uvod i CTA gosta bez XP-a uz diskretna pravila', async ({ page }) => {
   await page.goto('/');
   const napredak = page.getByTestId('naslovnica-napredak');
   await expect(napredak).toBeVisible({ timeout: 20_000 });
-  await expect(napredak).toContainText(/LVL|Moj napredak/);
+  await expect(napredak).toContainText(
+    'Kao gost nemaš trajno spremanje napretka, ali uvijek se možeš',
+  );
+  await expect(napredak).toContainText('i sve će biti preneseno.');
+  await expect(napredak).not.toContainText('Svi načini igranja');
+  const linkRegistracija = napredak.getByRole('link', { name: 'registrirati' });
+  await expect(linkRegistracija).toHaveAttribute('href', '/registracija');
+  await expect(napredak).not.toContainText(/LVL/);
+  await expect(napredak).not.toContainText('Piskaralo');
   await expect(napredak).not.toHaveAttribute('href');
+  await expect(napredak).not.toContainText(/\d+\s*\/\s*\d+\s*XP/);
 
-  const gostCta = page.getByTestId('naslovnica-gost-registracija');
-  await expect(gostCta).toBeVisible({ timeout: 20_000 });
-  await expect(gostCta).toHaveAttribute('href', '/registracija');
-  await expect(gostCta).toHaveText('Registriraj se e-mailom');
-  const gostBlok = page.getByTestId('naslovnica-gost-cta');
-  await expect(gostBlok).toContainText('Sačuvaj svoj napredak');
-  await expect(gostBlok.getByTestId('naslovnica-gost-google')).toHaveText('Nastavi s Googleom');
-  await expect(gostBlok).toContainText('Već imaš račun?');
-  await expect(page.getByTestId('naslovnica-gost-prijava')).toHaveAttribute('href', '/prijava');
+  // Desno: isti CTA kao gost s XP; podnozje: prijava lijevo, Pravila desno.
+  await expect(page.getByTestId('naslovnica-gost-cta')).toBeVisible();
+  await expect(page.getByTestId('naslovnica-gost-registracija')).toBeVisible();
+  await expect(page.getByTestId('naslovnica-gost-google')).toBeVisible();
+  const pokretac = page.getByTestId('naslovnica-gost-pravila-pokretac');
+  await expect(pokretac).toHaveText('Pravila');
+  await expect(pokretac).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('naslovnica-gost-pravila')).toBeHidden();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await pokretac.click();
+  await expect(page.getByTestId('naslovnica-gost-google')).toBeHidden();
+  await expect(page.getByTestId('naslovnica-gost-registracija')).toBeHidden();
+  const pravila = page.getByTestId('naslovnica-gost-pravila');
+  await expect(pravila).toBeVisible();
+  await expect(pravila).toContainText('zadnja dva slova prethodne');
+  await expect(pravila).toContainText('NE ZNA NASTAVAK');
+  await expect(page.getByRole('button', { name: 'Zatvori pravila' }).first()).toBeVisible();
+  await page.getByTestId('naslovnica-gost-pravila-zatvori').click();
+  await expect(page.getByTestId('naslovnica-gost-google')).toBeVisible();
+  await expect(pokretac).toHaveText('Pravila');
+  await expect(page.getByTestId('naslovnica-gost-pravila')).toBeHidden();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pokretac.click();
+  await expect(page.getByTestId('naslovnica-gost-pravila')).toBeVisible();
+  await expect(page.getByTestId('naslovnica-gost-pravila')).toContainText('NE ZNA NASTAVAK');
+  await expect(page.getByTestId('naslovnica-gost-google')).toBeHidden();
 
   const brzaIgra = page.getByTestId('naslovnica-brza-igra');
   await expect(brzaIgra.getByTestId('naslovnica-brza-igra-gost-napomena')).toBeVisible({

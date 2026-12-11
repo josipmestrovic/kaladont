@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dijeloviPravilaGostaZaPrikaz,
+  dijeloviUvodaGostaBezXp,
   gostImaXp,
+  istaknutoPraviloGostaBezXp,
   izracunajPrikazXp,
   postotakXpTrake,
+  pravilaGostaBezXp,
+  tekstGostBezXpUvod,
+  tekstGostPravilaPokretac,
+  tekstGostPravilaZatvori,
   tekstRegistracijeGosta,
 } from './naslovnica-napredak.js';
 
@@ -52,6 +59,42 @@ describe('izracunajPrikazXp', () => {
 describe('tekstRegistracijeGosta', () => {
   it('vraća fiksni CTA Sačuvaj napredak.', () => {
     expect(tekstRegistracijeGosta()).toBe('Sačuvaj napredak.');
+  });
+});
+
+describe('tekstGostBezXpUvod', () => {
+  it('vraća uvod za gosta bez XP-a s linkom na registraciju', () => {
+    expect(tekstGostBezXpUvod()).toBe(
+      'Kao gost nemaš trajno spremanje napretka, ali uvijek se možeš registrirati i sve će biti preneseno.',
+    );
+    expect(dijeloviUvodaGostaBezXp()).toEqual({
+      pred: 'Kao gost nemaš trajno spremanje napretka, ali uvijek se možeš ',
+      link: 'registrirati',
+      poslije: ' i sve će biti preneseno.',
+    });
+  });
+});
+
+describe('tekstGostPravilaPokretac', () => {
+  it('vraća diskretne oznake otvori/zatvori pravila', () => {
+    expect(tekstGostPravilaPokretac()).toBe('Pravila');
+    expect(tekstGostPravilaZatvori()).toBe('Zatvori pravila');
+  });
+});
+
+describe('pravilaGostaBezXp', () => {
+  it('vraća tri pravila za desktop gosta', () => {
+    const pravila = pravilaGostaBezXp();
+    expect(pravila).toHaveLength(3);
+    expect(pravila[0]).toContain('ne zna nastavak');
+    expect(pravila[2]).toBe('Riječ mora započeti na zadnja dva slova prethodne');
+  });
+
+  it('drugo pravilo sadrži istaknuti dio', () => {
+    expect(pravilaGostaBezXp()[1]).toContain(istaknutoPraviloGostaBezXp);
+    const dijelovi = dijeloviPravilaGostaZaPrikaz(pravilaGostaBezXp()[1]);
+    expect(dijelovi.istaknuto).toBe(istaknutoPraviloGostaBezXp);
+    expect(dijelovi.pred).toContain('Ispada onaj tko');
   });
 });
 

@@ -3,15 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   BROJ_AKTIVNIH_IZAZOVA,
-  MAKSIMALNO_NAJOPASNIJIH_RIJECI,
   METRIKE_LJESTVICA,
   METRIKE_NAPRETKA_LJESTVICA,
-  PRAG_ELIMINACIJA_NAJOPASNIJIH,
   RAZDOBLJA_LJESTVICA,
   minimumIgaraZaMetriku,
   minimumPrihvacenihPotezaZaRazdoblje,
 } from 'zajednicko';
-import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from './opis-ljestvice.js';
+import { opisLjestvice, type OpisLjestvice } from './opis-ljestvice.js';
 
 function spoji(opis: OpisLjestvice): string {
   return [...opis.sazetak, opis.uvjeti ?? '', ...opis.detalji].join(' ');
@@ -36,9 +34,6 @@ describe('opis ljestvice', () => {
       expect(opis.sazetak.length, metrika).toBeGreaterThan(0);
       expect(opis.sazetak.length, metrika).toBeLessThanOrEqual(3);
     }
-    const rijeci = opisNajopasnijihRijeci();
-    expect(rijeci.sazetak.length).toBeGreaterThan(0);
-    expect(rijeci.sazetak.length).toBeLessThanOrEqual(3);
   });
 
   it('brojeve praga i razdoblje slaže iz helpera', () => {
@@ -115,11 +110,4 @@ describe('opis ljestvice', () => {
     expect(spoji(opisLjestvice('izazovi', 'dnevno'))).not.toContain(String(BROJ_AKTIVNIH_IZAZOVA));
   });
 
-  it('najopasnije riječi koriste prag i gornju granicu', () => {
-    const tekst = spoji(opisNajopasnijihRijeci());
-    expect(tekst).toContain(String(PRAG_ELIMINACIJA_NAJOPASNIJIH));
-    expect(tekst).toContain(String(MAKSIMALNO_NAJOPASNIJIH_RIJECI));
-    expect(tekst).toMatch(/botov/i);
-    expect(tekst).toMatch(/privatn/i);
-  });
 });

@@ -1178,12 +1178,17 @@ export function stvoriUpraviteljPartija(
     return new Date(stanje.vrijemePocetkaPotezaMs + trajanjeMs).toISOString();
   }
 
-  /** 0 kad je timer isključen; za Izazov = efektivni rok aktivnog sudionika. */
+  /**
+   * Efektivni rok u sekundama za klijentski prikaz.
+   * Javna partija na stolu može imati `trajanjePotezaSek === undefined` i koristiti
+   * `TRAJANJE_POTEZA_MS` — klijent i dalje mora dobiti konkretan broj (> 0), inače
+   * mobilni prsten / TimerCrta ne crtaju indikator.
+   */
   function trajanjePotezaSekZaKlijenta(stanje: StanjeStola): number | undefined {
-    if (stanje.kontekst === 'izazov') {
-      return Math.round(trajanjePotezaMsZaStol(stanje) / 1000);
-    }
-    return timerOnemogucen ? 0 : stanje.trajanjePotezaSek;
+    if (timerOnemogucenZaStol(stanje)) return 0;
+    const ms = trajanjePotezaMsZaStol(stanje);
+    if (ms <= 0) return 0;
+    return Math.round(ms / 1000);
   }
 
   function izgradiSnimkuPartije(socket: KaladontSocket): StanjePartije | null {
@@ -1785,7 +1790,9 @@ export function stvoriUpraviteljPartija(
           ?? (opcije.izazovTimerPolitika
             ? Math.round(opcije.izazovTimerPolitika.covjekMs / 1000)
             : 30))
-        : (timerOnemogucen || kontekst === 'trening' ? 0 : undefined),
+        : (timerOnemogucen || kontekst === 'trening'
+          ? 0
+          : Math.round(trajanjePotezaMs / 1000)),
       sudionici,
       aktivni: new Set(sudionici.map((s) => s.igracId)),
       eliminirani: [],
@@ -4026,8 +4033,17 @@ export function stvoriUpraviteljPartija(
     if (!stanje || stanje.zavrsena || !stanje.aktivni.has(igracId)) return;
 
     ponistiCekanjePovratka(stanje, igracId);
-    const istekMs = sat.sada() + tolerancijaPrekidaMs;
-    const timerHandle = sat.zakazi(() => zakaziObraduIsteklihPrekida(stanje), tolerancijaPrekidaMs);
+    const sada = sat.sada();
+    let istekMs = sada + tolerancijaPrekidaMs;
+    // RS-13: asinkroni disconnect na CI-u >25 ms — pridruži se postojećem valu po početku prekida.
+    for (const prekid of stanje.prekidiUTijeku.values()) {
+      const pocetakDrugog = prekid.istekMs - tolerancijaPrekidaMs;
+      if (sada - pocetakDrugog <= PROZOR_ISTODOBNIH_PREKIDA_MS) {
+        istekMs = prekid.istekMs;
+        break;
+      }
+    }
+    const timerHandle = sat.zakazi(() => zakaziObraduIsteklihPrekida(stanje), Math.max(0, istekMs - sada));
     timerHandle.unref();
     stanje.prekidiUTijeku.set(igracId, {
       timerHandle,

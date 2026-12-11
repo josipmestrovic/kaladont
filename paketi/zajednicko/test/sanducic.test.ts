@@ -19,7 +19,11 @@ import {
   TIP_SANDUCIC_PRIJAVA_RIJEC_NIJE_DODANA,
   TIP_SANDUCIC_PRIJAVA_RIJEC_NIJE_UKLONJENA,
   TIP_SANDUCIC_PROMJENA_RANGA,
+  TIP_SANDUCIC_NAJOPASNIJE_SAVJET,
   TIP_SANDUCIC_PRVA_IGRA,
+  POVEZNICA_NAJOPASNIJE_RIJECI,
+  TEKST_POVEZNICE_NAJOPASNIJE_RIJECI,
+  tekstPovezniceSanducica,
   normalizirajNapomenuPrijave,
 } from '../src/sanducic.js';
 
@@ -175,5 +179,14 @@ describe('sandučic tekstovi', () => {
     const reg = renderirajSanducicPoruku(TIP_SANDUCIC_GOST_SAZETAK_5, { registriran: true });
     expect(reg.tekst).toContain('sačuvan registracijom');
     expect(reg.poveznica).toBeNull();
+
+    const najopasnije = renderirajSanducicPoruku(TIP_SANDUCIC_NAJOPASNIJE_SAVJET);
+    expect(najopasnije.naslov).toBe('Savjet za bolju igru');
+    expect(najopasnije.tekst).toContain(TEKST_POVEZNICE_NAJOPASNIJE_RIJECI);
+    expect(najopasnije.poveznica).toBe(POVEZNICA_NAJOPASNIJE_RIJECI);
+    expect(tekstPovezniceSanducica(TIP_SANDUCIC_NAJOPASNIJE_SAVJET)).toBe(
+      TEKST_POVEZNICE_NAJOPASNIJE_RIJECI,
+    );
+    expect(tekstPovezniceSanducica(TIP_SANDUCIC_PRVA_IGRA)).toBe('Otvori');
   });
 });

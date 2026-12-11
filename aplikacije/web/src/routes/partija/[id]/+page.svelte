@@ -1663,6 +1663,11 @@
       !stanje.ponistenaPoruka &&
       !gameplayZavrsen,
   );
+  /** Pred-istek SFX: samo lokalni igrač čiji potez (ili dokaz) odbrojava. */
+  const lokalniNaPotezuZaPredIstek = $derived(
+    Boolean(stanje.mojIgracId) &&
+      stanje.mojIgracId === (stanje.dokaz?.autorId ?? stanje.naPotezuId),
+  );
   const imaAktivnogIgracaNaPotezu = $derived(
     Boolean(stanje.naPotezuId) &&
       !stanje.eliminacije.some((igrac) => igrac.igracId === stanje.naPotezuId) &&
@@ -4954,7 +4959,7 @@
     sjedala={prikazanaSjedala}
     brojStupaca={zakljucaniBrojSjedala?.broj ?? 4}
     mojIgracId={stanje.mojIgracId}
-    aktivniIgracId={stanje.naPotezuId}
+    aktivniIgracId={stanje.dokaz?.autorId ?? stanje.naPotezuId}
     fazaAktivnogPrikaza={fazaAktivnogPrikazaMobilni}
     eliminiranIds={eliminiraniIdsMobilni}
     pobjednikId={
@@ -4969,6 +4974,7 @@
       partijaId: stanje.partijaId ?? '',
       turnToken: stanje.turnToken,
     }}
+    {lokalniNaPotezuZaPredIstek}
     {izbornikPrijaveIgracaId}
     prijavljeniIgraci={prijavljeniIgraci}
     prijavaUTijeku={prijavaIgracaUTijeku}
@@ -5007,17 +5013,19 @@
             <div class="vlastito-sjedalo bez-akcije">
               <span class="avatar-s-bubbleom">
                 {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
-                  <span
-                    class="rijec-oblak"
-                    use:prilagodiOblak
-                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                    <span
+                      class="rijec-oblak"
+                      use:prilagodiOblak
+                    >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {/key}
                 {/if}
                 <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5036,7 +5044,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5060,17 +5068,19 @@
             >
               <span class="avatar-s-bubbleom">
                 {#if zadnjiPotezIgraca(sjedalo.igracId)}
-                  <span
-                    class="rijec-oblak"
-                    use:prilagodiOblak
-                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                    <span
+                      class="rijec-oblak"
+                      use:prilagodiOblak
+                    >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {/key}
                 {/if}
                 <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5118,17 +5128,19 @@
           <div class="tudje-sjedalo bez-akcije">
             <span class="avatar-s-bubbleom">
               {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
-                <span
-                  class="rijec-oblak"
-                  use:prilagodiOblak
-                >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                  <span
+                    class="rijec-oblak"
+                    use:prilagodiOblak
+                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {/key}
               {/if}
               <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                 {/key}
                 {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
+                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
                 {/if}
               </span>
             </span>
@@ -5160,17 +5172,19 @@
           >
             <span class="avatar-s-bubbleom">
               {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
-                <span
-                  class="rijec-oblak"
-                  use:prilagodiOblak
-                >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                  <span
+                    class="rijec-oblak"
+                    use:prilagodiOblak
+                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {/key}
               {/if}
               <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
                   <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, false)} /></span>
                 {/key}
                 {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} {promijeniNemirAvatara} />
+                  <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
                 {/if}
               </span>
             </span>
@@ -5319,6 +5333,7 @@
                   trajanjeSek={stanje.trajanjePotezaSek}
                   partijaId={stanje.partijaId ?? ''}
                   turnToken={stanje.turnToken}
+                  lokalniNaPotezu={lokalniNaPotezuZaPredIstek}
                 />
               </div>
             {/if}
@@ -7820,7 +7835,8 @@
     text-transform: uppercase;
     text-align: center;
     transform: translateX(-50%);
-    animation: rijec-oblak-dolazak 220ms ease-out both;
+    /* Gameplay signal — animacija ostaje i uz reduced motion. */
+    animation: rijec-oblak-dolazak 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   .rijec-oblak .trenutna-rijec {
     color: var(--boja-krem);
@@ -7865,7 +7881,7 @@
     100% { opacity: 0; transform: translateY(-4px) scale(0.96); }
   }
   @keyframes rijec-oblak-dolazak {
-    from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.96); }
+    from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.84); }
     to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
   }
   .gost-poruka {

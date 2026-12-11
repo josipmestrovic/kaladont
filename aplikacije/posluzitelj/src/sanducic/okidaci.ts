@@ -1,6 +1,7 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, count, eq, gte, isNull, sql } from 'drizzle-orm';
 import {
   dohvatiDefinicijuDostignuca,
+  KLJUC_PREKRETNICE_NAJOPASNIJE_SAVJET,
   kljucPrekretniceDovrseneIgre,
   kljucPrekretniceForme10,
   kljucPrekretniceGostSazetak,
@@ -11,6 +12,7 @@ import {
   TIP_SANDUCIC_FEEDBACK,
   TIP_SANDUCIC_FORMA_10,
   TIP_SANDUCIC_GOST_SAZETAK_5,
+  TIP_SANDUCIC_NAJOPASNIJE_SAVJET,
   TIP_SANDUCIC_NOVA_KOLEKCIONARSKA_RAZINA,
   TIP_SANDUCIC_NOVA_XP_RAZINA,
   TIP_SANDUCIC_NOVA_ZVJEZDICA,
@@ -24,7 +26,8 @@ import {
   TIP_SANDUCIC_PRVA_IGRA,
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
-import { dostignucaIgraca, igraci, napredakDostignucaIgraca } from '../baza/shema.js';
+import { dostignucaIgraca, igraci, napredakDostignucaIgraca, sanducicPoruke } from '../baza/shema.js';
+import { granicaZadrzavanjaSanducica } from './ciscenje.js';
 import {
   azurirajPodatkePorukePoTipu,
   emitirajPromjenuSanducica,
@@ -550,7 +553,7 @@ export async function obradiDovrsenuIgruSanducic(ulaz: {
     jeGost = red?.vrsta === 'gost';
   }
 
-  return stvoriPorukuGostSazetak({
+  const gostSazetak = await stvoriPorukuGostSazetak({
     igracId: ulaz.igracId,
     jeGost: jeGost === true,
     dovrseneNakon,
@@ -559,4 +562,57 @@ export async function obradiDovrsenuIgruSanducic(ulaz: {
     izvorId: ulaz.izvorId,
     mod: ulaz.mod,
   });
+  const najopasnijeSavjet = await stvoriPorukuNajopasnijeSavjet({
+    igracId: ulaz.igracId,
+    dovrseneNakon,
+    tx,
+    izvorTip: ulaz.izvorTip,
+    izvorId: ulaz.izvorId,
+    mod: ulaz.mod,
+  });
+  return gostSazetak || najopasnijeSavjet;
+}
+
+/**
+ * Jednokratno nakon ≥3 dovršene igre (svi načini).
+ * Soft backfill: igrači koji već imaju >3 dobiju tip na sljedećoj dovršenoj igri.
+ * Samo ako nema drugih nepročitanih — da se sandučić ne zatrpa.
+ */
+export async function stvoriPorukuNajopasnijeSavjet(ulaz: {
+  igracId: string;
+  dovrseneNakon: number;
+  tx: TxSanducic;
+  izvorTip: string;
+  izvorId: string;
+  mod?: string | null;
+}): Promise<boolean> {
+  if (ulaz.dovrseneNakon < 3) return false;
+  const nova = await pokusajOstvaritiPrekretnicu(
+    ulaz.igracId,
+    KLJUC_PREKRETNICE_NAJOPASNIJE_SAVJET,
+    ulaz.tx,
+  );
+  if (!nova) return false;
+
+  const [neprocitano] = await ulaz.tx
+    .select({ broj: count() })
+    .from(sanducicPoruke)
+    .where(
+      and(
+        eq(sanducicPoruke.igracId, ulaz.igracId),
+        isNull(sanducicPoruke.procitanoAt),
+        gte(sanducicPoruke.stvorenaAt, granicaZadrzavanjaSanducica()),
+      ),
+    );
+  if (Number(neprocitano?.broj ?? 0) > 0) return false;
+
+  const red = await stvoriPoruku({
+    igracId: ulaz.igracId,
+    tip: TIP_SANDUCIC_NAJOPASNIJE_SAVJET,
+    deduplikacijskiKljuc: KLJUC_PREKRETNICE_NAJOPASNIJE_SAVJET,
+    izvorTip: ulaz.izvorTip,
+    izvorId: ulaz.izvorId,
+    mod: ulaz.mod ?? null,
+  }, { tx: ulaz.tx, emitiraj: false });
+  return red != null;
 }
