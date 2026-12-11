@@ -28,6 +28,8 @@
       partijaId: string;
       turnToken: string | null;
     };
+    /** Pred-istek SFX — isti signal kao desktop TimerPrsten. */
+    lokalniNaPotezuZaPredIstek?: boolean;
     izbornikPrijaveIgracaId: string | null;
     prijavljeniIgraci: ReadonlySet<string> | HasFn;
     prijavaUTijeku: ReadonlySet<string> | HasFn;
@@ -47,6 +49,7 @@
     fazaAktivnogPrikaza,
     eliminiranIds,
     timerKontekst,
+    lokalniNaPotezuZaPredIstek = false,
     izbornikPrijaveIgracaId,
     prijavljeniIgraci,
     prijavaUTijeku,
@@ -244,6 +247,7 @@
         velicinaAvatar={dimenzije.avatar}
         velicinaOmot={dimenzije.omot}
         timer={celija.timer}
+        {lokalniNaPotezuZaPredIstek}
         vanjskaSlika={celija.vanjskaSlika}
         prijavaOtvorena={celija.prijavaOtvorena}
         mozePrijaviti={celija.mozePrijaviti}

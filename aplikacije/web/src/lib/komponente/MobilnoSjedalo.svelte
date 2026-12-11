@@ -21,6 +21,8 @@
       partijaId: string;
       turnToken: string | null;
     };
+    /** Pred-istek SFX: lokalni je na potezu / autor dokaza — ne „ovo je moje sjedalo”. */
+    lokalniNaPotezuZaPredIstek?: boolean;
     vanjskaSlika: string | null;
     prijavaOtvorena: boolean;
     mozePrijaviti: boolean;
@@ -40,6 +42,7 @@
     velicinaAvatar,
     velicinaOmot,
     timer = null,
+    lokalniNaPotezuZaPredIstek = false,
     vanjskaSlika = null,
     prijavaOtvorena = false,
     mozePrijaviti = false,
@@ -103,7 +106,7 @@
             velicina={velicinaOmot}
             partijaId={timer.partijaId}
             turnToken={timer.turnToken}
-            lokalniNaPotezu={jeLokalni}
+            lokalniNaPotezu={lokalniNaPotezuZaPredIstek}
             {promijeniNemirAvatara}
             varijanta="mobilni-prekrov"
           />

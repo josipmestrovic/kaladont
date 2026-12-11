@@ -46,7 +46,8 @@ jobs:
           draft='${{ github.event.pull_request.draft }}'
           pr_broj='${{ github.event.pull_request.number }}'
           if [[ -n "$pr_broj" ]] && command -v gh >/dev/null 2>&1; then
-            api_draft="$(gh api "repos/${{ github.repository }}/pulls/${pr_broj}" --jq '.draft')"
+            # API fail ne smije abortati draft korak — ostaje event payload.
+            api_draft="$(gh api "repos/${{ github.repository }}/pulls/${pr_broj}" --jq '.draft' || true)"
             if [[ "$api_draft" == "true" || "$api_draft" == "false" ]]; then
               draft="$api_draft"
             fi

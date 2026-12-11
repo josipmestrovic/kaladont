@@ -272,6 +272,17 @@ describe('zaštita prefiksa u jednoj vrijednosti inputa', () => {
         maxlength: 20,
       }),
     ).toEqual({ nastavak: 'xyas', selectionStart: 4, selectionEnd: 4 });
+    expect(
+      primijeniIzmjenuPrekoGranicePrefiksa({
+        prefiks: 'an',
+        nastavak: 'anas',
+        selectionStart: 1,
+        selectionEnd: 4,
+        umetanje: '',
+        mozeUrediti: true,
+        maxlength: 20,
+      }),
+    ).toBeNull();
   });
 });
 

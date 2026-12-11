@@ -4959,7 +4959,7 @@
     sjedala={prikazanaSjedala}
     brojStupaca={zakljucaniBrojSjedala?.broj ?? 4}
     mojIgracId={stanje.mojIgracId}
-    aktivniIgracId={stanje.naPotezuId}
+    aktivniIgracId={stanje.dokaz?.autorId ?? stanje.naPotezuId}
     fazaAktivnogPrikaza={fazaAktivnogPrikazaMobilni}
     eliminiranIds={eliminiraniIdsMobilni}
     pobjednikId={
@@ -4974,6 +4974,7 @@
       partijaId: stanje.partijaId ?? '',
       turnToken: stanje.turnToken,
     }}
+    {lokalniNaPotezuZaPredIstek}
     {izbornikPrijaveIgracaId}
     prijavljeniIgraci={prijavljeniIgraci}
     prijavaUTijeku={prijavaIgracaUTijeku}

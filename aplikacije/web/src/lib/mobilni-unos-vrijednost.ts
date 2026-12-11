@@ -111,15 +111,18 @@ export function primijeniIzmjenuPrekoGranicePrefiksa(ulaz: {
   const granica = prefiks.length;
   if (!(start < granica && end > granica)) return null;
 
+  // Prazan insert* (paste/autocorrect bez teksta) — no-op, ne pretvaraj u brisanje.
+  if (ulaz.umetanje === '') return null;
   const umetak =
     ulaz.umetanje == null ? null : normalizirajNastavak(ulaz.umetanje);
+  if (umetak === '') return null;
   if (umetak == null || Array.from(umetak).length <= 1) {
     return primijeniUredivanjeNastavka({
       prefiks,
       nastavak,
       selectionStart: start,
       selectionEnd: end,
-      umetanje: umetak === '' ? null : umetak,
+      umetanje: umetak,
       mozeUrediti: true,
       maxlength: ulaz.maxlength,
     });

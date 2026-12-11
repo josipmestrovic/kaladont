@@ -4033,8 +4033,17 @@ export function stvoriUpraviteljPartija(
     if (!stanje || stanje.zavrsena || !stanje.aktivni.has(igracId)) return;
 
     ponistiCekanjePovratka(stanje, igracId);
-    const istekMs = sat.sada() + tolerancijaPrekidaMs;
-    const timerHandle = sat.zakazi(() => zakaziObraduIsteklihPrekida(stanje), tolerancijaPrekidaMs);
+    const sada = sat.sada();
+    let istekMs = sada + tolerancijaPrekidaMs;
+    // RS-13: asinkroni disconnect na CI-u >25 ms — pridruži se postojećem valu po početku prekida.
+    for (const prekid of stanje.prekidiUTijeku.values()) {
+      const pocetakDrugog = prekid.istekMs - tolerancijaPrekidaMs;
+      if (sada - pocetakDrugog <= PROZOR_ISTODOBNIH_PREKIDA_MS) {
+        istekMs = prekid.istekMs;
+        break;
+      }
+    }
+    const timerHandle = sat.zakazi(() => zakaziObraduIsteklihPrekida(stanje), Math.max(0, istekMs - sada));
     timerHandle.unref();
     stanje.prekidiUTijeku.set(igracId, {
       timerHandle,
