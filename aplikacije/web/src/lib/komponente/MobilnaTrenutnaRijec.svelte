@@ -48,7 +48,9 @@
 
 <div class="mobilna-trenutna-rijec" data-testid="mobilna-trenutna-rijec" aria-live="polite">
   {#if dijelovi.tijelo !== null}
-    <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined} use:stisniNaSirinu={rijec}><span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>{/if}</p>
+    {#key rijec}
+      <p class="mobilna-trenutna-rijec__rijec" aria-label={rijec ?? undefined} use:stisniNaSirinu={rijec}><span class="mobilna-trenutna-rijec__tijelo">{dijelovi.tijelo}</span>{#if dijelovi.zavrsetak}<span class="mobilna-trenutna-rijec__zavrsetak">{dijelovi.zavrsetak}</span>{/if}</p>
+    {/key}
   {/if}
 </div>
 
@@ -82,6 +84,27 @@
     text-transform: uppercase;
     color: var(--boja-kartica-rijeci-tekst);
     white-space: nowrap;
+    transform-origin: center center;
+    /* Gameplay signal — animacija ostaje i uz reduced motion. */
+    animation: mobilna-trenutna-rijec-ulaz 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  @keyframes mobilna-trenutna-rijec-ulaz {
+    from {
+      opacity: 0;
+      transform: scale(0.84);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobilna-trenutna-rijec__rijec {
+      /* Gameplay signal — animacija ostaje i uz reduced motion. */
+      animation: mobilna-trenutna-rijec-ulaz 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
   }
 
   .mobilna-trenutna-rijec__tijelo {

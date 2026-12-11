@@ -5007,10 +5007,12 @@
             <div class="vlastito-sjedalo bez-akcije">
               <span class="avatar-s-bubbleom">
                 {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
-                  <span
-                    class="rijec-oblak"
-                    use:prilagodiOblak
-                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                    <span
+                      class="rijec-oblak"
+                      use:prilagodiOblak
+                    >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {/key}
                 {/if}
                 <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
@@ -5060,10 +5062,12 @@
             >
               <span class="avatar-s-bubbleom">
                 {#if zadnjiPotezIgraca(sjedalo.igracId)}
-                  <span
-                    class="rijec-oblak"
-                    use:prilagodiOblak
-                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                    <span
+                      class="rijec-oblak"
+                      use:prilagodiOblak
+                    >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                  {/key}
                 {/if}
                 <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                   {#key odskociAvatara[sjedalo.igracId] ?? 0}
@@ -5118,10 +5122,12 @@
           <div class="tudje-sjedalo bez-akcije">
             <span class="avatar-s-bubbleom">
               {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
-                <span
-                  class="rijec-oblak"
-                  use:prilagodiOblak
-                >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                  <span
+                    class="rijec-oblak"
+                    use:prilagodiOblak
+                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {/key}
               {/if}
               <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
@@ -5160,10 +5166,12 @@
           >
             <span class="avatar-s-bubbleom">
               {#if potvrdenMobilni !== true && zadnjiPotezIgraca(sjedalo.igracId)}
-                <span
-                  class="rijec-oblak"
-                  use:prilagodiOblak
-                >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {#key zadnjiPotezIgraca(sjedalo.igracId)!.rijec}
+                  <span
+                    class="rijec-oblak"
+                    use:prilagodiOblak
+                  >{@render trenutnaRijec(zadnjiPotezIgraca(sjedalo.igracId)!.rijec!)}</span>
+                {/key}
               {/if}
               <span class="avatar-omot" class:avatar-nemiran={aktivno && avatarJeNemiran}>
                 {#key odskociAvatara[sjedalo.igracId] ?? 0}
@@ -7820,7 +7828,8 @@
     text-transform: uppercase;
     text-align: center;
     transform: translateX(-50%);
-    animation: rijec-oblak-dolazak 220ms ease-out both;
+    /* Gameplay signal — animacija ostaje i uz reduced motion. */
+    animation: rijec-oblak-dolazak 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   .rijec-oblak .trenutna-rijec {
     color: var(--boja-krem);
@@ -7865,7 +7874,7 @@
     100% { opacity: 0; transform: translateY(-4px) scale(0.96); }
   }
   @keyframes rijec-oblak-dolazak {
-    from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.96); }
+    from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.84); }
     to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
   }
   .gost-poruka {
