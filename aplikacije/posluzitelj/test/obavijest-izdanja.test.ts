@@ -107,4 +107,26 @@ describe('obavijest o izdanju', () => {
     expect(stvarno.poslano).toBe(1);
     expect(oznaceni).toEqual(['1']);
   });
+
+  it('nepotvrđeno slanje ne označava primatelja i razmak ide između poruka', async () => {
+    const cekanja: number[] = [];
+    const izvjestaj = await posaljiObavijestIzdanja({
+      kandidati: [kandidat(), kandidat({ id: '2', email: 'b@example.com' })],
+      suho: false,
+      razmakMs: 600,
+      cekaj: async (ms) => {
+        cekanja.push(ms);
+      },
+      poslji: async (email) => (email === 'a@example.com' ? 'nepotvrdeno' : 'poslano'),
+      oznaciPoslano: async () => {},
+    });
+    expect(izvjestaj).toMatchObject({ poslano: 1, nepotvrdeno: 1, odbijeno: 0 });
+    expect(cekanja).toEqual([600]);
+  });
+
+  it('footer predloška bježi HTML u naslovu', () => {
+    const poruka = porukaNovogIzdanja({ ...izdanje, naslov: '<i>x</i>' });
+    expect(poruka.html).toContain('&lt;i&gt;x&lt;/i&gt;');
+    expect(poruka.html).not.toContain('<i>x</i>');
+  });
 });

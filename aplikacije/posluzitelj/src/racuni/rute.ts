@@ -601,19 +601,55 @@ export async function registrirajRacuneRute(
   async function odjaviObavijestiIzdanja(token: string): Promise<boolean> {
     const provjera = provjeriTokenOdjaveIzdanja(token);
     if (!provjera) return false;
-    await baza.update(igraci).set({ obavijestiIzdanja: false }).where(eq(igraci.id, provjera.igracId));
+    await baza.update(igraci).set({
+      obavijestiIzdanja: false,
+      obavijestiIzdanjaPrivolaAt: null,
+    }).where(eq(igraci.id, provjera.igracId));
     return true;
   }
 
-  app.post('/racuni/odjava-izdanja', async (zahtjev, odgovor) => {
+  function tokenOdjaveIzZahtjeva(zahtjev: {
+    query: unknown;
+    body: unknown;
+  }): string {
     const upit = zahtjev.query as { token?: unknown };
-    const tijelo = zahtjev.body as { token?: unknown } | null;
-    const token = (typeof upit.token === 'string' ? upit.token : '')
+    const tijelo = zahtjev.body as { token?: unknown; 'List-Unsubscribe'?: unknown } | null;
+    return (typeof upit.token === 'string' ? upit.token : '')
       || (tijelo && typeof tijelo.token === 'string' ? tijelo.token : '');
-    if (!await odjaviObavijestiIzdanja(token)) {
+  }
+
+  async function odgovoriNaOdjavuIzdanja(
+    zahtjev: { query: unknown; body: unknown },
+    odgovor: { code: (status: number) => { send: (tijelo: unknown) => unknown } },
+  ) {
+    if (!await odjaviObavijestiIzdanja(tokenOdjaveIzZahtjeva(zahtjev))) {
       return odgovor.code(400).send({ ok: false, greska: 'Odjava nije valjana.' });
     }
     return { ok: true };
+  }
+
+  if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
+    app.addContentTypeParser(
+      'application/x-www-form-urlencoded',
+      { parseAs: 'string' },
+      (_zahtjev, tijelo, gotovo) => {
+        try {
+          const parametri = new URLSearchParams(String(tijelo));
+          const zapis: Record<string, string> = {};
+          for (const [kljuc, vrijednost] of parametri) zapis[kljuc] = vrijednost;
+          gotovo(null, zapis);
+        } catch (greska) {
+          gotovo(greska as Error, undefined);
+        }
+      },
+    );
+  }
+
+  // One-click (POST, RFC 8058) i GET kad klijent otvori List-Unsubscribe URL.
+  app.post('/racuni/odjava-izdanja', async (zahtjev, odgovor) => odgovoriNaOdjavuIzdanja(zahtjev, odgovor));
+  app.get('/racuni/odjava-izdanja', async (zahtjev, odgovor) => {
+    const token = tokenOdjaveIzZahtjeva(zahtjev);
+    return odgovor.redirect(`/odjava-izdanja?token=${encodeURIComponent(token)}`, 302);
   });
 
   app.get('/profil/obavijesti-izdanja', { preHandler: zahtijevajPrijavu }, async (zahtjev) => {
@@ -627,7 +663,10 @@ export async function registrirajRacuneRute(
       return odgovor.code(400).send({ ok: false, greska: 'Nedostaje odabir obavijesti.' });
     }
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
-    await baza.update(igraci).set({ obavijestiIzdanja: ukljuceno }).where(eq(igraci.id, igrac.id));
+    await baza.update(igraci).set({
+      obavijestiIzdanja: ukljuceno,
+      obavijestiIzdanjaPrivolaAt: ukljuceno ? new Date() : null,
+    }).where(eq(igraci.id, igrac.id));
     return { ok: true, ukljuceno };
   });
 

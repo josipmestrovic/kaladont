@@ -320,10 +320,11 @@ export function registrirajPrivatneSobe(
     ponistiGracePrekid(soba, igracId);
     socket.leave(SOBA_PREFIX(kod));
 
-    if (soba.status !== 'u_tijeku') {
-      soba.clanoviMap.delete(igracId);
-      sobaPoIgracu.delete(igracId);
-    }
+    // Namjerni izlazak briše članstvo i dok partija traje (#292). Inače
+    // eliminirani igrač ostane u sobaPoIgracu, Brza igra vrati VEC_U_SOBI,
+    // a „Izađi” se vrti u krug jer se članstvo nikad ne skine.
+    soba.clanoviMap.delete(igracId);
+    if (sobaPoIgracu.get(igracId) === kod) sobaPoIgracu.delete(igracId);
 
     if (soba.clanoviMap.size === 0) {
       zakaziBrisanjeSobe(soba, TRAJANJE_NEAKTIVNE_SOBE_MS);

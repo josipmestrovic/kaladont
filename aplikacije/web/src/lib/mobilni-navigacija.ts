@@ -46,10 +46,15 @@ export function trebaPotvrduNapustanjaNavigacije(ulaz: {
 export type OdlukaPopstateIgre =
   | 'ignoriraj'
   | 'rezultati_naslovnica'
+  | 'rezultati_privatna_soba'
   | 'otvori_napusti_dijalog'
   | 'zadrzi_dijalog';
 
-/** Popstate na 'igra' entryju — drugi Back nikad ne potvrđuje Da. */
+/**
+ * Popstate na 'igra' entryju — drugi Back nikad ne potvrđuje Da.
+ * Plitki 'rezultati' unos (#192) inače šalje svaki Back na naslovnicu i preskače
+ * povratak u lobby privatne sobe (#293).
+ */
 export function odlukaPopstateIgre(ulaz: {
   ignorirajSljedeci: boolean;
   zastitaRutaId: string | null | undefined;
@@ -57,10 +62,14 @@ export function odlukaPopstateIgre(ulaz: {
   zastita: 'nema' | 'igra' | 'rezultati';
   napustiDijalogOtvoren: boolean;
   rezultatiPregled: boolean;
+  /** Završni ekran privatne sobe: Back ide u `/soba/:kod`, ne na naslovnicu. */
+  privatnaSoba?: boolean;
 }): OdlukaPopstateIgre {
   if (ulaz.ignorirajSljedeci) return 'ignoriraj';
   if (ulaz.zastitaRutaId !== ulaz.aktualnaRutaId) return 'ignoriraj';
-  if (ulaz.zastita === 'rezultati' || ulaz.rezultatiPregled) return 'rezultati_naslovnica';
+  if (ulaz.zastita === 'rezultati' || ulaz.rezultatiPregled) {
+    return ulaz.privatnaSoba ? 'rezultati_privatna_soba' : 'rezultati_naslovnica';
+  }
   if (ulaz.zastita !== 'igra') return 'ignoriraj';
   if (ulaz.napustiDijalogOtvoren) return 'zadrzi_dijalog';
   return 'otvori_napusti_dijalog';

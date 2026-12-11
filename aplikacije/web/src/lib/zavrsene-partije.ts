@@ -154,6 +154,7 @@ export function trebaPostavitiPartijuNedostupnu(ulaz: {
 
 /**
  * #200: privremeni izlet u Obavijesti ne smije obrisati `stanje.kraj` tijekom posjeta.
+ * #293: isto vrijedi za profil — Back s profila mora vratiti završni ekran s rezultatima.
  * #208: Back s Obavijesti ne vraća na rezultate — to rješava politika-povratka (naslovnica).
  * Ostali odlasci zadržavaju postojeće čišćenje.
  */
@@ -161,7 +162,8 @@ export function trebaOcistitiStorePriNavigaciji(ulaz: {
   odredistePathname: string | null | undefined;
 }): boolean {
   if (!ulaz.odredistePathname) return true;
-  return ulaz.odredistePathname !== '/obavijesti';
+  if (ulaz.odredistePathname === '/obavijesti') return false;
+  return ulaz.odredistePathname !== '/profil' && !ulaz.odredistePathname.startsWith('/profil/');
 }
 
 /**

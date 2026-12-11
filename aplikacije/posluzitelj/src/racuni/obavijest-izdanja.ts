@@ -66,9 +66,12 @@ export function smijePrimitiObavijestIzdanja(kandidat: KandidatObavijesti): bool
     && !kandidat.vecPoslano;
 }
 
+export type IshodObavijestiIzdanja = 'poslano' | 'odbijeno' | 'nepotvrdeno';
+
 export interface IzvjestajSlanjaIzdanja {
   poslano: number;
   odbijeno: number;
+  nepotvrdeno: number;
   preskoceno: number;
   suho: boolean;
 }
@@ -76,18 +79,18 @@ export interface IzvjestajSlanjaIzdanja {
 export async function posaljiObavijestIzdanja(ulaz: {
   kandidati: readonly KandidatObavijesti[];
   suho: boolean;
-  poslji: (email: string) => Promise<'poslano' | 'odbijeno'>;
+  poslji: (email: string) => Promise<IshodObavijestiIzdanja>;
   oznaciPoslano: (igracId: string) => Promise<void>;
-  velicinaSerije?: number;
-  pauzaMs?: number;
+  /** Razmak između pojedinačnih slanja. Resend zadano ~2 req/s. */
+  razmakMs?: number;
   cekaj?: (ms: number) => Promise<void>;
 }): Promise<IzvjestajSlanjaIzdanja> {
-  const velicina = ulaz.velicinaSerije ?? 20;
-  const pauza = ulaz.pauzaMs ?? 0;
+  const razmak = ulaz.razmakMs ?? 0;
   const cekaj = ulaz.cekaj ?? (async () => {});
   const izvjestaj: IzvjestajSlanjaIzdanja = {
     poslano: 0,
     odbijeno: 0,
+    nepotvrdeno: 0,
     preskoceno: 0,
     suho: ulaz.suho,
   };
@@ -103,10 +106,15 @@ export async function posaljiObavijestIzdanja(ulaz: {
     if (ishod === 'poslano') {
       await ulaz.oznaciPoslano(kandidat.id);
       izvjestaj.poslano += 1;
+    } else if (ishod === 'nepotvrdeno') {
+      // Provider je možda već prihvatio poruku. Ne broji se kao odbijeno
+      // i ne označava se poslano, pa ponovni prolaz smije pokušati opet
+      // uz isti Idempotency-Key.
+      izvjestaj.nepotvrdeno += 1;
     } else {
       izvjestaj.odbijeno += 1;
     }
-    if (pauza > 0 && (indeks + 1) % velicina === 0) await cekaj(pauza);
+    if (razmak > 0 && indeks < primatelji.length - 1) await cekaj(razmak);
   }
   return izvjestaj;
 }

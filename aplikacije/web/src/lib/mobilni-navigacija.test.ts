@@ -68,6 +68,30 @@ describe('odlukaPopstateIgre', () => {
       }),
     ).toBe('zadrzi_dijalog');
   });
+
+  it('završni ekran privatne sobe vraća u lobby, javni ide na naslovnicu (#293)', () => {
+    expect(
+      odlukaPopstateIgre({
+        ignorirajSljedeci: false,
+        zastitaRutaId: 'p1',
+        aktualnaRutaId: 'p1',
+        zastita: 'rezultati',
+        napustiDijalogOtvoren: false,
+        rezultatiPregled: true,
+        privatnaSoba: true,
+      }),
+    ).toBe('rezultati_privatna_soba');
+    expect(
+      odlukaPopstateIgre({
+        ignorirajSljedeci: false,
+        zastitaRutaId: 'p1',
+        aktualnaRutaId: 'p1',
+        zastita: 'rezultati',
+        napustiDijalogOtvoren: false,
+        rezultatiPregled: true,
+      }),
+    ).toBe('rezultati_naslovnica');
+  });
 });
 
 describe('dijalozi predaje / napuštanja', () => {

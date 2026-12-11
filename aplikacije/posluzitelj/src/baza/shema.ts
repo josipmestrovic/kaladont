@@ -102,7 +102,9 @@ export const igraci = pgTable('igraci', {
   resetLozinkeVerzija: integer('reset_lozinke_verzija').notNull().default(0),
   emailPotvrdjen: boolean('email_potvrdjen').notNull().default(false),
   /** Obavijest o novom izdanju. Ne utječe na potvrdu emaila ni reset lozinke. */
-  obavijestiIzdanja: boolean('obavijesti_izdanja').notNull().default(true),
+  obavijestiIzdanja: boolean('obavijesti_izdanja').notNull().default(false),
+  /** Kad je igrač uključio obavijesti. Null = nije dao privolu (zadano ugašeno). */
+  obavijestiIzdanjaPrivolaAt: timestamp('obavijesti_izdanja_privola_at', { withTimezone: true }),
   emailPotvrdaZatrazenAt: timestamp('email_potvrda_zatrazen_at', { withTimezone: true }),
   emailPotvrdaPoslanaAt: timestamp('email_potvrda_poslana_at', { withTimezone: true }),
   /** Korisnikova izjava da ima najmanje 16 godina (nije neovisna verifikacija). */

@@ -42,6 +42,7 @@
 >
   <h2 id="naslov-zauzete-sobe">Još si u privatnoj sobi</h2>
   <p>Da bi krenuo dalje, prvo izađi iz privatne sobe. Nastavit ćemo ono što si upravo htio pokrenuti.</p>
+  <p>Ako si vlasnik, izlazak zatvara sobu i za ostale.</p>
   <div class="dijalog-zauzete-sobe-akcije">
     <button type="button" class="dijalog-zauzete-sobe-ostani" onclick={() => zatvoriDijalogZauzeteSobe()}>
       Ostani

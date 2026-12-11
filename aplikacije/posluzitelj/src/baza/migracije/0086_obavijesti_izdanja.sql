@@ -1,6 +1,9 @@
--- Obavijest registriranima o novom izdanju. Zadano uključeno; odjava ne dira sigurnosne mailove.
+-- Obavijest registriranima o novom izdanju. Zadano ugašeno (opt-in);
+-- datum privole odvaja pristanak od zadanog false. Odjava ne dira sigurnosne mailove.
 
-ALTER TABLE "igraci" ADD COLUMN "obavijesti_izdanja" boolean DEFAULT true NOT NULL;
+ALTER TABLE "igraci" ADD COLUMN "obavijesti_izdanja" boolean DEFAULT false NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "igraci" ADD COLUMN "obavijesti_izdanja_privola_at" timestamptz;
 --> statement-breakpoint
 CREATE TABLE "obavijesti_izdanja_poslane" (
   "oznaka" text NOT NULL,

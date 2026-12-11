@@ -251,6 +251,11 @@ describe('trebaOcistitiStorePriNavigaciji (#200 / #208)', () => {
     expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/obavijesti' })).toBe(false);
   });
 
+  it('odlazak na profil zadržava završni ekran (#293)', () => {
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/profil' })).toBe(false);
+    expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/profil/javni/abc' })).toBe(false);
+  });
+
   it('odlazak na naslovnu čisti store', () => {
     expect(trebaOcistitiStorePriNavigaciji({ odredistePathname: '/' })).toBe(true);
   });

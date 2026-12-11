@@ -38,6 +38,26 @@ describe('normalizirajNastavak / selekcija', () => {
   });
 });
 
+describe('prihvaćanje nastavka kad je prefiks izvan inputa', () => {
+  it('skida vodeći prefiks iz zalijepljene cijele riječi (#291)', () => {
+    expect(prihvatiIzmjenuNastavka({
+      mozeUrediti: true,
+      kandidat: 'anđeo',
+      maxlength: 40,
+      prefiks: 'an',
+    })).toBe('đeo');
+  });
+
+  it('nastavak koji ne počinje prefiksom ostaje cijeli', () => {
+    expect(prihvatiIzmjenuNastavka({
+      mozeUrediti: true,
+      kandidat: 'đeo',
+      maxlength: 40,
+      prefiks: 'an',
+    })).toBe('đeo');
+  });
+});
+
 describe('zaštita prefiksa u jednoj vrijednosti inputa', () => {
   it('sastavlja istu serverovu riječ iz odvojenog i spojenog prikaza', () => {
     expect(sastaviRijecUnosa('ča', '')).toBe('ča');

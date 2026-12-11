@@ -33,7 +33,7 @@
   let googleKonfiguracijaUTijeku = $state(true);
   let googleUTijeku = $state(false);
   let greskaGoogle = $state<string | null>(null);
-  let obavijestiIzdanja = $state(true);
+  let obavijestiIzdanja = $state(false);
   let obavijestiUcitane = $state(false);
   let obavijestiUTijeku = $state(false);
   let porukaObavijesti = $state<string | null>(null);

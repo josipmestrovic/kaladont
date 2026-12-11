@@ -4,7 +4,10 @@ import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { zatvoriBazu, baza } from '../baza/klijent.js';
 import { igraci, obavijestiIzdanjaPoslane } from '../baza/shema.js';
 import { konfiguracija } from '../konfiguracija.js';
-import { pokusajPoslatiEmail, porukaNovogIzdanja } from '../email.js';
+import {
+  pokusajPoslatiEmailDetaljno,
+  porukaNovogIzdanja,
+} from '../email.js';
 import { izdajTokenOdjaveIzdanja } from '../racuni/tokeni.js';
 import {
   izdanjeZaOznaku,
@@ -93,7 +96,7 @@ async function glavno(): Promise<void> {
   const izvjestaj = await posaljiObavijestIzdanja({
     kandidati: odabrani,
     suho: opcije.suho,
-    pauzaMs: 1_000,
+    razmakMs: 600,
     cekaj: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     poslji: async (email) => {
       const kandidat = odabrani.find((red) => red.email === email);
@@ -115,8 +118,17 @@ async function glavno(): Promise<void> {
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
         };
       }
-      const poslano = await pokusajPoslatiEmail(log, email, poruka, 'izdanje');
-      return poslano ? 'poslano' : 'odbijeno';
+      const kljuc = kandidat ? `${opcije.oznaka}:${kandidat.id}` : `${opcije.oznaka}:${email}`;
+      const pauze = [1_000, 2_000];
+      for (let pokusaj = 0; pokusaj <= pauze.length; pokusaj += 1) {
+        const ishod = await pokusajPoslatiEmailDetaljno(log, email, poruka, 'izdanje', {
+          kljucIdempotencije: kljuc,
+        });
+        if (ishod === 'poslano') return 'poslano';
+        if (ishod === 'odbijeno' || pokusaj >= pauze.length) return ishod;
+        await new Promise((resolve) => setTimeout(resolve, pauze[pokusaj]));
+      }
+      return 'nepotvrdeno';
     },
     oznaciPoslano: async (igracId) => {
       await baza.insert(obavijestiIzdanjaPoslane).values({
@@ -129,9 +141,15 @@ async function glavno(): Promise<void> {
     oznaka: opcije.oznaka,
     poslano: izvjestaj.poslano,
     odbijeno: izvjestaj.odbijeno,
+    nepotvrdeno: izvjestaj.nepotvrdeno,
     preskoceno: izvjestaj.preskoceno,
     suho: izvjestaj.suho,
   }));
+  if (!opcije.suho && (izvjestaj.odbijeno > 0 || izvjestaj.nepotvrdeno > 0)) {
+    throw new Error(
+      `Obavijest o izdanju nije potpuna (odbijeno=${izvjestaj.odbijeno}, nepotvrdeno=${izvjestaj.nepotvrdeno}).`,
+    );
+  }
 }
 
 const pokrenutIzravno = process.argv[1]?.includes('obavijest-izdanja');
