@@ -4,12 +4,8 @@ import { spojiSazetakNaBadgee, type BadgeiNaslovnice } from './naslovnica-sazeta
 
 const prethodno: BadgeiNaslovnice = {
   izazoviPrikaz: {
-    vrsta: 'napredak',
-    opis: '12 / 45',
-    zavrseno: 12,
-    ukupno: 45,
-    postotak: 27,
-    sveZavrseno: false,
+    vrsta: 'default',
+    opis: 'Prelazi 60 sve težih nivoa.',
   },
   brojRijeciKolekcije: 42,
   dostignucaZvjezdice: { ukupno: 7, maksimalno: 40 },

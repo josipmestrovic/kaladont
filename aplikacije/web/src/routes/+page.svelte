@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
-  import { BROJ_AKTIVNIH_IZAZOVA } from 'zajednicko';
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
   import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
@@ -80,7 +79,7 @@
   let zadnjiFocusRefresh = 0;
   let izazoviPrikaz = $state<PrikazIzazovaKartice>({
     vrsta: 'default',
-    opis: defaultOpisIzazova(BROJ_AKTIVNIH_IZAZOVA),
+    opis: defaultOpisIzazova(),
   });
   let ljestviceTekst = $state<TekstSazetkaLjestvice | null>(null);
   let brojRijeciKolekcije = $state<number | null>(null);
@@ -136,7 +135,7 @@
   }
 
   function resetirajBadgee() {
-    izazoviPrikaz = { vrsta: 'default', opis: defaultOpisIzazova(BROJ_AKTIVNIH_IZAZOVA) };
+    izazoviPrikaz = { vrsta: 'default', opis: defaultOpisIzazova() };
     brojRijeciKolekcije = null;
     dostignucaZvjezdice = {
       ukupno: 0,
@@ -263,7 +262,7 @@
           href="/izazovi"
           class="navigacijska-stavka"
           aria-labelledby="naslov-izazovi"
-          aria-describedby="opis-izazovi{izazoviPrikaz.vrsta === 'napredak' ? ' broj-izazovi' : ''}"
+          aria-describedby="opis-izazovi"
           data-testid="naslovnica-izazovi"
           onclick={() => zabiljeziUmamiDogadjaj('mod-klik', { mod: 'izazovi', izvor: 'naslovnica' })}
         >
@@ -272,23 +271,6 @@
             <span class="stavka-tekst">
               <strong id="naslov-izazovi">Izazovi</strong>
               <small id="opis-izazovi">{izazoviPrikaz.opis}</small>
-              {#if izazoviPrikaz.vrsta === 'napredak'}
-                <span class="izazovi-napredak">
-                  <span
-                    class="izazovi-napredak__traka"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={izazoviPrikaz.ukupno}
-                    aria-valuenow={izazoviPrikaz.zavrseno}
-                    aria-labelledby="broj-izazovi"
-                  >
-                    <span style={`width: ${izazoviPrikaz.postotak}%`}></span>
-                  </span>
-                  <span id="broj-izazovi" class="izazovi-napredak__broj">
-                    {izazoviPrikaz.zavrseno} / {izazoviPrikaz.ukupno} završenih izazova
-                  </span>
-                </span>
-              {/if}
             </span>
           </span>
           <span class="strelica" aria-hidden="true">›</span>
@@ -670,36 +652,6 @@
     align-items: stretch;
     gap: 8px;
     min-width: 0;
-  }
-
-  .izazovi-napredak {
-    display: grid;
-    gap: 6px;
-    margin-top: 8px;
-  }
-
-  .izazovi-napredak__traka {
-    display: block;
-    width: 100%;
-    height: 7px;
-    overflow: hidden;
-    border-radius: var(--radijus-pill);
-    background: color-mix(in srgb, #1a1815 12%, transparent);
-  }
-
-  .izazovi-napredak__traka > span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--boja-zuta-krema);
-  }
-
-  .izazovi-napredak__broj {
-    color: color-mix(in srgb, #1a1815 70%, transparent);
-    font-family: var(--font-tijelo);
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.2;
   }
 
   .cta {
@@ -1088,10 +1040,6 @@
       width: 100%;
       max-width: none;
       margin-inline: 0;
-    }
-
-    .izazovi-napredak__broj {
-      font-size: 16px;
     }
 
     .landing-footer {

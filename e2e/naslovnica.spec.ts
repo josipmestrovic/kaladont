@@ -170,14 +170,8 @@ test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', as
   );
 
   const izazovi = page.getByTestId('naslovnica-izazovi');
-  await expect(izazovi).toContainText(/Svladavaj \d+ sve težih izazova/);
-  // Katalog s 0 završenih prikazuje 0% traku; bez kataloga ostaje samo opis.
-  const traka = izazovi.locator('.izazovi-napredak');
-  if ((await traka.count()) > 0) {
-    await expect(traka.locator('.izazovi-napredak__broj')).toContainText(
-      /0 \/ \d+ završenih izazova/,
-    );
-  }
+  await expect(izazovi).toContainText(/Prelazi \d+ sve težih nivoa/);
+  await expect(izazovi.locator('.izazovi-napredak')).toHaveCount(0);
 });
 
 test('naslovnica prikazuje brze postavke gostu', async ({ page }) => {

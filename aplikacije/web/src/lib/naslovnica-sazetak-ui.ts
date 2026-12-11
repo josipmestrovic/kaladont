@@ -2,10 +2,7 @@
  * Spajanje sažetka na UI badgee — null sekcija zadržava prethodni prikaz.
  */
 import type { OdgovorNaslovnicaSazetka } from 'zajednicko';
-import {
-  izracunajPrikazIzazovaIzSazetka,
-  type PrikazIzazovaKartice,
-} from './naslovnica-izazovi.js';
+import { prikazIzazovaKartice, type PrikazIzazovaKartice } from './naslovnica-izazovi.js';
 import {
   normalizirajZvjezdiceDostignuca,
   type PrikazZvjezdicaDostignuca,
@@ -24,9 +21,7 @@ export function spojiSazetakNaBadgee(
   sazetak: OdgovorNaslovnicaSazetka,
 ): BadgeiNaslovnice {
   return {
-    izazoviPrikaz: sazetak.izazovi
-      ? izracunajPrikazIzazovaIzSazetka(sazetak.izazovi)
-      : prethodno.izazoviPrikaz,
+    izazoviPrikaz: sazetak.izazovi ? prikazIzazovaKartice() : prethodno.izazoviPrikaz,
     brojRijeciKolekcije: sazetak.kolekcija
       ? sazetak.kolekcija.ukupnoOtkljucano
       : prethodno.brojRijeciKolekcije,
