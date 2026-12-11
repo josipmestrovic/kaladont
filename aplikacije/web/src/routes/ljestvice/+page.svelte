@@ -32,7 +32,7 @@
   import Avatar from '$lib/komponente/Avatar.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
-  type Kategorija = 'igraci' | 'najopasnije';
+  type Kategorija = 'brza' | 'napredak' | 'najopasnije';
 
   const NAZIVI_RAZDOBLJA: Record<RazdobljeLjestvice, string> = {
     dnevno: 'Dnevna',
@@ -60,10 +60,10 @@
   };
 
   const url = $derived($page.url);
-  const kategorija = $derived<Kategorija>(
-    url.searchParams.get('kategorija') === 'najopasnije' || url.searchParams.get('kategorija') === 'rijeci'
-      ? 'najopasnije'
-      : 'igraci',
+  const kategorija = $derived<Kategorija>(kategorijaIzParametara(url.searchParams));
+  const jeOdabirIgraca = $derived(kategorija !== 'najopasnije');
+  const metrikeGrupe = $derived(
+    kategorija === 'napredak' ? METRIKE_NAPRETKA_LJESTVICA : METRIKE_VREMENSKE_LJESTVICA,
   );
   const metrika = $derived<MetrikaLjestvice | null>(
     jeMetrikaLjestvice(url.searchParams.get('metrika'))
@@ -120,6 +120,20 @@
   );
   const prikaziCtaRegistracije = $derived(jeGost && mojaPozicija?.status === 'rangiran');
 
+  function kategorijaIzParametara(parametri: URLSearchParams): Kategorija {
+    const raw = parametri.get('kategorija');
+    if (raw === 'najopasnije' || raw === 'rijeci') return 'najopasnije';
+    const me = parametri.get('metrika');
+    if (jeMetrikaLjestvice(me) && jeNapredakMetrika(me)) return 'napredak';
+    if (jeMetrikaLjestvice(me) && jeVremenskaMetrika(me)) return 'brza';
+    if (raw === 'napredak') return 'napredak';
+    return 'brza';
+  }
+
+  function kategorijaMetrike(me: MetrikaLjestvice): 'brza' | 'napredak' {
+    return jeNapredakMetrika(me) ? 'napredak' : 'brza';
+  }
+
   function nazivMetrike(me: MetrikaLjestvice, kratko = false): string {
     const opis = REGISTAR_METRIKA_LJESTVICA[me];
     return kratko ? opis.kratkiNaziv : opis.naziv;
@@ -131,7 +145,9 @@
       if (vrijednost === null) novi.searchParams.delete(kljuc);
       else novi.searchParams.set(kljuc, vrijednost);
     }
-    if (izmjene.kategorija === 'igraci') novi.searchParams.delete('prikaz');
+    if (izmjene.kategorija === 'brza' || izmjene.kategorija === 'napredak') {
+      novi.searchParams.delete('prikaz');
+    }
     const snimljenaNamjera = namjeraSkrola;
     const navigacija = goto(`${novi.pathname}${novi.search}`, { noScroll: true, keepFocus: true });
     void navigacija.catch(() => {
@@ -278,7 +294,7 @@
   function odaberiMetriku(me: MetrikaLjestvice) {
     const generacija = ++generacijaSkrola;
     const ista =
-      kategorija === 'igraci'
+      jeOdabirIgraca
       && metrika === me
       && (!jeVremenskaMetrika(me) || razdoblje === zadnjeVremenskoRazdoblje);
     if (ista) {
@@ -292,14 +308,14 @@
     zabiljeziNamjeru(generacija, true, `igraci:${me}`);
     if (jeVremenskaMetrika(me)) {
       void promijeni({
-        kategorija: 'igraci',
+        kategorija: kategorijaMetrike(me),
         metrika: me,
         razdoblje: zadnjeVremenskoRazdoblje,
       });
       return;
     }
     if (metrika && jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
-    void promijeni({ kategorija: 'igraci', metrika: me, razdoblje: null });
+    void promijeni({ kategorija: kategorijaMetrike(me), metrika: me, razdoblje: null });
   }
 
   function odaberiNajopasnije() {
@@ -312,15 +328,15 @@
     void promijeni({ kategorija: 'najopasnije' });
   }
 
-  function odaberiIgrace() {
+  function odaberiGrupu(cilj: 'brza' | 'napredak') {
     generacijaSkrola += 1;
     ponistiPoravnanje();
-    if (kategorija === 'igraci' && metrika === null) return;
+    if (kategorija === cilj && metrika === null) return;
     podaci = null;
     greska = null;
     ucitava = false;
     zadnjiZahtjev += 1;
-    void promijeni({ kategorija: 'igraci', metrika: null, razdoblje: null });
+    void promijeni({ kategorija: cilj, metrika: null, razdoblje: null });
   }
 
   function vratiNaIzbornik() {
@@ -412,7 +428,7 @@
   }
 
   $effect(() => {
-    if (kategorija === 'igraci') {
+    if (jeOdabirIgraca) {
       if (!metrika) {
         zadnjiPoslaniKljuc = '';
         return;
@@ -497,7 +513,7 @@
       && preostaloMs !== null
       && preostaloMs <= 0
       && osvjezenoNaKraju !== kraj
-      && kategorija === 'igraci'
+      && jeOdabirIgraca
       && metrika
       && jeVremenskaMetrika(metrika)
     ) {
@@ -649,11 +665,20 @@
   <button
     type="button"
     role="tab"
-    aria-selected={kategorija === 'igraci'}
-    class:aktivan={kategorija === 'igraci'}
-    onclick={() => odaberiIgrace()}
+    aria-selected={kategorija === 'brza'}
+    class:aktivan={kategorija === 'brza'}
+    onclick={() => odaberiGrupu('brza')}
   >
-    Igrači
+    Brza igra
+  </button>
+  <button
+    type="button"
+    role="tab"
+    aria-selected={kategorija === 'napredak'}
+    class:aktivan={kategorija === 'napredak'}
+    onclick={() => odaberiGrupu('napredak')}
+  >
+    Ukupni napredak
   </button>
   <button
     type="button"
@@ -667,43 +692,27 @@
   </button>
 </div>
 
-{#if kategorija === 'igraci'}
+{#if jeOdabirIgraca}
   <div class="raspored-igraci">
-    <aside id="odabir-ljestvice" class="odabir-metrika" aria-label="Odabir ljestvice">
-      <section class="grupa-metrika">
-        <h2 class="grupa-naslov">Brza igra</h2>
-        <div class="metrike-grid" role="group" aria-label="Brza igra">
-          {#each METRIKE_VREMENSKE_LJESTVICA as m (m)}
-            <button
-              type="button"
-              class="metrika-kartica"
-              aria-pressed={metrika === m}
-              class:aktivan={metrika === m}
-              onclick={() => odaberiMetriku(m)}
-            >
-              <img class="metrika-ikona" src={IKONE_METRIKA[m]} alt="" width="28" height="28" />
-              <span class="metrika-naziv">{nazivMetrike(m)}</span>
-            </button>
-          {/each}
-        </div>
-      </section>
-      <section class="grupa-metrika">
-        <h2 class="grupa-naslov">Ukupni napredak</h2>
-        <div class="metrike-grid" role="group" aria-label="Ukupni napredak">
-          {#each METRIKE_NAPRETKA_LJESTVICA as m (m)}
-            <button
-              type="button"
-              class="metrika-kartica"
-              aria-pressed={metrika === m}
-              class:aktivan={metrika === m}
-              onclick={() => odaberiMetriku(m)}
-            >
-              <img class="metrika-ikona" src={IKONE_METRIKA[m]} alt="" width="28" height="28" />
-              <span class="metrika-naziv">{nazivMetrike(m)}</span>
-            </button>
-          {/each}
-        </div>
-      </section>
+    <aside
+      id="odabir-ljestvice"
+      class="odabir-metrika"
+      aria-label={kategorija === 'napredak' ? 'Ukupni napredak' : 'Brza igra'}
+    >
+      <div class="metrike-grid">
+        {#each metrikeGrupe as m (m)}
+          <button
+            type="button"
+            class="metrika-kartica"
+            aria-pressed={metrika === m}
+            class:aktivan={metrika === m}
+            onclick={() => odaberiMetriku(m)}
+          >
+            <img class="metrika-ikona" src={IKONE_METRIKA[m]} alt="" width="28" height="28" />
+            <span class="metrika-naziv">{nazivMetrike(m)}</span>
+          </button>
+        {/each}
+      </div>
     </aside>
 
     {#if metrika}
@@ -1016,7 +1025,8 @@
 
   .tabovi {
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 4px 16px;
     margin-bottom: 20px;
     border-bottom: 1px solid var(--boja-obrub);
   }
@@ -1024,9 +1034,10 @@
   .tabovi button {
     background: none;
     border: none;
-    padding: 10px 4px 12px;
+    padding: 10px 2px 12px;
     cursor: pointer;
-    font-size: 1.15rem;
+    font-size: 1.05rem;
+    white-space: nowrap;
     color: var(--boja-tekst-sekundarni);
     border-bottom: 3px solid transparent;
   }
@@ -1048,19 +1059,6 @@
       align-items: start;
       gap: 28px;
     }
-  }
-
-  .grupa-naslov {
-    margin: 0 0 8px;
-    font-size: var(--tekst-sitni);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--boja-tekst-sekundarni);
-    font-weight: 700;
-  }
-
-  .grupa-metrika + .grupa-metrika {
-    margin-top: 16px;
   }
 
   .metrike-grid {
@@ -1157,6 +1155,12 @@
     font: inherit;
     font-size: var(--tekst-sitni);
     cursor: pointer;
+  }
+
+  @media (min-width: 1000px) {
+    .odaberi-drugu {
+      display: none;
+    }
   }
 
   .razdoblja {

@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
-  import { BROJ_AKTIVNIH_IZAZOVA } from 'zajednicko';
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
   import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
@@ -80,7 +79,7 @@
   let zadnjiFocusRefresh = 0;
   let izazoviPrikaz = $state<PrikazIzazovaKartice>({
     vrsta: 'default',
-    opis: defaultOpisIzazova(BROJ_AKTIVNIH_IZAZOVA),
+    opis: defaultOpisIzazova(),
   });
   let ljestviceTekst = $state<TekstSazetkaLjestvice | null>(null);
   let brojRijeciKolekcije = $state<number | null>(null);
@@ -136,7 +135,7 @@
   }
 
   function resetirajBadgee() {
-    izazoviPrikaz = { vrsta: 'default', opis: defaultOpisIzazova(BROJ_AKTIVNIH_IZAZOVA) };
+    izazoviPrikaz = { vrsta: 'default', opis: defaultOpisIzazova() };
     brojRijeciKolekcije = null;
     dostignucaZvjezdice = {
       ukupno: 0,
@@ -263,7 +262,7 @@
           href="/izazovi"
           class="navigacijska-stavka"
           aria-labelledby="naslov-izazovi"
-          aria-describedby="opis-izazovi{izazoviPrikaz.vrsta === 'napredak' ? ' broj-izazovi' : ''}"
+          aria-describedby="opis-izazovi"
           data-testid="naslovnica-izazovi"
           onclick={() => zabiljeziUmamiDogadjaj('mod-klik', { mod: 'izazovi', izvor: 'naslovnica' })}
         >
@@ -272,23 +271,6 @@
             <span class="stavka-tekst">
               <strong id="naslov-izazovi">Izazovi</strong>
               <small id="opis-izazovi">{izazoviPrikaz.opis}</small>
-              {#if izazoviPrikaz.vrsta === 'napredak'}
-                <span class="izazovi-napredak">
-                  <span
-                    class="izazovi-napredak__traka"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={izazoviPrikaz.ukupno}
-                    aria-valuenow={izazoviPrikaz.zavrseno}
-                    aria-labelledby="broj-izazovi"
-                  >
-                    <span style={`width: ${izazoviPrikaz.postotak}%`}></span>
-                  </span>
-                  <span id="broj-izazovi" class="izazovi-napredak__broj">
-                    {izazoviPrikaz.zavrseno} / {izazoviPrikaz.ukupno} završenih izazova
-                  </span>
-                </span>
-              {/if}
             </span>
           </span>
           <span class="strelica" aria-hidden="true">›</span>
@@ -445,13 +427,15 @@
   <div class="landing-prostor landing-prostor--dolje" aria-hidden="true"></div>
 
   <footer class="landing-footer">
-    <p class="podnozje-red">
+    <div class="podnozje-red">
       <span class="podnozje-lijevo">
         {#if NAJNOVIJE_IZDANJE}
           <span class="zadnje-azuriranje">
-            Ažurirano
-            <time datetime={NAJNOVIJE_IZDANJE.objavljeno}>{NAJNOVIJE_IZDANJE.datumHr}</time>
-            <span class="razdjelnik" aria-hidden="true">·</span>
+            <span class="azurirano-datum">
+              Ažurirano
+              <time datetime={NAJNOVIJE_IZDANJE.objavljeno}>{NAJNOVIJE_IZDANJE.datumHr}</time>
+              <span class="razdjelnik" aria-hidden="true">·</span>
+            </span>
             <a
               class="sto-je-novo"
               href="/novosti"
@@ -461,13 +445,13 @@
           </span>
         {/if}
       </span>
-      <span class="copyright">© {godinaCopyright} Kaladont</span>
       <span class="podnozje-desno">
         <a href="/uvjeti">Uvjeti</a>
         <span class="razdjelnik" aria-hidden="true">·</span>
         <a href="/privatnost">Privatnost</a>
       </span>
-    </p>
+    </div>
+    <p class="copyright">© {godinaCopyright} Kaladont.hr</p>
   </footer>
 </main>
 
@@ -670,36 +654,6 @@
     align-items: stretch;
     gap: 8px;
     min-width: 0;
-  }
-
-  .izazovi-napredak {
-    display: grid;
-    gap: 6px;
-    margin-top: 8px;
-  }
-
-  .izazovi-napredak__traka {
-    display: block;
-    width: 100%;
-    height: 7px;
-    overflow: hidden;
-    border-radius: var(--radijus-pill);
-    background: color-mix(in srgb, #1a1815 12%, transparent);
-  }
-
-  .izazovi-napredak__traka > span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--boja-zuta-krema);
-  }
-
-  .izazovi-napredak__broj {
-    color: color-mix(in srgb, #1a1815 70%, transparent);
-    font-family: var(--font-tijelo);
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.2;
   }
 
   .cta {
@@ -983,19 +937,19 @@
     position: relative;
     z-index: 1;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
     width: min(100%, var(--sirina-grida));
-    text-align: center;
+    text-align: left;
   }
 
   .podnozje-red {
     margin: 0;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: 4px 8px;
+    justify-content: space-between;
+    gap: 12px;
     width: 100%;
     max-width: 100%;
     color: var(--boja-tekst-sekundarni);
@@ -1008,8 +962,24 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 4px 8px;
+    min-width: 0;
+  }
+
+  .podnozje-lijevo {
+    justify-content: flex-start;
+  }
+
+  .podnozje-desno {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .copyright {
+    margin: 0;
+    color: var(--boja-tekst-sekundarni);
+    text-align: center;
+    white-space: nowrap;
   }
 
   .podnozje-red .razdjelnik {
@@ -1028,8 +998,11 @@
     white-space: nowrap;
   }
 
+  .landing-footer,
+  .landing-footer a,
+  .podnozje-red,
   .copyright {
-    white-space: nowrap;
+    font-size: var(--tekst-sitni);
   }
 
   .landing-footer a {
@@ -1040,7 +1013,7 @@
     background: transparent;
     color: var(--boja-tekst-sekundarni);
     font: inherit;
-    font-size: var(--tekst-sitni);
+    font-size: inherit;
     text-decoration: underline;
     cursor: pointer;
     white-space: nowrap;
@@ -1050,10 +1023,22 @@
 
   @media (min-width: 1000px) {
     .landing {
-      /* Desktop H1 ~60px + top 6px; razmak header→profil 24–40 px. */
-      --header-clearance: 70px;
+      /* Praznina ispod logotipa = praznina iznad podnožja. Logo je viši od retka podnožja, pa gornji red to nadoknađuje. */
+      --header-dno: 82px;
+      --footer-visina: 37px;
+      --footer-rub: 12px;
+      --header-clearance: 84px;
       --razmak-header-profil: 32px;
-      --landing-padding-dolje: clamp(8px, 1.8dvh, 24px);
+      --landing-padding-dolje: var(--footer-rub);
+      display: grid;
+      grid-template-rows:
+        minmax(calc(var(--footer-visina) + var(--footer-rub)), 1fr)
+        auto
+        minmax(calc(var(--footer-visina) + var(--footer-rub)), 1fr);
+      align-items: stretch;
+      justify-items: center;
+      padding-top: calc(var(--header-dno) - var(--footer-visina) - var(--footer-rub));
+      padding-bottom: 0;
       --font-stavke: 20px;
       --font-opisa: 18px;
       --padding-stavke: 22px 24px;
@@ -1063,6 +1048,14 @@
       --razmak-stavki: 14px;
       --sjena-stavke: 0 1px 5px rgb(0 0 0 / 16%);
       --sjena-stavke-hover: 0 4px 16px rgb(0 0 0 / 20%);
+    }
+
+    .izbornik {
+      grid-row: 2;
+    }
+
+    .landing-prostor {
+      display: none;
     }
 
     .izbornik,
@@ -1090,43 +1083,41 @@
       margin-inline: 0;
     }
 
-    .izazovi-napredak__broj {
-      font-size: 16px;
-    }
-
     .landing-footer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-row: 3;
+      align-items: center;
+      align-self: end;
+      justify-self: center;
       width: min(100%, var(--sirina-grida));
-      justify-content: stretch;
+      margin-bottom: var(--footer-rub);
       text-align: left;
     }
 
     .podnozje-red {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-      gap: 12px 16px;
+      display: contents;
     }
 
     .podnozje-lijevo {
-      flex-wrap: wrap;
-      justify-content: flex-start;
+      grid-column: 1;
       justify-self: start;
-      min-width: 0;
-      max-width: 100%;
     }
 
     .copyright {
-      justify-self: center;
-      text-align: center;
-      min-width: 0;
+      grid-column: 2;
+      grid-row: 1;
+      width: auto;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--boja-tekst-sekundarni);
     }
 
     .podnozje-desno {
-      flex-wrap: wrap;
-      justify-content: flex-end;
+      grid-column: 3;
       justify-self: end;
-      min-width: 0;
-      max-width: 100%;
     }
 
     .zadnje-azuriranje {
@@ -1300,29 +1291,78 @@
     }
 
     .navigacijska-stavka:not(.primarna) {
-      min-height: 88px;
+      min-height: 0;
       box-sizing: border-box;
     }
 
-    .podnozje-red {
-      flex-direction: column;
-      gap: 10px;
+    .navigacijska-stavka:not(.primarna) .stavka-tekst small {
+      display: none;
     }
 
-    .landing-footer a {
-      padding: 6px 4px;
-      font-size: 13px;
-      line-height: 1.3;
-    }
-
+    .landing-footer,
+    .podnozje-red,
     .copyright {
       font-size: 13px;
       line-height: 1.3;
-      order: 3;
     }
 
-    .podnozje-desno {
-      order: 2;
+    .landing-footer {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      max-width: 100%;
+      overflow-x: clip;
+    }
+
+    .azurirano-datum {
+      display: none;
+    }
+
+    .podnozje-red {
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: flex-start;
+      flex-wrap: wrap;
+      gap: 0 6px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .podnozje-lijevo,
+    .podnozje-desno,
+    .zadnje-azuriranje {
+      display: inline-flex;
+      flex: 0 1 auto;
+      justify-content: flex-start;
+      min-width: 0;
+    }
+
+    .podnozje-desno::before {
+      content: '·';
+      margin-right: 6px;
+      color: color-mix(in srgb, var(--boja-tekst-sekundarni) 70%, transparent);
+    }
+
+    .copyright {
+      flex: 0 1 auto;
+      width: auto;
+      max-width: 100%;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--boja-tekst-sekundarni);
+      text-align: right;
+      white-space: normal;
+    }
+
+    .landing-footer a {
+      padding: 4px 1px;
+      font-size: 13px;
+      line-height: 1.3;
+      white-space: normal;
     }
   }
 
@@ -1331,6 +1371,13 @@
       --font-stavke: 20px;
       --font-opisa: 18px;
       --padding-stavke: 16px 18px;
+    }
+
+    .landing-footer,
+    .podnozje-red,
+    .copyright,
+    .landing-footer a {
+      font-size: 10px;
     }
 
     /* Uski mobitel: kartice napretka jedna ispod druge, sadržaj u redu. */

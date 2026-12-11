@@ -27,7 +27,7 @@ for (const sirina of [320, 390, 1440]) {
     const footer = page.locator('.landing-footer');
     const godina = String(new Date().getFullYear());
     // Duži timeout zbog gost-sesije / CI latency.
-    await expect(footer.locator('.copyright')).toContainText(`© ${godina} Kaladont`, {
+    await expect(footer.locator('.copyright')).toContainText(`© ${godina} Kaladont.hr`, {
       timeout: 20_000,
     });
     await page.evaluate(() => document.fonts.ready);
@@ -154,10 +154,10 @@ test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', as
   const gostCta = page.getByTestId('naslovnica-gost-registracija');
   await expect(gostCta).toBeVisible({ timeout: 20_000 });
   await expect(gostCta).toHaveAttribute('href', '/registracija');
-  await expect(gostCta).toHaveText('Registriraj se');
+  await expect(gostCta).toHaveText('Registriraj se e-mailom');
   const gostBlok = page.getByTestId('naslovnica-gost-cta');
-  await expect(gostBlok).toContainText('Sačuvaj napredak.');
-  await expect(gostBlok).toContainText('Registriraj se');
+  await expect(gostBlok).toContainText('Sačuvaj svoj napredak');
+  await expect(gostBlok.getByTestId('naslovnica-gost-google')).toHaveText('Nastavi s Googleom');
   await expect(gostBlok).toContainText('Već imaš račun?');
   await expect(page.getByTestId('naslovnica-gost-prijava')).toHaveAttribute('href', '/prijava');
 
@@ -170,14 +170,8 @@ test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', as
   );
 
   const izazovi = page.getByTestId('naslovnica-izazovi');
-  await expect(izazovi).toContainText(/Svladavaj \d+ sve težih izazova/);
-  // Katalog s 0 završenih prikazuje 0% traku; bez kataloga ostaje samo opis.
-  const traka = izazovi.locator('.izazovi-napredak');
-  if ((await traka.count()) > 0) {
-    await expect(traka.locator('.izazovi-napredak__broj')).toContainText(
-      /0 \/ \d+ završenih izazova/,
-    );
-  }
+  await expect(izazovi).toContainText(/Prelazi \d+ sve težih nivoa/);
+  await expect(izazovi.locator('.izazovi-napredak')).toHaveCount(0);
 });
 
 test('naslovnica prikazuje brze postavke gostu', async ({ page }) => {

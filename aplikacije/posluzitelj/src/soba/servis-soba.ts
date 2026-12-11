@@ -301,6 +301,25 @@ export function registrirajPrivatneSobe(
     }
   }
 
+  /** Tko je još u socket sobi. Prekid u partiji ne stavlja privremenoOdspojen. */
+  function clanJeSpojen(soba: Soba, igracId: string): boolean {
+    const sobaSocketi = io.sockets.adapter.rooms.get(SOBA_PREFIX(soba.kod));
+    if (!sobaSocketi) return false;
+    for (const socketId of sobaSocketi) {
+      if (io.sockets.sockets.get(socketId)?.data.igracId === igracId) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Vlasništvo ide spojenom članu. Inače prvi preostali ključ može biti
+   * netko tko je ispustio vezu usred partije, a soba se nakon kraja ne može pokrenuti.
+   */
+  function sljedeciSpojeniVlasnik(soba: Soba): string | undefined {
+    const clanovi = [...soba.clanoviMap.keys()];
+    return clanovi.find((id) => clanJeSpojen(soba, id)) ?? clanovi[0];
+  }
+
   function izadjiIzSobe(socket: KaladontSocket) {
     const igracId = socket.data.igracId;
     const kod = sobaPoIgracu.get(igracId);
@@ -328,7 +347,7 @@ export function registrirajPrivatneSobe(
     if (sobaPoIgracu.get(igracId) === kod) sobaPoIgracu.delete(igracId);
 
     if (bioVlasnik && soba.status === 'u_tijeku') {
-      const sljedeci = soba.clanoviMap.keys().next().value;
+      const sljedeci = sljedeciSpojeniVlasnik(soba);
       if (sljedeci) soba.vlasnikId = sljedeci;
     }
 
