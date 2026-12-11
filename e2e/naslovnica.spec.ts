@@ -144,22 +144,17 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Čekamo 2 igrača');
 });
 
-test('naslovnica prikazuje XP sažetak i gostujući CTA bez linka na profil', async ({ page }) => {
+test('naslovnica prikazuje XP sažetak bez gostujućeg CTA dok nema XP-a', async ({ page }) => {
   await page.goto('/');
   const napredak = page.getByTestId('naslovnica-napredak');
   await expect(napredak).toBeVisible({ timeout: 20_000 });
   await expect(napredak).toContainText(/LVL|Moj napredak/);
   await expect(napredak).not.toHaveAttribute('href');
 
-  const gostCta = page.getByTestId('naslovnica-gost-registracija');
-  await expect(gostCta).toBeVisible({ timeout: 20_000 });
-  await expect(gostCta).toHaveAttribute('href', '/registracija');
-  await expect(gostCta).toHaveText('Registriraj se e-mailom');
-  const gostBlok = page.getByTestId('naslovnica-gost-cta');
-  await expect(gostBlok).toContainText('Sačuvaj svoj napredak');
-  await expect(gostBlok.getByTestId('naslovnica-gost-google')).toHaveText('Nastavi s Googleom');
-  await expect(gostBlok).toContainText('Već imaš račun?');
-  await expect(page.getByTestId('naslovnica-gost-prijava')).toHaveAttribute('href', '/prijava');
+  // Bez XP-a nema što sačuvati — CTA registracije se ne prikazuje.
+  await expect(page.getByTestId('naslovnica-gost-cta')).toHaveCount(0);
+  await expect(page.getByTestId('naslovnica-gost-registracija')).toHaveCount(0);
+  await expect(page.getByTestId('naslovnica-gost-google')).toHaveCount(0);
 
   const brzaIgra = page.getByTestId('naslovnica-brza-igra');
   await expect(brzaIgra.getByTestId('naslovnica-brza-igra-gost-napomena')).toBeVisible({

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { dohvatiAuthKonfiguraciju, zapocniGoogleAutentikaciju } from '$lib/auth-klijent.js';
-  import { izracunajPrikazXp } from '$lib/naslovnica-napredak.js';
+  import { gostImaXp, izracunajPrikazXp } from '$lib/naslovnica-napredak.js';
   import { stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import Avatar from './Avatar.svelte';
@@ -12,7 +12,9 @@
   const profil = $derived(stanjeProfila.profil);
   const jeGostProfil = $derived(profil?.vrsta === 'gost');
   /** CTA tek kad je snapshot pouzdano učitan — bez SSR/hidratacijskog bljeska. */
-  const prikaziGostCta = $derived(stanjeProfila.status === 'spreman' && jeGostProfil);
+  const prikaziGostCta = $derived(
+    stanjeProfila.status === 'spreman' && jeGostProfil && gostImaXp(profil?.iskustvo),
+  );
   const prikaziAvatar = $derived(stanjeProfila.status === 'spreman' && profil !== null);
   const nadimak = $derived(
     jeGostProfil ? 'Gost' : (profil?.nadimak?.trim() || 'Moj napredak'),
@@ -63,7 +65,10 @@
   $effect(() => {
     if (typeof sessionStorage === 'undefined') return;
     if (stanjeProfila.status === 'spreman') {
-      sessionStorage.setItem(KLJUC_GOST_REZERVE, jeGostProfil ? '1' : '0');
+      sessionStorage.setItem(
+        KLJUC_GOST_REZERVE,
+        jeGostProfil && gostImaXp(profil?.iskustvo) ? '1' : '0',
+      );
       gostRezerva = false;
       return;
     }
