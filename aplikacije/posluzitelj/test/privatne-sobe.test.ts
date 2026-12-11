@@ -321,11 +321,17 @@ describe('privatne sobe', () => {
       vlasnik.socket.emit('soba:pokreni');
       await pocetak;
 
-      const stanjeNakonIzlaska = cekajDogadaj<StanjePrivatneSobe>(drugi.socket, 'soba:stanje');
-      vlasnik.socket.emit('soba:izadji');
-      const stanje = await stanjeNakonIzlaska;
+      // pokreni još emitira stanje nakon partija:pocetak, sa starim vlasnikom.
+      const stanje = await new Promise<StanjePrivatneSobe>((resolve) => {
+        const naStanje = (kandidat: StanjePrivatneSobe) => {
+          if (kandidat.vlasnikId !== drugi.token) return;
+          drugi.socket.off('soba:stanje', naStanje);
+          resolve(kandidat);
+        };
+        drugi.socket.on('soba:stanje', naStanje);
+        vlasnik.socket.emit('soba:izadji');
+      });
       expect(stanje.status).toBe('u_tijeku');
-      expect(stanje.vlasnikId).toBe(drugi.token);
       expect(stanje.clanovi.map((clan) => clan.igracId)).not.toContain(vlasnik.token);
 
       const ulaz = await new Promise<unknown>((resolve) => {
