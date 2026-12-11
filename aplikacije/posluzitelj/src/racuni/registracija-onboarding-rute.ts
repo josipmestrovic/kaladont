@@ -62,8 +62,8 @@ import { objaviOpozivSesije } from './sesija-opozivi.js';
 
 const ShemaPocetka = z.object({
   email: z.string().email(),
-  potvrdaDob16: z.literal(true, { message: 'Potvrdi da imaš najmanje 16 godina.' }),
-  prihvacamUvjete: z.literal(true, { message: 'Prihvati Uvjete korištenja.' }),
+  potvrdaDob16: z.literal(true, { message: 'Potvrdi da imaš najmanje 16 godina.' }).optional(),
+  prihvacamUvjete: z.literal(true, { message: 'Prihvati Uvjete korištenja.' }).optional(),
 });
 
 const ShemaPotvrde = z.object({
@@ -230,19 +230,21 @@ export async function registrirajOnboardingRegistracijeRute(
       }
 
       const preglednikToken = osigurajPreglednikToken(zahtjev);
+      const imaPrihvat = parsed.data.potvrdaDob16 === true && parsed.data.prihvacamUvjete === true;
       const prihvaceno = new Date();
 
       let stvoreno: Awaited<ReturnType<typeof stvoriRegistracijuNaCekanju>>;
       try {
         // Provjera email/emailNaCekanju + cooldown/limit su unutar TX i advisory locka.
+        // Privola nije uvjet početka: skuplja se na zadnjem koraku ako ovdje nije poslana.
         stvoreno = await stvoriRegistracijuNaCekanju({
           preglednikToken,
           metoda: 'email',
           email: normaliziraniEmail,
           lozinkaHash: null,
-          potvrdaDob16: true,
-          uvjetiVerzija: AKTUALNA_VERZIJA_UVJETA,
-          uvjetiPrihvaceniAt: prihvaceno,
+          potvrdaDob16: imaPrihvat,
+          uvjetiVerzija: imaPrihvat ? AKTUALNA_VERZIJA_UVJETA : null,
+          uvjetiPrihvaceniAt: imaPrihvat ? prihvaceno : null,
           inicijalnaSesijaVrsta: 'gost',
           inicijalnaSesijaId: sesija.id,
           inicijalniIgracId: gost.id,

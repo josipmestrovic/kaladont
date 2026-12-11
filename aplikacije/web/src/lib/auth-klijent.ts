@@ -95,8 +95,6 @@ export async function dohvatiStatusRegistracije(): Promise<StatusRegistracijeNaC
 
 export async function zapocniEmailRegistraciju(ulaz: {
   email: string;
-  potvrdaDob16: true;
-  prihvacamUvjete: true;
 }): Promise<{
   registracijaId: string;
   slanjeEmaila: 'poslano' | 'nepotvrdeno';

@@ -47,7 +47,7 @@ Compose prosljeđuje sve varijable u staging i produkcijsku aplikaciju. Prazni `
 
 Staging `.env` je `/opt/kaladont/.env`. Deploy ne prepisuje auth zastavice; mijenja ih operator. Compose čita `.env` samo pri **stvaranju** kontejnera. `docker compose restart` ne učitava novi `.env`.
 
-Za novi tok registracije (email prvo, jedna kvačica, Google ikona) u `.env` ostaje točno jedan redak po zastavici, bez navodnika i razmaka:
+Za novi tok registracije (puni Google gumb prvi, razdjelnik, pa email; bez kvačice na prvom koraku — dob i uvjeti dolaze na zadnjem koraku) u `.env` ostaje točno jedan redak po zastavici, bez navodnika i razmaka:
 
 ```env
 EMAIL_ONBOARDING_OMOGUCEN=true

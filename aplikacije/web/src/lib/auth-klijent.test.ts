@@ -69,8 +69,6 @@ describe('auth klijent', () => {
 
     const odgovor = await zapocniEmailRegistraciju({
       email: 'test@example.com',
-      potvrdaDob16: true,
-      prihvacamUvjete: true,
     });
     expect(odgovor.registracijaId).toBe('registracija-test');
     expect(setItem).toHaveBeenCalledWith(

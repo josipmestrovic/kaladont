@@ -889,7 +889,7 @@ describe('Google OIDC HTTP i handoff', () => {
         },
         body: JSON.stringify({ namjera: 'registracija', povratniPut: '/' }),
       });
-      expect(bezUvjeta.status).toBe(400);
+      expect(bezUvjeta.status).toBe(200);
 
       const prijava = await pokreniGoogle(gostPrijave, undefined, 'prijava', {
         potvrdaDob16: true,

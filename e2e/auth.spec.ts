@@ -72,8 +72,6 @@ test('email registracija potvrđuje eksplicitnim POST-om, dovršava gost ID i za
 
   await page.getByLabel('Email', { exact: true }).fill(email);
   const registriraj = page.getByRole('button', { name: 'Registriraj se' });
-  await expect(registriraj).toBeDisabled();
-  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
   await expect(registriraj).toBeEnabled();
   await registriraj.click();
 
@@ -113,6 +111,9 @@ test('email registracija potvrđuje eksplicitnim POST-om, dovršava gost ID i za
   });
   await expect(zavrsiRegistraciju).toBeDisabled();
   await page.getByLabel('Lozinka (min. 8 znakova)').fill('lozinka123');
+  await expect(zavrsiRegistraciju).toBeDisabled();
+  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
+  await page.getByRole('checkbox', { name: /Uvjete korištenja/i }).check();
   await expect(zavrsiRegistraciju).toBeEnabled();
   await zavrsiRegistraciju.click();
   await expect(page).toHaveURL('/');
@@ -355,16 +356,15 @@ test('stranica uvjeta prikazuje 16+ i datum objave', async ({ page }) => {
   await expect(page.getByText(/nemaju javne korisničke profile/i)).toBeVisible();
 });
 
-test('email registracija ne kreće dok email nije valjan ili kvačica nije označena', async ({ page }) => {
+test('email registracija ne kreće dok email nije valjan', async ({ page }) => {
   await page.goto('/registracija');
   const gumb = page.getByRole('button', { name: 'Registriraj se' });
   await expect(gumb).toBeDisabled();
+  await expect(page.getByRole('checkbox', { name: /najmanje 16 godina/i })).toHaveCount(0);
   await page.getByLabel('Email', { exact: true }).fill('nevaljano');
-  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
   await expect(gumb).toBeDisabled();
   await page.getByLabel('Email', { exact: true }).fill(`valjan-${Date.now()}@example.com`);
-  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).uncheck();
-  await expect(gumb).toBeDisabled();
+  await expect(gumb).toBeEnabled();
   await expect(page).toHaveURL('/registracija');
 });
 
@@ -439,7 +439,6 @@ test('prijava nepotvrđenog legacy računa ne zamjenjuje ga aktivnim pending tok
   await page.getByLabel('Email', { exact: true }).fill(
     `novi-pending-${Date.now()}@example.com`,
   );
-  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
   await page.getByRole('button', { name: 'Registriraj se' }).click();
   await expect(page).toHaveURL('/potvrdi-email');
 
@@ -708,16 +707,20 @@ test('novi Gmail korisnik završava zajedničku registraciju', async ({ page }) 
   const kutija = await google.boundingBox();
   expect(kutija?.width).toBeGreaterThanOrEqual(44);
   expect(kutija?.height).toBeGreaterThanOrEqual(44);
-  await expect(google).toBeDisabled();
-  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
+  await expect(google).toBeEnabled();
   await google.click();
   await expect(page).toHaveURL('/dovrsi-registraciju');
-  await expect(page.getByRole('checkbox', { name: /najmanje 16 godina/i })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /najmanje 16 godina/i })).toBeVisible();
   await page.getByLabel('Tvoj nadimak').fill(jedinstveniNadimak('Ggl'));
   await expect(page.getByText('Nadimak je dostupan.')).toBeVisible({
     timeout: 10_000,
   });
-  await page.getByRole('button', { name: 'Završi registraciju' }).click();
+  const zavrsiGoogle = page.getByRole('button', { name: 'Završi registraciju' });
+  await expect(zavrsiGoogle).toBeDisabled();
+  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
+  await page.getByRole('checkbox', { name: /Uvjete korištenja/i }).check();
+  await expect(zavrsiGoogle).toBeEnabled();
+  await zavrsiGoogle.click();
   await expect(page).toHaveURL('/');
 });
 
@@ -761,7 +764,6 @@ test('vanjski Google email čeka dodatnu potvrdu prije finisha', async ({ page }
   });
 
   await page.goto('/registracija');
-  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
   await page.getByRole('button', { name: 'Nastavi s Googleom' }).click();
   await expect(page).toHaveURL('/potvrdi-email');
   await expect(page.getByText(/^g\*\*\*@p\*\*\*\.net$/)).toBeVisible();

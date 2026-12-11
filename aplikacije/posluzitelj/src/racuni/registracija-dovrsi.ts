@@ -189,20 +189,18 @@ export async function dovrsiRegistracijuNaCekanju(
         if (pending.providerSubject) {
           throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
         }
-        if (lozinkaHash) {
-          if (!prihvatSpremljen && (!ulaz.potvrdaDob16 || !ulaz.prihvacamUvjete)) {
-            throw new GreskaDovrsavanjaRegistracije('UVJETI', 'Prihvati uvjete korištenja.', 400);
+        if (!lozinkaHash) {
+          if (!pripremljeniHash) {
+            throw new GreskaDovrsavanjaRegistracije(
+              'PENDING_NEVALJAN',
+              'Lozinka mora imati najmanje 8 znakova.',
+              400,
+            );
           }
-        } else if (!prihvatSpremljen) {
-          throw new GreskaDovrsavanjaRegistracije('PENDING_NEVALJAN', 'Registracija na čekanju nije valjana.', 400);
-        } else if (!pripremljeniHash) {
-          throw new GreskaDovrsavanjaRegistracije(
-            'PENDING_NEVALJAN',
-            'Lozinka mora imati najmanje 8 znakova.',
-            400,
-          );
-        } else {
           lozinkaHash = pripremljeniHash;
+        }
+        if (!prihvatSpremljen && (!ulaz.potvrdaDob16 || !ulaz.prihvacamUvjete)) {
+          throw new GreskaDovrsavanjaRegistracije('UVJETI', 'Prihvati uvjete korištenja.', 400);
         }
       } else if (
         pending.metoda !== 'google'
