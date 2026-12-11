@@ -437,7 +437,7 @@
     gap: 8px;
     min-height: 46px;
     padding: 10px 18px;
-    border-radius: 999px;
+    border-radius: var(--radijus-kontrola);
     font-family: var(--font-tijelo);
     font-size: 16px;
     font-weight: 700;
