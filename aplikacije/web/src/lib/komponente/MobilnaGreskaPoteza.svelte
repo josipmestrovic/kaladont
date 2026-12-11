@@ -114,8 +114,7 @@
     color: var(--boja-tekst-naslov);
     text-align: center;
     overflow-wrap: anywhere;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden;
   }
 
   .mobilna-greska-poteza__prijava {
