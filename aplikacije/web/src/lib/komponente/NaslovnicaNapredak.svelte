@@ -38,12 +38,7 @@
     zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica', metoda: 'google' });
     try {
       const konfig = await dohvatiAuthKonfiguraciju();
-      if (
-        !konfig.googleAuthOmogucen
-        || !konfig.googleNovaRegistracijaOmogucena
-        || konfig.emailOnboardingOmogucen
-      ) {
-        // S uključenim onboardingom pristanka nema na naslovnici — vodi na /registracija.
+      if (!konfig.googleAuthOmogucen || !konfig.googleNovaRegistracijaOmogucena) {
         googleUTijeku = false;
         void goto('/registracija');
         return;
