@@ -431,9 +431,11 @@
       <span class="podnozje-lijevo">
         {#if NAJNOVIJE_IZDANJE}
           <span class="zadnje-azuriranje">
-            Ažurirano
-            <time datetime={NAJNOVIJE_IZDANJE.objavljeno}>{NAJNOVIJE_IZDANJE.datumHr}</time>
-            <span class="razdjelnik" aria-hidden="true">·</span>
+            <span class="azurirano-datum">
+              Ažurirano
+              <time datetime={NAJNOVIJE_IZDANJE.objavljeno}>{NAJNOVIJE_IZDANJE.datumHr}</time>
+              <span class="razdjelnik" aria-hidden="true">·</span>
+            </span>
             <a
               class="sto-je-novo"
               href="/novosti"
@@ -1300,8 +1302,21 @@
       line-height: 1.3;
     }
 
+    .azurirano-datum,
+    .podnozje-red .razdjelnik {
+      display: none;
+    }
+
+    .podnozje-lijevo,
+    .podnozje-desno,
+    .zadnje-azuriranje {
+      display: contents;
+    }
+
     .podnozje-red {
-      align-items: flex-start;
+      align-items: center;
+      flex-wrap: nowrap;
+      justify-content: space-between;
     }
 
     .copyright {
