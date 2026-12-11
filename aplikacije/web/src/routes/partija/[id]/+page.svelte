@@ -1058,6 +1058,16 @@
     event?.preventDefault();
     if (odlazakNakonZavrsetkaUTijeku) return;
     odlazakNakonZavrsetkaUTijeku = true;
+    const kodSobe = stanje.kraj?.kodSobe ?? stanje.kodSobe;
+    const privatna = Boolean(stanje.kraj?.jePrivatna || stanje.jePrivatna);
+    const ostajeUIstojSobi = Boolean(kodSobe && putanja === `/soba/${kodSobe}`);
+    if (privatna && !ostajeUIstojSobi) {
+      try {
+        dohvatiSocket().emit('soba:izadji');
+      } catch {
+        /* socket još nije spreman */
+      }
+    }
     napustiNakonZavrsetka(partijaId);
     if (putanja.startsWith('/red')) {
       postaviNamjeruUlaskaURed();

@@ -2,6 +2,11 @@
   import { onDestroy, onMount } from 'svelte';
   import { beforeNavigate, goto } from '$app/navigation';
   import { dohvatiSocket } from '$lib/socket.js';
+  import {
+    jeDijalogZauzeteSobeOtvoren,
+    obavijestOZauzetojSobi,
+    zabiljeziNastavakNakonSobe,
+  } from '$lib/zauzeta-privatna-soba.js';
   import Zanimljivosti from '$lib/komponente/Zanimljivosti.svelte';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import {
@@ -311,6 +316,16 @@
         void goto('/potvrdi-email');
         return;
       }
+      if (greska.kod === 'VEC_U_SOBI') {
+        if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
+        cekanjeStanjaTimeout = null;
+        ulazakPoslan = false;
+        poruka = null;
+        stanjeUcitano = true;
+        zabiljeziNastavakNakonSobe(() => udjiURed());
+        obavijestOZauzetojSobi();
+        return;
+      }
       if (greska.kod === 'JAVNI_RED_NEDOSTUPAN') {
         if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
         cekanjeStanjaTimeout = null;
@@ -406,7 +421,7 @@
         if (!aktivna() || !dopustenUlazakURed) return;
         if (potvrdenoStanje) {
           naStanjeReda(potvrdenoStanje);
-        } else {
+        } else if (!jeDijalogZauzeteSobeOtvoren()) {
           naGreskuVeze();
         }
       });

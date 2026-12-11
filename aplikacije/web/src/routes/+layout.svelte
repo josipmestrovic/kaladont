@@ -20,6 +20,8 @@
     oznaciBlokaduProlaznePovijesti,
   } from '$lib/blokada-prolazne-povijesti.js';
   import { azurirajUlazPartijePriNavigaciji } from '$lib/ulaz-partije-povijest.js';
+  import { dohvatiSocket } from '$lib/socket.js';
+  import DijalogZauzeteSobe from '$lib/komponente/DijalogZauzeteSobe.svelte';
   import {
     dohvatiAuthToken,
     inicijalizirajGostSesiju,
@@ -127,6 +129,13 @@
       kodPrivatneSobe,
     });
     if (odluka === 'preusmjeri_naslovnica') {
+      if (izvorJeZavrsena && (igra.jePrivatna || igra.kraj?.jePrivatna)) {
+        try {
+          dohvatiSocket().emit('soba:izadji');
+        } catch {
+          /* socket još nije spreman */
+        }
+      }
       azurirajUlazPartijePriNavigaciji({
         tip: type,
         fromPathname: fromPath,
@@ -355,6 +364,7 @@
 </svelte:head>
 
 <div class:landing-shell={$page.url.pathname === '/'} class="aplikacija">
+  <DijalogZauzeteSobe />
   <div class="status-obavijesti">
     <VezaObavijest />
     {#if !identitetPromijenjenUDrugojKartici}

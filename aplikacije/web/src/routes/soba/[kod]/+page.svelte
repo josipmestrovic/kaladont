@@ -338,6 +338,15 @@
             {:else}
               <p class="cekanje-tekst">Čekanje da vlasnik sobe započne igru...</p>
             {/if}
+            <button
+              type="button"
+              class="sporedni-gumb"
+              data-testid="soba-izadji"
+              disabled={izlazakUTijeku}
+              onclick={izadjiIzLobbyja}
+            >
+              Izađi iz sobe
+            </button>
           {/if}
         </div>
       </section>
