@@ -100,6 +100,38 @@ export function porukaPotvrdeEmaila(poveznica: string, noviEmail = false): Poruk
   };
 }
 
+export interface SadrzajIzdanjaZaEmail {
+  naslov: string;
+  datumHr: string;
+  stavke: readonly string[];
+  poveznicaNovosti: string;
+  poveznicaOdjave: string;
+}
+
+function htmlTekst(tekst: string): string {
+  return tekst
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+export function porukaNovogIzdanja(izdanje: SadrzajIzdanjaZaEmail): PorukaEmaila {
+  const stavkeTekst = izdanje.stavke.map((stavka) => `- ${stavka}`).join('\n');
+  const stavkeHtml = izdanje.stavke
+    .map((stavka) => `<li>${htmlTekst(stavka)}</li>`)
+    .join('');
+  const naslov = htmlTekst(izdanje.naslov);
+  return {
+    predmet: izdanje.naslov,
+    tekst: `${izdanje.naslov}\n${izdanje.datumHr}\n\n${stavkeTekst}\n\nNovosti: ${izdanje.poveznicaNovosti}\n\nOdjava od obavijesti o izdanjima: ${izdanje.poveznicaOdjave}\n\nKaladont`,
+    html: osnovniHtml(
+      izdanje.naslov,
+      `<h1 style="margin:0 0 8px;color:#1d6f5c;font-size:26px;">${naslov}</h1><p style="margin:0 0 20px;color:#5c554a;">${htmlTekst(izdanje.datumHr)}</p><ul style="margin:0 0 28px;padding-left:20px;">${stavkeHtml}</ul><p style="margin:0 0 28px;"><a href="${htmlTekst(izdanje.poveznicaNovosti)}" style="display:inline-block;padding:13px 22px;border-radius:999px;background:#1d6f5c;color:#ffffff;font-weight:700;text-decoration:none;">Pogledaj novosti</a></p><p style="margin:0;color:#5c554a;font-size:14px;">Ako ne želiš ove obavijesti, <a href="${htmlTekst(izdanje.poveznicaOdjave)}" style="color:#1d6f5c;">odjavi se</a>. Potvrde računa i reset lozinke i dalje stižu.</p>`,
+    ),
+  };
+}
+
 export function porukaResetaLozinke(poveznica: string): PorukaEmaila {
   const naslov = 'Zatražena je promjena lozinke';
   return {

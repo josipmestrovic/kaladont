@@ -26,6 +26,7 @@
     "opterecenje:status": "tsx src/cli/opterecenje-status.ts",
     "provjera-indeksa": "tsx src/cli/provjera-indeksa.ts",
     "obrisi-racun": "tsx src/cli/obrisi-racun.ts",
+    "obavijest-izdanja": "tsx src/cli/obavijest-izdanja.ts",
     "simulacija": "tsx src/cli/simulacija.ts",
     "opterecenje": "tsx src/cli/opterecenje.ts",
     "test:opterecenje": "tsx src/cli/opterecenje.ts --staging",

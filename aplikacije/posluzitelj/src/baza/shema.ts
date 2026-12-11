@@ -101,6 +101,8 @@ export const igraci = pgTable('igraci', {
   /** Brojač jednokratnih reset tokena; uspješan reset atomski povećava vrijednost. */
   resetLozinkeVerzija: integer('reset_lozinke_verzija').notNull().default(0),
   emailPotvrdjen: boolean('email_potvrdjen').notNull().default(false),
+  /** Obavijest o novom izdanju. Ne utječe na potvrdu emaila ni reset lozinke. */
+  obavijestiIzdanja: boolean('obavijesti_izdanja').notNull().default(true),
   emailPotvrdaZatrazenAt: timestamp('email_potvrda_zatrazen_at', { withTimezone: true }),
   emailPotvrdaPoslanaAt: timestamp('email_potvrda_poslana_at', { withTimezone: true }),
   /** Korisnikova izjava da ima najmanje 16 godina (nije neovisna verifikacija). */
@@ -135,6 +137,15 @@ export const igraci = pgTable('igraci', {
   uniqueIndex('uq_igraci_nadimak_kanonski_aktivni_ljudi')
     .on(sql`translate(${tablica.nadimak}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZČĆĐŠŽ', 'abcdefghijklmnopqrstuvwxyzčćđšž')`)
     .where(sql`${tablica.upravljac} = 'covjek' and ${tablica.vrsta} in ('registriran', 'admin') and ${tablica.obrisanAt} is null`),
+]);
+
+/** Jedno slanje obavijesti o izdanju po oznaci i igraču. */
+export const obavijestiIzdanjaPoslane = pgTable('obavijesti_izdanja_poslane', {
+  oznaka: text('oznaka').notNull(),
+  igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),
+  poslanoAt: timestamp('poslano_at', { withTimezone: true }).notNull().defaultNow(),
+}, (tablica) => [
+  primaryKey({ columns: [tablica.oznaka, tablica.igracId] }),
 ]);
 
 /**
