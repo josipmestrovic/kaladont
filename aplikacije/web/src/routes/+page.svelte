@@ -1002,10 +1002,16 @@
 
   @media (min-width: 1000px) {
     .landing {
-      /* Desktop H1 ~60px + top 6px; razmak header→profil 24–40 px. */
-      --header-clearance: 70px;
+      /* Jednak razmak iznad i ispod bloka navigacije. Header i podnožje stoje u tim razmacima. */
+      --header-clearance: 84px;
       --razmak-header-profil: 32px;
       --landing-padding-dolje: clamp(8px, 1.8dvh, 24px);
+      display: grid;
+      grid-template-rows: minmax(var(--header-clearance), 1fr) auto minmax(var(--header-clearance), 1fr);
+      align-items: stretch;
+      justify-items: center;
+      padding-top: 0;
+      padding-bottom: 0;
       --font-stavke: 20px;
       --font-opisa: 18px;
       --padding-stavke: 22px 24px;
@@ -1015,6 +1021,14 @@
       --razmak-stavki: 14px;
       --sjena-stavke: 0 1px 5px rgb(0 0 0 / 16%);
       --sjena-stavke-hover: 0 4px 16px rgb(0 0 0 / 20%);
+    }
+
+    .izbornik {
+      grid-row: 2;
+    }
+
+    .landing-prostor {
+      display: none;
     }
 
     .izbornik,
@@ -1043,7 +1057,11 @@
     }
 
     .landing-footer {
+      grid-row: 3;
+      align-self: end;
+      justify-self: center;
       width: min(100%, var(--sirina-grida));
+      margin-bottom: var(--landing-padding-dolje);
       justify-content: stretch;
       text-align: left;
     }
