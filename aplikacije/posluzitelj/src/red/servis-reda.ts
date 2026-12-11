@@ -385,6 +385,10 @@ export function registrirajRedCekanja(
       }
 
       if (igracImaPrivatnuSobu(socket.data.igracId)) {
+        socket.emit('greska', {
+          kod: 'VEC_U_SOBI',
+          poruka: 'Još si u privatnoj sobi.',
+        });
         potvrda?.(null);
         return;
       }

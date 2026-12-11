@@ -244,6 +244,54 @@ describe('privatne sobe', () => {
     }
   }, 20_000);
 
+  it('javni red javlja VEC_U_SOBI dok članstvo traje, a namjerni izlazak odmah pušta red', async () => {
+    const vlasnik = await spojiIgraca();
+    const clan = await spojiIgraca();
+
+    try {
+      const { kod } = await stvoriSobu(vlasnik.socket);
+      await udjiUSobu(clan, kod);
+
+      const zauzeto = cekajDogadaj<{ kod: string }>(clan.socket, 'greska');
+      clan.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' });
+      expect((await zauzeto).kod).toBe('VEC_U_SOBI');
+
+      clan.socket.emit('soba:izadji');
+      const stanje = await new Promise<unknown>((resolve) => {
+        clan.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' }, resolve);
+      });
+      expect(stanje).toEqual(expect.objectContaining({ mod: 'tri_igraca' }));
+    } finally {
+      clan.socket.disconnect();
+      vlasnik.socket.disconnect();
+    }
+  });
+
+  it('prekid veze u čekaonici i dalje drži članstvo dok traje grace', async () => {
+    const vlasnik = await spojiIgraca();
+    const clan = await spojiIgraca();
+
+    try {
+      const { kod } = await stvoriSobu(vlasnik.socket);
+      await udjiUSobu(clan, kod);
+      clan.socket.disconnect();
+
+      const povratak = await spojiIgraca(clan.authToken);
+      const zauzeto = cekajDogadaj<{ kod: string }>(povratak.socket, 'greska');
+      povratak.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' });
+      expect((await zauzeto).kod).toBe('VEC_U_SOBI');
+
+      await cekaj(TEST_GRACE_PREKID_MS + 80);
+      const stanje = await new Promise<unknown>((resolve) => {
+        povratak.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' }, resolve);
+      });
+      expect(stanje).toEqual(expect.objectContaining({ mod: 'tri_igraca' }));
+      povratak.socket.disconnect();
+    } finally {
+      vlasnik.socket.disconnect();
+    }
+  });
+
   it('zatvara sobu i obavještava članove nakon izlaska vlasnika', async () => {
     const vlasnik = await spojiIgraca();
     const drugi = await spojiIgraca();
