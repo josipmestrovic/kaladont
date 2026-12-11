@@ -1002,15 +1002,21 @@
 
   @media (min-width: 1000px) {
     .landing {
-      /* Jednak razmak iznad i ispod bloka navigacije. Header i podnožje stoje u tim razmacima. */
+      /* Praznina ispod logotipa = praznina iznad podnožja. Logo je viši od retka podnožja, pa gornji red to nadoknađuje. */
+      --header-dno: 82px;
+      --footer-visina: 37px;
+      --footer-rub: 12px;
       --header-clearance: 84px;
       --razmak-header-profil: 32px;
-      --landing-padding-dolje: clamp(8px, 1.8dvh, 24px);
+      --landing-padding-dolje: var(--footer-rub);
       display: grid;
-      grid-template-rows: minmax(var(--header-clearance), 1fr) auto minmax(var(--header-clearance), 1fr);
+      grid-template-rows:
+        minmax(calc(var(--footer-visina) + var(--footer-rub)), 1fr)
+        auto
+        minmax(calc(var(--footer-visina) + var(--footer-rub)), 1fr);
       align-items: stretch;
       justify-items: center;
-      padding-top: 0;
+      padding-top: calc(var(--header-dno) - var(--footer-visina) - var(--footer-rub));
       padding-bottom: 0;
       --font-stavke: 20px;
       --font-opisa: 18px;
@@ -1061,7 +1067,7 @@
       align-self: end;
       justify-self: center;
       width: min(100%, var(--sirina-grida));
-      margin-bottom: var(--landing-padding-dolje);
+      margin-bottom: var(--footer-rub);
       justify-content: stretch;
       text-align: left;
     }
