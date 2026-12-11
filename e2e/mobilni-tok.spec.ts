@@ -762,9 +762,9 @@ test('mobilni fokus: validacijska poruka ne preklapa riječ ni skakuće unos (#1
     await expect(unos).not.toHaveAttribute('aria-invalid', 'true');
     await expect(posalji).toBeEnabled();
 
-    // 22 slova ukupno (prefiks „da” + 20) + dulja poruka o obliku: popup i gumbi u VV.
+    // Prefiks je izvan inputa; nastavak od 20 znakova + dulja poruka o obliku: popup i gumbi u VV.
     await unos.fill('abcdefghijklmnopqrst'); // 20 znakova nastavka
-    expect((await unos.inputValue()).length).toBe(22);
+    expect((await unos.inputValue()).length).toBe(20);
     await injektirajOdbijanje({
       kod: 'RIJEC_ISKORISTENA',
       poruka: "Već je iskorišten oblik te riječi: 'prekombiniranioblikriječi'.",
