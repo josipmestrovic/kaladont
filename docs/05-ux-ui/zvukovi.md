@@ -33,7 +33,7 @@ Kontrola zvuka prikazuje se na landingu i u `/postavke`; tijekom čekanja i akti
 | Svaka sekunda „Rezultati za” | svi u partiji | `odbrojavanje-single-count-sound` | Završno odbrojavanje do detaljnih rezultata. Najviše jednom po sekundi. |
 | Početak završnog odbrojavanja (pobjeda) | samo lokalni ljudski pobjednik | `aplauz-kaladont` | Jednom kad krene „Rezultati za”. Ako je isti igrač već dobio Kaladont-aplauz na prihvaćenom potezu, pljesak pobjede se ne ponavlja. |
 | Početak partije | svi | `pocetak-partije` | Jednom, točno kad odbrojavanje u čekaonici istekne i partija krene (ne na najavu budućeg početka). |
-| Zadnjih 5 sekundi poteza (30s timer) | svi za stolom | `pred-istek-vremena` | Isti prag kao vizualni puls prstena oko igrača na potezu; jednom po potezu koji uđe u tu fazu. |
+| Zadnjih 5 sekundi poteza (30s timer) | samo igrač na potezu | `pred-istek-vremena` | Isti prag kao vizualni puls prstena oko igrača na potezu; jednom po potezu koji uđe u tu fazu. Ostali za stolom ne čuju upozorenje. U fazi dokaza nastavka čuje ga autor dokaza. |
 | Prihvaćena riječ | samo autoru poteza | potvrđujući ton | Ostali ne čuju tu potvrdu; njihov osobni signal dolazi kada je njihov red. Za Kaladont umjesto potvrde ide pljesak. |
 | Nagrada za rijetku/dugu riječ | samo lokalni autor poteza | konfeti (bez zasebnog nagradnog zvuka) | Tier iz XP/nagrade nakon prihvaćenog poteza. Duga+rijetka = jedan kombinirani intenzitet. |
 | Prihvaćeni Kaladont | samo lokalni autor poteza | `aplauz-kaladont` + najjači konfeti | Na `potez:prihvacen`, ne na eliminaciji za cijeli stol. Prednost nad efektom duge/rijetke. |

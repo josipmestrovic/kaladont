@@ -113,8 +113,14 @@ export function smijePustitiOdbrojavanjeTick(kljuc: string): boolean {
   return true;
 }
 
-export function smijePustitiPredIstek(ulaz: { partijaId: string; turnToken: string }): boolean {
+export function smijePustitiPredIstek(ulaz: {
+  partijaId: string;
+  turnToken: string;
+  /** Samo igrač na potezu (ili autor dokaza); false = ne troši dedupe ključ. */
+  lokalniNaPotezu?: boolean;
+}): boolean {
   if (!ulaz.partijaId || !ulaz.turnToken) return false;
+  if (ulaz.lokalniNaPotezu === false) return false;
   const kljuc = kljucPredIstek(ulaz);
   if (odsviranaUpozorenja.has(kljuc)) return false;
   odsviranaUpozorenja.add(kljuc);

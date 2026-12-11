@@ -77,6 +77,15 @@ describe('SFX gate', () => {
     expect(smijePustitiPredIstek({ partijaId: 'p1', turnToken: 't2' })).toBe(true);
   });
 
+  it('pred-istek ne pušta i ne troši ključ kad lokalni nije na potezu', () => {
+    expect(
+      smijePustitiPredIstek({ partijaId: 'p1', turnToken: 't9', lokalniNaPotezu: false }),
+    ).toBe(false);
+    expect(
+      smijePustitiPredIstek({ partijaId: 'p1', turnToken: 't9', lokalniNaPotezu: true }),
+    ).toBe(true);
+  });
+
   it('cleanup između partija ne ostavlja evidenciju', () => {
     smijePustitiOdbrojavanjeTick(
       kljucOdbrojavanjeTicka({

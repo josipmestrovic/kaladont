@@ -21,6 +21,8 @@
     velicina?: number;
     partijaId?: string;
     turnToken?: string | null;
+    /** `pred-istek-vremena` samo kad je lokalni igrač na potezu. */
+    lokalniNaPotezu?: boolean;
     promijeniNemirAvatara?: (nemiran: boolean) => void;
     /** standard = desktop; mobilni-prekrov = kompaktni prekrivajući prsten. */
     varijanta?: 'standard' | 'mobilni-prekrov';
@@ -33,6 +35,7 @@
     velicina = 56,
     partijaId = '',
     turnToken = null,
+    lokalniNaPotezu = false,
     promijeniNemirAvatara = () => undefined,
     varijanta = 'standard',
   }: Props = $props();
@@ -80,11 +83,21 @@
     if (pulsira && partijaId && turnToken) {
       const tokenPriOkidanju = turnToken;
       const partijaPriOkidanju = partijaId;
-      if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
+      if (
+        smijePustitiPredIstek({
+          partijaId: partijaPriOkidanju,
+          turnToken: tokenPriOkidanju,
+          lokalniNaPotezu,
+        })
+      ) {
         pustiAudio('pred-istek-vremena', {
           partijaId: partijaPriOkidanju,
           stale: () =>
-            ziv && turnToken === tokenPriOkidanju && partijaId === partijaPriOkidanju && pulsira,
+            ziv &&
+            lokalniNaPotezu &&
+            turnToken === tokenPriOkidanju &&
+            partijaId === partijaPriOkidanju &&
+            pulsira,
         });
       }
     }
@@ -133,6 +146,7 @@
     position: absolute;
     top: 0;
     left: 0;
+    z-index: 2;
     pointer-events: none;
     contain: layout paint;
     isolation: isolate;

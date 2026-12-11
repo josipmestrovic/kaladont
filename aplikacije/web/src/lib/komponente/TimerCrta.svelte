@@ -24,6 +24,8 @@
     raspored?: 'obicni' | 'zaglavlje';
     partijaId?: string;
     turnToken?: string | null;
+    /** `pred-istek-vremena` samo kad je lokalni igrač na potezu. */
+    lokalniNaPotezu?: boolean;
   }
 
   const {
@@ -33,6 +35,7 @@
     raspored = 'obicni',
     partijaId = '',
     turnToken = null,
+    lokalniNaPotezu = false,
   }: Props = $props();
 
   let preostaliUdio = $state(1);
@@ -77,11 +80,18 @@
       const tokenPriOkidanju = turnToken;
       const partijaPriOkidanju = partijaId;
       const istekPriOkidanju = istekIso;
-      if (smijePustitiPredIstek({ partijaId: partijaPriOkidanju, turnToken: tokenPriOkidanju })) {
+      if (
+        smijePustitiPredIstek({
+          partijaId: partijaPriOkidanju,
+          turnToken: tokenPriOkidanju,
+          lokalniNaPotezu,
+        })
+      ) {
         pustiAudio('pred-istek-vremena', {
           partijaId: partijaPriOkidanju,
           stale: () =>
             ziv &&
+            lokalniNaPotezu &&
             turnToken === tokenPriOkidanju &&
             partijaId === partijaPriOkidanju &&
             istekIso === istekPriOkidanju &&

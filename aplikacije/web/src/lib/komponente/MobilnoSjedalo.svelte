@@ -103,6 +103,7 @@
             velicina={velicinaOmot}
             partijaId={timer.partijaId}
             turnToken={timer.turnToken}
+            lokalniNaPotezu={jeLokalni}
             {promijeniNemirAvatara}
             varijanta="mobilni-prekrov"
           />
