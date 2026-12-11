@@ -975,12 +975,7 @@
 
   .copyright {
     margin: 0;
-    width: fit-content;
-    margin-inline: auto;
-    padding: 6px 14px;
-    border-radius: var(--radijus-kontrola);
-    background: var(--boja-povrsina);
-    color: var(--boja-tekst-osnovni);
+    color: var(--boja-tekst-sekundarni);
     text-align: center;
     white-space: nowrap;
   }
@@ -1110,6 +1105,12 @@
     .copyright {
       grid-column: 2;
       grid-row: 1;
+      width: auto;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--boja-tekst-sekundarni);
     }
 
     .podnozje-desno {
@@ -1301,6 +1302,15 @@
 
     .podnozje-red {
       align-items: flex-start;
+    }
+
+    .copyright {
+      width: fit-content;
+      margin-inline: auto;
+      padding: 6px 14px;
+      border-radius: var(--radijus-kontrola);
+      background: var(--boja-povrsina);
+      color: var(--boja-tekst-osnovni);
     }
 
     .zadnje-azuriranje {
