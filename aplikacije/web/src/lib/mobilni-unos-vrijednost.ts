@@ -42,6 +42,8 @@ export function odlukaZastitePrefiksaPriUnosu(ulaz: {
   preventDefault: boolean;
   diraPrefiks: boolean;
   zamjenjujeCijeluVrijednost: boolean;
+  /** Selekcija prelazi granicu prefiksa — uredi nastavak (kao OSK), ne samo pomakni highlight. */
+  urediPrekoGranice: boolean;
 } {
   const start = ulaz.selectionStart ?? 0;
   const end = ulaz.selectionEnd ?? start;
@@ -52,12 +54,88 @@ export function odlukaZastitePrefiksaPriUnosu(ulaz: {
     start === end &&
     start <= ulaz.prefiks.length;
   const diraPrefiks = start < ulaz.prefiks.length || brisePrefiksNaGranici;
+  const urediPrekoGranice = start < ulaz.prefiks.length && end > ulaz.prefiks.length;
 
   return {
     preventDefault: ulaz.cancelable && diraPrefiks && !zamjenjujeCijeluVrijednost,
     diraPrefiks,
     zamjenjujeCijeluVrijednost,
+    urediPrekoGranice,
   };
+}
+
+/**
+ * beforeinput: `null` = brisanje, string = umetanje/paste, `undefined` = nepoznat tip.
+ */
+export function umetanjeIzBeforeInput(ulaz: {
+  inputType: string;
+  data: string | null;
+  dataTransferText?: string | null;
+}): string | null | undefined {
+  const tip = ulaz.inputType;
+  if (
+    tip === 'deleteContentBackward' ||
+    tip === 'deleteContentForward' ||
+    tip === 'deleteByCut' ||
+    tip === 'deleteByDrag' ||
+    tip === 'deleteContent'
+  ) {
+    return null;
+  }
+  if (tip.startsWith('insert')) {
+    return ulaz.data ?? ulaz.dataTransferText ?? '';
+  }
+  return undefined;
+}
+
+/**
+ * Selekcija preko zaključanog prefiksa: isti efekt kao OSK — dira samo nastavak.
+ * Jednoznakovni unos ide kroz `primijeniUredivanjeNastavka`; paste može biti dulji.
+ */
+export function primijeniIzmjenuPrekoGranicePrefiksa(ulaz: {
+  prefiks: string;
+  nastavak: string;
+  selectionStart: number | null;
+  selectionEnd: number | null;
+  umetanje: string | null;
+  mozeUrediti: boolean;
+  maxlength: number;
+}): RezultatUredivanjaNastavka | null {
+  if (!ulaz.mozeUrediti) return null;
+  const prefiks = normalizirajNastavak(ulaz.prefiks);
+  const nastavak = normalizirajNastavak(ulaz.nastavak);
+  const puna = `${prefiks}${nastavak}`;
+  let start = ograniceniIndeks(ulaz.selectionStart, puna.length, puna.length);
+  let end = ograniceniIndeks(ulaz.selectionEnd, puna.length, start);
+  if (start > end) [start, end] = [end, start];
+  const granica = prefiks.length;
+  if (!(start < granica && end > granica)) return null;
+
+  const umetak =
+    ulaz.umetanje == null ? null : normalizirajNastavak(ulaz.umetanje);
+  if (umetak == null || Array.from(umetak).length <= 1) {
+    return primijeniUredivanjeNastavka({
+      prefiks,
+      nastavak,
+      selectionStart: start,
+      selectionEnd: end,
+      umetanje: umetak === '' ? null : umetak,
+      mozeUrediti: true,
+      maxlength: ulaz.maxlength,
+    });
+  }
+
+  start = granica;
+  const sljedecaPuna = `${puna.slice(0, start)}${umetak}${puna.slice(end)}`;
+  if (!sljedecaPuna.startsWith(prefiks)) return null;
+  const prihvaceno = prihvatiIzmjenuNastavka({
+    mozeUrediti: true,
+    kandidat: sljedecaPuna.slice(prefiks.length),
+    maxlength: ulaz.maxlength,
+  });
+  if (prihvaceno == null) return null;
+  const kursor = Math.min(start + umetak.length, granica + prihvaceno.length);
+  return { nastavak: prihvaceno, selectionStart: kursor, selectionEnd: kursor };
 }
 
 export function izdvojiNastavakIzVrijednostiUnosa(ulaz: {

@@ -14,8 +14,10 @@
     odlukaZastitePrefiksaPriUnosu,
     normalizirajNastavak,
     prihvatiIzmjenuNastavka,
+    primijeniIzmjenuPrekoGranicePrefiksa,
     primijeniUredivanjeNastavka,
     smijeZapocetiIme,
+    umetanjeIzBeforeInput,
     type ImeKontekst,
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
@@ -262,10 +264,42 @@
     if (zastita.preventDefault) {
       kontekstPrijeUnosa = null;
       event.preventDefault();
-      el.setSelectionRange(
-        Math.max(start, prefiksUnosa.length),
-        Math.max(end, prefiksUnosa.length),
-      );
+      const granica = prefiksUnosa.length;
+      if (zastita.urediPrekoGranice) {
+        const umetanje = umetanjeIzBeforeInput({
+          inputType: event.inputType,
+          data: event.data,
+          dataTransferText: event.dataTransfer?.getData('text/plain') ?? null,
+        });
+        if (umetanje !== undefined) {
+          const rezultat = primijeniIzmjenuPrekoGranicePrefiksa({
+            prefiks: prefiksUnosa,
+            nastavak: lokalniNastavak,
+            selectionStart: start,
+            selectionEnd: end,
+            umetanje,
+            mozeUrediti,
+            maxlength,
+          });
+          if (rezultat) {
+            zapamtiLokalniNastavak(rezultat.nastavak);
+            logickaSvjeza = true;
+            logickaSelekcija = {
+              start: rezultat.selectionStart,
+              end: rezultat.selectionEnd,
+            };
+            el.value = `${prefiksUnosa}${rezultat.nastavak}`;
+            el.setSelectionRange(rezultat.selectionStart, rezultat.selectionEnd);
+            onNastavak(rezultat.nastavak);
+            queueMicrotask(() => {
+              logickaSvjeza = false;
+              inputEl?.setSelectionRange(rezultat.selectionStart, rezultat.selectionEnd);
+            });
+            return;
+          }
+        }
+      }
+      el.setSelectionRange(Math.max(start, granica), Math.max(end, granica));
       return;
     }
     kontekstPrijeUnosa = {
