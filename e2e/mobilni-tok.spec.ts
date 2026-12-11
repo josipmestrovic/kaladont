@@ -1552,13 +1552,7 @@ test('mobilni tok registracije čuva fokus, tipkovničku navigaciju i raspored',
   const email = page.getByLabel('Email', { exact: true });
   await email.fill(`mobilni-${Date.now()}@example.com`);
   await expect(email).toBeFocused();
-  await page.keyboard.press('Tab');
-  const kvacica = page.getByRole('checkbox', { name: /najmanje 16 godina/i });
-  await expect(kvacica).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(kvacica).toBeChecked();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  await expect(page.getByRole('checkbox', { name: /najmanje 16 godina/i })).toHaveCount(0);
   await page.keyboard.press('Tab');
   await expect(
     page.getByRole('button', { name: 'Registriraj se' }),

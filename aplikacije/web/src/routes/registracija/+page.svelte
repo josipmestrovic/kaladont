@@ -27,7 +27,6 @@
   let statusNadimka = $state<StatusNadimka>('prazno');
   let email = $state('');
   let lozinka = $state('');
-  let prihvatUvjeta = $state(false);
   let potvrdaDob16 = $state(false);
   let prihvacamUvjete = $state(false);
 
@@ -80,19 +79,12 @@
 
   async function zapocniNoviTok(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    if (
-      slanjeUTijeku
-      || googleUTijeku
-      || !emailJeValjan(email)
-      || !prihvatUvjeta
-    ) return;
+    if (slanjeUTijeku || googleUTijeku || !emailJeValjan(email)) return;
     slanjeUTijeku = true;
     poruka = null;
     try {
       const pokrenuta = await zapocniEmailRegistraciju({
         email: email.trim(),
-        potvrdaDob16: true,
-        prihvacamUvjete: true,
       });
       const putanja = pokrenuta.slanjeEmaila === 'nepotvrdeno'
         ? '/potvrdi-email?slanje=nepotvrdeno'
@@ -154,9 +146,7 @@
   }
 
   async function pokreniGoogle(): Promise<void> {
-    const noviTok = authKonfiguracija?.emailOnboardingOmogucen === true;
     if (googleUTijeku || slanjeUTijeku) return;
-    if (noviTok && !prihvatUvjeta) return;
     googleUTijeku = true;
     poruka = null;
     try {
@@ -165,9 +155,6 @@
         povratniPut: siguranPovratniPut(
           $page.url.searchParams.get('nastavak'),
         ),
-        ...(noviTok
-          ? { potvrdaDob16: true as const, prihvacamUvjete: true as const }
-          : {}),
       });
       window.location.assign(adresa);
     } catch (greska) {
@@ -198,10 +185,19 @@
   {:else if authKonfiguracija.emailOnboardingOmogucen}
     <div class="auth-opis uvod">
       <p>
-        Napravi račun i zadrži svoj napredak. Najprije potvrđujemo email, a nadimak
-        i lozinku biraš tek nakon toga.
+        Napravi račun i trajno sačuvaj svoj napredak.
       </p>
     </div>
+
+    {#if authKonfiguracija.googleAuthOmogucen
+      && authKonfiguracija.googleNovaRegistracijaOmogucena}
+      <GoogleAuthGumb
+        ucitavanje={googleUTijeku}
+        disabled={slanjeUTijeku}
+        onKlik={() => void pokreniGoogle()}
+      />
+      <AuthRazdjelnik tekst="ili e-mailom" />
+    {/if}
 
     <form onsubmit={zapocniNoviTok}>
       <label class="labela">
@@ -215,36 +211,13 @@
         />
       </label>
 
-      <label class="checkbox-redak">
-        <input type="checkbox" bind:checked={prihvatUvjeta} />
-        <span>
-          Potvrđujem da imam najmanje 16 godina i prihvaćam
-          <a href="/uvjeti" target="_blank" rel="noopener noreferrer">Uvjete korištenja</a>
-          i
-          <a href="/privatnost" target="_blank" rel="noopener noreferrer">Pravila privatnosti</a>.
-        </span>
-      </label>
-
       <button
         type="submit"
-        disabled={!emailJeValjan(email) || !prihvatUvjeta || slanjeUTijeku || googleUTijeku}
+        disabled={!emailJeValjan(email) || slanjeUTijeku || googleUTijeku}
       >
         {slanjeUTijeku ? 'Pripremam potvrdu…' : 'Registriraj se'}
       </button>
     </form>
-
-    {#if authKonfiguracija.googleAuthOmogucen
-      && authKonfiguracija.googleNovaRegistracijaOmogucena}
-      <AuthRazdjelnik tekst="ILI" />
-      <div class="ikone-red">
-        <GoogleAuthGumb
-          samoIkona
-          ucitavanje={googleUTijeku}
-          disabled={!prihvatUvjeta || slanjeUTijeku}
-          onKlik={() => void pokreniGoogle()}
-        />
-      </div>
-    {/if}
 
     <p class="auth-opis">
       Već imaš račun?
@@ -349,12 +322,6 @@
 
   .uvod p {
     margin: 0;
-  }
-
-  .ikone-red {
-    display: flex;
-    justify-content: center;
-    width: 100%;
   }
 
   .checkbox-redak {

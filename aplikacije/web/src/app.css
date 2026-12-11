@@ -328,6 +328,7 @@ h1 {
   flex-direction: column;
   align-items: flex-start;
   gap: 16px;
+  margin-inline: auto;
   text-align: left;
   padding: 24px 0;
 }
