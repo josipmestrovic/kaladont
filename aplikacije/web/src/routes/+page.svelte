@@ -1302,38 +1302,53 @@
       line-height: 1.3;
     }
 
-    .azurirano-datum,
-    .podnozje-red .razdjelnik {
+    .landing-footer {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .azurirano-datum {
       display: none;
+    }
+
+    .podnozje-red {
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: flex-start;
+      flex-wrap: nowrap;
+      gap: 0 6px;
+      min-width: 0;
     }
 
     .podnozje-lijevo,
     .podnozje-desno,
     .zadnje-azuriranje {
-      display: contents;
-    }
-
-    .podnozje-red {
-      align-items: center;
-      flex-wrap: nowrap;
-      justify-content: space-between;
-    }
-
-    .copyright {
-      width: fit-content;
-      margin-inline: auto;
-      padding: 6px 14px;
-      border-radius: var(--radijus-kontrola);
-      background: var(--boja-povrsina);
-      color: var(--boja-tekst-osnovni);
-    }
-
-    .zadnje-azuriranje {
+      display: inline-flex;
+      flex: 0 0 auto;
       justify-content: flex-start;
     }
 
+    .podnozje-desno::before {
+      content: '·';
+      margin-right: 6px;
+      color: color-mix(in srgb, var(--boja-tekst-sekundarni) 70%, transparent);
+    }
+
+    .copyright {
+      flex: 0 0 auto;
+      width: auto;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--boja-tekst-sekundarni);
+      text-align: right;
+    }
+
     .landing-footer a {
-      padding: 6px 4px;
+      padding: 4px 1px;
       font-size: 13px;
       line-height: 1.3;
     }
@@ -1344,6 +1359,13 @@
       --font-stavke: 20px;
       --font-opisa: 18px;
       --padding-stavke: 16px 18px;
+    }
+
+    .landing-footer,
+    .podnozje-red,
+    .copyright,
+    .landing-footer a {
+      font-size: 10px;
     }
 
     /* Uski mobitel: kartice napretka jedna ispod druge, sadržaj u redu. */
