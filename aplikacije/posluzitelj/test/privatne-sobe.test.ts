@@ -355,6 +355,42 @@ describe('privatne sobe', () => {
     }
   });
 
+  it('odspojeni član usred partije ne nasljeđuje sobu', async () => {
+    const vlasnik = await spojiIgraca();
+    const odspojen = await spojiIgraca();
+    const spojeni = await spojiIgraca();
+
+    try {
+      const { kod } = await stvoriSobu(vlasnik.socket);
+      await udjiUSobu(odspojen, kod);
+      await udjiUSobu(spojeni, kod);
+      const pocetak = cekajDogadaj<PocetakPartije>(vlasnik.socket, 'partija:pocetak');
+      vlasnik.socket.emit('soba:pokreni');
+      await pocetak;
+
+      odspojen.socket.disconnect();
+      await cekaj(100);
+
+      const stanje = await new Promise<StanjePrivatneSobe>((resolve) => {
+        const naStanje = (kandidat: StanjePrivatneSobe) => {
+          if (kandidat.vlasnikId !== spojeni.token) return;
+          spojeni.socket.off('soba:stanje', naStanje);
+          resolve(kandidat);
+        };
+        spojeni.socket.on('soba:stanje', naStanje);
+        vlasnik.socket.emit('soba:izadji');
+      });
+      expect(stanje.vlasnikId).toBe(spojeni.token);
+      expect(stanje.clanovi.map((clan) => clan.igracId)).toContain(odspojen.token);
+      expect(stanje.clanovi.map((clan) => clan.igracId)).not.toContain(vlasnik.token);
+    } finally {
+      vlasnik.socket.emit('partija:izadji');
+      spojeni.socket.emit('partija:izadji');
+      vlasnik.socket.disconnect();
+      spojeni.socket.disconnect();
+    }
+  });
+
   it('zadržava sobu nakon prekida veze vlasnika te je zatvara tek nakon grace perioda', async () => {
     const vlasnik = await spojiIgraca();
     const drugi = await spojiIgraca();
