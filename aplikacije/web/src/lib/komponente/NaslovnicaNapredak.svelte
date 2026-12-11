@@ -38,7 +38,12 @@
     zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica', metoda: 'google' });
     try {
       const konfig = await dohvatiAuthKonfiguraciju();
-      if (!konfig.googleAuthOmogucen || !konfig.googleNovaRegistracijaOmogucena) {
+      if (
+        !konfig.googleAuthOmogucen
+        || !konfig.googleNovaRegistracijaOmogucena
+        || konfig.emailOnboardingOmogucen
+      ) {
+        // S uključenim onboardingom pristanka nema na naslovnici — vodi na /registracija.
         googleUTijeku = false;
         void goto('/registracija');
         return;
@@ -46,9 +51,6 @@
       const adresa = await zapocniGoogleAutentikaciju({
         namjera: 'registracija',
         povratniPut: '/',
-        ...(konfig.emailOnboardingOmogucen
-          ? { potvrdaDob16: true as const, prihvacamUvjete: true as const }
-          : {}),
       });
       window.location.assign(adresa);
     } catch {

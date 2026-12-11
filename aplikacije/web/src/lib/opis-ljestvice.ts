@@ -2,6 +2,7 @@ import {
   MAKSIMALNO_NAJOPASNIJIH_RIJECI,
   PRAG_ELIMINACIJA_NAJOPASNIJIH,
   minimumIgaraZaMetriku,
+  minimumPrihvacenihPotezaZaRazdoblje,
   type MetrikaLjestvice,
   type MetrikaVremenskaLjestvice,
   type RazdobljeLjestvice,
@@ -35,12 +36,20 @@ function zavrsenihBrzihIgara(broj: number): string {
   return `${broj} ${oblikPoBroju(broj, 'završenu Brzu igru', 'završene Brze igre', 'završenih Brzih igara')}`;
 }
 
+function prihvacenihPoteza(broj: number): string {
+  return `${broj} ${oblikPoBroju(broj, 'prihvaćen potez', 'prihvaćena poteza', 'prihvaćenih poteza')}`;
+}
+
 function uvjetiVremenski(
   metrika: MetrikaVremenskaLjestvice,
   razdoblje: RazdobljeLjestvice,
 ): string {
   const igre = minimumIgaraZaMetriku(metrika, razdoblje);
   const ulaz = `Za ulazak treba najmanje ${zavrsenihBrzihIgara(igre)}`;
+  if (metrika === 'najbrzi_igraci') {
+    const pragPoteza = minimumPrihvacenihPotezaZaRazdoblje(razdoblje);
+    return `${ulaz}. Uz to treba najmanje ${prihvacenihPoteza(pragPoteza)}.`;
+  }
   if (metrika === 'niz_pobjeda') return `${ulaz} i barem jednu pobjedu.`;
   return `${ulaz}.`;
 }
@@ -74,7 +83,11 @@ const OPISI_VREMENSKI: Record<
       razdoblje,
     ),
   najbrzi_igraci: (razdoblje) =>
-    opisVremenski('Rangira se prosječno vrijeme prihvaćenog poteza.', 'najbrzi_igraci', razdoblje),
+    opisVremenski(
+      `Rangira se prosječno vrijeme prihvaćenog poteza ${U_RAZDOBLJU[razdoblje]}.`,
+      'najbrzi_igraci',
+      razdoblje,
+    ),
   niz_rijeci: (razdoblje) =>
     opisVremenski(
       `Rangira se najviše prihvaćenih riječi zaredom u jednoj igri ${U_RAZDOBLJU[razdoblje]}.`,

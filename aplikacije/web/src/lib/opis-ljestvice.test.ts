@@ -9,6 +9,7 @@ import {
   PRAG_ELIMINACIJA_NAJOPASNIJIH,
   RAZDOBLJA_LJESTVICA,
   minimumIgaraZaMetriku,
+  minimumPrihvacenihPotezaZaRazdoblje,
 } from 'zajednicko';
 import { opisLjestvice, opisNajopasnijihRijeci, type OpisLjestvice } from './opis-ljestvice.js';
 
@@ -54,22 +55,28 @@ describe('opis ljestvice', () => {
 
     const brziDnevno = opisLjestvice('najbrzi_igraci', 'dnevno');
     const brziTjedno = opisLjestvice('najbrzi_igraci', 'tjedno');
+    expect(spoji(brziDnevno)).toContain('u tekućem danu');
+    expect(spoji(brziTjedno)).toContain('u tekućem tjednu');
     expect(spoji(brziDnevno)).toContain(String(minimumIgaraZaMetriku('najbrzi_igraci', 'dnevno')));
     expect(spoji(brziTjedno)).toContain(String(minimumIgaraZaMetriku('najbrzi_igraci', 'tjedno')));
+    expect(spoji(brziDnevno)).toContain(String(minimumPrihvacenihPotezaZaRazdoblje('dnevno')));
+    expect(spoji(brziTjedno)).toContain(String(minimumPrihvacenihPotezaZaRazdoblje('tjedno')));
     expect(spoji(brziDnevno)).toContain('Brzih igara');
     expect(spoji(brziDnevno)).toContain('poteza');
     expect(spoji(brziDnevno)).not.toBe(spoji(brziTjedno));
     expect(brziDnevno.detalji).toEqual([]);
   });
 
-  it('rečenica praga najbržih igrača broji samo završene igre', () => {
+  it('rečenica praga najbržih igrača broji igre i prihvaćene poteze', () => {
     const dnevnoIgre = minimumIgaraZaMetriku('najbrzi_igraci', 'dnevno');
+    const dnevnoPotezi = minimumPrihvacenihPotezaZaRazdoblje('dnevno');
     expect(opisLjestvice('najbrzi_igraci', 'dnevno').uvjeti).toBe(
-      `Za ulazak treba najmanje ${dnevnoIgre} završenih Brzih igara.`,
+      `Za ulazak treba najmanje ${dnevnoIgre} završenih Brzih igara. Uz to treba najmanje ${dnevnoPotezi} prihvaćenih poteza.`,
     );
     const tjednoIgre = minimumIgaraZaMetriku('najbrzi_igraci', 'tjedno');
+    const tjednoPotezi = minimumPrihvacenihPotezaZaRazdoblje('tjedno');
     expect(opisLjestvice('najbrzi_igraci', 'tjedno').uvjeti).toBe(
-      `Za ulazak treba najmanje ${tjednoIgre} završenih Brzih igara.`,
+      `Za ulazak treba najmanje ${tjednoIgre} završenih Brzih igara. Uz to treba najmanje ${tjednoPotezi} prihvaćenih poteza.`,
     );
   });
 

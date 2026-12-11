@@ -46,7 +46,7 @@ export type UmamiOdrediste =
 export type UmamiPayloadi = {
   'mod-klik': { mod: UmamiMod; izvor: UmamiIzvor };
   'navigacija-klik': { odrediste: UmamiOdrediste; izvor: UmamiIzvor };
-  'registracija-klik': { izvor: UmamiIzvor };
+  'registracija-klik': { izvor: UmamiIzvor; metoda?: 'google' | 'email' };
   'prijava-klik': { izvor: UmamiIzvor };
   'privatna-soba-kreirana': undefined;
   'privatna-soba-link-kopiran': undefined;

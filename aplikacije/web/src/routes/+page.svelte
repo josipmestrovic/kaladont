@@ -1308,9 +1308,12 @@
 
     .landing-footer {
       flex-direction: row;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 4px 8px;
+      max-width: 100%;
+      overflow-x: clip;
     }
 
     .azurirano-datum {
@@ -1321,17 +1324,19 @@
       flex: 1 1 auto;
       align-items: center;
       justify-content: flex-start;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       gap: 0 6px;
       min-width: 0;
+      max-width: 100%;
     }
 
     .podnozje-lijevo,
     .podnozje-desno,
     .zadnje-azuriranje {
       display: inline-flex;
-      flex: 0 0 auto;
+      flex: 0 1 auto;
       justify-content: flex-start;
+      min-width: 0;
     }
 
     .podnozje-desno::before {
@@ -1341,20 +1346,23 @@
     }
 
     .copyright {
-      flex: 0 0 auto;
+      flex: 0 1 auto;
       width: auto;
+      max-width: 100%;
       margin: 0;
       padding: 0;
       border-radius: 0;
       background: transparent;
       color: var(--boja-tekst-sekundarni);
       text-align: right;
+      white-space: normal;
     }
 
     .landing-footer a {
       padding: 4px 1px;
       font-size: 13px;
       line-height: 1.3;
+      white-space: normal;
     }
   }
 

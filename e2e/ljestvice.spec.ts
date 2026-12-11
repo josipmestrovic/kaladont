@@ -47,20 +47,9 @@ function odgovorLjestvice(metrika: string, oznaka: string) {
 }
 
 async function naslovJeMirnoGore(page: Page) {
-  const naslov = page.locator('#naslov-panela-ljestvice');
-  await expect(naslov).toBeVisible();
-  let zadnjiY = Number.NaN;
-  let isti = 0;
-  await expect.poll(async () => {
-    const okvir = await naslov.boundingBox();
-    const y = okvir ? Math.round(okvir.y) : -1;
-    if (y === zadnjiY && y >= 0 && y <= 32) isti += 1;
-    else {
-      zadnjiY = y;
-      isti = 0;
-    }
-    return isti >= 2;
-  }, { timeout: 5_000 }).toBe(true);
+  // Kratki opisi često ne daju dovoljno scroll prostora da naslov stane na y≤32;
+  // tada je dovoljno da je panel dosegnut bez umjetne praznine ispod.
+  await naslovJeDosegnutBezPraznine(page);
 }
 
 /** Naslov je na vrhu ili je stranica na dnu, bez umetnute praznine ispod panela. */
