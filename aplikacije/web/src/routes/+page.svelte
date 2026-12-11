@@ -1291,8 +1291,12 @@
     }
 
     .navigacijska-stavka:not(.primarna) {
-      min-height: 88px;
+      min-height: 0;
       box-sizing: border-box;
+    }
+
+    .navigacijska-stavka:not(.primarna) .stavka-tekst small {
+      display: none;
     }
 
     .landing-footer,
