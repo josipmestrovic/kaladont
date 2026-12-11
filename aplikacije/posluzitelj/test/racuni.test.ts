@@ -735,6 +735,65 @@ describe('POST /racuni/odjava', () => {
       })).status,
     ).toBe(200);
   });
+
+  it('odjava briše kolačić samo kad pripada opozvanoj sesiji', async () => {
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        lozinka: LOZINKA,
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: 'N0OdjavaK',
+      }),
+    });
+    const { sesijskiToken } = (await registracija.json()) as { sesijskiToken: string };
+    const prijava = async () => {
+      const odgovor = await fetch(`${adresa}/api/racuni/prijava`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA }),
+      });
+      return ((await odgovor.json()) as { sesijskiToken: string }).sesijskiToken;
+    };
+    const stariji = await prijava();
+    const noviji = await prijava();
+
+    const ista = await fetch(`${adresa}/api/racuni/odjava`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${sesijskiToken}`,
+        cookie: `kaladont_sesija=${sesijskiToken}`,
+      },
+    });
+    expect(ista.status).toBe(200);
+    expect(
+      (ista.headers.getSetCookie?.() ?? []).some(
+        (red) => red.startsWith('kaladont_sesija=') && /(?:^|;\s*)Max-Age=0(?:;|$)/i.test(red),
+      ),
+    ).toBe(true);
+
+    const drugacija = await fetch(`${adresa}/api/racuni/odjava`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${stariji}`,
+        cookie: `kaladont_sesija=${noviji}`,
+      },
+    });
+    expect(drugacija.status).toBe(200);
+    expect(drugacija.headers.get('set-cookie')).toBeNull();
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${stariji}` },
+      })).status,
+    ).toBe(401);
+    expect(
+      (await fetch(`${adresa}/api/profil`, {
+        headers: { authorization: `Bearer ${noviji}` },
+      })).status,
+    ).toBe(200);
+  });
 });
 
 describe('postavke i životni ciklus računa', () => {

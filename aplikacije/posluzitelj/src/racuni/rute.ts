@@ -60,7 +60,8 @@ import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
 import { normalizirajEmail } from './email.js';
-import { postaviSesijskiKolacic } from './kolacici.js';
+import { obrisiSesijskiKolacic, postaviSesijskiKolacic } from './kolacici.js';
+import { trebaObrisatiKolacicOdjave } from './primarna-sesija.js';
 import { objaviOpozivSesije, objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import { zakljucajInicijalnuSesiju } from './inicijalna-sesija.js';
 import { pronadiAktivnuRegistracijuPoEmailu } from './registracije-na-cekanju.js';
@@ -596,11 +597,16 @@ export async function registrirajRacuneRute(
     return { ok: true, igracId: korisnik.id, nadimak: korisnik.nadimak, emailPotvrdjen: korisnik.emailPotvrdjen, sesijskiToken: sesija.token };
   });
 
-  app.post('/racuni/odjava', async (zahtjev) => {
+  app.post('/racuni/odjava', async (zahtjev, odgovor) => {
+    const token = dohvatiSiroviSesijskiToken(zahtjev);
+    const kolacic = zahtjev.cookies?.kaladont_sesija ?? null;
     const sesija = await dohvatiSesijuZahtjeva(zahtjev);
     if (sesija) {
       await opozoviSesiju(sesija.id);
       await opcijeRacuna.naSesijaOpozvana?.(sesija.id);
+    }
+    if (sesija && trebaObrisatiKolacicOdjave(token, kolacic)) {
+      obrisiSesijskiKolacic(odgovor);
     }
     return { ok: true };
   });

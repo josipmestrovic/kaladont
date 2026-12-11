@@ -67,13 +67,6 @@ export async function razrijesiSveSesijeZahtjeva(
   return razrijesene;
 }
 
-export function odrediJednuAktivnuSesiju(
-  sesijeZahtjeva: readonly RazrijesenaSesijaZahtjeva[],
-): RazrijesenaSesijaZahtjeva | null {
-  const poId = new Map(sesijeZahtjeva.map((zapisa) => [zapisa.sesija.id, zapisa]));
-  return poId.size === 1 ? [...poId.values()][0]! : null;
-}
-
 /** Dohvata igraca iz baze - prihvaca serverske sesije (registrirani) ili gole UUID-e (gosti). */
 async function dohvatiIgraca(
   zahtjev: FastifyRequest,
