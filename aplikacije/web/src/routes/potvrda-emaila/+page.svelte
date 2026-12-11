@@ -36,7 +36,7 @@
   {#if uspjeh}
     <p>
       {#if jeRegistriranKorisnik()}
-        <a href="/red">Nastavi igrati</a>
+        <a href="/">Nastavi igrati</a>
       {:else}
         <a
           href="/prijava"
