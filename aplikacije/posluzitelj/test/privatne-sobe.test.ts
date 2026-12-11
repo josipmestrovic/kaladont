@@ -334,10 +334,19 @@ describe('privatne sobe', () => {
       expect(stanje.status).toBe('u_tijeku');
       expect(stanje.clanovi.map((clan) => clan.igracId)).not.toContain(vlasnik.token);
 
+      // Članstvo u sobi je nestalo. Partija još traje, pa red ne primi igrača
+      // i ne javi VEC_U_SOBI.
+      const kodovi: string[] = [];
+      const naGresku = (poruka: { kod?: string }) => {
+        if (poruka.kod) kodovi.push(poruka.kod);
+      };
+      vlasnik.socket.on('greska', naGresku);
       const ulaz = await new Promise<unknown>((resolve) => {
         vlasnik.socket.emit('red:udji', { mod: 'tri_igraca', pravila: 'klasicni' }, resolve);
       });
-      expect(ulaz).toEqual(expect.objectContaining({ mod: 'tri_igraca' }));
+      vlasnik.socket.off('greska', naGresku);
+      expect(kodovi).not.toContain('VEC_U_SOBI');
+      expect(ulaz).toBeNull();
     } finally {
       vlasnik.socket.emit('partija:izadji');
       drugi.socket.emit('partija:izadji');
