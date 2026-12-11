@@ -617,6 +617,13 @@
       "when": 1796300000000,
       "tag": "0087_privola_na_zadnjem_koraku",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0088_obavijesti_izdanja_postojeci",
+      "breakpoints": true
     }
   ]
 }
