@@ -7,6 +7,7 @@ export interface PorukaEmaila {
   predmet: string;
   tekst: string;
   html?: string;
+  zaglavlja?: Record<string, string>;
 }
 
 export interface PoslaniTestniEmail {
@@ -190,6 +191,7 @@ export async function posaljiEmail(
         subject: email.predmet,
         text: email.tekst,
         ...(email.html ? { html: email.html } : {}),
+        ...(email.zaglavlja ? { headers: email.zaglavlja } : {}),
       }),
     });
   } catch {

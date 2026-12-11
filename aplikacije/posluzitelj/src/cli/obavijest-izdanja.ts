@@ -94,8 +94,9 @@ async function glavno(): Promise<void> {
     cekaj: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     poslji: async (email) => {
       const kandidat = odabrani.find((red) => red.email === email);
-      const poveznicaOdjave = kandidat
-        ? `${javna}/odjava-izdanja?token=${encodeURIComponent(izdajTokenOdjaveIzdanja(kandidat.id))}`
+      const tokenOdjave = kandidat ? izdajTokenOdjaveIzdanja(kandidat.id) : '';
+      const poveznicaOdjave = tokenOdjave
+        ? `${javna}/odjava-izdanja?token=${encodeURIComponent(tokenOdjave)}`
         : `${javna}/postavke`;
       const poruka = porukaNovogIzdanja({
         naslov: izdanje.naslov,
@@ -104,6 +105,13 @@ async function glavno(): Promise<void> {
         poveznicaNovosti: `${javna}/novosti#${izdanje.sidro}`,
         poveznicaOdjave,
       });
+      if (tokenOdjave) {
+        const jedanKlik = `${javna}/api/racuni/odjava-izdanja?token=${encodeURIComponent(tokenOdjave)}`;
+        poruka.zaglavlja = {
+          'List-Unsubscribe': `<${jedanKlik}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        };
+      }
       const poslano = await pokusajPoslatiEmail(log, email, poruka, 'izdanje');
       return poslano ? 'poslano' : 'odbijeno';
     },

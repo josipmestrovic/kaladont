@@ -47,6 +47,7 @@ import {
   emailHashPotvrde,
   izdajTokenResetaLozinke,
   provjeriTokenPotvrdeEmaila,
+  provjeriTokenOdjaveIzdanja,
   provjeriTokenResetaLozinke,
 } from './tokeni.js';
 import {
@@ -595,6 +596,39 @@ export async function registrirajRacuneRute(
     postaviSesijskiKolacic(odgovor, sesija.token);
 
     return { ok: true, igracId: korisnik.id, nadimak: korisnik.nadimak, emailPotvrdjen: korisnik.emailPotvrdjen, sesijskiToken: sesija.token };
+  });
+
+  async function odjaviObavijestiIzdanja(token: string): Promise<boolean> {
+    const provjera = provjeriTokenOdjaveIzdanja(token);
+    if (!provjera) return false;
+    await baza.update(igraci).set({ obavijestiIzdanja: false }).where(eq(igraci.id, provjera.igracId));
+    return true;
+  }
+
+  app.post('/racuni/odjava-izdanja', async (zahtjev, odgovor) => {
+    const upit = zahtjev.query as { token?: unknown };
+    const tijelo = zahtjev.body as { token?: unknown } | null;
+    const token = (typeof upit.token === 'string' ? upit.token : '')
+      || (tijelo && typeof tijelo.token === 'string' ? tijelo.token : '');
+    if (!await odjaviObavijestiIzdanja(token)) {
+      return odgovor.code(400).send({ ok: false, greska: 'Odjava nije valjana.' });
+    }
+    return { ok: true };
+  });
+
+  app.get('/profil/obavijesti-izdanja', { preHandler: zahtijevajPrijavu }, async (zahtjev) => {
+    const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
+    return { ok: true, ukljuceno: igrac.obavijestiIzdanja };
+  });
+
+  app.post('/profil/obavijesti-izdanja', { preHandler: zahtijevajPrijavu }, async (zahtjev, odgovor) => {
+    const ukljuceno = (zahtjev.body as { ukljuceno?: unknown } | null)?.ukljuceno;
+    if (typeof ukljuceno !== 'boolean') {
+      return odgovor.code(400).send({ ok: false, greska: 'Nedostaje odabir obavijesti.' });
+    }
+    const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
+    await baza.update(igraci).set({ obavijestiIzdanja: ukljuceno }).where(eq(igraci.id, igrac.id));
+    return { ok: true, ukljuceno };
   });
 
   app.post('/racuni/odjava', async (zahtjev, odgovor) => {

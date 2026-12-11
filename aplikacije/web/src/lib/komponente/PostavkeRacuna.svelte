@@ -33,6 +33,39 @@
   let googleKonfiguracijaUTijeku = $state(true);
   let googleUTijeku = $state(false);
   let greskaGoogle = $state<string | null>(null);
+  let obavijestiIzdanja = $state(true);
+  let obavijestiUcitane = $state(false);
+  let obavijestiUTijeku = $state(false);
+  let porukaObavijesti = $state<string | null>(null);
+
+  onMount(async () => {
+    try {
+      const odgovor = await api<{ ukljuceno: boolean }>('/profil/obavijesti-izdanja');
+      obavijestiIzdanja = odgovor.ukljuceno;
+      obavijestiUcitane = true;
+    } catch {
+      porukaObavijesti = 'Postavka obavijesti trenutačno nije dostupna.';
+    }
+  });
+
+  async function spremiObavijestiIzdanja(ukljuceno: boolean): Promise<void> {
+    if (obavijestiUTijeku) return;
+    obavijestiUTijeku = true;
+    porukaObavijesti = null;
+    const prije = obavijestiIzdanja;
+    obavijestiIzdanja = ukljuceno;
+    try {
+      await api('/profil/obavijesti-izdanja', {
+        method: 'POST',
+        body: JSON.stringify({ ukljuceno }),
+      });
+    } catch (greska) {
+      obavijestiIzdanja = prije;
+      porukaObavijesti = greska instanceof Error ? greska.message : 'Spremanje nije uspjelo.';
+    } finally {
+      obavijestiUTijeku = false;
+    }
+  }
 
   let noviEmail = $state('');
   let lozinkaZaEmail = $state('');
@@ -231,6 +264,25 @@
 </script>
 
 <div class="postavke-racuna">
+  <section class="sekcija">
+    <h3>Obavijesti o izdanjima</h3>
+    <p class="podtekst">Email kad izađe novo izdanje Kaladonta. Ne utječe na potvrdu emaila ni reset lozinke.</p>
+    <label>
+      <input
+        type="checkbox"
+        checked={obavijestiIzdanja}
+        disabled={!obavijestiUcitane || obavijestiUTijeku}
+        onchange={(event) => {
+          const polje = event.currentTarget;
+          if (polje instanceof HTMLInputElement) void spremiObavijestiIzdanja(polje.checked);
+        }}
+      />
+      Želim email o novim izdanjima
+    </label>
+    {#if porukaObavijesti}
+      <p class="napomena" role="alert">{porukaObavijesti}</p>
+    {/if}
+  </section>
   <section class="sekcija">
     <h3>Google račun</h3>
     {#if profil.autentikacija.googlePovezan}

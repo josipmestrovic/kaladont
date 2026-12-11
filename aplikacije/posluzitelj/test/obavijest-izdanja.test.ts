@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { porukaNovogIzdanja } from '../src/email.js';
+import { izdajTokenOdjaveIzdanja, provjeriTokenOdjaveIzdanja } from '../src/racuni/tokeni.js';
 import {
   izdanjeZaOznaku,
   posaljiObavijestIzdanja,
@@ -72,6 +73,12 @@ describe('obavijest o izdanju', () => {
     expect(smijePrimitiObavijestIzdanja(kandidat({ primaObavijesti: false }))).toBe(false);
     expect(smijePrimitiObavijestIzdanja(kandidat({ vecPoslano: true }))).toBe(false);
     expect(smijePrimitiObavijestIzdanja(kandidat({ email: null }))).toBe(false);
+  });
+
+  it('token odjave vrijedi i ne prima izmjenu', () => {
+    const token = izdajTokenOdjaveIzdanja('igrac-1');
+    expect(provjeriTokenOdjaveIzdanja(token)).toEqual({ igracId: 'igrac-1' });
+    expect(provjeriTokenOdjaveIzdanja(`${token}x`)).toBeNull();
   });
 
   it('suhi prolaz ne šalje, a drugi prolaz ne šalje već poslane', async () => {
