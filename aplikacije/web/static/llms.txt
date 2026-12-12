@@ -4,9 +4,13 @@
 
 Kaladont.hr nudi više načina igre: Brzu igru protiv drugih igrača, Trening za zagrijavanje, Izazove s posebnim zadacima te Privatne sobe za igru s prijateljima.
 
+Izvorni kod: [github.com/josipmestrovic/kaladont](https://github.com/josipmestrovic/kaladont).
+
 ## Zašto igrati Kaladont
 
 Kaladont je zabavna jezična igra koja potiče kreativnost, širi i jača vokabular te aktivno trenira mozak kroz brzo povezivanje pojmova, pamćenje i koncentraciju. Posebno je korisna za djecu jer kroz igru prirodno razvijaju jezične vještine, bogatstvo rječnika i samopouzdanje u radu s riječima.
+
+Uvjeti korištenja kažu da je servis namijenjen osobama od najmanje 16 godina, uključujući goste. Pri registraciji se traži potvrda dobi i prihvat uvjeta.
 
 ## Pristupačnost i podrška za disleksiju
 
@@ -15,21 +19,178 @@ Kaladont.hr stavlja poseban naglasak na pristupačnost za osobe s disleksijom:
 - **Font za disleksiju (OpenDyslexic):** igrači mogu u postavkama uključiti font *OpenDyslexic*, posebno oblikovan za lakše prepoznavanje slova i ugodnije čitanje osobama s disleksijom.
 - **Čitanje naglas odigranih riječi:** u igri je dostupna opcija glasovnog čitanja odigranih riječi, što olakšava praćenje partije igračima s disleksijom i pruža dodatnu pristupačnost svima kojima pomaže zvučna podrška.
 
+Postavke fonta i čitanja vrijede samo na tom uređaju. Drugi igrači ih ne vide i igra im se ne mijenja.
+
+- Zadnja dva slova na stolu su obojena. Kod *kralj* istaknuto je *alj*, jer je *lj* jedno slovo.
+- Polje za unos već sadrži tražena dva slova; tipka se samo nastavak.
+- Čitanje naglas izgovara samo novu riječ na stolu, jezikom `hr-HR` i brzinom 0,9. Gumbi i izbornici se ne čitaju. Nije čitač zaslona. Ako uređaj nema hrvatski glas, preglednik čita engleskim ili uopće ne čita.
+- Kriva riječ ne izbacuje: dok vrijeme traje može se odmah pokušati druga.
+- Trening nema tajmer poteza. U privatnoj sobi domaćin može ugasiti tajmer (15 s, 30 s, 60 s ili bez tajmera).
+
+## Kako počinje partija
+
+Poslužitelj je autoritet za stanje, tajmere, kraj i nagrade. Klijent prikazuje potvrđeno stanje.
+
+Sustav otvara niz slučajnom početnom riječi koja ima slobodan nastavak. Ne otvara riječju koja završava na *ka*. Prvo bira iz odobrenog skupa sigurnih početnih riječi, pa kratku imenicu, pa drugi kratki rezervni oblik. U produkciji prije prvog poteza teče odbrojavanje od 3 sekunde.
+
+Pobjednik je zadnji igrač koji ostane za stolom. Kad ostane jedan ili nitko, partija se zaključuje.
+
+## Pravila poteza
+
+- Svaka nova riječ mora počinjati sa zadnja dva slova prethodne (npr. *sova* → *vaza*, *sunce* → *cesta*). Broje se hrvatski grafemi, ne sirovi znakovi.
+- *lj*, *nj* i *dž* jedno su slovo. Od *konj* sljedeća riječ počinje na *onj*, od *kralj* na *alj*. Nekoliko riječi ima iznimku od pohlepnog rastava (*injekcija*, *injektor*, *konjunkcija*, *nadživljavanje*, *odžvakavanje*).
+- Kvačice su bitne: *č* nije *c*, *š* nije *s*, *ć* nije *c*. Dopuštena su samo mala slova hrvatske abecede, bez q, w, x i y.
+- Riječ mora postojati u hrvatskom rječniku igre. Poznato vlastito ime nije dopušteno. Rječnik je izveden iz leksikona hrLex 1.3 i za igru je filtriran (bez vlastitih imena i kratica).
+- Ista leksemska obitelj ne smije se ponoviti u partiji. Nakon *kuća* ne prolaze *kući*, *kućom* ni *kuće*. Nakon *dobar* ne prolaze *dobra* ni *dobro*. Drugi stupanj je druga obitelj: nakon *dobar* smije se *bolji*.
+- Riječi *kaladont* i *kalodont* su posebne: ne moraju biti u rječniku, ne troše leksemsku grupu i smiju se ponoviti. Završavaju na *nt*, a hrvatska riječ ne počinje tim slovima, pa su klasična slijepa ulica.
+- Kriva riječ (nepostojeća, kriva slova, već potrošena obitelj, nedopuštena vrsta) ne izbacuje. Igrač pokušava opet dok rok traje.
+
+## Ispadanje i pobjeda
+
+U javnoj igri na kaladont.hr potez traje 30 sekundi. Prekid veze dulji od 10 sekundi računa se kao napuštanje.
+
+| Razlog | Što se događa |
+| --- | --- |
+| Istek vremena | Nema valjane riječi prije kraja tajmera — igrač na potezu ispada. |
+| „Ne znam” | Predaja. U pravilniku Dokaži nastavak može umjesto toga otvoriti dokaz autoru prethodne riječi. |
+| Mrtva slova | Nema slobodnog nastavka (rupa u rječniku ili su svi oblici već odigrani). U Klasičnom i KA-zna ispada sljedeći na redu, a autor dobiva eliminaciju. U Dokaži nastavak ispada autor te riječi. |
+| Kaladont / kalodont | Posebna riječ. Žrtva ovisi o pravilniku (ispod). |
+| Napuštanje | Izlazak iz partije ili povratak kasnije od 10 sekundi. |
+
+## Tri pravilnika
+
+Isti stol može igrati jedan od tri pravilnika. Format (2, 3 ili 4 igrača) i pravilnik su odvojeni.
+
+- **Klasični Kaladont.** Ispada igrač koji ne zna nastavak. *Kaladont* ili *kalodont* izbacuje sljedećeg aktivnog igrača. Mrtva slova isto izbacuju sljedećeg.
+- **KA-zna.** Isto kao Klasični, osim posebne riječi: *kaladont* / *kalodont* izbacuje autora prethodne riječi, onoga tko je nastavak na *ka* omogućio.
+- **Dokaži nastavak.** Ako igrač na potezu zapne („Ne znam” ili istek) na tuđoj riječi, autor te riječi mora sam napisati valjani nastavak. Uspije li, zapeti igrač ispada. Ne uspije li, ispada autor. Slijepa ulica i mrtva slova odmah izbacuju autora, bez tog dokaza. Posebna riječ ovdje nema zasebnu metu KA-zna.
+
+## Načini igre
+
+### Brza igra
+
+Jedini javni red za uparivanje. Tri igrača, pravilnik Klasični, 30 sekundi po potezu. Putanja je `/red?mod=tri_igraca&pravila=klasicni`. Prazna mjesta mogu popuniti botovi: imaju ilustrirani avatar, na kraju su označeni kao bot, nemaju javni profil ni rang i ne ulaze na ljestvice.
+
+U kodu postoje i formati Dvoboj (2 igrača) i Četveroboj (4 igrača) te javni ključevi za sva tri pravilnika, ali trenutačno nisu otvoreni kao javni red. Bodovne formule za njih i dalje postoje.
+
+### Trening
+
+Samostalna igra protiv 1, 2 ili 3 bota, uvijek Klasični Kaladont. Težina bota: Početnik, Iskusni (zadano), Majstor ili Velemajstor. Nema tajmera poteza. Stranica je [/trening](https://kaladont.hr/trening); `/zagrijavanje` je stariji ulaz na isti način.
+
+Ne ulazi u javne bodove, rang, Kaladont DNK, formu ni ljestvice Brze igre. Daje XP za prihvaćene riječi i, registriranom igraču, pobjedu protiv botova. Ta pobjeda ne množi se nizom riječi ni ocjenom igre:
+
+- Početnik: 20 / 30 / 40 XP za 1 / 2 / 3 bota
+- Iskusni: 50 / 75 / 100
+- Majstor: 100 / 150 / 200
+- Velemajstor: 200 / 300 / 400
+
+### Izazovi
+
+60 izazova: 4 razine (Početnik, Iskusni, Majstor, Velemajstor) × 3 formata (Dvoboj, Troboj, Četveroboj) × 5 varijanti. Svi su Klasični. Botovi nemaju tajmer poteza; čovjek ima. Pobjeda čovjeka je uvijek obvezna.
+
+- Obični: pobijedi, 30 s po svom potezu.
+- Brzi: pobijedi uz kraći rok — 15 s na prvoj razini, pa 13 s, 11 s i 9 s.
+- Duga riječ: pobijedi i odigraj onoliko riječi od najmanje 10 slova kolika je razina (1 do 4).
+- Bez pogreške: pobijedi bez pogrešne riječi, 30 s.
+- Završni: brzi rok te razine, bez pogreške i s dugim riječima. Otvara se kad su ostale četiri varijante istog formata završene.
+
+Prva razina je otvorena. Sljedeća se otvara tek kad je cijela prethodna (15 izazova) završena. Katalogni XP (ukupno 106540, pojedinačno otprilike od 108 do 7018) dodjeljuje se pri prvom uspjehu i ne ponavlja se. Riječi u pokušaju i dalje daju obični profilni XP. Neuspjeh može biti neispunjen cilj, eliminacija, nevaljana riječ, odustajanje ili prekid veze.
+
+### Privatne sobe
+
+Domaćin pozove 2 do 8 igrača. Kod sobe ima 6 znakova. Domaćin bira:
+
+- pravilnik: Klasični, Dokaži nastavak ili KA-zna
+- trajanje poteza: 15 s, 30 s, 60 s ili bez tajmera
+- vrste riječi: sve, samo imenice, ili prilagođeni skup (imenice ostaju uključene; sučelje nudi i glagole, pridjeve, priloge, zamjenice, brojeve, prijedloge, veznike, čestice, usklike i vlastita imena). Igrivi rječnik i dalje odbija poznato vlastito ime.
+- bodove za izbacivanje unutar sobe (uključeno ili isključeno)
+
+Čekaonica neaktivne sobe traje 15 minuta. Privremeni prekid veze u čekaonici ima grace od 5 minuta; u samoj partiji i dalje vrijedi 10 sekundi.
+
+Privatna igra daje XP za riječi, eliminacije i kaladont te kolekciju i ona dostignuća koja vrijede izvan javne igre. Ne ulazi u javne bodove, rang, DNK, formu, ocjenu igre ni ljestvice. Javne misije se iz nje ne računaju.
+
+## Bodovi, rang i forma
+
+Javni bodovi (samo javna igra):
+
+- Dvoboj: pobjeda 1, poraz 0. Najviše 1.
+- Brza igra (3 igrača): `(3 − plasman) + 1 ako si prvi + broj eliminacija`. Najviše 5.
+- Četveroboj: `(4 − plasman) + 1 ako si prvi + broj eliminacija`. Najviše 7.
+
+Rang je prikazni status, ne utječe na uparivanje. Prije 10 javnih igara ukupno (Dvoboj, Brza igra i Četveroboj zajedno) piše **Piskaralo**. Poslije toga jedan univerzalni učinak: doprinos partije je `100 × broj sudionika × tvoji bodovi / zbroj bodova stola`, a rang je prosjek tih doprinosa.
+
+Pragovi, od nižeg: Prvopisac (0), Riječarac (60), Jezičar (80), Lektor (94), Književnik (108), Jezikoslovac (122), Doktor riječi (136), Jezični maestro (150), Gospodar rječnika (164), Kaladont (178).
+
+Forma gleda do 10 zadnjih javnih igara. Ispod 5 igara još se prikupljaju podaci. Niz pobjeda pali vatru na profilu; pragovi ovise o formatu (u Brzoj igri razine su na 3, 6 i 10 pobjeda zaredom).
+
+Javna partija dobiva ocjenu 1–5. Pobjeda je 5. Inače se gleda XP partije, bodovi i eliminacije. Ocjena dodaje bonus na množivi XP: 0 %, 5 %, 10 %, 15 % ili 20 % za ocjene 1 do 5. Privatna igra taj bonus ne dobiva.
+
+## Iskustvo (XP) i razine
+
+Razine idu od 1 do 100. Za izlazak iz 1. razine treba 100 XP, iz 2. još 150, a dalje prag raste formulom u kodu.
+
+Osnovni XP prihvaćene riječi jednak je broju grafema (1 slovo = 1 XP; *nj*, *lj* i *dž* broje se kao jedno). Dodatno, jednom po novoj leksemskoj grupi:
+
+- duga (≥ 10 grafema) +10, srednje duga (≥ 12) +20, jako duga (≥ 15) +35
+- rijetka (korpusna frekvencija 10–99) +15, srednje rijetka (1–9) +30, jako rijetka (frekvencija 0 i barem 4 grafema) +50
+- izveden kaladont +100
+- eliminacija koju si izazvao +25
+- pobjeda u javnoj igri +50
+
+Najbolji niz prihvaćenih riječi u toj partiji množi te stavke: 3 → ×1,1; 4 → ×1,25; 5 → ×1,4; 6 → ×1,6; 7 → ×1,75; 8 → ×1,9; 9 ili više → ×2. XP pobjede protiv botova ostaje izvan tog množenja.
+
+## Kaladont DNK
+
+Jedan radar za sve javne formate, otključan nakon 10 javnih igara. Šest osi od 0 do 100: Vještina (univerzalni učinak), Taktika (izazvane eliminacije), Fokus (najdulji niz riječi), Brzina (prosjek trajanja prihvaćenog poteza; 4 s ili brže je vrh, 15 s ili sporije je dno), Duge riječi i Rijetke riječi. Privatna igra, Trening i Izazovi ne ulaze u DNK.
+
+## Kolekcija
+
+Svaka nova leksemska obitelj otključava se u zbirci. Stupnjevi pridjeva i priloga spajaju se u jednu jedinicu. Vlastita imena se ne broje. Razine kolekcije: Početnik (0), Prvi koraci (10), Sakupljač (25), Tragač (50), Poznavatelj (100), Lovac na riječi (250), Kolekcionar (500), Veliki kolekcionar (1000), Majstor riječi (2500), Legenda rječnika (10000).
+
+## Dostignuća
+
+Svako dostignuće ima do pet zvjezdica, po jednu na svakom pragu. Vidljiva u igri uključuju, među ostalima: Iskusnjara (razine 10/20/40/70/100), Rijetkolovac, Dugometraš, Jezik u plamenu (niz 3/5/7/10/15), pohvale za najdulji niz i najviše XP-a, Kaladont!, KA-zna (biti izbačen kaladontom), Lovac na glave, Slijepa ulica, Završna riječ, Zagrijan i Utrenirani (pobjede u Treningu), Izazivač, misije, privatne igre, Top 10 na dnevnoj, tjednoj i mjesečnoj ljestvici, prijavu riječi i povratne informacije.
+
+Četiri definicije ostaju u katalogu, ali se ne prikazuju i ne dodjeljuju dok jedini javni red ne pokriva njihove formate: Dvostruka kruna, Na dvije fronte, Imam nastavak i Stara škola.
+
+## Misije
+
+Do 3 dnevne i 3 tjedne misije. Dnevna donosi 200 XP, tjedna 2000 XP. Paket miješa različite obitelji zadataka (igre, riječi, nizovi, duge i rijetke riječi, eliminacije, kaladont, Trening, Izazovi). Tjedni paket uključuje barem jednu lakšu tjednu misiju. Predlošci vezani uz Dvoboj, Četveroboj, KA-zna ili Dokaži nastavak označeni su neaktivnima i ne dijele se u nove pakete dok ti javni redovi nisu otvoreni. Misije javne igre ne napreduju iz privatne sobe.
+
+## Ljestvice
+
+Vremenske ljestvice javne Brze igre (Troboj), po hrvatskom vremenu (`Europe/Zagreb`): prosjek bodova, niz pobjeda, najbrži igrači i niz riječi. Razdoblja: dnevno, tjedno, mjesečno, godišnje i ukupno. Za ulazak treba 5 javnih igara tog dana, a za dulja razdoblja 10. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 30 prihvaćenih poteza dnevno, inače 50. Prikaz je Top 10 ili izrez oko tebe.
+
+Ljestvice napretka nemaju razdoblje: ukupni XP, veličina kolekcije, broj završenih izazova i broj zvjezdica dostignuća.
+
+Najopasnije riječi: riječ ulazi nakon najmanje 3 potvrđene eliminacije; popis ide do 100.
+
+Zvjezdica za Top 10 dodjeljuje se čim se dosegne mjesto 1–10 na dnevnoj, tjednoj ili mjesečnoj ljestvici. Ne treba ostati do kraja razdoblja.
+
 ## Glavne stranice
 
 - [Naslovnica](https://kaladont.hr/): Pokretanje Brze igre, Treninga, Izazova i Privatnih soba.
-- [Pravila igre Kaladont](https://kaladont.hr/pravila-kaladonta): Detaljna pravila igre, bodovanja, ograničenja vremena i valjanosti riječi.
+- [Pravila igre Kaladont](https://kaladont.hr/pravila-kaladonta): Sažetak pravila, ispadanja i primjeri slova.
+- [Pristupačnost](https://kaladont.hr/pravila-kaladonta/pristupacnost): Font, čitanje naglas i igra bez tajmera.
+- [O igri](https://kaladont.hr/o-igri): Pregled formata, rječnika i licenci.
 - [Novosti i izdanja](https://kaladont.hr/novosti): Pregled novih mogućnosti, poboljšanja i povijesti izdanja.
 - [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima.
 - [Izazovi](https://kaladont.hr/izazovi): Tematski zadaci i izazovi za igrače.
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
+- [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.
+- [Nova privatna soba](https://kaladont.hr/soba/kreiraj): Odabir pravilnika, tajmera i vrsta riječi.
 
-## Pravila ukratko
+Indeks tražilice na produkciji pokriva naslovnicu, `/pravila-kaladonta` i `/novosti`. Ostale stranice šalju `noindex, follow`.
 
-- Svaka nova riječ mora počinjati sa zadnja dva slova prethodne riječi (npr. *sunce* → *cesta*).
-- Ista riječ ne smije se ponoviti u istoj partiji.
-- Riječ koja završava na slog na koji nema valjanog nastavka (klasična „kaladont” zamka na *-ka* i slične slijepe ulice) izbacuje protivnika prema pravilima aktivnog načina igre.
-- Igra koristi hrvatski rječnik i podržava igranje s vremenskim ograničenjem poteza ili bez njega.
+## Kontakt i podrška
+
+- E-pošta: [info@kaladont.hr](mailto:info@kaladont.hr). Isti je naslov pošiljatelja sistemske pošte i kontakt u uvjetima, privatnosti i na stranici O igri.
+- [Povratne informacije](https://kaladont.hr/povratne-informacije): obrazac za prijavljene igrače. Poruka ima najmanje 20 znakova. Prvi put se traže i ocjene (pravila, rječnik, vrijeme poteza, snalaženje, brzina, gamifikacija).
+- Prijava sporne riječi: na kraju igre, uz potez, gumb Prijavi. Time se pomaže ispravku rječnika.
+- [Forum](https://forum.kaladont.hr): zasebna usluga, čitanje je otvoreno.
+- [GitHub](https://github.com/josipmestrovic/kaladont): izvorni kod.
+
+Gost može igrati odmah; napredak gosta ostaje na tom uređaju. Registracija ga zadržava. Avatar se slaže u postavkama profila.
 
 ## Dodatno
 

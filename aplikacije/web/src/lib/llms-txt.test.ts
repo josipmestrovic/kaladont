@@ -43,10 +43,16 @@ describe('llms.txt', () => {
     expect(path.basename(putanjaLlms)).toBe('llms.txt');
     expect(path.dirname(putanjaLlms)).toBe(path.join(korijenWeba, 'static'));
     expect(sadrzaj.startsWith('# Kaladont\n')).toBe(true);
+    expect(sadrzaj).toContain('## Zašto igrati Kaladont');
     expect(sadrzaj).toContain('## Pristupačnost i podrška za disleksiju');
     expect(sadrzaj).toContain('OpenDyslexic');
     expect(sadrzaj).toContain('https://kaladont.hr/pravila-kaladonta');
     expect(sadrzaj).toContain('https://kaladont.hr/privatnost');
+    expect(sadrzaj).toContain('https://github.com/josipmestrovic/kaladont');
+    expect(sadrzaj).toContain('info@kaladont.hr');
+    expect(sadrzaj).toContain('Klasični Kaladont');
+    expect(sadrzaj).toContain('KA-zna');
+    expect(sadrzaj).toContain('Dokaži nastavak');
     expect(sadrzaj.endsWith('\n')).toBe(true);
   });
 
