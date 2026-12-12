@@ -211,7 +211,7 @@
   data-stupci={stupci}
 >
   <div
-    class="mobilni-stol__mreza"
+    class="mobilni-stol__mreza mobilni-stol__mreza--avatari"
     style:grid-template-columns="repeat({stupci}, minmax(0, 1fr))"
     style:row-gap="var(--ms-gap-redova)"
     style:column-gap="var(--ms-gap)"
@@ -219,6 +219,7 @@
     {#each metaCelija as celija (celija.sjedalo?.igracId ?? `prazno-${celija.indeks}`)}
       <div class="mobilni-stol__celija" data-indeks={celija.indeks}>
         <MobilnoSjedalo
+
           uloga={celija.uloga}
           sjedalo={celija.sjedalo}
           jeLokalni={Boolean(celija.sjedalo && celija.sjedalo.igracId === mojIgracId)}
