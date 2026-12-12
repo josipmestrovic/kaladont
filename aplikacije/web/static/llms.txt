@@ -1,0 +1,37 @@
+# Kaladont
+
+> Besplatna online igra riječima Kaladont na hrvatskom jeziku. Igra se izravno u pregledniku na računalu i mobitelu, bez instalacije, kao gost ili s registriranim računom.
+
+Kaladont.hr nudi više načina igre: Brzu igru protiv drugih igrača, Trening za zagrijavanje, Izazove s posebnim zadacima te Privatne sobe za igru s prijateljima.
+
+## Zašto igrati Kaladont
+
+Kaladont je zabavna jezična igra koja potiče kreativnost, širi i jača vokabular te aktivno trenira mozak kroz brzo povezivanje pojmova, pamćenje i koncentraciju. Posebno je korisna za djecu jer kroz igru prirodno razvijaju jezične vještine, bogatstvo rječnika i samopouzdanje u radu s riječima.
+
+## Pristupačnost i podrška za disleksiju
+
+Kaladont.hr stavlja poseban naglasak na pristupačnost za osobe s disleksijom:
+
+- **Font za disleksiju (OpenDyslexic):** igrači mogu u postavkama uključiti font *OpenDyslexic*, posebno oblikovan za lakše prepoznavanje slova i ugodnije čitanje osobama s disleksijom.
+- **Čitanje naglas odigranih riječi:** u igri je dostupna opcija glasovnog čitanja odigranih riječi, što olakšava praćenje partije igračima s disleksijom i pruža dodatnu pristupačnost svima kojima pomaže zvučna podrška.
+
+## Glavne stranice
+
+- [Naslovnica](https://kaladont.hr/): Pokretanje Brze igre, Treninga, Izazova i Privatnih soba.
+- [Pravila igre Kaladont](https://kaladont.hr/pravila-kaladonta): Detaljna pravila igre, bodovanja, ograničenja vremena i valjanosti riječi.
+- [Novosti i izdanja](https://kaladont.hr/novosti): Pregled novih mogućnosti, poboljšanja i povijesti izdanja.
+- [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima.
+- [Izazovi](https://kaladont.hr/izazovi): Tematski zadaci i izazovi za igrače.
+- [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
+
+## Pravila ukratko
+
+- Svaka nova riječ mora počinjati sa zadnja dva slova prethodne riječi (npr. *sunce* → *cesta*).
+- Ista riječ ne smije se ponoviti u istoj partiji.
+- Riječ koja završava na slog na koji nema valjanog nastavka (klasična „kaladont” zamka na *-ka* i slične slijepe ulice) izbacuje protivnika prema pravilima aktivnog načina igre.
+- Igra koristi hrvatski rječnik i podržava igranje s vremenskim ograničenjem poteza ili bez njega.
+
+## Dodatno
+
+- [Uvjeti korištenja](https://kaladont.hr/uvjeti): Pravila korištenja servisa Kaladont.hr.
+- [Pravila privatnosti](https://kaladont.hr/privatnost): Informacije o obradi podataka i kolačićima.
