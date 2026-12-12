@@ -1,5 +1,13 @@
+import { urlIzdanja, type Izdanje } from './izdanja.js';
+
 /** Produkcijski kanonski origin — staging ionako šalje X-Robots-Tag: noindex. */
 export const SEO_BAZA = 'https://kaladont.hr';
+
+/** Javni profili istog projekta: repozitorij i forum. */
+export const SEO_SAME_AS = [
+  'https://github.com/josipmestrovic/kaladont',
+  'https://forum.kaladont.hr',
+] as const;
 
 export const SEO_OG_SLIKA = `${SEO_BAZA}/slike/og-dijeljenje.png`;
 export const SEO_OG_SIRINA = 1200;
@@ -79,7 +87,7 @@ export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
   {
     pitanje: 'Kako olakšati čitanje kod disleksije?',
     odgovor:
-      'Uključi font za disleksiju i čitanje naglas na naslovnici ili u Postavkama. Za igru bez odbrojavanja otvori Zagrijavanje ili privatnu sobu bez tajmera.',
+      'Uključi font za disleksiju i čitanje naglas na naslovnici ili u Postavkama. Za igru bez tajmera poteza otvori Trening ili privatnu sobu bez tajmera.',
   },
   {
     pitanje: 'Zašto čitanje zvuči engleski ili čudno?',
@@ -99,7 +107,7 @@ export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
   {
     pitanje: 'Kako igrati bez tajmera?',
     odgovor:
-      'Zagrijavanje nema tajmer. U privatnoj sobi domaćin bira „Bez tajmera”. Javni Dvoboj, Brza igra i Četveroboj imaju 30 sekundi.',
+      'Trening nema tajmer poteza. U privatnoj sobi domaćin bira „Bez tajmera”. Javna Brza igra ima 30 sekundi po potezu.',
   },
   {
     pitanje: 'Vide li drugi moj font i čitanje naglas?',
@@ -125,7 +133,7 @@ export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
     odgovor: 'Na kraju igre otvori poteze i uz spornu riječ odaberi Prijavi.',
   },
   {
-    pitanje: 'Dobivam li u Zagrijavanju bodove i XP?',
+    pitanje: 'Dobivam li u Treningu bodove i XP?',
     odgovor:
       'Bodove, rang, DNK, formu i ljestvicu ne. XP za prihvaćene riječi i pobjedu protiv botova (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota) da. Registriranima pobjeda broji i Zagrijan / Utrenirani.',
   },
@@ -137,9 +145,9 @@ export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
   },
   {
     pitanje: 'Zašto nisam na ljestvici?',
-    // HINT PR15: pragovi PR11 — 5 dnevno, 10 dulje; zasebno po formatu stola.
+    // Javna ljestvica je samo Brza igra (tri_igraca). Niz pobjeda i brzina imaju uži prag.
     odgovor:
-      'Dnevno treba 5 javnih igara tog formata u danu, a tjedno, mjesečno, godišnje i ukupno 10 u tom razdoblju. Igra pripada danu završetka, po hrvatskom vremenu.',
+      'Dnevna ljestvica Brze igre traži 5 završenih javnih Brzih igara tog dana, a tjedna, mjesečna, godišnja i ukupna 10 u tom razdoblju. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 30 prihvaćenih poteza dnevno, inače 50. Igra pripada danu završetka, po hrvatskom vremenu.',
   },
   {
     pitanje: 'Kada dobivam zvjezdicu za Top 10?',
@@ -262,6 +270,16 @@ export function naslovnicaJsonLd() {
       inLanguage: 'hr',
       isAccessibleForFree: true,
       description: NASLOVNICA_SEO_DESCRIPTION,
+      sameAs: [...SEO_SAME_AS],
+      accessibilityFeature: [
+        'displayTransformability',
+        'synchronizedAudioText',
+        'timingControl',
+      ],
+      playMode: 'MultiPlayer',
+      gamePlatform: 'Web',
+      genre: 'Igra riječima',
+      typicalAgeRange: '16-',
       offers: {
         '@type': 'Offer',
         price: '0',
@@ -269,6 +287,32 @@ export function naslovnicaJsonLd() {
       },
     },
   ];
+}
+
+/** Novosti: popis objavljenih izdanja, najnovije prvo, kao BlogPosting unutar ItemList. */
+export function novostiJsonLd(izdanja: readonly Izdanje[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Novosti',
+    description: 'Novosti i bilješke izdanja Kaladonta.',
+    url: kanonskiUrl('/novosti'),
+    inLanguage: 'hr',
+    itemListOrder: 'https://schema.org/ItemListOrderDescending',
+    numberOfItems: izdanja.length,
+    itemListElement: izdanja.map((izdanje, indeks) => ({
+      '@type': 'ListItem',
+      position: indeks + 1,
+      item: {
+        '@type': 'BlogPosting',
+        headline: izdanje.naslov,
+        datePublished: izdanje.objavljeno,
+        inLanguage: 'hr',
+        url: kanonskiUrl(urlIzdanja(izdanje)),
+        articleBody: izdanje.stavke.join(' '),
+      },
+    })),
+  };
 }
 
 /**

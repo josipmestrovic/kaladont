@@ -1,12 +1,14 @@
 <script lang="ts">
   import SeoGlava from '$lib/komponente/SeoGlava.svelte';
   import { IZDANJA } from '$lib/izdanja.js';
+  import { novostiJsonLd } from '$lib/seo.js';
 </script>
 
 <SeoGlava
   title="Novosti | Kaladont"
   description="Novosti i bilješke izdanja Kaladonta — što je novo u svakom izdanju, od prvog nadalje."
   putanja="/novosti"
+  jsonLd={novostiJsonLd(IZDANJA)}
 />
 
 <main class="novosti">

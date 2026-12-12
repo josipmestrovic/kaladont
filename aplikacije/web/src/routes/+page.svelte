@@ -31,6 +31,7 @@
   import {
     NASLOVNICA_SEO_DESCRIPTION,
     NASLOVNICA_SEO_TITLE,
+    faqPageJsonLd,
     naslovnicaJsonLd,
   } from '$lib/seo.js';
   import { stanjeProfila } from '$lib/stanje-profila.svelte.js';
@@ -206,7 +207,7 @@
   title={NASLOVNICA_SEO_TITLE}
   description={NASLOVNICA_SEO_DESCRIPTION}
   putanja="/"
-  jsonLd={naslovnicaJsonLd()}
+  jsonLd={[...naslovnicaJsonLd(), faqPageJsonLd()]}
 />
 
 <main class="landing">
