@@ -115,6 +115,26 @@ export interface SadrzajIzdanjaZaEmail {
   stavke: readonly string[];
   poveznicaNovosti: string;
   poveznicaOdjave: string;
+  /**
+   * Neobavezan prekid sadržaja (izdanja.json › email): vlastiti predmet,
+   * uvod, natpis na gumbu i poveznica gumba. Bez njih ostaje zadani ton.
+   */
+  predmet?: string;
+  uvod?: string;
+  gumb?: string;
+  poveznicaNaslovna?: string;
+}
+
+/** Uvodni tekst maila: čuva lomljenje redaka, a „Kaladont.hr” povezuje na naslovnicu. */
+function uvodUHtml(uvod: string, poveznicaNaslovna?: string): string {
+  let tekst = htmlTekst(uvod).replaceAll('\n', '<br>');
+  if (poveznicaNaslovna) {
+    tekst = tekst.replaceAll(
+      'Kaladont.hr',
+      `<a href="${htmlTekst(poveznicaNaslovna)}" style="color:#1d6f5c;font-weight:700;">Kaladont.hr</a>`,
+    );
+  }
+  return tekst;
 }
 
 export function porukaNovogIzdanja(izdanje: SadrzajIzdanjaZaEmail): PorukaEmaila {
@@ -122,6 +142,20 @@ export function porukaNovogIzdanja(izdanje: SadrzajIzdanjaZaEmail): PorukaEmaila
   const stavkeHtml = izdanje.stavke
     .map((stavka) => `<li>${htmlTekst(stavka)}</li>`)
     .join('');
+  if (izdanje.predmet || izdanje.uvod) {
+    const predmet = izdanje.predmet ?? izdanje.naslov;
+    const uvod = izdanje.uvod ?? izdanje.naslov;
+    const gumb = izdanje.gumb ?? 'Pogledaj novosti';
+    const poveznicaGumba = izdanje.poveznicaNaslovna ?? izdanje.poveznicaNovosti;
+    return {
+      predmet,
+      tekst: `${uvod}\n\n${stavkeTekst}\n\nSve novosti: ${izdanje.poveznicaNovosti}\nIsprobaj: ${poveznicaGumba}\n\nOdjava od obavijesti o izdanjima: ${izdanje.poveznicaOdjave}\n\nKaladont`,
+      html: osnovniHtml(
+        predmet,
+        `<h1 style="margin:0 0 16px;color:#1d6f5c;font-size:26px;">${htmlTekst(predmet)}</h1><p style="margin:0 0 20px;">${uvodUHtml(uvod, izdanje.poveznicaNaslovna)}</p><ul style="margin:0 0 24px;padding-left:20px;">${stavkeHtml}</ul><p style="margin:0 0 28px;">vidi sve ovdje — <a href="${htmlTekst(izdanje.poveznicaNovosti)}" style="color:#1d6f5c;font-weight:700;">Novosti</a></p><p style="margin:0 0 28px;"><a href="${htmlTekst(poveznicaGumba)}" style="display:inline-block;padding:13px 22px;border-radius:999px;background:#1d6f5c;color:#ffffff;font-weight:700;text-decoration:none;">${htmlTekst(gumb)}</a></p><p style="margin:0;color:#5c554a;font-size:14px;">Ako ne želiš ove obavijesti, <a href="${htmlTekst(izdanje.poveznicaOdjave)}" style="color:#1d6f5c;">odjavi se</a>. Potvrde računa i reset lozinke i dalje stižu.</p>`,
+      ),
+    };
+  }
   const naslov = htmlTekst(izdanje.naslov);
   return {
     predmet: izdanje.naslov,

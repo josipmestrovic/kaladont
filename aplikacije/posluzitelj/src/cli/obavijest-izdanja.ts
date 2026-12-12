@@ -107,8 +107,16 @@ async function glavno(): Promise<void> {
       const poruka = porukaNovogIzdanja({
         naslov: izdanje.naslov,
         datumHr: izdanje.datumHr,
-        stavke: izdanje.stavke,
+        stavke: izdanje.email?.stavke ?? izdanje.stavke,
+        ...(izdanje.email
+          ? {
+              predmet: izdanje.email.predmet,
+              uvod: izdanje.email.uvod,
+              gumb: izdanje.email.gumb,
+            }
+          : {}),
         poveznicaNovosti: `${javna}/novosti#${izdanje.sidro}`,
+        poveznicaNaslovna: javna,
         poveznicaOdjave,
       });
       if (tokenOdjave) {

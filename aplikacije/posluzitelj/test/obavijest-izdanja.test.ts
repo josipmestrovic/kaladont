@@ -53,6 +53,28 @@ describe('obavijest o izdanju', () => {
     expect(poruka.html).not.toContain('<b>ne</b>');
   });
 
+  it('prilagođeni sastav nosi predmet, uvod, kurirane stavke i CTA na naslovnicu', () => {
+    const poruka = porukaNovogIzdanja({
+      ...izdanje,
+      predmet: 'Poboljšali smo Kaladont, isprobaj novu verziju!',
+      uvod: 'Bok!\n\nKaladont.hr je dobio novu verziju. Neke od novosti su:',
+      gumb: 'Isprobaj novi Kaladont',
+      poveznicaNaslovna: 'https://kaladont.hr',
+      stavke: ['Tri formata'],
+    });
+    expect(poruka.predmet).toBe('Poboljšali smo Kaladont, isprobaj novu verziju!');
+    expect(poruka.tekst).toContain('Bok!');
+    expect(poruka.tekst).toContain('- Tri formata');
+    expect(poruka.tekst).toContain('Sve novosti: https://kaladont.hr/novosti#izdanje-2026-12-11');
+    expect(poruka.tekst).toContain('Isprobaj: https://kaladont.hr');
+    expect(poruka.tekst).toContain(izdanje.poveznicaOdjave);
+    expect(poruka.html).toContain('Isprobaj novi Kaladont');
+    expect(poruka.html).toContain('href="https://kaladont.hr"');
+    expect(poruka.html).toContain('href="https://kaladont.hr/novosti#izdanje-2026-12-11"');
+    expect(poruka.html).toContain('>Kaladont.hr</a>');
+    expect(poruka.html).not.toContain('<script');
+  });
+
   it('oznaka pronalazi datirani zapis i hrvatski datum', () => {
     expect(izdanjeZaOznaku([
       { objavljeno: null, naslov: 'Skica', stavke: [] },

@@ -33,7 +33,7 @@ export interface Izdanje {
 }
 
 const OBLIK_DATUMA = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DOPUSTENA_POLJA = new Set(['objavljeno', 'nastavak', 'naslov', 'stavke', 'grupe']);
+const DOPUSTENA_POLJA = new Set(['objavljeno', 'nastavak', 'naslov', 'stavke', 'grupe', 'email']);
 
 function rastaviDatum(iso: string): { godina: number; mjesec: number; dan: number } | null {
   const dijelovi = OBLIK_DATUMA.exec(iso);
@@ -70,6 +70,24 @@ function parsajStavke(stavke: unknown, opis: string): string[] {
     throw new Error(`${opis}: stavke moraju biti neprazno polje nepraznih tekstova.`);
   }
   return stavke.map((stavka) => stavka.trim());
+}
+
+/** Neobavezni sastav maila o izdanju (čita ga poslužiteljski CLI, ne javni prikaz). */
+function parsajEmail(email: unknown, opis: string): void {
+  if (typeof email !== 'object' || email === null || Array.isArray(email)) {
+    throw new Error(`${opis}: email mora biti objekt.`);
+  }
+  const { predmet, uvod, stavke, gumb } = email as Record<string, unknown>;
+  if (!jeNeprazanTekst(predmet) || /[\r\n]/.test(predmet)) {
+    throw new Error(`${opis}: email.predmet mora biti neprazan tekst u jednom retku.`);
+  }
+  if (!jeNeprazanTekst(uvod)) {
+    throw new Error(`${opis}: email.uvod mora biti neprazan tekst.`);
+  }
+  parsajStavke(stavke, `${opis}: email`);
+  if (gumb !== undefined && !jeNeprazanTekst(gumb)) {
+    throw new Error(`${opis}: email.gumb mora biti neprazan tekst.`);
+  }
 }
 
 function parsajGrupe(grupe: unknown, opis: string): GrupaIzdanja[] {
@@ -130,10 +148,13 @@ export function pripremiIzdanja(sirova: unknown): Izdanje[] {
       throw new Error(`${opis} ima nepoznata polja: ${nepoznataPolja.join(', ')}.`);
     }
 
-    const { objavljeno, nastavak, naslov, stavke, grupe } = zapis as Record<string, unknown>;
+    const { objavljeno, nastavak, naslov, stavke, grupe, email } = zapis as Record<string, unknown>;
 
     if (typeof naslov !== 'string' || naslov.trim() === '' || /[\r\n]/.test(naslov)) {
       throw new Error(`${opis}: naslov mora biti neprazan tekst u jednom retku.`);
+    }
+    if (email !== undefined) {
+      parsajEmail(email, `${opis} („${naslov}”)`);
     }
 
     const imaGrupe = grupe !== undefined;

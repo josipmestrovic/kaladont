@@ -31,6 +31,24 @@ describe('formatirajDatumHr', () => {
 });
 
 describe('pripremiIzdanja', () => {
+  it('prihvaća zapis s valjanim sastavom maila i odbija nevaljani', () => {
+    const valjani = zapis(null, {
+      email: {
+        predmet: 'Poboljšali smo Kaladont, isprobaj novu verziju!',
+        uvod: 'Bok!',
+        stavke: ['Prva'],
+        gumb: 'Isprobaj novi Kaladont',
+      },
+    });
+    expect(() => pripremiIzdanja([valjani])).not.toThrow();
+    const loseStavke = zapis(null, {
+      email: { predmet: 'Naslov', uvod: 'Bok!', stavke: [] },
+    });
+    expect(() => pripremiIzdanja([loseStavke])).toThrow(/email/);
+    const bezUvoda = zapis(null, { email: { predmet: 'Naslov', stavke: ['Prva'] } });
+    expect(() => pripremiIzdanja([bezUvoda])).toThrow(/email\.uvod/);
+  });
+
   it('izbacuje nacrte', () => {
     const izdanja = pripremiIzdanja([zapis(null, { naslov: 'Nacrt' }), zapis('2026-11-14')]);
     expect(izdanja.map((izdanje) => izdanje.id)).toEqual(['2026-11-14']);
