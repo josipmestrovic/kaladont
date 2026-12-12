@@ -72,10 +72,17 @@ function parsajStavke(stavke: unknown, opis: string): string[] {
   return stavke.map((stavka) => stavka.trim());
 }
 
+const DOPUSTENA_POLJA_EMAILA = new Set(['predmet', 'uvod', 'stavke', 'gumb']);
+
 /** Neobavezni sastav maila o izdanju (čita ga poslužiteljski CLI, ne javni prikaz). */
 function parsajEmail(email: unknown, opis: string): void {
   if (typeof email !== 'object' || email === null || Array.isArray(email)) {
     throw new Error(`${opis}: email mora biti objekt.`);
+  }
+  // Kao i na vrhu zapisa: tipfeler unutar bloka ne smije tiho pasti na zadano.
+  const nepoznata = Object.keys(email).filter((kljuc) => !DOPUSTENA_POLJA_EMAILA.has(kljuc));
+  if (nepoznata.length > 0) {
+    throw new Error(`${opis}: email ima nepoznata polja: ${nepoznata.join(', ')}.`);
   }
   const { predmet, uvod, stavke, gumb } = email as Record<string, unknown>;
   if (!jeNeprazanTekst(predmet) || /[\r\n]/.test(predmet)) {
@@ -85,8 +92,9 @@ function parsajEmail(email: unknown, opis: string): void {
     throw new Error(`${opis}: email.uvod mora biti neprazan tekst.`);
   }
   parsajStavke(stavke, `${opis}: email`);
-  if (gumb !== undefined && !jeNeprazanTekst(gumb)) {
-    throw new Error(`${opis}: email.gumb mora biti neprazan tekst.`);
+  // Natpis gumba je jedan redak — više redaka razbija oblik gumba u mailu.
+  if (gumb !== undefined && (!jeNeprazanTekst(gumb) || /[\r\n]/.test(gumb))) {
+    throw new Error(`${opis}: email.gumb mora biti neprazan tekst u jednom retku.`);
   }
 }
 

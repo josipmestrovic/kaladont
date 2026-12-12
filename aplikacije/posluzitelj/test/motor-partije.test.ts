@@ -1318,15 +1318,16 @@ describe('motor partije - utrka timera i tolerancije prekida', () => {
 
   it('#307: callback koji okine trenutak prije roka ponovno se zakazuje i eliminira', async () => {
     const stvarni = stvoriKontroliraniSat(Date.now());
-    // Sat koji imira Node: zakazani callback okine 1 ms prije roka,
-    // pa jeRokPotezaDosegnut na prvi prolaz vidi rok kao nedosegnut.
+    // Sat koji imira Node: zakazani callback okine 1 ms prije roka — ali samo
+    // za timer poteza (odmak 1000 ms). Otvaranje runde/odbrojavanje idu na
+    // vrijeme, da se pokreniPartiju ne zamrzne na smrznutom satu.
     let prvoOkidanje = true;
     const sat: Sat = {
       sada: () => stvarni.sada(),
       zakazi(fn, odmakMs) {
-        if (prvoOkidanje) {
+        if (prvoOkidanje && odmakMs === 1_000) {
           prvoOkidanje = false;
-          return stvarni.zakazi(fn, Math.max(0, odmakMs - 1));
+          return stvarni.zakazi(fn, odmakMs - 1);
         }
         return stvarni.zakazi(fn, odmakMs);
       },
@@ -1338,6 +1339,9 @@ describe('motor partije - utrka timera i tolerancije prekida', () => {
         timerOnemogucen: false,
         trajanjePotezaMs: 1_000,
         tolerancijaPrekidaMs: 2_000,
+        // Bez ovoga otvaranje runde čeka odgodu na satu koji se miče tek kad ga
+        // test gurne — test bi čekao zauvijek. Vidi Bugbot nalaz na ovom testu.
+        odgodaPocetkaPartijeMs: 0,
       },
     });
     const igraciZaCiscenje: Igrac[] = [];
