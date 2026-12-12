@@ -581,7 +581,8 @@
   function statusSjedala(sjedalo: { jeBot?: boolean; jeGost?: boolean; rang: string | null; razina: number }): string | null {
     // U čekaonici/partiji nema bedža „Bot”; status Bot ide samo na završni poredak.
     if (sjedalo.jeBot) return null;
-    if (sjedalo.jeGost) return 'Gost';
+    // Gost: avatar već nosi natpis „Gost”, pa status ispod ne ponavlja isto.
+    if (sjedalo.jeGost) return null;
     return `${sjedalo.rang ?? 'Piskaralo'} | LVL ${sjedalo.razina}`;
   }
   let sekundeDoRezultata = $state(Math.ceil(ODGODA_PRIKAZA_REZULTATA_MS / 1_000));
