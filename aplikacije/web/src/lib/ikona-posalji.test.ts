@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DESKTOP_TIJELA_ENTERA,
+  pomakDesktopIkonePosalji,
   pragIkonePosalji,
   putanjaIkonePosalji,
   sljedecaPutanjaIkonePosalji,
+  transformDesktopIkonePosalji,
+  type PragIkonePosalji,
 } from './ikona-posalji.js';
 
 describe('ikona-posalji', () => {
@@ -40,6 +44,33 @@ describe('ikona-posalji', () => {
     expect(putanjaIkonePosalji('mobilni', 12)).toBe(
       '/ikone/enter-mobile-streak-12.webp',
     );
+  });
+
+  it('desktop tijelo ostaje iste visine i na istoj osi u svakom streaku', () => {
+    const visinaKutije = 56;
+    const hladno = DESKTOP_TIJELA_ENTERA[0];
+    const pomakHladnog = pomakDesktopIkonePosalji(0);
+    const visinaHladnog =
+      (hladno.visina / hladno.visinaPlatna) * visinaKutije * pomakHladnog.skala;
+
+    expect(pomakHladnog.skala).toBeCloseTo(1.3333, 4);
+    expect(pomakHladnog.pomakX).toBeCloseTo(0, 4);
+    expect(pomakHladnog.pomakY).toBeCloseTo(0, 4);
+
+    for (const prag of [0, 3, 6, 9, 12] as PragIkonePosalji[]) {
+      const tijelo = DESKTOP_TIJELA_ENTERA[prag];
+      const pomak = pomakDesktopIkonePosalji(prag);
+      const visina = (tijelo.visina / tijelo.visinaPlatna) * visinaKutije * pomak.skala;
+      expect(visina).toBeCloseTo(visinaHladnog, 4);
+      expect(pomak.skala).toBeGreaterThan(1);
+    }
+  });
+
+  it('desktop transform ne dira mobilne putanje', () => {
+    expect(transformDesktopIkonePosalji('/ikone/enter-mobile.webp')).toBeUndefined();
+    expect(transformDesktopIkonePosalji('/ikone/enter-mobile-streak-6.webp')).toBeUndefined();
+    expect(transformDesktopIkonePosalji('/ikone/enter-desktop.webp')).toContain('scale(1.3333)');
+    expect(transformDesktopIkonePosalji('/ikone/enter-desktop-streak-3.webp')).toContain('scale(');
   });
 
   it('predviđa samo sljedeći stupanj za učitavanje u mirovanju', () => {

@@ -3,6 +3,7 @@
   import {
     putanjaIkonePosalji,
     sljedecaPutanjaIkonePosalji,
+    transformDesktopIkonePosalji,
     type VarijantaIkonePosalji,
   } from '$lib/ikona-posalji.js';
 
@@ -120,7 +121,7 @@
   <img
     src={prikazPrvog}
     class:aktivna={aktivniSloj === 0}
-    class:bez-vatara={varijanta === 'desktop' && prikazPrvog === osnovnaPutanja}
+    style:transform={varijanta === 'desktop' ? transformDesktopIkonePosalji(prikazPrvog) : undefined}
     alt=""
     decoding="async"
     draggable="false"
@@ -128,7 +129,7 @@
   <img
     src={prikazDrugog}
     class:aktivna={aktivniSloj === 1}
-    class:bez-vatara={varijanta === 'desktop' && prikazDrugog === osnovnaPutanja}
+    style:transform={varijanta === 'desktop' ? transformDesktopIkonePosalji(prikazDrugog) : undefined}
     alt=""
     decoding="async"
     draggable="false"
@@ -148,10 +149,7 @@
     width: 8rem;
     max-width: 100%;
     height: 56px;
-  }
-
-  .ikona-posalji--desktop img.bez-vatara {
-    transform: scale(1.3333);
+    overflow: visible;
   }
 
   .ikona-posalji--mobilni {
@@ -170,12 +168,6 @@
     object-position: center;
     opacity: 0;
     transition: opacity 240ms ease;
-  }
-
-  /* Streak varijante desktopa imaju plameni nastavak na desnom rubu; bez
-     preklapanja gumba on bi vizualno „stvorio” tihi jaz između X i Pošalji. */
-  .ikona-posalji--desktop img:not(.bez-vatara) {
-    width: 86%;
   }
 
   img.aktivna {
