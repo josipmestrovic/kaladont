@@ -235,8 +235,9 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--boja-isticanje-slova) 40%, transparent);
   }
 
+  /* Ispali igrač: malo jače prigušenje na mobitelu (labela je uklonjena). */
   .mobilno-sjedalo__avatar-omot.eliminiran {
-    opacity: 0.45;
+    opacity: 0.55;
   }
 
   .mobilno-sjedalo__avatar-omot--prazno {

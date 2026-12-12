@@ -139,18 +139,10 @@
         istekIso: timerKontekst.istekIso,
       });
 
-      let statusTekst: string | null = null;
-      let statusVrsta: 'na-redu' | 'ispao' | 'pobjednik' | null = null;
-      if (eliminiran) {
-        statusTekst = 'Ispao';
-        statusVrsta = 'ispao';
-      } else if (pobjednikId && sjedalo.igracId === pobjednikId) {
-        statusTekst = 'Pobjednik';
-        statusVrsta = 'pobjednik';
-      } else if (fazaAktivnogPrikaza && aktivan) {
-        statusTekst = 'Na redu';
-        statusVrsta = 'na-redu';
-      }
+      // Mobilni stol više ne ispisuje statusnu labelu; dovoljni su prsten,
+      // žuto ime i prigušenost. Polja ostaju u tipu radi kompatibilnosti.
+      const statusTekst: string | null = null;
+      const statusVrsta: 'na-redu' | 'ispao' | 'pobjednik' | null = null;
 
       const mozePrijaviti =
         !jeTrening &&
@@ -226,20 +218,6 @@
   >
     {#each metaCelija as celija (celija.sjedalo?.igracId ?? `prazno-${celija.indeks}`)}
       <div class="mobilni-stol__celija" data-indeks={celija.indeks}>
-        <div class="mobilni-stol__status-celija" data-indeks={celija.indeks}>
-          {#if celija.statusTekst}
-            <span
-              class={[
-                'mobilni-stol__status',
-                { ispao: celija.statusVrsta === 'ispao', 'na-redu': celija.statusVrsta === 'na-redu' },
-              ]}
-            >{celija.statusTekst}</span>
-          {:else}
-            <span class="mobilni-stol__status mobilni-stol__status--prazan" aria-hidden="true"
-              >&nbsp;</span
-            >
-          {/if}
-        </div>
         <MobilnoSjedalo
           uloga={celija.uloga}
           sjedalo={celija.sjedalo}
@@ -282,7 +260,7 @@
     --ms-linija-status: calc(var(--ms-font-status, 18px) * 1.2);
   }
 
-  /* Jedna mreža: status + sjedalo dijele istu ćeliju; razmak među redovima je --ms-gap-redova. */
+  /* Jedna mreža: svaka ćelija drži sjedalo; razmak među redovima je --ms-gap-redova. */
   .mobilni-stol__mreza {
     display: grid;
     width: 100%;
@@ -293,33 +271,6 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
     min-width: 0;
-  }
-
-  .mobilni-stol__status-celija {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    min-width: 0;
-    min-height: var(--ms-linija-status);
-    text-align: center;
-  }
-
-  .mobilni-stol__status {
-    font-size: var(--ms-font-status, 18px);
-    font-weight: 700;
-    line-height: 1.2;
-    color: var(--boja-isticanje-slova);
-  }
-
-  .mobilni-stol__status.ispao {
-    color: var(--boja-tekst-sekundarni);
-    font-weight: 600;
-  }
-
-  .mobilni-stol__status--prazan {
-    visibility: hidden;
   }
 </style>
