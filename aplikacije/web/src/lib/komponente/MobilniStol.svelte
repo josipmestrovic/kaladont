@@ -73,6 +73,10 @@
     return { avatar: 56, omot: 68, gap: 4, fontStatus: 16, fontNadimak: 16 };
   });
 
+  // Više redova (>4 igrača, 3–4 stupca) traži zračniji razmak među sjedalima.
+  const jeViseRedova = $derived(sjedala.length > stupci);
+  const razmakRedova = $derived(jeViseRedova ? Math.max(dimenzije.gap + 8, 14) : dimenzije.gap);
+
   function imaId(kolekcija: ReadonlySet<string> | HasFn | readonly string[], id: string): boolean {
     if (Array.isArray(kolekcija)) return kolekcija.includes(id);
     return (kolekcija as HasFn).has(id);
@@ -200,6 +204,7 @@
       `--ms-avatar:${dimenzije.avatar}px`,
       `--ms-omot:${dimenzije.omot}px`,
       `--ms-gap:${dimenzije.gap}px`,
+      `--ms-gap-redova:${razmakRedova}px`,
       `--ms-font-status:${dimenzije.fontStatus}px`,
       `--ms-font-nadimak:${dimenzije.fontNadimak}px`,
       `--ms-stupci:${stupci}`,
@@ -214,57 +219,54 @@
   data-stupci={stupci}
 >
   <div
-    class="mobilni-stol__mreza mobilni-stol__mreza--status"
+    class="mobilni-stol__mreza"
     style:grid-template-columns="repeat({stupci}, minmax(0, 1fr))"
+    style:row-gap="var(--ms-gap-redova)"
+    style:column-gap="var(--ms-gap)"
   >
     {#each metaCelija as celija (celija.sjedalo?.igracId ?? `prazno-${celija.indeks}`)}
-      <div class="mobilni-stol__status-celija" data-indeks={celija.indeks}>
-        {#if celija.statusTekst}
-          <span
-            class={[
-              'mobilni-stol__status',
-              { ispao: celija.statusVrsta === 'ispao', 'na-redu': celija.statusVrsta === 'na-redu' },
-            ]}
-          >{celija.statusTekst}</span>
-        {:else}
-          <span class="mobilni-stol__status mobilni-stol__status--prazan" aria-hidden="true"
-            >&nbsp;</span
-          >
-        {/if}
+      <div class="mobilni-stol__celija" data-indeks={celija.indeks}>
+        <div class="mobilni-stol__status-celija" data-indeks={celija.indeks}>
+          {#if celija.statusTekst}
+            <span
+              class={[
+                'mobilni-stol__status',
+                { ispao: celija.statusVrsta === 'ispao', 'na-redu': celija.statusVrsta === 'na-redu' },
+              ]}
+            >{celija.statusTekst}</span>
+          {:else}
+            <span class="mobilni-stol__status mobilni-stol__status--prazan" aria-hidden="true"
+              >&nbsp;</span
+            >
+          {/if}
+        </div>
+        <MobilnoSjedalo
+          uloga={celija.uloga}
+          sjedalo={celija.sjedalo}
+          jeLokalni={Boolean(celija.sjedalo && celija.sjedalo.igracId === mojIgracId)}
+          velicinaAvatar={dimenzije.avatar}
+          velicinaOmot={dimenzije.omot}
+          timer={celija.timer}
+          {lokalniNaPotezuZaPredIstek}
+          vanjskaSlika={celija.vanjskaSlika}
+          prijavaOtvorena={celija.prijavaOtvorena}
+          mozePrijaviti={celija.mozePrijaviti}
+          prijavaDisabled={celija.prijavaDisabled}
+          prijavaLabela={celija.prijavaLabela}
+          rubLijevo={celija.indeks % stupci === 0}
+          rubDesno={celija.indeks % stupci === stupci - 1}
+          onOtvoriPrijavu={(event) => {
+            if (celija.sjedalo) onOtvoriPrijavu(celija.sjedalo.igracId, event);
+          }}
+          onPrijavi={() => {
+            if (celija.sjedalo) onPrijavi(celija.sjedalo.igracId);
+          }}
+          {promijeniNemirAvatara}
+        />
       </div>
     {/each}
   </div>
 
-  <div
-    class="mobilni-stol__mreza mobilni-stol__mreza--avatari"
-    style:grid-template-columns="repeat({stupci}, minmax(0, 1fr))"
-  >
-    {#each metaCelija as celija (celija.sjedalo?.igracId ?? `prazno-${celija.indeks}`)}
-      <MobilnoSjedalo
-        uloga={celija.uloga}
-        sjedalo={celija.sjedalo}
-        jeLokalni={Boolean(celija.sjedalo && celija.sjedalo.igracId === mojIgracId)}
-        velicinaAvatar={dimenzije.avatar}
-        velicinaOmot={dimenzije.omot}
-        timer={celija.timer}
-        {lokalniNaPotezuZaPredIstek}
-        vanjskaSlika={celija.vanjskaSlika}
-        prijavaOtvorena={celija.prijavaOtvorena}
-        mozePrijaviti={celija.mozePrijaviti}
-        prijavaDisabled={celija.prijavaDisabled}
-        prijavaLabela={celija.prijavaLabela}
-        rubLijevo={celija.indeks % stupci === 0}
-        rubDesno={celija.indeks % stupci === stupci - 1}
-        onOtvoriPrijavu={(event) => {
-          if (celija.sjedalo) onOtvoriPrijavu(celija.sjedalo.igracId, event);
-        }}
-        onPrijavi={() => {
-          if (celija.sjedalo) onPrijavi(celija.sjedalo.igracId);
-        }}
-        {promijeniNemirAvatara}
-      />
-    {/each}
-  </div>
 </div>
 
 <style>
@@ -280,10 +282,18 @@
     --ms-linija-status: calc(var(--ms-font-status, 18px) * 1.2);
   }
 
+  /* Jedna mreža: status + sjedalo dijele istu ćeliju; razmak među redovima je --ms-gap-redova. */
   .mobilni-stol__mreza {
     display: grid;
-    gap: var(--ms-gap, 6px);
     width: 100%;
+    min-width: 0;
+  }
+
+  .mobilni-stol__celija {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
     min-width: 0;
   }
 
@@ -311,9 +321,5 @@
 
   .mobilni-stol__status--prazan {
     visibility: hidden;
-  }
-
-  .mobilni-stol__mreza--avatari {
-    align-items: start;
   }
 </style>
