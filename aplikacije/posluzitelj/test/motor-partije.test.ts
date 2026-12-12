@@ -16,7 +16,7 @@ import {
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
 import { partije, rijeci, sesije, sudioniciPartije, ucinakPosebneRijeci } from '../src/baza/shema.js';
-import { stvoriKontroliraniSat } from '../src/igra/sat.js';
+import { stvoriKontroliraniSat, type Sat } from '../src/igra/sat.js';
 
 let app: FastifyInstance;
 let adresa: string;
@@ -1310,6 +1310,60 @@ describe('motor partije - utrka timera i tolerancije prekida', () => {
       sat.unaprijedi(2_050);
       await odgodi(0);
       expect(eliminacije.filter((dogadaj) => dogadaj.igracId === odspojeni.token)).toHaveLength(1);
+    } finally {
+      odspojiIgrace(igraciZaCiscenje);
+      await posebniPosluzitelj.app.close();
+    }
+  }, 30000);
+
+  it('#307: callback koji okine trenutak prije roka ponovno se zakazuje i eliminira', async () => {
+    const stvarni = stvoriKontroliraniSat(Date.now());
+    // Sat koji imira Node: zakazani callback okine 1 ms prije roka,
+    // pa jeRokPotezaDosegnut na prvi prolaz vidi rok kao nedosegnut.
+    let prvoOkidanje = true;
+    const sat: Sat = {
+      sada: () => stvarni.sada(),
+      zakazi(fn, odmakMs) {
+        if (prvoOkidanje) {
+          prvoOkidanje = false;
+          return stvarni.zakazi(fn, Math.max(0, odmakMs - 1));
+        }
+        return stvarni.zakazi(fn, odmakMs);
+      },
+      otkazi: (handle) => stvarni.otkazi(handle),
+    };
+    const posebniPosluzitelj = await izgradiPosluzitelj({
+      postavkeMotora: {
+        sat,
+        timerOnemogucen: false,
+        trajanjePotezaMs: 1_000,
+        tolerancijaPrekidaMs: 2_000,
+      },
+    });
+    const igraciZaCiscenje: Igrac[] = [];
+    try {
+      await posebniPosluzitelj.app.listen({ port: 0, host: '127.0.0.1' });
+      const podaci = posebniPosluzitelj.app.server.address();
+      const port = typeof podaci === 'object' && podaci ? podaci.port : 0;
+      const { igraci, runda } = await pokreniPartiju(`http://127.0.0.1:${port}`);
+      igraciZaCiscenje.push(...igraci);
+      const naPotezu = igraci.find((igrac) => igrac.token === runda.naPotezuId)!;
+      const promatrac = igraci.find((igrac) => igrac !== naPotezu)!;
+      const eliminacijaPromise = new Promise<Eliminacija>((resolve) => {
+        promatrac.socket.on('partija:eliminacija', (eliminacija) => {
+          if (eliminacija.igracId === naPotezu.token) resolve(eliminacija);
+        });
+      });
+
+      // Prvo okidanje na 999 ms: rok nije dosegnut; bez ponovnog zakazivanja nema eliminacije.
+      stvarni.unaprijedi(999);
+      await odgodi(0);
+      expect(naPotezu.token).toBeTruthy();
+
+      // Ponovno zakazani odmak (5 ms) okida nakon roka → istek mora proći bez ikakve naredbe igrača.
+      stvarni.unaprijedi(5);
+      const eliminacija = await eliminacijaPromise;
+      expect(eliminacija.razlog).toBe('istek');
     } finally {
       odspojiIgrace(igraciZaCiscenje);
       await posebniPosluzitelj.app.close();
