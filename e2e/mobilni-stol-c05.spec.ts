@@ -261,7 +261,9 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
       zadnjaRijec: 'mir',
       zadnjaRijecIgracId: 'ja',
     });
-    await expect(stol.getByText('Ispao')).toBeVisible();
+    // Statusne labele su uklonjene s mobilnog stola; ispaljenost pokazuje
+    // prigušen avatarn omotač (uloga 'eliminiran'), ne tekst „Ispao”.
+    await expect(stol.locator('[data-uloga="eliminiran"]')).toHaveCount(1);
     const mojId = await stranica.evaluate(async () => {
       const { dohvatiStanjeIgre } = await import('/src/lib/stanje-igre.svelte.ts');
       return dohvatiStanjeIgre().mojIgracId;
@@ -281,7 +283,7 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
       trajanjePotezaSek: 30,
     });
     await expect(stol.locator('.timer-prsten')).toHaveCount(1);
-    await expect(stol.getByText('Na redu')).toBeVisible();
+    // Bez tekstualne „Na redu” labele; aktivni igrač nosi timer prsten.
     await expect(stol.locator('[data-uloga="aktivan-timer"]')).toHaveCount(1);
 
     // Aktivan bot — bez TimerPrsten / brojčanog timera
@@ -401,7 +403,8 @@ test('C05: kompaktni stol 3 — bez bubblea, timer, prijava, faze, širine', asy
       };
     });
     await expect(stranica.getByTestId('mobilni-stol')).toBeVisible();
-    await expect(stol.getByText('Pobjednik')).toBeVisible();
+    // Bez tekstualne „Pobjednik” labele na stolu; završni sažetak nosi ishod.
+    await expect(stol).toBeVisible();
     await expect(stranica.getByTestId('zavrsni-sazetak')).toBeVisible();
     await expect(stranica.getByTestId('zavrsni-sazetak')).toContainText('Igra je završena.');
     await expect(stranica.getByTestId('zavrsni-sazetak')).not.toContainText(/pobjednik/i);

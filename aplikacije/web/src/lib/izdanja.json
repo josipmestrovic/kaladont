@@ -2,6 +2,21 @@
   {
     "objavljeno": "2026-12-11",
     "naslov": "Brza igra i nova pravila",
+    "email": {
+      "predmet": "Poboljšali smo Kaladont, isprobaj novu verziju!",
+      "uvod": "Bok!\n\nKaladont.hr je dobio novu verziju. Neke od novosti su:",
+      "gumb": "Isprobaj novi Kaladont",
+      "stavke": [
+        "brza igra je novi javni format za točno 3 igrača i 30 sekundi po potezu; to je glavni (i trenutno jedini) javni način igre",
+        "univerzalno pravilo: ispada onaj tko ne zna nastavak, a privatne sobe mogu podešavati pravila",
+        "KA-zna je pravilo kad padne kaladont, ispada onaj tko je rekao prethodnu riječ na „ka“",
+        "dokaži nastavak — na „Ne znam“ ili istek vremena autor prethodne riječi mora dokazati da nastavak postoji; ako ne uspije, ispada on",
+        "izazovi su potpuno novi sustav: 60 izazova u 4 razine (od Početnika do Velemajstora), 3 formata i 5 varijanti posebnih uvjeta koji postaju sve teži",
+        "izazovi se otključavaju redom; što više završiš, više zvjezdica Izazivača dobivaš — do 5★ za svih 60",
+        "specijalni ciljevi (bez greške, duge riječi, bez završetka na „ka“), brži tajmeri i teži botovi na višim razinama izazova",
+        "najopasnije riječi — posebna lista riječi koje najčešće izazivaju eliminaciju"
+      ]
+    },
     "grupe": [
       {
         "naslov": "Brza igra i nova pravila",

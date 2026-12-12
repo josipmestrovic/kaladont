@@ -16,6 +16,13 @@ export interface ZapisIzdanja {
   stavke?: string[];
   /** Tematske sekcije; prioritet nad ravnim stavkama. */
   grupe?: GrupaZapisaIzdanja[];
+  /** Neobavezan sastav maila: vlastiti predmet, uvod, kurirane stavke i natpis gumba. */
+  email?: {
+    predmet: string;
+    uvod: string;
+    stavke: string[];
+    gumb?: string;
+  };
 }
 
 export interface IzdanjeZaObavijest {
@@ -24,6 +31,7 @@ export interface IzdanjeZaObavijest {
   naslov: string;
   datumHr: string;
   stavke: string[];
+  email?: ZapisIzdanja['email'];
 }
 
 export function ravneStavkeIzdanja(zapis: ZapisIzdanja): string[] {
@@ -66,6 +74,7 @@ export function izdanjeZaOznaku(
       naslov: zapis.naslov,
       datumHr: datumHr(zapis.objavljeno),
       stavke: ravneStavkeIzdanja(zapis),
+      ...(zapis.email ? { email: zapis.email } : {}),
     };
   }
   return null;

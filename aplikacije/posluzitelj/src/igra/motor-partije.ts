@@ -1163,7 +1163,13 @@ export function stvoriUpraviteljPartija(
     }
     const token = stanje.turnToken;
     stanje.timerHandle = sat.zakazi(() => {
-      obradiIstekPoteza(stanje, token);
+      // #307: setTimeout smije okinuti do ~1 ms prije roka; tada rok nije dosegnut
+      // i bez ovog ponovnog zakazivanja istek bi se tiho progutao do sljedeće naredbe.
+      // Ako istek nije prošao, a token je isti i igra nije završena/izbor nije u toku,
+      // ponovno zakazuj kratki odmak (timerHandle je već potrošen; ne čitaj ga kao uvjet).
+      if (!obradiIstekPoteza(stanje, token) && stanje.turnToken === token && !stanje.zavrsena && !stanje.izborUToku) {
+        stanje.timerHandle = sat.zakazi(() => obradiIstekPoteza(stanje, token), 5);
+      }
     }, trajanjeMs);
   }
 

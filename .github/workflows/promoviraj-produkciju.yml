@@ -532,6 +532,8 @@ jobs:
     needs: [promocija, izdanje]
     if: ${{ needs.izdanje.result == 'success' && needs.promocija.outputs.vrsta == 'izdanje' }}
     runs-on: ubuntu-24.04
+    # Bez environmenta job ne vidi PROD_* tajne: PROD_HOST ostaje prazan i SSH pada.
+    environment: produkcija
     continue-on-error: true
     steps:
       - name: Preuzeti izdanja.json promoviranog commita
