@@ -7771,6 +7771,11 @@
     }
     .potez-gumbi button.posalji-gumb--ikona {
       padding: 0 4px;
+      overflow: visible;
+    }
+    .posalji-streak {
+      position: relative;
+      z-index: 1;
     }
     .posalji-sadrzaj {
       gap: 0.75em;
