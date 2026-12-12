@@ -704,12 +704,7 @@
     80% { transform: translateX(2px); }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .mobilni-enter-ikona.potres {
-      animation: none;
-    }
-  }
-
+  /* Potres gumba je povratna informacija o odbijanju — ne gasi se uz reduced motion. */
   .mobilni-unos-polje {
     position: relative;
     display: flex;
@@ -738,9 +733,11 @@
     text-transform: uppercase;
   }
 
+  /* Isto crvenilo kao desktop odbijanje (poraz-pozadina + akcent obrub),
+     a potres se ne gasi uz reduced motion — vidi blok ispod. */
   input[aria-invalid='true'] {
-    border-color: var(--boja-crvena);
-    background: color-mix(in srgb, var(--boja-crvena) 18%, #100e0c);
+    border-color: var(--boja-akcent);
+    background: var(--boja-poraz-pozadina);
     animation: potres-unosa 320ms ease-in-out;
   }
 

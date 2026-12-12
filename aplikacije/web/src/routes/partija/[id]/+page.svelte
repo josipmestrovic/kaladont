@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { page } from '$app/stores';
   import { beforeNavigate, goto, pushState } from '$app/navigation';
   import { api } from '$lib/api.js';
@@ -495,7 +496,7 @@
   let limitDodavanjeDosegnut = $state(false);
   let prijavljeniIgraci = $state<Set<string>>(new Set());
   let prijavaIgracaUTijeku = $state<Set<string>>(new Set());
-  const TRAJANJE_ODBIJANJA_GUMBA_MS = 550;
+  const TRAJANJE_ODBIJANJA_GUMBA_MS = 2_000;
   let izbornikPrijaveIgracaId = $state<string | null>(null);
   let porukaPoteza = $state<string | null>(null);
   /**
@@ -5488,7 +5489,7 @@
                     <IkonaPosalji varijanta="desktop" nizBezGreske={stanje.trenutniStreak} />
                   </span>
                   {#if posaljiTekstStanja !== null}
-                    <span class="posalji-status">{posaljiTekstStanja}</span>
+                    <span class="posalji-status" in:fade={{ duration: 120 }} out:fade={{ duration: 120 }}>{posaljiTekstStanja}</span>
                   {/if}
                 </button>
               </div>
@@ -7418,13 +7419,6 @@
     25% { transform: translateX(-5px); }
     75% { transform: translateX(5px); }
   }
-  @keyframes podrhtavanje-posalji-okomito {
-    0%, 100% { transform: translateY(0); }
-    20% { transform: translateY(-4px); }
-    40% { transform: translateY(3px); }
-    60% { transform: translateY(-2px); }
-    80% { transform: translateY(1px); }
-  }
   form button {
     width: 100%;
     height: 44px;
@@ -7500,16 +7494,40 @@
     display: none;
   }
   .posalji-status {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    font-weight: 700;
+    white-space: nowrap;
   }
   .posalji-labela {
     flex: 0 1 auto;
     min-width: 0;
   }
+  /* Odbijeno: ista širina/pozicija gumba — bez layout shifta lijevo. Tekst
+     i ikona se križano stapaju; ikona ostaje u DOM-u da gumb ne poskoči. */
+  .potez-gumbi button.posalji-gumb {
+    position: relative;
+    height: 48px;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+  .potez-gumbi button.posalji-gumb .posalji-sadrzaj,
+  .potez-gumbi button.posalji-gumb .posalji-status {
+    transition: opacity 160ms ease;
+  }
+  .potez-gumbi button.posalji-gumb.posalji-odbijen .posalji-sadrzaj,
+  .potez-gumbi button.posalji-gumb.posalji-odbijen .posalji-status {
+    transition-delay: 0ms;
+  }
+  .potez-gumbi button.posalji-gumb .posalji-status {
+    position: absolute;
+    inset: 0;
+  }
   .potez-gumbi button.posalji-gumb.posalji-odbijen {
     background: var(--boja-akcent);
     color: #1a1815;
-    animation: podrhtavanje-posalji-okomito 450ms ease-in-out;
   }
   .potez-gumbi button.posalji-gumb.posalji-odbijen:disabled {
     opacity: 1;
@@ -8270,14 +8288,11 @@
     .rijec-sadrzaj,
     .reakcija-oblak,
     .avatar-animacija,
-    .avatar-omot.avatar-nemiran .avatar-animacija,
-    .unos-rijeci.unos-ima-gresku,
-    .potez-gumbi button.posalji-gumb.posalji-odbijen {
+    .avatar-omot.avatar-nemiran .avatar-animacija {
       animation: none;
     }
-    .potez-gumbi button.posalji-gumb {
-      transition: none;
-    }
+    /* Potres odbijene riječi i pojava "Odbijeno" su obratna informacija —
+       ostaju vidljivi i uz reduced motion (kao mobilni input). */
     .igraci-red li.naPotezu {
       animation: none;
     }
