@@ -167,8 +167,15 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
+    object-position: center;
     opacity: 0;
     transition: opacity 240ms ease;
+  }
+
+  /* Streak varijante desktopa imaju plameni nastavak na desnom rubu; bez
+     preklapanja gumba on bi vizualno „stvorio” tihi jaz između X i Pošalji. */
+  .ikona-posalji--desktop img:not(.bez-vatara) {
+    width: 86%;
   }
 
   img.aktivna {

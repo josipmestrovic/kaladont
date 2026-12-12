@@ -5486,11 +5486,6 @@
                     aria-hidden="true"
                   >
                     <IkonaPosalji varijanta="desktop" nizBezGreske={stanje.trenutniStreak} />
-                    {#if stanje.trenutniStreak > 0}
-                      <span class="posalji-streak" aria-hidden="true">
-                        <strong>{stanje.trenutniStreak}</strong>
-                      </span>
-                    {/if}
                   </span>
                   {#if posaljiTekstStanja !== null}
                     <span class="posalji-status">{posaljiTekstStanja}</span>
@@ -7510,20 +7505,6 @@
   .posalji-labela {
     flex: 0 1 auto;
     min-width: 0;
-  }
-  .posalji-streak {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2em;
-    flex: 0 0 auto;
-    line-height: 1;
-  }
-  .posalji-streak.ugasen {
-    filter: grayscale(1);
-    opacity: 0.45;
-  }
-  .posalji-streak strong {
-    font-weight: 700;
   }
   .potez-gumbi button.posalji-gumb.posalji-odbijen {
     background: var(--boja-akcent);
