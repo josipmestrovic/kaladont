@@ -29,8 +29,10 @@
   import { spojiSazetakNaBadgee } from '$lib/naslovnica-sazetak-ui.js';
   import type { TekstSazetkaLjestvice } from '$lib/naslovnica-ljestvice.js';
   import {
+    FAQ_PITANJA,
     NASLOVNICA_SEO_DESCRIPTION,
     NASLOVNICA_SEO_TITLE,
+    faqPageJsonLd,
     naslovnicaJsonLd,
   } from '$lib/seo.js';
   import { stanjeProfila } from '$lib/stanje-profila.svelte.js';
@@ -206,7 +208,7 @@
   title={NASLOVNICA_SEO_TITLE}
   description={NASLOVNICA_SEO_DESCRIPTION}
   putanja="/"
-  jsonLd={naslovnicaJsonLd()}
+  jsonLd={[...naslovnicaJsonLd(), faqPageJsonLd()]}
 />
 
 <main class="landing">
@@ -424,6 +426,17 @@
       </div>
     </div>
   </section>
+
+  <section class="naslovnica-faq" aria-labelledby="naslovnica-faq-naslov" data-testid="naslovnica-faq">
+    <h2 id="naslovnica-faq-naslov">Pitanja</h2>
+    {#each FAQ_PITANJA as stavka (stavka.pitanje)}
+      <article>
+        <h3>{stavka.pitanje}</h3>
+        <p>{stavka.odgovor}</p>
+      </article>
+    {/each}
+  </section>
+
   <div class="landing-prostor landing-prostor--dolje" aria-hidden="true"></div>
 
   <footer class="landing-footer">
@@ -933,6 +946,42 @@
     pointer-events: none;
   }
 
+  .naslovnica-faq {
+    position: relative;
+    z-index: 1;
+    width: min(100%, var(--sirina-grida));
+    margin: 28px 0 20px;
+    display: grid;
+    gap: 8px;
+  }
+
+  .naslovnica-faq h2 {
+    margin: 0 0 4px;
+    font-family: var(--font-naslov);
+    font-size: var(--naslov-3, 1.35rem);
+    color: var(--boja-tekst-naslov);
+  }
+
+  .naslovnica-faq article {
+    display: grid;
+    gap: 4px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--boja-obrub);
+  }
+
+  .naslovnica-faq h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--boja-tekst-osnovni);
+  }
+
+  .naslovnica-faq p {
+    margin: 0;
+    color: var(--boja-tekst-sekundarni);
+    line-height: 1.5;
+  }
+
   .landing-footer {
     position: relative;
     z-index: 1;
@@ -1034,7 +1083,8 @@
       grid-template-rows:
         minmax(calc(var(--footer-visina) + var(--footer-rub)), 1fr)
         auto
-        minmax(calc(var(--footer-visina) + var(--footer-rub)), 1fr);
+        auto
+        auto;
       align-items: stretch;
       justify-items: center;
       padding-top: calc(var(--header-dno) - var(--footer-visina) - var(--footer-rub));
@@ -1083,10 +1133,15 @@
       margin-inline: 0;
     }
 
+    .naslovnica-faq {
+      grid-row: 3;
+      margin-top: 8px;
+    }
+
     .landing-footer {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      grid-row: 3;
+      grid-row: 4;
       align-items: center;
       align-self: end;
       justify-self: center;

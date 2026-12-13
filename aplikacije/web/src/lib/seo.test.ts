@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { IZDANJA } from './izdanja.js';
+import {
+  FAQ_PITANJA,
+  SEO_SAME_AS,
+  faqPageJsonLd,
+  naslovnicaJsonLd,
+  novostiJsonLd,
+} from './seo.js';
+import type { Izdanje } from './izdanja.js';
+
+function izdanje(nadomjestak: Partial<Izdanje> & Pick<Izdanje, 'naslov' | 'objavljeno' | 'sidro'>): Izdanje {
+  return {
+    id: nadomjestak.objavljeno,
+    nastavak: 0,
+    grupe: [],
+    stavke: ['Prva stavka'],
+    oznaka: 'v0',
+    datumHr: '1. 1. 2026.',
+    ...nadomjestak,
+  };
+}
+
+describe('naslovnicaJsonLd', () => {
+  const [web, aplikacija] = naslovnicaJsonLd();
+
+  it('zadržava WebSite i besplatni WebApplication', () => {
+    expect(web).toMatchObject({
+      '@type': 'WebSite',
+      name: 'Kaladont',
+      inLanguage: 'hr',
+      url: 'https://kaladont.hr/',
+    });
+    expect(aplikacija).toMatchObject({
+      '@type': 'WebApplication',
+      applicationCategory: 'GameApplication',
+      operatingSystem: 'Web',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+    });
+  });
+
+  it('dodaje odobrene Schema.org podatke o igri, pristupačnosti i dobi', () => {
+    expect(aplikacija).toMatchObject({
+      sameAs: [...SEO_SAME_AS],
+      accessibilityFeature: ['displayTransformability', 'synchronizedAudioText', 'timingControl'],
+      playMode: 'MultiPlayer',
+      gamePlatform: 'Web',
+      genre: 'Igra riječima',
+      typicalAgeRange: '16-',
+    });
+    expect(SEO_SAME_AS).toEqual([
+      'https://github.com/josipmestrovic/kaladont',
+      'https://forum.kaladont.hr',
+    ]);
+  });
+});
+
+describe('faqPageJsonLd', () => {
+  it('prenosi sva pitanja kao FAQPage', () => {
+    const faq = faqPageJsonLd();
+    expect(faq['@type']).toBe('FAQPage');
+    expect(faq.mainEntity).toHaveLength(FAQ_PITANJA.length);
+    expect(faq.mainEntity[0]).toMatchObject({
+      '@type': 'Question',
+      name: FAQ_PITANJA[0]?.pitanje,
+      acceptedAnswer: { '@type': 'Answer', text: FAQ_PITANJA[0]?.odgovor },
+    });
+  });
+
+  it('javni tajmer i ljestvica prate trenutnu Brzu igru', () => {
+    const tajmer = FAQ_PITANJA.find((stavka) => stavka.pitanje === 'Kako igrati bez tajmera?');
+    const ljestvica = FAQ_PITANJA.find((stavka) => stavka.pitanje === 'Zašto nisam na ljestvici?');
+    expect(tajmer?.odgovor).toContain('Trening nema tajmer poteza');
+    expect(tajmer?.odgovor).toContain('Javna Brza igra ima 30 sekundi');
+    expect(tajmer?.odgovor).not.toContain('Četveroboj');
+    expect(ljestvica?.odgovor).toContain('5 završenih javnih Brzih igara');
+    expect(ljestvica?.odgovor).toContain('30 prihvaćenih poteza');
+  });
+});
+
+describe('novostiJsonLd', () => {
+  it('slaže BlogPosting zapise redom predanog popisa', () => {
+    const starije = izdanje({
+      naslov: 'Starije',
+      objavljeno: '2026-01-01',
+      sidro: 'izdanje-2026-01-01',
+      stavke: ['Prva', 'Druga'],
+    });
+    const novije = izdanje({
+      naslov: 'Novije',
+      objavljeno: '2026-06-01',
+      sidro: 'izdanje-2026-06-01',
+      stavke: ['Samo ovo'],
+    });
+    const popis = novostiJsonLd([novije, starije]);
+
+    expect(popis).toMatchObject({
+      '@type': 'ItemList',
+      itemListOrder: 'https://schema.org/ItemListOrderDescending',
+      numberOfItems: 2,
+      url: 'https://kaladont.hr/novosti',
+    });
+    expect(popis.itemListElement[0]).toMatchObject({
+      position: 1,
+      item: {
+        '@type': 'BlogPosting',
+        headline: 'Novije',
+        datePublished: '2026-06-01',
+        url: 'https://kaladont.hr/novosti#izdanje-2026-06-01',
+        articleBody: 'Samo ovo',
+      },
+    });
+    expect(popis.itemListElement[1]?.item).toMatchObject({
+      headline: 'Starije',
+      articleBody: 'Prva Druga',
+      url: 'https://kaladont.hr/novosti#izdanje-2026-01-01',
+    });
+  });
+
+  it('stvarna izdanja počinju najnovijim zapisom', () => {
+    const popis = novostiJsonLd(IZDANJA);
+    expect(popis.numberOfItems).toBe(IZDANJA.length);
+    expect(popis.itemListElement[0]?.item).toMatchObject({
+      headline: IZDANJA[0]?.naslov,
+      datePublished: IZDANJA[0]?.objavljeno,
+    });
+  });
+});
