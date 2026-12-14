@@ -164,6 +164,7 @@ describe('objave na disku', () => {
     expect(objave.map((stavka) => stavka.slug)).toEqual([
       'kako-je-nastao-kaladont',
       'kako-se-igra-kaladont',
+      'slicne-igre-rijeci',
     ]);
     expect(objave[0]).toMatchObject({
       title: 'Od paste za zube do igre: Kako je nastao Kaladont',
@@ -172,15 +173,24 @@ describe('objave na disku', () => {
       featured: true,
     });
     expect(objave[0]?.description.length).toBeLessThanOrEqual(MAKS_OPISA);
+    const slicne = objave.find((stavka) => stavka.slug === 'slicne-igre-rijeci');
+    const poveznice = JSON.stringify(slicne?.blokovi);
+    expect(slicne?.description.length).toBeLessThanOrEqual(MAKS_OPISA);
+    expect(poveznice).toContain('https://en.wikipedia.org/wiki/Shiritori');
+    expect(poveznice).toContain('https://ko.wikipedia.org/wiki/%EB%81%9D%EB%A7%90%EC%9E%87%EA%B8%B0');
+    expect(poveznice).toContain('https://en.wikipedia.org/wiki/Word_chain');
+    expect(poveznice).toContain('https://en.wikipedia.org/wiki/Antakshari');
     expect(putanjeBloga()).toEqual([
       '/blog',
       '/blog/kako-je-nastao-kaladont',
       '/blog/kako-se-igra-kaladont',
+      '/blog/slicne-igre-rijeci',
     ]);
     expect(stranicaPopisa([], 3).trenutna).toBe(1);
     const xml = await sitemap().text();
     expect(xml).toContain('https://kaladont.hr/blog/kako-je-nastao-kaladont');
     expect(xml).toContain('https://kaladont.hr/blog/kako-se-igra-kaladont');
+    expect(xml).toContain('https://kaladont.hr/blog/slicne-igre-rijeci');
     expect(xml).toContain('https://kaladont.hr/novosti');
   });
 });
