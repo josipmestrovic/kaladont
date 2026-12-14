@@ -56,6 +56,7 @@ export type UmamiPayloadi = {
   'avatar-uredjivanje-otvoreno': { izvor: UmamiIzvor };
   'avatar-spremljen': undefined;
   'povratne-informacije-poslane': undefined;
+  'klijentska-greska': { status: string; putanja: string };
 };
 
 export type UmamiDogadjaj = keyof UmamiPayloadi;

@@ -2,7 +2,9 @@
   import '../app.css';
   import { onMount } from 'svelte';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+  import { updated } from '$app/state';
   import { navigating, page } from '$app/stores';
+  import { hrefPuneVerzije } from '$lib/nova-verzija.js';
   import {
     dohvatiStanjeIgre,
     napustiLokalnuPartiju,
@@ -80,7 +82,18 @@
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
   }
 
-  beforeNavigate(({ from, to, type }) => {
+  beforeNavigate(({ from, to, type, willUnload }) => {
+    const puniHref = hrefPuneVerzije({
+      novaVerzija: updated.current,
+      willUnload,
+      odrediste: to?.url.href,
+      trenutno: from?.url.href,
+    });
+    if (puniHref) {
+      location.href = puniHref;
+      return;
+    }
+
     if (from && to) prethodnaPutanja = from.url.pathname;
     if (!to) return;
 
