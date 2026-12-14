@@ -228,7 +228,7 @@
               </select>
             </label>
           </div>
-          <p class="napomena">Javna Brza igra forsira Iskusni poluge (agresivnost/Shield/prioritet/neznanje) bez obzira na ove postavke. Poolovi se uređuju seedom/syncem, ne ovdje.</p>
+          <p class="napomena">Javna Brza igra forsira Početnik poluge (agresivnost/Shield/prioritet/neznanje) bez obzira na ove postavke. Težina se igraču na kraju javne partije ne prikazuje. Poolovi se uređuju seedom/syncem, ne ovdje.</p>
         </fieldset>
         <fieldset><legend>Popuna javnog reda</legend>
           <div class="polja">

@@ -79,7 +79,7 @@ Admin: `/admin/analitika` → tab **Botovi i balans** (`GET /api/admin/analitika
 
 | Metrika | Definicija |
 | --- | --- |
-| **Snimka pri startu** | `broj_ljudi`, `broj_botova`, `profil_botova`, `verzija_bot_politike`, `verzija_profila_bota` na `analitika_igre`. Null = povijesno nepoznato; `broj_botova = 0` = pouzdano bez botova. Profil: `pocetnik` / `iskusni` / `majstor` / `velemajstor` / `prilagodeno`. Brza forsira Iskusni; Trening/Izazov šalju odabrani profil; privatna bez overlaya → klasifikacija poluga ili `prilagodeno`. |
+| **Snimka pri startu** | `broj_ljudi`, `broj_botova`, `profil_botova`, `verzija_bot_politike`, `verzija_profila_bota` na `analitika_igre`. Null = povijesno nepoznato; `broj_botova = 0` = pouzdano bez botova. Profil: `pocetnik` / `iskusni` / `majstor` / `velemajstor` / `prilagodeno`. Brza forsira Početnik (igraču se težina na kraju ne prikazuje); Trening/Izazov šalju odabrani profil; privatna bez overlaya → klasifikacija poluga ili `prilagodeno`. |
 | **Pobjeda čovjeka vs bota** | Vrsta pobjednika (`covjek`/`bot`) na završenoj igri. Nije individualna stopa pobjeda po igraču. Prekinuta igra nema pobjednika. |
 | **Uspješnost protiv botova** | Samo `broj_botova > 0`, `ishod = zavrsena`, poznata `vrsta_pobjednika`. Segmenti: profil, format, pravilnik, verzije, sastav. Mali uzorak &lt; 30; Wilson 95 % kad postoji uzorak. |
 | **Sastav javnih stolova** | Stvarni `(broj_ljudi, broj_botova)`, ne pretpostavka iz moda. |

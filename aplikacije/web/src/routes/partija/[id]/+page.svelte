@@ -4586,7 +4586,7 @@
             {:else}
               <span class="nadimak">{igrac.nadimak}</span>
             {/if}
-            {#if igrac.jeBot}
+            {#if igrac.jeBot && !jeJavna}
               {@const tezinaBota = nazivTezineBotaZaPrikaz(igrac.profilBota)}
               {#if tezinaBota}
                 <span class="oznaka-statusa oznaka-tezine-bota">{tezinaBota}</span>

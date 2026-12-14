@@ -22,11 +22,12 @@ describe('Bot debug — profil Iskusni', () => {
     expect(POLUGE_PROFILA_BOTA.iskusni.vjerojatnostShielda).toBe(0.6);
   });
 
-  it('Brza igra koristi ažurirani Iskusni profil', () => {
+  it('Brza igra koristi Početnik profil', () => {
     const brza = konfiguracijaZaJavnuBrzu();
-    expect(brza.vjerojatnostAgresivnosti).toBe(0.3);
-    expect(brza.vjerojatnostShielda).toBe(0.6);
+    expect(brza.vjerojatnostAgresivnosti).toBe(0);
+    expect(brza.vjerojatnostShielda).toBe(0);
     expect(brza.prioritetPoolova).toBe('p2_p1');
+    expect(brza.vjerojatnostNeznanjaUMalomSkupu).toBe(0.4);
   });
 });
 
