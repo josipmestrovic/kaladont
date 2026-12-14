@@ -1,21 +1,12 @@
 # Licenca
 
-## Izvorni kod — sva prava pridržana
+## Izvorni kod — MIT
 
-Copyright © 2026. Autori projekta Kaladont. Sva prava pridržana.
+Copyright © 2026 Autori projekta Kaladont.
 
-Izvorni kod ovog repozitorija javno je dostupan isključivo radi uvida, transparentnosti i dijeljenja. **Nije dopušteno** bez izričitog pisanog odobrenja nositelja prava:
+Izvorni kod i vlastiti sadržaj ovog repozitorija objavljeni su pod [MIT licencom](LICENSE.md).
 
-- koristiti kod ili njegove dijelove u vlastitim projektima,
-- umnožavati, mijenjati, objavljivati ili distribuirati kod,
-- stvarati izvedena djela, uključujući klonove igre,
-- koristiti kod u komercijalne svrhe.
-
-Pregledavanje koda i tehničke rasprave (issues, prijedlozi) su dobrodošli.
-
-Napomena: ovaj repozitorij namjerno **ne sadrži** open-source licencu. Prema zadanim pravilima autorskog prava, odsutnost licence znači da nikakva prava korištenja nisu dodijeljena.
-
-Za prijavu moguće povrede ovih prava piši na [info@kaladont.hr](mailto:info@kaladont.hr).
+Tuđi dijelovi zadržavaju svoje licence, opisane ispod. MIT se ne odnosi na podatke rječnika, tuđe avatar predloške, fontove ni ikone Lucide.
 
 ## Podaci rječnika — CC BY-SA 4.0
 
@@ -36,6 +27,6 @@ Za Kaladont su SVG dijelovi pripremljeni za lokalno sastavljanje i promjenu podr
 
 ## Vlastite ilustracije i kontrolne ikone
 
-PNG ikone igre izvorni su crteži pripremljeni za Kaladont i ne koriste dijelove ranije korištenog paketa The Ultimate Games Icons Library. Za vlastite ilustracije vrijedi navod o pridržanim pravima autora projekta.
+PNG ikone igre izvorni su crteži pripremljeni za Kaladont i ne koriste dijelove ranije korištenog paketa The Ultimate Games Icons Library. Za vlastite ilustracije vrijedi MIT licenca repozitorija.
 
-Kontrolne ikone biblioteke [Lucide](https://lucide.dev/license) zadržavaju licencu ISC, a dijelovi izvedeni iz Feathera licencu MIT. Licencne obavijesti i atribucije isporučene s paketom dostupne su i u aplikaciji na `/licence/lucide.txt`. Prava na izvorni kod i vlastite ilustracije ne mijenjaju CC BY-SA 4.0 licencu izvedenog rječnika ni CC BY 4.0 licencu tuđih dijelova avatara.
+Kontrolne ikone biblioteke [Lucide](https://lucide.dev/license) zadržavaju licencu ISC, a dijelovi izvedeni iz Feathera licencu MIT. Licencne obavijesti i atribucije isporučene s paketom dostupne su i u aplikaciji na `/licence/lucide.txt`. MIT licenca izvornog koda i vlastitih ilustracija ne mijenja CC BY-SA 4.0 licencu izvedenog rječnika ni CC BY 4.0 licencu tuđih dijelova avatara.
