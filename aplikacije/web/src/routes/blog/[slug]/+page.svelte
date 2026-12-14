@@ -25,8 +25,6 @@
     {#each data.objava.blokovi as blok, indeks (indeks)}
       {#if blok.vrsta === 'h2'}
         <h2>{@render inline(blok.dijelovi)}</h2>
-      {:else if blok.vrsta === 'h3'}
-        <h3>{@render inline(blok.dijelovi)}</h3>
       {:else if blok.vrsta === 'ul'}
         <ul>
           {#each blok.stavke as stavka, stavkaIndeks (stavkaIndeks)}
@@ -116,19 +114,12 @@
     margin: 0 0 12px;
   }
 
-  .tijelo h2,
-  .tijelo h3 {
+  .tijelo h2 {
     margin: 20px 0 8px;
     font-family: var(--font-naslov);
+    font-size: 26px;
+    line-height: 1.15;
     color: var(--boja-tekst-naslov);
-  }
-
-  .tijelo h2 {
-    font-size: 21px;
-  }
-
-  .tijelo h3 {
-    font-size: 18px;
   }
 
   .tijelo ul,
@@ -166,6 +157,12 @@
 
   .slicne li + li {
     margin-top: 6px;
+  }
+
+  @media (min-width: 1000px) {
+    .tijelo h2 {
+      font-size: var(--naslov-3);
+    }
   }
 
   @media (max-width: 999px) {

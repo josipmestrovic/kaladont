@@ -10,7 +10,7 @@ export type InlineDio =
   | { vrsta: 'poveznica'; tekst: string; href: string };
 
 export type MarkdownBlok =
-  | { vrsta: 'p' | 'h2' | 'h3'; dijelovi: InlineDio[] }
+  | { vrsta: 'p' | 'h2'; dijelovi: InlineDio[] }
   | { vrsta: 'ul' | 'ol'; stavke: InlineDio[][] };
 
 function siguranHref(href: string): string | null {
@@ -88,8 +88,7 @@ export function blokoviMarkdowna(izvor: string): MarkdownBlok[] {
 
     const naslov = linija.match(/^(#{1,3})\s+(.+)$/);
     if (naslov) {
-      const razina = (naslov[1]?.length ?? 2) === 1 ? 'h2' : naslov[1]?.length === 3 ? 'h3' : 'h2';
-      blokovi.push({ vrsta: razina, dijelovi: inline((naslov[2] ?? '').trim()) });
+      blokovi.push({ vrsta: 'h2', dijelovi: inline((naslov[2] ?? '').trim()) });
       indeks += 1;
       continue;
     }

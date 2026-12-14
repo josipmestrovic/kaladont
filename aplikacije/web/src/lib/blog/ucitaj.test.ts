@@ -108,7 +108,8 @@ describe('htmlMarkdowna', () => {
   it('spušta naslov prve razine na h2', () => {
     expect(htmlMarkdowna('Riječ *jabuka*.')).toBe('<p>Riječ <em>jabuka</em>.</p>');
     expect(htmlMarkdowna('# Naslov')).toBe('<h2>Naslov</h2>');
-    expect(htmlMarkdowna('### Sitnije')).toBe('<h3>Sitnije</h3>');
+    expect(htmlMarkdowna('## Srednji')).toBe('<h2>Srednji</h2>');
+    expect(htmlMarkdowna('### Sitnije')).toBe('<h2>Sitnije</h2>');
   });
 });
 
