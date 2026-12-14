@@ -121,6 +121,10 @@ function escapeHtml(tekst: string): string {
     .replaceAll('"', '&quot;');
 }
 
+function jeLista(blok: MarkdownBlok): blok is { vrsta: 'ul' | 'ol'; stavke: InlineDio[][] } {
+  return blok.vrsta === 'ul' || blok.vrsta === 'ol';
+}
+
 function htmlInline(dijelovi: InlineDio[]): string {
   return dijelovi
     .map((dio) => {
@@ -135,7 +139,7 @@ function htmlInline(dijelovi: InlineDio[]): string {
 export function htmlMarkdowna(izvor: string): string {
   return blokoviMarkdowna(izvor)
     .map((blok) => {
-      if (blok.vrsta === 'ul' || blok.vrsta === 'ol') {
+      if (jeLista(blok)) {
         return `<${blok.vrsta}>${blok.stavke.map((stavka) => `<li>${htmlInline(stavka)}</li>`).join('')}</${blok.vrsta}>`;
       }
       return `<${blok.vrsta}>${htmlInline(blok.dijelovi)}</${blok.vrsta}>`;

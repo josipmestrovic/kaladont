@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { InlineDio } from '$lib/blog/markdown.js';
   import SeoGlava from '$lib/komponente/SeoGlava.svelte';
   import { blogObjavaJsonLd } from '$lib/seo.js';
 
@@ -38,13 +39,13 @@
             <li>{@render inline(stavka)}</li>
           {/each}
         </ol>
-      {:else}
+      {:else if blok.vrsta === 'p'}
         <p>{@render inline(blok.dijelovi)}</p>
       {/if}
     {/each}
   </div>
 
-  {#snippet inline(dijelovi)}
+  {#snippet inline(dijelovi: InlineDio[])}
     {#each dijelovi as dio, dioIndeks (dioIndeks)}
       {#if dio.vrsta === 'jako'}
         <strong>{dio.tekst}</strong>

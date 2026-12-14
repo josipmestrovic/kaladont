@@ -41,7 +41,9 @@ export type UmamiOdrediste =
   | 'dostignuca'
   | 'profil'
   | 'pravila'
-  | 'novosti';
+  | 'o-igri'
+  | 'novosti'
+  | 'povratne-informacije';
 
 export type UmamiPayloadi = {
   'mod-klik': { mod: UmamiMod; izvor: UmamiIzvor };

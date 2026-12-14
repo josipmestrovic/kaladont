@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { IZDANJA } from './izdanja.js';
+import { IZDANJA, NAJNOVIJE_IZDANJE } from './izdanja.js';
 import {
   FAQ_PITANJA,
+  NASLOVNICA_SEO_DESCRIPTION,
+  SEO_OG_SLIKA,
   SEO_SAME_AS,
+  blogObjavaJsonLd,
   faqPageJsonLd,
   jeIndeksabilnaPutanja,
   naslovnicaJsonLd,
@@ -34,6 +37,8 @@ describe('naslovnicaJsonLd', () => {
       name: 'Kaladont',
       inLanguage: 'hr',
       url: 'https://kaladont.hr/',
+      author: { '@id': 'https://kaladont.hr/#josip-mestrovic', name: 'Josip Meštrović' },
+      publisher: { '@id': 'https://kaladont.hr/#kaladont', name: 'Kaladont' },
     });
     expect(aplikacija).toMatchObject({
       '@type': 'WebApplication',
@@ -48,11 +53,44 @@ describe('naslovnicaJsonLd', () => {
     expect(aplikacija).toMatchObject({
       sameAs: [...SEO_SAME_AS],
       accessibilityFeature: ['displayTransformability', 'synchronizedAudioText', 'timingControl'],
-      playMode: 'MultiPlayer',
-      gamePlatform: 'Web',
       genre: 'Igra riječima',
       typicalAgeRange: '16-',
+      author: {
+        '@type': 'Person',
+        '@id': 'https://kaladont.hr/#josip-mestrovic',
+        name: 'Josip Meštrović',
+        sameAs: ['https://github.com/josipmestrovic'],
+      },
+      publisher: {
+        '@type': 'Organization',
+        '@id': 'https://kaladont.hr/#kaladont',
+        name: 'Kaladont',
+        url: 'https://kaladont.hr/',
+        email: 'info@kaladont.hr',
+        logo: { '@type': 'ImageObject', url: 'https://kaladont.hr/favicon.png', width: 192, height: 192 },
+        sameAs: [...SEO_SAME_AS],
+      },
+      image: { '@type': 'ImageObject', url: SEO_OG_SLIKA, width: 1200, height: 630 },
+      screenshot: { '@type': 'ImageObject', url: SEO_OG_SLIKA },
+      softwareVersion: NAJNOVIJE_IZDANJE?.oznaka,
+      releaseNotes: 'https://kaladont.hr/novosti',
+      discussionUrl: 'https://forum.kaladont.hr',
+      license: 'https://github.com/josipmestrovic/kaladont/blob/main/LICENSE.md',
+      featureList: [
+        'Brza igra',
+        'Izazovi',
+        'Trening',
+        'Privatne sobe',
+        'Čitanje naglas',
+        'Font OpenDyslexic',
+      ],
+      browserRequirements: 'Za igranje ti samo treba ažuriran internetski preglednik.',
     });
+    expect(aplikacija).not.toHaveProperty('playMode');
+    expect(aplikacija).not.toHaveProperty('gamePlatform');
+    expect(NASLOVNICA_SEO_DESCRIPTION).toContain(
+      (aplikacija as { browserRequirements: string }).browserRequirements,
+    );
     expect(SEO_SAME_AS).toEqual([
       'https://github.com/josipmestrovic/kaladont',
       'https://forum.kaladont.hr',
@@ -133,6 +171,31 @@ describe('faqPageJsonLd', () => {
   });
 });
 
+describe('blogObjavaJsonLd', () => {
+  it('daje članku autora, izdavača, sliku i datum izmjene', () => {
+    const objava = blogObjavaJsonLd({
+      slug: 'disleksija',
+      title: 'Kako čitati za stolom',
+      description: 'Font i čitanje naglas olakšavaju igru.',
+      date: '2026-12-14',
+    });
+    expect(objava).toMatchObject({
+      '@type': 'BlogPosting',
+      headline: 'Kako čitati za stolom',
+      datePublished: '2026-12-14',
+      dateModified: '2026-12-14',
+      url: 'https://kaladont.hr/blog/disleksija',
+      image: { '@type': 'ImageObject', url: SEO_OG_SLIKA },
+      author: { '@type': 'Person', name: 'Josip Meštrović', sameAs: ['https://github.com/josipmestrovic'] },
+      publisher: {
+        '@type': 'Organization',
+        name: 'Kaladont',
+        logo: { url: 'https://kaladont.hr/favicon.png' },
+      },
+    });
+  });
+});
+
 describe('novostiJsonLd', () => {
   it('slaže BlogPosting zapise redom predanog popisa', () => {
     const starije = izdanje({
@@ -163,6 +226,8 @@ describe('novostiJsonLd', () => {
         datePublished: '2026-06-01',
         url: 'https://kaladont.hr/novosti#izdanje-2026-06-01',
         articleBody: 'Samo ovo',
+        author: { '@type': 'Person', name: 'Josip Meštrović' },
+        publisher: { '@type': 'Organization', name: 'Kaladont', email: 'info@kaladont.hr' },
       },
     });
     expect(popis.itemListElement[1]?.item).toMatchObject({

@@ -1,4 +1,4 @@
-import { urlIzdanja, type Izdanje } from './izdanja.js';
+import { NAJNOVIJE_IZDANJE, urlIzdanja, type Izdanje } from './izdanja.js';
 
 /** Produkcijski kanonski origin — staging ionako šalje X-Robots-Tag: noindex. */
 export const SEO_BAZA = 'https://kaladont.hr';
@@ -13,6 +13,64 @@ export const SEO_OG_SLIKA = `${SEO_BAZA}/slike/og-dijeljenje.png`;
 export const SEO_OG_SIRINA = 1200;
 export const SEO_OG_VISINA = 630;
 export const SEO_OG_ALT = 'Kaladont — online hrvatska igra riječi';
+
+/** Kvadratni favicon, 192×192. */
+export const SEO_LOGO = `${SEO_BAZA}/favicon.png`;
+export const SEO_LOGO_SIRINA = 192;
+export const SEO_LOGO_VISINA = 192;
+
+const SEO_GITHUB_PROFIL = 'https://github.com/josipmestrovic';
+const SEO_OSOBA_ID = `${SEO_BAZA}/#josip-mestrovic`;
+const SEO_ORGANIZACIJA_ID = `${SEO_BAZA}/#kaladont`;
+const SEO_FORUM = SEO_SAME_AS[1];
+const SEO_LICENCA = `${SEO_SAME_AS[0]}/blob/main/LICENSE.md`;
+
+/** Načini igre i pristupačnost koji postoje u aplikaciji. */
+const SEO_FUNKCIJE = [
+  'Brza igra',
+  'Izazovi',
+  'Trening',
+  'Privatne sobe',
+  'Čitanje naglas',
+  'Font OpenDyslexic',
+] as const;
+
+const SEO_PREGLEDNIK = 'Za igranje ti samo treba ažuriran internetski preglednik.';
+
+function seoOgSlika() {
+  return {
+    '@type': 'ImageObject' as const,
+    url: SEO_OG_SLIKA,
+    width: SEO_OG_SIRINA,
+    height: SEO_OG_VISINA,
+  };
+}
+
+function seoOsoba() {
+  return {
+    '@type': 'Person' as const,
+    '@id': SEO_OSOBA_ID,
+    name: 'Josip Meštrović',
+    sameAs: [SEO_GITHUB_PROFIL],
+  };
+}
+
+function seoOrganizacija() {
+  return {
+    '@type': 'Organization' as const,
+    '@id': SEO_ORGANIZACIJA_ID,
+    name: 'Kaladont',
+    url: `${SEO_BAZA}/`,
+    logo: {
+      '@type': 'ImageObject' as const,
+      url: SEO_LOGO,
+      width: SEO_LOGO_SIRINA,
+      height: SEO_LOGO_VISINA,
+    },
+    email: 'info@kaladont.hr',
+    sameAs: [...SEO_SAME_AS],
+  };
+}
 
 export const PRAVILA_TEME = [
   'kako-igrati',
@@ -359,13 +417,21 @@ export function naslovnicaJsonLd(ocjena: JavnaOcjena | null = null) {
     isAccessibleForFree: true,
     description: NASLOVNICA_SEO_DESCRIPTION,
     sameAs: [...SEO_SAME_AS],
+    author: seoOsoba(),
+    publisher: seoOrganizacija(),
+    image: seoOgSlika(),
+    screenshot: seoOgSlika(),
+    ...(NAJNOVIJE_IZDANJE ? { softwareVersion: NAJNOVIJE_IZDANJE.oznaka } : {}),
+    releaseNotes: kanonskiUrl('/novosti'),
+    discussionUrl: SEO_FORUM,
+    license: SEO_LICENCA,
+    featureList: [...SEO_FUNKCIJE],
+    browserRequirements: SEO_PREGLEDNIK,
     accessibilityFeature: [
       'displayTransformability',
       'synchronizedAudioText',
       'timingControl',
     ],
-    playMode: 'MultiPlayer',
-    gamePlatform: 'Web',
     genre: 'Igra riječima',
     typicalAgeRange: '16-',
     offers: {
@@ -391,6 +457,8 @@ export function naslovnicaJsonLd(ocjena: JavnaOcjena | null = null) {
       url: kanonskiUrl('/'),
       inLanguage: 'hr',
       description: NASLOVNICA_SEO_DESCRIPTION,
+      author: seoOsoba(),
+      publisher: seoOrganizacija(),
     },
     aplikacija,
   ];
@@ -414,6 +482,8 @@ export function novostiJsonLd(izdanja: readonly Izdanje[]) {
         '@type': 'BlogPosting',
         headline: izdanje.naslov,
         datePublished: izdanje.objavljeno,
+        author: seoOsoba(),
+        publisher: seoOrganizacija(),
         inLanguage: 'hr',
         url: kanonskiUrl(urlIzdanja(izdanje)),
         articleBody: izdanje.stavke.join(' '),
@@ -438,6 +508,10 @@ export function blogObjavaJsonLd(objava: BlogZapisLd) {
     headline: objava.title,
     description: objava.description,
     datePublished: objava.date,
+    dateModified: objava.date,
+    author: seoOsoba(),
+    publisher: seoOrganizacija(),
+    image: seoOgSlika(),
     inLanguage: 'hr',
     url,
     mainEntityOfPage: url,
