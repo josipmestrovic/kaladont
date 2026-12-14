@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { konacnoIskustvoZaVezu, zapamtiIskustvoVeze } from '../src/igra/iskustvo-veze.js';
+
+describe('iskustvo na vezi', () => {
+  it('upisuje ukupno iskustvo na živu vezu', () => {
+    const veza = { data: { iskustvoUkupno: 0 } };
+    zapamtiIskustvoVeze(veza, 840);
+    expect(veza.data.iskustvoUkupno).toBe(840);
+  });
+
+  it('ne dira vezu kad ukupno nije broj', () => {
+    const veza = { data: { iskustvoUkupno: 12 } };
+    zapamtiIskustvoVeze(veza, undefined);
+    zapamtiIskustvoVeze(null, 40);
+    expect(veza.data.iskustvoUkupno).toBe(12);
+  });
+
+  it('misijski zbroj ima prednost pred zbrojem riječi i dodatkom', () => {
+    expect(konacnoIskustvoZaVezu(1200, 400, 200)).toBe(1200);
+    expect(konacnoIskustvoZaVezu(undefined, 400, 200)).toBe(600);
+    expect(konacnoIskustvoZaVezu(undefined, undefined, 200)).toBeUndefined();
+  });
+});
