@@ -409,7 +409,7 @@ export function minimumIgaraZaMetriku(
 
 /** Dodatni prag prihvaćenih poteza za ljestvicu brzine. */
 export function minimumPrihvacenihPotezaZaRazdoblje(razdoblje: RazdobljeLjestvice): number {
-  return razdoblje === 'dnevno' ? 30 : 50;
+  return razdoblje === 'dnevno' ? 10 : 20;
 }
 
 /** Deep link na točnu metriku (i razdoblje za vremenske). */

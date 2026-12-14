@@ -64,7 +64,7 @@ Javni Troboj (Brza igra) po metrici i razdoblju. Privatne, trening i izazov part
 - **Metrike:** **Prosjek bodova**, **Niz pobjeda**, **Najbrži igrači**, **Niz riječi**.
 - **Razdoblja:** Dnevna, Tjedna (ponedjeljak–ponedjeljak), Mjesečna, Godišnja (kalendarska) i Svih vremena. Granice su ponoći po zoni `Europe/Zagreb`, interval `[početak, kraj)`.
 - **Pripadnost:** cijela igra pripada razdoblju u kojem je **završila** (`partije.kraj`). Ulaze samo završene javne igre; privatne (`obracuni_partija.vrsta = privatna_gamifikacija`), aktivne i poništene ne.
-- **Minimum (PR11):** **5** igara u danu; **10** igara unutar svakog duljeg razdoblja. Za **Najbrže igrače** dodatno **30** prihvaćenih poteza dnevno i **50** u duljim razdobljima (samo pouzdani agregati `metrike_verzija = 1`).
+- **Minimum (PR11):** **5** igara u danu; **10** igara unutar svakog duljeg razdoblja. Za **Najbrže igrače** dodatno **10** prihvaćenih poteza dnevno i **20** u duljim razdobljima (samo pouzdani agregati `metrike_verzija = 1`).
 - **Prosjek bodova:** zbroj bodova / broj igara, veći je bolji; prosjek 0 je valjan rezultat.
 - **Niz pobjeda:** najduži niz uzastopnih pobjeda (plasman 1) unutar razdoblja; svaki drugi plasman ga prekida. Igre se slažu redom **ulaska** (`partije.pocetak`, zatim ID).
 - **Najbrži igrači:** ponderirani prosjek `SUM(trajanje_prihvacenih_ms) / SUM(prihvacene_rijeci)`; kraće je bolje. Ne računa se aritmetički prosjek prosjeka partija.

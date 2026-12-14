@@ -306,7 +306,7 @@ describe('brzina i niz riječi', () => {
     }
 
     const brzina = await izracunajPoredak('tri_igraca', 'najbrzi_igraci', 'dnevno', dnevniOd, dnevniDo);
-    expect(brzina.minimumPoteza).toBe(30);
+    expect(brzina.minimumPoteza).toBe(10);
     const brziStavka = brzina.poIgracu.get(brzi);
     expect(brziStavka?.vrijednost).toMatchObject({ vrsta: 'prosjek_brzine' });
     if (brziStavka?.vrijednost.vrsta === 'prosjek_brzine') {

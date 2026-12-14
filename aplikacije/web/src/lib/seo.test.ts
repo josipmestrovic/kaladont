@@ -99,7 +99,7 @@ describe('faqPageJsonLd', () => {
     expect(tajmer?.odgovor).toContain('Javna Brza igra ima 30 sekundi');
     expect(tajmer?.odgovor).not.toContain('Četveroboj');
     expect(ljestvica?.odgovor).toContain('5 završenih javnih Brzih igara');
-    expect(ljestvica?.odgovor).toContain('30 prihvaćenih poteza');
+    expect(ljestvica?.odgovor).toContain('10 prihvaćenih poteza');
   });
 });
 

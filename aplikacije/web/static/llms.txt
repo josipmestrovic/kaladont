@@ -159,7 +159,7 @@ Do 3 dnevne i 3 tjedne misije. Dnevna donosi 200 XP, tjedna 2000 XP. Paket mije�
 
 ## Ljestvice
 
-Vremenske ljestvice javne Brze igre (Troboj), po hrvatskom vremenu (`Europe/Zagreb`): prosjek bodova, niz pobjeda, najbrži igrači i niz riječi. Razdoblja: dnevno, tjedno, mjesečno, godišnje i ukupno. Za ulazak treba 5 javnih igara tog dana, a za dulja razdoblja 10. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 30 prihvaćenih poteza dnevno, inače 50. Prikaz je Top 10 ili izrez oko tebe.
+Vremenske ljestvice javne Brze igre (Troboj), po hrvatskom vremenu (`Europe/Zagreb`): prosjek bodova, niz pobjeda, najbrži igrači i niz riječi. Razdoblja: dnevno, tjedno, mjesečno, godišnje i ukupno. Za ulazak treba 5 javnih igara tog dana, a za dulja razdoblja 10. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 10 prihvaćenih poteza dnevno, inače 20. Prikaz je Top 10 ili izrez oko tebe.
 
 Ljestvice napretka nemaju razdoblje: ukupni XP, veličina kolekcije, broj završenih izazova i broj zvjezdica dostignuća.
 

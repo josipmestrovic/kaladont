@@ -147,7 +147,7 @@ export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
     pitanje: 'Zašto nisam na ljestvici?',
     // Javna ljestvica je samo Brza igra (tri_igraca). Niz pobjeda i brzina imaju uži prag.
     odgovor:
-      'Dnevna ljestvica Brze igre traži 5 završenih javnih Brzih igara tog dana, a tjedna, mjesečna, godišnja i ukupna 10 u tom razdoblju. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 30 prihvaćenih poteza dnevno, inače 50. Igra pripada danu završetka, po hrvatskom vremenu.',
+      'Dnevna ljestvica Brze igre traži 5 završenih javnih Brzih igara tog dana, a tjedna, mjesečna, godišnja i ukupna 10 u tom razdoblju. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 10 prihvaćenih poteza dnevno, inače 20. Igra pripada danu završetka, po hrvatskom vremenu.',
   },
   {
     pitanje: 'Kada dobivam zvjezdicu za Top 10?',
