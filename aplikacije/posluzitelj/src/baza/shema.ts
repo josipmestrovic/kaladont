@@ -562,20 +562,14 @@ export const povratneInformacije = pgTable('povratne_informacije', {
   index('idx_povratne_informacije_status').on(tablica.status),
 ]);
 
-/** Svaka zvjezdica iz ankete povratnih informacija, jedan red po kategoriji. */
+/** Jedna ocjena igre po povratnoj informaciji. */
 export const ocjeneRecenzija = pgTable('ocjene_recenzija', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
   povratnaId: integer('povratna_id').notNull().references(() => povratneInformacije.id, { onDelete: 'cascade' }),
-  kategorija: text('kategorija').notNull(),
   ocjena: smallint('ocjena').notNull(),
 }, (tablica) => [
-  unique('ocjene_recenzija_povratna_kategorija').on(tablica.povratnaId, tablica.kategorija),
-  check(
-    'chk_ocjene_recenzija_kategorija',
-    sql`${tablica.kategorija} in ('pravila', 'rjecnik', 'vrijeme_poteza', 'snalazenje_u_aplikaciji', 'brzina_ucitavanja', 'gamifikacija')`,
-  ),
+  unique('ocjene_recenzija_povratna').on(tablica.povratnaId),
   check('chk_ocjene_recenzija_ocjena', sql`${tablica.ocjena} between 1 and 5`),
-  index('idx_ocjene_recenzija_povratna').on(tablica.povratnaId),
 ]);
 
 export const dostignucaIgraca = pgTable('dostignuca_igraca', {

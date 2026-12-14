@@ -2,17 +2,6 @@ import { sql } from 'drizzle-orm';
 import { baza } from '../baza/klijent.js';
 import { ocjeneRecenzija } from '../baza/shema.js';
 
-export const KATEGORIJE_OCJENE = [
-  { kljuc: 'pravila', kategorija: 'pravila' },
-  { kljuc: 'rjecnik', kategorija: 'rjecnik' },
-  { kljuc: 'vrijemePoteza', kategorija: 'vrijeme_poteza' },
-  { kljuc: 'snalazenjeUAplikaciji', kategorija: 'snalazenje_u_aplikaciji' },
-  { kljuc: 'brzinaUcitavanja', kategorija: 'brzina_ucitavanja' },
-  { kljuc: 'gamifikacija', kategorija: 'gamifikacija' },
-] as const;
-
-export type KljucOcjeneRecenzije = (typeof KATEGORIJE_OCJENE)[number]['kljuc'];
-
 export interface JavnaOcjena {
   prosjek: number;
   brojOcjena: number;

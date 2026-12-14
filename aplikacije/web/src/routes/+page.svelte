@@ -427,6 +427,38 @@
       <div class="brze-postavke-blok">
         <BrzePostavke />
       </div>
+
+      <section
+        class="naslovnica-ocjena"
+        aria-label={data.ocjena
+          ? `Prosječna ocjena igrača ${tekstProsjeka(data.ocjena.prosjek)} od 5, ${data.ocjena.brojOcjena} ${oblikOcjena(data.ocjena.brojOcjena)}`
+          : 'Ocijeni igru'}
+        data-testid="naslovnica-ocjena"
+      >
+        {#if data.ocjena}
+          {@const ocjena = data.ocjena}
+          <p class="naslovnica-ocjena__sazetak">
+            <span class="naslovnica-ocjena__broj">{tekstProsjeka(ocjena.prosjek)}</span>
+            <span class="naslovnica-ocjena__zvjezdice" aria-hidden="true">
+              {#each [1, 2, 3, 4, 5] as zvjezdica (zvjezdica)}
+                <img
+                  src={zvjezdica <= Math.round(ocjena.prosjek) ? '/ikone/27-zvjezdica-puna.webp' : '/ikone/26-zvjezdica-prazna.webp'}
+                  alt=""
+                  width="22"
+                  height="22"
+                />
+              {/each}
+            </span>
+            <span class="naslovnica-ocjena__broj-tekst">({ocjena.brojOcjena} {oblikOcjena(ocjena.brojOcjena)})</span>
+          </p>
+        {/if}
+        <a
+          class="naslovnica-ocjena__cta"
+          href="/povratne-informacije"
+          onclick={() =>
+            zabiljeziUmamiDogadjaj('navigacija-klik', { odrediste: 'povratne-informacije', izvor: 'naslovnica' })}
+        >Ocijeni igru</a>
+      </section>
     </div>
   </section>
 
@@ -439,28 +471,6 @@
       </article>
     {/each}
   </section>
-
-  {#if data.ocjena}
-    {@const ocjena = data.ocjena}
-    <section class="naslovnica-ocjena" aria-label={`Prosječna ocjena igrača ${tekstProsjeka(ocjena.prosjek)} od 5, ${ocjena.brojOcjena} ${oblikOcjena(ocjena.brojOcjena)}`} data-testid="naslovnica-ocjena">
-      <h2>Ocjena igrača</h2>
-      <p class="naslovnica-ocjena__red">
-        <span class="naslovnica-ocjena__broj">{tekstProsjeka(ocjena.prosjek)}</span>
-        <span>od 5</span>
-        <span class="naslovnica-ocjena__zvjezdice" aria-hidden="true">
-          {#each [1, 2, 3, 4, 5] as zvjezdica (zvjezdica)}
-            <img
-              src={zvjezdica <= Math.round(ocjena.prosjek) ? '/ikone/27-zvjezdica-puna.webp' : '/ikone/26-zvjezdica-prazna.webp'}
-              alt=""
-              width="22"
-              height="22"
-            />
-          {/each}
-        </span>
-        <span>{ocjena.brojOcjena} {oblikOcjena(ocjena.brojOcjena)}</span>
-      </p>
-    </section>
-  {/if}
 
   <div class="landing-prostor landing-prostor--dolje" aria-hidden="true"></div>
 
@@ -1008,31 +1018,27 @@
   }
 
   .naslovnica-ocjena {
-    position: relative;
-    z-index: 1;
-    width: min(100%, var(--sirina-grida));
-    margin: 8px 0 12px;
-  }
-
-  .naslovnica-ocjena h2 {
-    margin: 0 0 6px;
-    font-family: var(--font-naslov);
-    font-size: var(--naslov-3, 1.35rem);
-    color: var(--boja-tekst-naslov);
-  }
-
-  .naslovnica-ocjena__red {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    justify-content: center;
+    gap: 10px 16px;
+    width: min(100%, var(--sirina-grida));
+    margin: 4px 0 0;
+  }
+
+  .naslovnica-ocjena__sazetak {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
     margin: 0;
-    color: var(--boja-tekst-sekundarni);
   }
 
   .naslovnica-ocjena__broj {
     font-family: var(--font-naslov);
-    font-size: 1.6rem;
+    font-size: 1.7rem;
+    line-height: 1;
     color: var(--boja-tekst-naslov);
   }
 
@@ -1042,9 +1048,34 @@
   }
 
   .naslovnica-ocjena__zvjezdice img {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     object-fit: contain;
+  }
+
+  .naslovnica-ocjena__broj-tekst {
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+  }
+
+  .naslovnica-ocjena__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-cta-pozadina);
+    color: var(--boja-cta-tekst);
+    font-family: var(--font-naslov);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+  }
+
+  .naslovnica-ocjena__cta:hover {
+    filter: brightness(1.05);
   }
 
   .landing-footer {
@@ -1149,7 +1180,6 @@
         minmax(calc(var(--footer-visina) + var(--footer-rub)), 1fr)
         auto
         auto
-        auto
         auto;
       align-items: stretch;
       justify-items: center;
@@ -1204,15 +1234,10 @@
       margin-top: 8px;
     }
 
-    .naslovnica-ocjena {
-      grid-row: 4;
-      margin-top: 4px;
-    }
-
     .landing-footer {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      grid-row: 5;
+      grid-row: 4;
       align-items: center;
       align-self: end;
       justify-self: center;

@@ -7,21 +7,12 @@
   interface PovratnaInformacija {
     id: number;
     poruka: string;
-    pravila: number | null;
-    rjecnik: number | null;
-    vrijemePoteza: number | null;
-    snalazenjeUAplikaciji: number | null;
-    brzinaUcitavanja: number | null;
-    gamifikacija: number | null;
+    ocjena: number | null;
     status: Status;
     vrijeme: string;
     nadimak: string;
     email: string | null;
   }
-  const naziviOcjena: [keyof Pick<PovratnaInformacija, 'pravila' | 'rjecnik' | 'vrijemePoteza' | 'snalazenjeUAplikaciji' | 'brzinaUcitavanja' | 'gamifikacija'>, string][] = [
-    ['pravila', 'Pravila'], ['rjecnik', 'Rječnik'], ['vrijemePoteza', 'Vrijeme za potez'],
-    ['snalazenjeUAplikaciji', 'Snalaženje u aplikaciji'], ['brzinaUcitavanja', 'Brzina učitavanja'], ['gamifikacija', 'Gamifikacija'],
-  ];
 
   let povratneInformacije = $state<PovratnaInformacija[]>([]);
   let status = $state<Status | 'sve'>('nova');
@@ -76,11 +67,9 @@
       {#if odabrana}
         <article class="detalj">
           <p class="meta">{odabrana.nadimak} · {odabrana.email ?? 'bez emaila'} · {new Date(odabrana.vrijeme).toLocaleString('hr-HR')}</p>
-          <p class="poruka">{odabrana.poruka}</p>
-          {#if odabrana.pravila !== null}
-            <dl>
-              {#each naziviOcjena as [kljuc, naziv]}<div><dt>{naziv}</dt><dd>{odabrana[kljuc]} / 5</dd></div>{/each}
-            </dl>
+          <p class="poruka">{odabrana.poruka || 'Bez poruke.'}</p>
+          {#if odabrana.ocjena !== null}
+            <p class="ocjena">Ocjena igre: {odabrana.ocjena} / 5</p>
           {/if}
           {#if odabrana.status !== 'pregledana'}<button onclick={() => promijeniStatus(odabrana!.id, 'pregledana')}>Označi pregledano</button>{/if}
           {#if odabrana.status !== 'arhivirana'}<button onclick={() => promijeniStatus(odabrana!.id, 'arhivirana')}>Arhiviraj</button>{/if}
@@ -97,7 +86,6 @@
   .filteri button { padding: 7px 11px; border: 1px solid #d8cfb8; border-radius: 6px; background: white; } .filteri button.aktivno { background: var(--boja-mint); border-color: var(--boja-mint); color: white; }
   .sadrzaj { display: grid; grid-template-columns: minmax(230px, .8fr) minmax(0, 1.6fr); gap: 18px; } .popis { display: grid; align-content: start; gap: 7px; }
   .popis button { display: grid; gap: 3px; padding: 12px; border: 1px solid #d8cfb8; border-radius: 6px; background: white; text-align: left; } .popis button.odabrano { border-color: var(--boja-mint); }
-  .popis span, .popis small, .meta { color: var(--boja-tekst-sekundarni); } .detalj { padding: 18px; border: 1px solid #d8cfb8; border-radius: 6px; } .poruka { white-space: pre-wrap; line-height: 1.6; }
-  dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } dt { font-weight: 700; } dd { margin: 2px 0 0; color: var(--boja-akcent); } .detalj button { margin: 10px 8px 0 0; padding: 8px 11px; border: 1px solid var(--boja-mint); border-radius: 6px; background: white; }
+  .popis span, .popis small, .meta { color: var(--boja-tekst-sekundarni); } .detalj { padding: 18px; border: 1px solid #d8cfb8; border-radius: 6px; }   .poruka { white-space: pre-wrap; line-height: 1.6; } .ocjena { font-weight: 700; color: var(--boja-akcent); } .detalj button { margin: 10px 8px 0 0; padding: 8px 11px; border: 1px solid var(--boja-mint); border-radius: 6px; background: white; }
   .greska { color: #b3261e; font-weight: 700; } @media (max-width: 999px) { .sadrzaj { grid-template-columns: 1fr; } }
 </style>
