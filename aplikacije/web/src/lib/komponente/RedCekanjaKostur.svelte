@@ -27,7 +27,7 @@
 </main>
 
 <style>
-  .red-sadrzaj { width: 100%; max-width: 327px; margin: 0 auto; padding-top: 16px; }
+  .red-sadrzaj { width: 100%; max-width: 327px; margin: 0 auto; padding-top: 56px; }
   .kostur { border-radius: 6px; background: var(--boja-povrsina-2); }
   .kostur-naslov { width: min(270px, 82%); height: 22px; margin-bottom: 8px; }
   .kostur-prosjek { width: 190px; height: 16px; margin-bottom: 24px; }
