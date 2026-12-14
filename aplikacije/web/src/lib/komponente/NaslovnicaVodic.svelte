@@ -199,14 +199,14 @@
     margin: 0 0 8px;
     font-family: var(--font-naslov);
     font-size: 26px;
-    line-height: 1.15;
+    line-height: 1.05;
     color: var(--boja-tekst-naslov);
   }
 
   h3 {
     margin: 16px 0 6px;
     font-size: 21px;
-    line-height: 1.25;
+    line-height: 1.1;
     font-weight: 700;
     color: var(--boja-tekst-osnovni);
   }

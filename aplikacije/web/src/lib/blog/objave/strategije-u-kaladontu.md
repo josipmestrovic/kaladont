@@ -1,5 +1,5 @@
 ---
-title: Strategije u Kaladontu: Kako ne završiti na -ka (i drugim zamkama)
+title: 3 savjeta kako postati bolji kaladont igrač
 description: Naučite kako igrati pametnije u Kaladontu, izbjegavati opasne završetke i tjerati protivnika u teške situacije.
 date: 2026-12-14
 featured: true

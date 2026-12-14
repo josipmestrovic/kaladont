@@ -41,6 +41,7 @@ export type UmamiOdrediste =
   | 'dostignuca'
   | 'profil'
   | 'pravila'
+  | 'blog'
   | 'o-igri'
   | 'novosti'
   | 'povratne-informacije';

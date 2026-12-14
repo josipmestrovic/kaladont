@@ -27,7 +27,7 @@
     margin: 0 0 12px;
     font-family: var(--font-naslov);
     font-size: 26px;
-    line-height: 1.15;
+    line-height: 1.05;
     color: var(--boja-tekst-naslov);
   }
 

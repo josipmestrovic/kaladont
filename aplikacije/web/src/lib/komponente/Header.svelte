@@ -223,6 +223,17 @@
                     })}
                 >Pravila igre</a>
                 <a
+                  href="/blog"
+                  class="profil-stavka"
+                  role="menuitem"
+                  data-testid="izbornik-blog"
+                  onclick={() =>
+                    zabiljeziUmamiDogadjaj('navigacija-klik', {
+                      odrediste: 'blog',
+                      izvor: 'izbornik_profila',
+                    })}
+                >Blog</a>
+                <a
                   href="/o-igri"
                   class="profil-stavka"
                   role="menuitem"

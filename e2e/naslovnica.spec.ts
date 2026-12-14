@@ -128,6 +128,7 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
   await expect(izbornik.getByRole('menuitem', { name: 'Postavke' })).toHaveAttribute('href', '/postavke');
   await expect(izbornik.getByTestId('naslovnica-pravila')).toHaveAttribute('href', '/pravila-kaladonta');
   await expect(izbornik.getByRole('menuitem', { name: 'Pravila igre' })).toBeVisible();
+  await expect(izbornik.getByTestId('izbornik-blog')).toHaveAttribute('href', '/blog');
   await expect(izbornik.getByRole('menuitem', { name: 'O igri' })).toHaveAttribute('href', '/o-igri');
   await expect(izbornik.getByRole('menuitem', { name: 'Povratne informacije' })).toHaveCount(0);
   await expect(izbornik.getByRole('menuitem', { name: 'Misije' })).toHaveCount(0);
