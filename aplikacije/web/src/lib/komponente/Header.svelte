@@ -222,6 +222,17 @@
                       izvor: 'izbornik_profila',
                     })}
                 >Pravila igre</a>
+                <a
+                  href="/o-igri"
+                  class="profil-stavka"
+                  role="menuitem"
+                  data-testid="izbornik-o-igri"
+                  onclick={() =>
+                    zabiljeziUmamiDogadjaj('navigacija-klik', {
+                      odrediste: 'o-igri',
+                      izvor: 'izbornik_profila',
+                    })}
+                >O igri</a>
                 {#if jeRegistriran}
                   <a href="/povratne-informacije" class="profil-stavka" role="menuitem">Povratne informacije</a>
                 {/if}

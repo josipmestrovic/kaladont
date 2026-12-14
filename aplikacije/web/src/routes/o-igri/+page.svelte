@@ -276,8 +276,8 @@
 
     <h2>Autorska prava i ikone</h2>
     <p>
-      © 2026 Kaladont. Autori projekta. Sva prava pridržana za izvorni kod i vlastite ilustracije. Taj
-      navod ne mijenja gore navedene licence rječnika i tuđih dijelova avatara.
+      © 2026 Kaladont. Autori projekta. Izvorni kod i vlastite ilustracije objavljeni su pod MIT
+      licencom. Ta licenca ne mijenja gore navedene licence rječnika i tuđih dijelova avatara.
     </p>
     <p>
       PNG ikone nacrtane su za Kaladont. Kontrolne ikone biblioteke
