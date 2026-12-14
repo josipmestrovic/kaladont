@@ -167,6 +167,10 @@ Najopasnije riječi: riječ ulazi nakon najmanje 3 potvrđene eliminacije; popis
 
 Zvjezdica za Top 10 dodjeljuje se čim se dosegne mjesto 1–10 na dnevnoj, tjednoj ili mjesečnoj ljestvici. Ne treba ostati do kraja razdoblja.
 
+## Blog
+
+Blog na https://kaladont.hr/blog donosi edukativne tekstove o Kaladontu i disleksiji. Svaka objava ima vlastitu adresu.
+
 ## Glavne stranice
 
 - [Naslovnica](https://kaladont.hr/): Pokretanje Brze igre, Treninga, Izazova i Privatnih soba.
@@ -174,13 +178,14 @@ Zvjezdica za Top 10 dodjeljuje se čim se dosegne mjesto 1–10 na dnevnoj, tjed
 - [Pristupačnost](https://kaladont.hr/pravila-kaladonta/pristupacnost): Font, čitanje naglas i igra bez tajmera.
 - [O igri](https://kaladont.hr/o-igri): Pregled formata, rječnika i licenci.
 - [Novosti i izdanja](https://kaladont.hr/novosti): Pregled novih mogućnosti, poboljšanja i povijesti izdanja.
+- [Blog](https://kaladont.hr/blog): Edukativni tekstovi o Kaladontu i disleksiji.
 - [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima.
 - [Izazovi](https://kaladont.hr/izazovi): Tematski zadaci i izazovi za igrače.
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
 - [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.
 - [Nova privatna soba](https://kaladont.hr/soba/kreiraj): Odabir pravilnika, tajmera i vrsta riječi.
 
-Indeks tražilice na produkciji pokriva naslovnicu, `/pravila-kaladonta` i `/novosti`. Ostale stranice šalju `noindex, follow`.
+Indeks tražilice na produkciji pokriva naslovnicu, `/pravila-kaladonta`, `/novosti` i `/blog` zajedno s pojedinačnim objavama. Ostale stranice šalju `noindex, follow`.
 
 ## Kontakt i podrška
 

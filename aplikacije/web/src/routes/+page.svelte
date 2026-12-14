@@ -29,6 +29,7 @@
   import { spojiSazetakNaBadgee } from '$lib/naslovnica-sazetak-ui.js';
   import type { TekstSazetkaLjestvice } from '$lib/naslovnica-ljestvice.js';
   import NaslovnicaVodic from '$lib/komponente/NaslovnicaVodic.svelte';
+  import NaslovnicaIstaknute from '$lib/komponente/NaslovnicaIstaknute.svelte';
   import {
     NASLOVNICA_SEO_DESCRIPTION,
     NASLOVNICA_SEO_TITLE,
@@ -462,9 +463,12 @@
     </div>
   </section>
 
-  <section class="naslovnica-faq" aria-label="Kako se igra Kaladont" data-testid="naslovnica-faq">
-    <NaslovnicaVodic />
-  </section>
+  <div class="naslovnica-donji">
+    <NaslovnicaIstaknute objave={data.istaknute} />
+    <section class="naslovnica-faq" aria-label="Kako se igra Kaladont" data-testid="naslovnica-faq">
+      <NaslovnicaVodic />
+    </section>
+  </div>
 
   <div class="landing-prostor landing-prostor--dolje" aria-hidden="true"></div>
 
@@ -975,11 +979,20 @@
     pointer-events: none;
   }
 
-  .naslovnica-faq {
+  .naslovnica-donji {
     position: relative;
     z-index: 1;
     width: min(100%, var(--sirina-grida));
     margin: 28px 0 20px;
+    display: grid;
+    gap: 28px;
+  }
+
+  .naslovnica-faq {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    margin: 0;
     display: grid;
     gap: 8px;
   }
@@ -1196,7 +1209,7 @@
       margin-inline: 0;
     }
 
-    .naslovnica-faq {
+    .naslovnica-donji {
       grid-row: 3;
       margin-top: 8px;
     }

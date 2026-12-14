@@ -422,10 +422,67 @@ export function novostiJsonLd(izdanja: readonly Izdanje[]) {
   };
 }
 
+export interface BlogZapisLd {
+  slug: string;
+  title: string;
+  description: string;
+  date: string;
+}
+
+/** Jedna blog objava. */
+export function blogObjavaJsonLd(objava: BlogZapisLd) {
+  const url = kanonskiUrl(`/blog/${objava.slug}`);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: objava.title,
+    description: objava.description,
+    datePublished: objava.date,
+    inLanguage: 'hr',
+    url,
+    mainEntityOfPage: url,
+  };
+}
+
+/** Popis objava na /blog. */
+export function blogPopisJsonLd(objave: readonly Pick<BlogZapisLd, 'slug' | 'title'>[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Blog',
+    description: 'Edukativni tekstovi o Kaladontu i disleksiji.',
+    url: kanonskiUrl('/blog'),
+    inLanguage: 'hr',
+    itemListOrder: 'https://schema.org/ItemListOrderDescending',
+    numberOfItems: objave.length,
+    itemListElement: objave.map((objava, indeks) => ({
+      '@type': 'ListItem',
+      position: indeks + 1,
+      name: objava.title,
+      url: kanonskiUrl(`/blog/${objava.slug}`),
+    })),
+  };
+}
+
 /**
- * HINT PR15: indeksabilni HTML putovi — naslovnica, hub pravila i /novosti.
+ * HINT PR15: indeksabilni HTML putovi — naslovnica, hub pravila, /novosti i blog.
  * Tematske podstranice pravila i /o-igri ostaju noindex, follow.
+ * Druga i daljnje stranice popisa bloga (`?stranica=`) također ostaju noindex.
  */
 export function jeIndeksabilnaPutanja(pathname: string): boolean {
-  return pathname === '/' || pathname === '/pravila-kaladonta' || pathname === '/novosti';
+  return (
+    pathname === '/' ||
+    pathname === '/pravila-kaladonta' ||
+    pathname === '/novosti' ||
+    pathname === '/blog' ||
+    /^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pathname)
+  );
+}
+
+export function robotsZaUrl(url: Pick<URL, 'pathname' | 'searchParams'>): 'index, follow' | 'noindex, follow' {
+  if (!jeIndeksabilnaPutanja(url.pathname)) return 'noindex, follow';
+  if (url.pathname !== '/blog') return 'index, follow';
+  const stranica = url.searchParams.get('stranica');
+  if (stranica !== null && stranica !== '1') return 'noindex, follow';
+  return 'index, follow';
 }

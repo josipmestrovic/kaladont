@@ -1,4 +1,5 @@
 import { SEO_BAZA } from '$lib/seo.js';
+import { putanjeBloga } from '$lib/blog/ucitaj.js';
 
 export const prerender = true;
 
@@ -8,8 +9,7 @@ function urlZapisa(putanja: string): string {
 }
 
 export function GET() {
-  // HINT PR15: /novosti je javna indeksabilna stranica izdanja (ne redirect).
-  const putanje = ['/', '/pravila-kaladonta', '/novosti'];
+  const putanje = ['/', '/pravila-kaladonta', '/novosti', ...putanjeBloga()];
 
   const tijelo = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

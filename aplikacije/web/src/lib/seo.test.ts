@@ -4,9 +4,11 @@ import {
   FAQ_PITANJA,
   SEO_SAME_AS,
   faqPageJsonLd,
+  jeIndeksabilnaPutanja,
   naslovnicaJsonLd,
   novostiJsonLd,
   oblikOcjena,
+  robotsZaUrl,
   tekstProsjeka,
 } from './seo.js';
 import type { Izdanje } from './izdanja.js';
@@ -119,6 +121,15 @@ describe('faqPageJsonLd', () => {
       name: 'Zašto neka riječ fali ili izgleda kao greška?',
       acceptedAnswer: { text: FAQ_PITANJA.at(-1)?.odgovor },
     });
+  });
+
+  it('indeksira blog, a drugu stranicu popisa ne', () => {
+    expect(jeIndeksabilnaPutanja('/blog')).toBe(true);
+    expect(jeIndeksabilnaPutanja('/blog/disleksija')).toBe(true);
+    expect(jeIndeksabilnaPutanja('/blog/nije/objava')).toBe(false);
+    expect(robotsZaUrl(new URL('https://kaladont.hr/blog'))).toBe('index, follow');
+    expect(robotsZaUrl(new URL('https://kaladont.hr/blog?stranica=2'))).toBe('noindex, follow');
+    expect(robotsZaUrl(new URL('https://kaladont.hr/blog/disleksija'))).toBe('index, follow');
   });
 });
 

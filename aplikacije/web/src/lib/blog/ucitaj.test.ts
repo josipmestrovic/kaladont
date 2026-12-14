@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import { GET as sitemap } from '../../routes/sitemap.xml/+server.js';
+import { htmlMarkdowna } from './markdown.js';
+import {
+  MAKS_OPISA,
+  istaknute,
+  parsirajObjavu,
+  putanjeBloga,
+  slicne,
+  sortirajObjave,
+  stranicaPopisa,
+  sveObjave,
+  type BlogObjava,
+} from './ucitaj.js';
+
+function objava(nadomjestak: Partial<BlogObjava> & Pick<BlogObjava, 'slug' | 'date'>): BlogObjava {
+  return {
+    title: nadomjestak.slug,
+    description: 'Kratak opis.',
+    datumHr: '1. 1. 2026.',
+    tags: [],
+    featured: false,
+    blokovi: [{ vrsta: 'p', dijelovi: [{ vrsta: 'tekst', tekst: 'Tekst' }] }],
+    ...nadomjestak,
+  };
+}
+
+const IZVOR = `---
+title: Kako čitati za stolom
+description: Font i čitanje naglas olakšavaju igru.
+date: 2026-12-14
+tags: [disleksija, pravila]
+featured: true
+---
+
+Riječ se nastavlja na [zadnja dva slova](/pravila-kaladonta).
+
+**Pazi** na kvačice.
+
+- konj
+- kralj
+
+Više u [pravilima](https://kaladont.hr/pravila-kaladonta).
+`;
+
+describe('parsirajObjavu', () => {
+  it('čita frontmatter i pretvara tijelo', () => {
+    const objava = parsirajObjavu('disleksija', IZVOR);
+    expect(objava).toMatchObject({
+      slug: 'disleksija',
+      title: 'Kako čitati za stolom',
+      description: 'Font i čitanje naglas olakšavaju igru.',
+      date: '2026-12-14',
+      datumHr: '14. 12. 2026.',
+      tags: ['disleksija', 'pravila'],
+      featured: true,
+    });
+    expect(objava.blokovi).toEqual([
+      {
+        vrsta: 'p',
+        dijelovi: [
+          { vrsta: 'tekst', tekst: 'Riječ se nastavlja na ' },
+          { vrsta: 'poveznica', tekst: 'zadnja dva slova', href: '/pravila-kaladonta' },
+          { vrsta: 'tekst', tekst: '.' },
+        ],
+      },
+      {
+        vrsta: 'p',
+        dijelovi: [
+          { vrsta: 'jako', tekst: 'Pazi' },
+          { vrsta: 'tekst', tekst: ' na kvačice.' },
+        ],
+      },
+      {
+        vrsta: 'ul',
+        stavke: [[{ vrsta: 'tekst', tekst: 'konj' }], [{ vrsta: 'tekst', tekst: 'kralj' }]],
+      },
+      {
+        vrsta: 'p',
+        dijelovi: [
+          { vrsta: 'tekst', tekst: 'Više u ' },
+          { vrsta: 'poveznica', tekst: 'pravilima', href: 'https://kaladont.hr/pravila-kaladonta' },
+          { vrsta: 'tekst', tekst: '.' },
+        ],
+      },
+    ]);
+  });
+
+  it('odbija opis dulji od 140 znakova', () => {
+    const predug = `${'a'.repeat(MAKS_OPISA + 1)}`;
+    const izvor = IZVOR.replace('Font i čitanje naglas olakšavaju igru.', predug);
+    expect(() => parsirajObjavu('disleksija', izvor)).toThrow(/140/);
+  });
+
+  it('prima opis od točno 140 znakova', () => {
+    const tocno = 'a'.repeat(MAKS_OPISA);
+    const izvor = IZVOR.replace('Font i čitanje naglas olakšavaju igru.', tocno);
+    expect(parsirajObjavu('disleksija', izvor).description).toHaveLength(MAKS_OPISA);
+  });
+});
+
+describe('htmlMarkdowna', () => {
+  it('ne propušta sirovi HTML ni nesigurnu poveznicu', () => {
+    const html = htmlMarkdowna('<script>alert(1)</script>\n\n[loše](javascript:alert(1))');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).not.toContain('javascript:');
+    expect(html).toContain('loše');
+  });
+
+  it('spušta naslov prve razine na h2', () => {
+    expect(htmlMarkdowna('# Naslov')).toBe('<h2>Naslov</h2>');
+    expect(htmlMarkdowna('### Sitnije')).toBe('<h3>Sitnije</h3>');
+  });
+});
+
+describe('poredak i izbor', () => {
+  const objave = [
+    objava({ slug: 'stara', date: '2026-01-01', tags: ['pravila'], featured: true }),
+    objava({ slug: 'srednja', date: '2026-06-01', tags: ['igra'] }),
+    objava({ slug: 'nova', date: '2026-12-01', tags: ['disleksija', 'pravila'], featured: true }),
+    objava({ slug: 'druga-nova', date: '2026-12-01', tags: ['disleksija'], featured: true }),
+    objava({ slug: 'cetvrta', date: '2026-11-01', featured: true }),
+  ];
+
+  it('sortira od najnovije, a isti datum po slugu', () => {
+    expect(sortirajObjave(objave).map((stavka) => stavka.slug)).toEqual([
+      'druga-nova',
+      'nova',
+      'cetvrta',
+      'srednja',
+      'stara',
+    ]);
+  });
+
+  it('vraća najviše tri istaknute', () => {
+    expect(istaknute(objave).map((stavka) => stavka.slug)).toEqual(['druga-nova', 'nova', 'cetvrta']);
+  });
+
+  it('slične prvo dijele oznaku, inače su najnovije ostale', () => {
+    expect(slicne(objave, 'nova').map((stavka) => stavka.slug)).toEqual([
+      'druga-nova',
+      'stara',
+    ]);
+    expect(slicne(objave, 'srednja').map((stavka) => stavka.slug)).toEqual([
+      'druga-nova',
+      'nova',
+      'cetvrta',
+      'stara',
+    ]);
+  });
+
+  it('reže popis na deset po stranici', () => {
+    const puno = Array.from({ length: 12 }, (_, indeks) =>
+      objava({ slug: `ob-${String(indeks).padStart(2, '0')}`, date: `2026-01-${String(indeks + 1).padStart(2, '0')}` }),
+    );
+    const prva = stranicaPopisa(puno, 1);
+    const druga = stranicaPopisa(puno, 2);
+    expect(prva.objave).toHaveLength(10);
+    expect(prva.imaDalje).toBe(true);
+    expect(druga.objave).toHaveLength(2);
+    expect(druga.imaPrije).toBe(true);
+    expect(druga.brojStranica).toBe(2);
+  });
+});
+
+describe('prazan blog', () => {
+  it('nema objava dok se datoteke ne dodaju', async () => {
+    expect(sveObjave()).toEqual([]);
+    expect(putanjeBloga()).toEqual(['/blog']);
+    expect(stranicaPopisa([], 3).trenutna).toBe(1);
+    const xml = await sitemap().text();
+    expect(xml).toContain('https://kaladont.hr/blog');
+    expect(xml).toContain('https://kaladont.hr/novosti');
+  });
+});
