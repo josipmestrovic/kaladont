@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { konacnoIskustvoZaVezu, zapamtiIskustvoVeze } from '../src/igra/iskustvo-veze.js';
+import { iskustvoClanaNakonPartije, konacnoIskustvoZaVezu, zapamtiIskustvoVeze } from '../src/igra/iskustvo-veze.js';
 
 describe('iskustvo na vezi', () => {
   it('upisuje ukupno iskustvo na živu vezu', () => {
@@ -19,5 +19,10 @@ describe('iskustvo na vezi', () => {
     expect(konacnoIskustvoZaVezu(1200, 400, 200)).toBe(1200);
     expect(konacnoIskustvoZaVezu(undefined, 400, 200)).toBe(600);
     expect(konacnoIskustvoZaVezu(undefined, undefined, 200)).toBeUndefined();
+  });
+
+  it('lobby uzima iskustvo aktivne veze i ne dira člana bez nje', () => {
+    expect(iskustvoClanaNakonPartije(100, 840)).toBe(840);
+    expect(iskustvoClanaNakonPartije(840, undefined)).toBe(840);
   });
 });
