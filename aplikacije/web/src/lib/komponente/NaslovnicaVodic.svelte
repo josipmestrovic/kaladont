@@ -58,7 +58,7 @@
 
     <h3>Trening</h3>
     <p>
-      U treningu opušteno možeš isprobati igru i različite težine. Biraš težinu i broj protivnika. Trenutno imamo:
+      U treningu <strong>nema tajmera</strong>. Opušteno možeš isprobati igru i različite težine. Biraš težinu i broj protivnika. Trenutno imamo:
     </p>
     <ul>
       <li>
