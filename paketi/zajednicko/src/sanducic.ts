@@ -93,10 +93,6 @@ export function hrvatskiBrojObavijesti(n: number): string {
   return `${n} novih obavijesti`;
 }
 
-export function tekstSanducicToasta(broj: number): string {
-  return `Imaš ${hrvatskiBrojObavijesti(broj)}.`;
-}
-
 export function tekstZavrsnogSazetka(broj: number): string {
   return `Imaš ${hrvatskiBrojObavijesti(broj)}`;
 }

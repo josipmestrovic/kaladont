@@ -5,7 +5,6 @@ import {
   kljucPrekretniceForme10,
   kljucPrekretniceGostSazetak,
   renderirajSanducicPoruku,
-  tekstSanducicToasta,
   tekstZavrsnogSazetka,
   TIP_SANDUCIC_DOBRODOSLICA,
   TIP_SANDUCIC_FORMA_10,
@@ -32,7 +31,6 @@ describe('sandučic tekstovi', () => {
     expect(hrvatskiBrojObavijesti(1)).toBe('1 novu obavijest');
     expect(hrvatskiBrojObavijesti(2)).toBe('2 nove obavijesti');
     expect(hrvatskiBrojObavijesti(5)).toBe('5 novih obavijesti');
-    expect(tekstSanducicToasta(3)).toBe('Imaš 3 nove obavijesti.');
     expect(tekstZavrsnogSazetka(1)).toBe('Imaš 1 novu obavijest');
   });
 

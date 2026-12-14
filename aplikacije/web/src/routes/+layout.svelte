@@ -28,7 +28,6 @@
     jeAuthKljucPohrane,
   } from '$lib/identitet.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
-  import { pokreniObavijestiDostignuca } from '$lib/obavijesti-dostignuca.svelte.js';
   import { pokreniSanducic, postaviPutanjuSanducica } from '$lib/stanje-sanducica.svelte.js';
   import {
     inicijalizirajAudio,
@@ -53,9 +52,6 @@
   import Header from '$lib/komponente/Header.svelte';
   import VezaObavijest from '$lib/komponente/VezaObavijest.svelte';
   import UspjehObavijest from '$lib/komponente/UspjehObavijest.svelte';
-  import DostignuceObavijest from '$lib/komponente/DostignuceObavijest.svelte';
-  import SanducicToast from '$lib/komponente/SanducicToast.svelte';
-  import ObavijestNovihMisija from '$lib/komponente/ObavijestNovihMisija.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { jeIndeksabilnaPutanja, robotsZaUrl } from '$lib/seo.js';
   import { stanjeVeze } from '$lib/stanje-veze.svelte.js';
@@ -278,7 +274,6 @@
     inicijalizirajDijagnostikuViewporta({ okruzenje: data.okruzenje });
 
     let zaustaviEvidenciju = () => {};
-    let zaustaviObavijesti = () => {};
     let zaustaviSanducic = () => {};
     const naNaslovnici = $page.url.pathname === '/';
     const sesija = inicijalizirajGostSesiju();
@@ -330,7 +325,6 @@
       inicijalizirajGlobalneUiZvukove();
       pokreniSlusateljeIgre();
       zaustaviEvidenciju = pokreniEvidencijuAktivnogDana();
-      zaustaviObavijesti = pokreniObavijestiDostignuca();
       zaustaviSanducic = pokreniSanducic();
     })();
 
@@ -340,7 +334,6 @@
       upitPadajucih.removeEventListener('change', osvjeziPadajuce);
       upitReduced.removeEventListener('change', osvjeziReduced);
       zaustaviEvidenciju();
-      zaustaviObavijesti();
       zaustaviSanducic();
     };
   });
@@ -367,9 +360,6 @@
     <VezaObavijest />
     {#if !identitetPromijenjenUDrugojKartici}
       <UspjehObavijest />
-      <SanducicToast />
-      <ObavijestNovihMisija />
-      <DostignuceObavijest />
       {#if CitanjeNaglasKomponenta}
         <CitanjeNaglasKomponenta />
       {/if}
@@ -456,9 +446,6 @@
 
   .status-obavijesti :global(.veza-obavijest),
   .status-obavijesti :global(.obavijest-citanja-naglas),
-  .status-obavijesti :global(.red-dostignuca),
-  .status-obavijesti :global(.sanducic-toast),
-  .status-obavijesti :global(.misije-toast),
   .status-obavijesti :global(.uspjeh-obavijest) {
     position: relative;
     inset: auto;

@@ -1,28 +1,21 @@
 /**
- * Trajni sandučic: sažetak, toast najava, ACK pročitano/najavljeno.
- * Postojeći toastovi dostignuća ostaju odvojeni.
+ * Trajni sandučic: sažetak i ACK pročitano/najavljeno.
+ * Najava se potvrđuje na završnom sažetku partije.
  */
-import { tekstSanducicToasta, type SanducicPorukaSazetak } from 'zajednicko';
+import type { SanducicPorukaSazetak } from 'zajednicko';
 import { api } from './api.js';
 import { apiUrl } from './api-url.js';
 import { dohvatiAuthToken, osigurajAuthToken } from './identitet.js';
 import { dohvatiSocket } from './socket.js';
 
-const TRAJANJE_TOASTA_MS = 6000;
-
 let brojNeprocitanih = $state(0);
 let zaNajavu = $state<SanducicPorukaSazetak[]>([]);
-let toastPoruka = $state<string | null>(null);
-let toastIds = $state<string[]>([]);
-let toastAkcijaFokus = $state(false);
 /** Monotono raste nakon uspješnog sažetka / čišćenja — signal za lokalne liste. */
 let revizija = $state(0);
 let ucitavanje: Promise<void> | null = null;
 let trebaPonovnoUcitati = false;
 let pokrenuto = false;
-let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let putanja = '/';
-let zavrsniEkranAktivan = false;
 /** Paketi već najavljeni lokalno u ovoj sesiji (prije ACK-a). */
 const lokalnoNajavljeno = new Set<string>();
 
@@ -34,12 +27,6 @@ export function dohvatiStanjeSanducica() {
     get zaNajavu() {
       return zaNajavu;
     },
-    get toastPoruka() {
-      return toastPoruka;
-    },
-    get toastIds() {
-      return toastIds;
-    },
     get revizija() {
       return revizija;
     },
@@ -48,27 +35,6 @@ export function dohvatiStanjeSanducica() {
 
 export function postaviPutanjuSanducica(nova: string): void {
   putanja = nova;
-  if (!smijeToastati()) {
-    // Potisni vidljivi toast bez ACK-a — inače bi timer označio poruke najavljenima
-    // i one bi nestale iz završnog sažetka.
-    zatvoriToast(false, true);
-  }
-  void razmotriNajavu();
-}
-
-export function postaviZavrsniEkranSanducica(aktivan: boolean): void {
-  if (zavrsniEkranAktivan === aktivan) return;
-  zavrsniEkranAktivan = aktivan;
-  if (aktivan) zatvoriToast(false, true);
-  else void razmotriNajavu();
-}
-
-function smijeToastati(): boolean {
-  if (zavrsniEkranAktivan) return false;
-  if (putanja === '/red') return false;
-  if (putanja.startsWith('/partija/')) return false;
-  if (putanja === '/obavijesti') return false;
-  return true;
 }
 
 function ocistiLokalno(): void {
@@ -77,7 +43,6 @@ function ocistiLokalno(): void {
   lokalnoNajavljeno.clear();
   trebaPonovnoUcitati = false;
   revizija += 1;
-  zatvoriToast(false, true);
 }
 
 export function ocistiStanjeSanducica(): void {
@@ -99,7 +64,6 @@ export function primijeniSazetakSanducicaIzNaslovnice(ulaz: {
   brojNeprocitanih = ulaz.brojNeprocitanih;
   zaNajavu = ulaz.zaNajavu.filter((p) => !lokalnoNajavljeno.has(p.id));
   revizija += 1;
-  void razmotriNajavu();
 }
 
 async function potvrdiNajavu(ids: string[]): Promise<void> {
@@ -115,52 +79,6 @@ async function potvrdiNajavu(ids: string[]): Promise<void> {
   } catch {
     for (const id of svjeze) lokalnoNajavljeno.delete(id);
   }
-}
-
-function zatvoriToast(potvrdi: boolean, forsiranje = false): void {
-  if (!forsiranje && toastAkcijaFokus && potvrdi === false && toastPoruka) return;
-  const ids = toastIds;
-  toastPoruka = null;
-  toastIds = [];
-  toastAkcijaFokus = false;
-  if (toastTimer !== null) {
-    clearTimeout(toastTimer);
-    toastTimer = null;
-  }
-  if (potvrdi && ids.length > 0) void potvrdiNajavu(ids);
-}
-
-export function zatvoriSanducicToast(): void {
-  zatvoriToast(true);
-}
-
-export function postaviFokusSanducicToasta(fokus: boolean): void {
-  toastAkcijaFokus = fokus;
-}
-
-function pokaziToast(poruke: SanducicPorukaSazetak[]): void {
-  if (poruke.length === 0) return;
-  const ids = poruke.map((p) => p.id);
-  toastIds = ids;
-  toastPoruka = tekstSanducicToasta(ids.length);
-  if (toastTimer !== null) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    if (!toastAkcijaFokus) zatvoriToast(true);
-  }, TRAJANJE_TOASTA_MS);
-}
-
-async function razmotriNajavu(): Promise<void> {
-  if (!smijeToastati()) return;
-  const kandidati = zaNajavu.filter((p) => !lokalnoNajavljeno.has(p.id));
-  if (kandidati.length === 0) return;
-  if (toastPoruka) {
-    // Proširi već otvoreni paket da ACK na zatvaranje pokrije i kasnije ID-eve.
-    const poznati = new Set(toastIds);
-    if (kandidati.every((p) => poznati.has(p.id)) && kandidati.length === toastIds.length) return;
-    pokaziToast(kandidati);
-    return;
-  }
-  pokaziToast(kandidati);
 }
 
 /** Broj za završni sažetak; ACK nakon prikaza. */
@@ -200,8 +118,6 @@ export async function osvjeziSazetakSanducica(): Promise<void> {
         // Sandučic nije kritičan za igru.
       }
     } while (trebaPonovnoUcitati);
-    // Najavu tek nakon konačnog sažetka — inače prvi prolaz otvori toast, a kasniji ID-evi ostanu van ACK-a.
-    await razmotriNajavu();
   })().finally(() => {
     ucitavanje = null;
     if (trebaPonovnoUcitati) void osvjeziSazetakSanducica();
