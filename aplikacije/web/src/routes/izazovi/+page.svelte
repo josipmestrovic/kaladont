@@ -796,7 +796,7 @@
 
   .naslov h1 {
     margin: 0;
-    line-height: 1.15;
+    line-height: var(--visina-reda-naslov);
   }
 
   .podnaslov {
@@ -1271,7 +1271,7 @@
     min-width: 0;
     font-family: var(--font-naslov);
     font-size: var(--tekst-baza);
-    line-height: 1.15;
+    line-height: var(--visina-reda-naslov);
     font-weight: 700;
     color: var(--boja-tekst-naslov);
   }

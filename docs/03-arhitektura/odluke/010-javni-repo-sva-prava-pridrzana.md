@@ -1,6 +1,6 @@
 # ADR-010: Javni repozitorij, sva prava pridržana
 
-- **Status:** prihvaćen
+- **Status:** zamijenjen ADR-om 020
 - **Datum:** 2026-08-20
 
 ## Kontekst

@@ -80,7 +80,7 @@ describe('profili bota (PR02)', () => {
     expect(konfiguracija.vjerojatnostAgresivnosti).toBe(0.6);
   });
 
-  it('javna Brza forsira Iskusni poluge bez obzira na admin bazu', () => {
+  it('javna Brza forsira Početnik poluge bez obzira na admin bazu', () => {
     const baza = structuredClone(ZADANA_KONFIGURACIJA_BOTA);
     baza.vjerojatnostAgresivnosti = 0.99;
     baza.vjerojatnostShielda = 0;
@@ -90,11 +90,11 @@ describe('profili bota (PR02)', () => {
     baza.trajanjePotezaBotaMs = 3_500;
 
     const konfig = konfiguracijaZaJavnuBrzu(baza);
-    expect(konfig.vjerojatnostAgresivnosti).toBe(0.3);
-    expect(konfig.vjerojatnostShielda).toBe(0.6);
+    expect(konfig.vjerojatnostAgresivnosti).toBe(0);
+    expect(konfig.vjerojatnostShielda).toBe(0);
     expect(konfig.prioritetPoolova).toBe('p2_p1');
-    expect(konfig.vjerojatnostNeznanjaUMalomSkupu).toBe(0.18);
-    expect(konfig.maksimalnoOpcijaMalogSkupa).toBe(5);
+    expect(konfig.vjerojatnostNeznanjaUMalomSkupu).toBe(0.4);
+    expect(konfig.maksimalnoOpcijaMalogSkupa).toBe(8);
     expect(konfig.trajanjePotezaBotaMs).toBe(3_500);
   });
 

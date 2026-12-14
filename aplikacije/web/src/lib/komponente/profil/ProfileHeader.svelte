@@ -141,7 +141,7 @@
     margin: 0;
     font-family: var(--font-naslov);
     font-size: clamp(1.8rem, 4vw, 2.8rem);
-    line-height: 1.1;
+    line-height: var(--visina-reda-naslov);
     overflow-wrap: anywhere;
   }
   .rang-oznaka {

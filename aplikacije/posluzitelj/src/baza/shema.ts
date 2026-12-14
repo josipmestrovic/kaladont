@@ -562,6 +562,16 @@ export const povratneInformacije = pgTable('povratne_informacije', {
   index('idx_povratne_informacije_status').on(tablica.status),
 ]);
 
+/** Jedna ocjena igre po povratnoj informaciji. */
+export const ocjeneRecenzija = pgTable('ocjene_recenzija', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  povratnaId: integer('povratna_id').notNull().references(() => povratneInformacije.id, { onDelete: 'cascade' }),
+  ocjena: smallint('ocjena').notNull(),
+}, (tablica) => [
+  unique('ocjene_recenzija_povratna').on(tablica.povratnaId),
+  check('chk_ocjene_recenzija_ocjena', sql`${tablica.ocjena} between 1 and 5`),
+]);
+
 export const dostignucaIgraca = pgTable('dostignuca_igraca', {
   igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),
   dostignuceId: text('dostignuce_id').notNull(),

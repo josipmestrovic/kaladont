@@ -147,8 +147,8 @@ describe('registri metrika', () => {
   it('pragovi igara i poteza', () => {
     expect(minimumIgaraZaRazdoblje('dnevno')).toBe(5);
     expect(minimumIgaraZaRazdoblje('tjedno')).toBe(10);
-    expect(minimumPrihvacenihPotezaZaRazdoblje('dnevno')).toBe(30);
-    expect(minimumPrihvacenihPotezaZaRazdoblje('svih_vremena')).toBe(50);
+    expect(minimumPrihvacenihPotezaZaRazdoblje('dnevno')).toBe(10);
+    expect(minimumPrihvacenihPotezaZaRazdoblje('svih_vremena')).toBe(20);
   });
 
   it('niz pobjeda traži jednu partiju; ostale vremenske metrike zadržavaju prag razdoblja', () => {

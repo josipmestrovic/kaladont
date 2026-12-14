@@ -47,6 +47,7 @@ describe('llms.txt', () => {
     expect(sadrzaj).toContain('## Pristupačnost i podrška za disleksiju');
     expect(sadrzaj).toContain('OpenDyslexic');
     expect(sadrzaj).toContain('https://kaladont.hr/pravila-kaladonta');
+    expect(sadrzaj).toContain('https://kaladont.hr/blog');
     expect(sadrzaj).toContain('https://kaladont.hr/privatnost');
     expect(sadrzaj).toContain('https://github.com/josipmestrovic/kaladont');
     expect(sadrzaj).toContain('info@kaladont.hr');
@@ -60,5 +61,7 @@ describe('llms.txt', () => {
     const robots = readFileSync(putanjaRobots, 'utf8');
     expect(robots).toContain('Allow: /');
     expect(robotsBlokira('/llms.txt', blokiranePutanje(robots))).toBeNull();
+    expect(robotsBlokira('/blog', blokiranePutanje(robots))).toBeNull();
+    expect(robotsBlokira('/blog/disleksija', blokiranePutanje(robots))).toBeNull();
   });
 });

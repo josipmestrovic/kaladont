@@ -428,7 +428,7 @@
     font-family: var(--font-naslov);
     font-size: clamp(18px, 2.4vw, 22px);
     margin: 0;
-    line-height: 1.2;
+    line-height: var(--visina-reda-naslov);
   }
 
   .grupa-ikona {

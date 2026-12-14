@@ -72,7 +72,7 @@ import type { PostavkeMotoraPartije } from './igra/motor-partije.js';
 import { BotKontroler } from './bot/kontroler.js';
 import { ucitajKonfiguracijuBota } from './bot/konfiguracija-bota.js';
 import {
-  razrijesiProfilBota,
+  razrijesiJavnuBrzu,
   snimkaBotAnalitikeIzRazrijesenog,
 } from './bot/profili-bota.js';
 import { BotDebugPretplate } from './bot/bot-debug-pretplata.js';
@@ -1063,8 +1063,8 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     io,
     async (stol, mod, meta) => {
       // Kanonska pravila iz ključa reda (spojeni Dvoboj → ka_zna); odabranaPravila ostaje na sudioniku.
-      // Javna Brza: forsira Iskusni poluge (agresivnost/Shield/neznanje).
-      const botRazrijeseno = razrijesiProfilBota('iskusni', postavkeBotova);
+      // Javna Brza: forsira Početnik poluge (agresivnost/Shield/neznanje).
+      const botRazrijeseno = razrijesiJavnuBrzu(postavkeBotova);
       const { ishod } = await upravitelj.zapocniPartiju(stol, mod, {
         pravila: meta.pravila,
         spojeniDvoboj: meta.spojeniDvoboj,
@@ -1327,7 +1327,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     dohvatiKonfiguracijuBotaPartije: (partijaId) => botKontroler.dohvatiKonfiguracijuPartije(partijaId),
     fondBotova,
     zapocniJavnuPartiju: async (sudionici, mod, pravila) => {
-      const botRazrijeseno = razrijesiProfilBota('iskusni', postavkeBotova);
+      const botRazrijeseno = razrijesiJavnuBrzu(postavkeBotova);
       const { ishod } = await upravitelj.zapocniPartiju(sudionici, mod, {
         pravila,
         botKonfiguracija: botRazrijeseno.konfiguracija,

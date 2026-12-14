@@ -42,3 +42,4 @@ ADR (engl. _Architecture Decision Record_) je kratak zapis jedne značajne odluk
 | [017](017-botovi-i-zagrijavanje.md)            | Serverski botovi za popunu reda i trening „Zagrijavanje”    |
 | [018](018-calver-izdanja-i-tiha-azuriranja.md) | CalVer izdanja i tiha ažuriranja                            |
 | [019](019-trening-samo-klasicni.md)            | Trening isključivo s Klasičnim pravilnikom                  |
+| [020](020-mit-licenca.md)                      | Izvorni kod pod MIT licencom                                |

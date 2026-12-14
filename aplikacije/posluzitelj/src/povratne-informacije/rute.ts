@@ -3,23 +3,19 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { dohvatiDefinicijuDostignuca, izracunajNovaDostignuca } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
-import { dostignucaIgraca, igraci, napredakDostignucaIgraca, povratneInformacije } from '../baza/shema.js';
+import { dostignucaIgraca, igraci, napredakDostignucaIgraca, ocjeneRecenzija, povratneInformacije } from '../baza/shema.js';
+import { dohvatiJavnuOcjenu } from './agregat.js';
 import { zahtijevajAdmina, zahtijevajPrijavu, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
 import { emitirajPromjeneSanducica, stvoriPorukeZvjezdica, stvoriZahvaluZaFeedback } from '../sanducic/okidaci.js';
 
-const ShemaOcjena = z.object({
-  pravila: z.number().int().min(1).max(5),
-  rjecnik: z.number().int().min(1).max(5),
-  vrijemePoteza: z.number().int().min(1).max(5),
-  snalazenjeUAplikaciji: z.number().int().min(1).max(5),
-  brzinaUcitavanja: z.number().int().min(1).max(5),
-  gamifikacija: z.number().int().min(1).max(5),
-}).strict();
-
 const ShemaSlanja = z.object({
-  poruka: z.string().trim().min(20, 'Prekratka poruka.').max(2000),
-  ocjene: ShemaOcjena.optional(),
-}).strict();
+  poruka: z.string().trim().max(2000).default(''),
+  ocjena: z.number().int().min(1).max(5).optional(),
+}).strict().superRefine((podaci, ctx) => {
+  if (podaci.ocjena === undefined && podaci.poruka.length < 20) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Prekratka poruka.', path: ['poruka'] });
+  }
+});
 
 const ShemaStatusa = z.object({ status: z.enum(['pregledana', 'arhivirana']) }).strict();
 
@@ -38,6 +34,17 @@ function prazniNapredak() {
 }
 
 export async function registrirajPovratneInformacijeRute(app: FastifyInstance): Promise<void> {
+  app.get('/javna-ocjena', { config: { rateLimit: false } }, async (_zahtjev, odgovor) => {
+    const ocjena = await dohvatiJavnuOcjenu();
+    odgovor.header('cache-control', 'public, max-age=60');
+    return {
+      ok: true,
+      prosjek: ocjena?.prosjek ?? null,
+      brojOcjena: ocjena?.brojOcjena ?? 0,
+      brojRecenzija: ocjena?.brojRecenzija ?? 0,
+    };
+  });
+
   app.get('/povratne-informacije/stanje', { preHandler: zahtijevajPrijavu }, async (zahtjev) => {
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
     const [napredak] = await baza
@@ -75,21 +82,27 @@ export async function registrirajPovratneInformacijeRute(app: FastifyInstance): 
         .where(eq(napredakDostignucaIgraca.igracId, igrac.id))
         .for('update');
       if (!prije) throw new Error('Napredak igrača nije dostupan.');
-      if (prije.anketaIspunjena && rezultat.data.ocjene) {
-        return { greska: 'Detaljnu anketu možeš poslati samo jednom.' };
+      if (prije.anketaIspunjena && rezultat.data.ocjena !== undefined) {
+        return { greska: 'Igru možeš ocijeniti samo jednom.' };
       }
 
-      const ocjene = rezultat.data.ocjene;
+      const ocjena = rezultat.data.ocjena;
       const [povratnaInformacija] = await tx
         .insert(povratneInformacije)
-        .values({ igracId: igrac.id, poruka: rezultat.data.poruka, ...ocjene })
+        .values({ igracId: igrac.id, poruka: rezultat.data.poruka })
         .returning({ id: povratneInformacije.id });
+      if (ocjena !== undefined) {
+        await tx.insert(ocjeneRecenzija).values({
+          povratnaId: povratnaInformacija!.id,
+          ocjena,
+        });
+      }
       const delta = { povratneInformacije: 1 };
       const [nakon] = await tx
         .update(napredakDostignucaIgraca)
         .set({
           povratneInformacije: sql`${napredakDostignucaIgraca.povratneInformacije} + 1`,
-          anketaIspunjena: true,
+          ...(ocjena !== undefined ? { anketaIspunjena: true } : {}),
           azurirano: new Date(),
         })
         .where(eq(napredakDostignucaIgraca.igracId, igrac.id))
@@ -159,12 +172,7 @@ export async function registrirajPovratneInformacijeRute(app: FastifyInstance): 
       .select({
         id: povratneInformacije.id,
         poruka: povratneInformacije.poruka,
-        pravila: povratneInformacije.pravila,
-        rjecnik: povratneInformacije.rjecnik,
-        vrijemePoteza: povratneInformacije.vrijemePoteza,
-        snalazenjeUAplikaciji: povratneInformacije.snalazenjeUAplikaciji,
-        brzinaUcitavanja: povratneInformacije.brzinaUcitavanja,
-        gamifikacija: povratneInformacije.gamifikacija,
+        ocjena: ocjeneRecenzija.ocjena,
         status: povratneInformacije.status,
         vrijeme: povratneInformacije.vrijeme,
         nadimak: igraci.nadimak,
@@ -172,6 +180,7 @@ export async function registrirajPovratneInformacijeRute(app: FastifyInstance): 
       })
       .from(povratneInformacije)
       .innerJoin(igraci, eq(povratneInformacije.igracId, igraci.id))
+      .leftJoin(ocjeneRecenzija, eq(ocjeneRecenzija.povratnaId, povratneInformacije.id))
       .where(status ? eq(povratneInformacije.status, status as 'nova' | 'pregledana' | 'arhivirana') : undefined)
       .orderBy(desc(povratneInformacije.vrijeme))
       .limit(200);

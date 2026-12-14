@@ -4586,12 +4586,12 @@
             {:else}
               <span class="nadimak">{igrac.nadimak}</span>
             {/if}
-            {#if igrac.jeBot}
+            {#if igrac.jeBot && !jeJavna}
               {@const tezinaBota = nazivTezineBotaZaPrikaz(igrac.profilBota)}
               {#if tezinaBota}
                 <span class="oznaka-statusa oznaka-tezine-bota">{tezinaBota}</span>
               {/if}
-            {:else if !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId}
+            {:else if !igrac.jeBot && !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId}
               <span class="oznaka-statusa">Gost</span>
             {/if}
           </span>
@@ -7669,7 +7669,8 @@
   }
   @media (min-width: 1000px) {
     .igraci-red {
-      padding-top: 52px;
+      /* Toast nagrade je fiksiran gore i inače sječe avatare. */
+      padding-top: 140px;
     }
     .mobilni-unos-host {
       display: none;

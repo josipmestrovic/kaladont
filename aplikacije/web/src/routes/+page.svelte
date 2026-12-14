@@ -28,12 +28,14 @@
   } from '$lib/naslovnica-misije.js';
   import { spojiSazetakNaBadgee } from '$lib/naslovnica-sazetak-ui.js';
   import type { TekstSazetkaLjestvice } from '$lib/naslovnica-ljestvice.js';
+  import NaslovnicaVodic from '$lib/komponente/NaslovnicaVodic.svelte';
   import {
-    FAQ_PITANJA,
     NASLOVNICA_SEO_DESCRIPTION,
     NASLOVNICA_SEO_TITLE,
     faqPageJsonLd,
     naslovnicaJsonLd,
+    oblikOcjena,
+    tekstProsjeka,
   } from '$lib/seo.js';
   import { stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import {
@@ -43,6 +45,7 @@
   } from '$lib/stanje-naslovnica.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
+  let { data } = $props();
   const naslovnica = dohvatiStanjeNaslovnice();
   const prazneMisije: PrikazAktivnihMisija = {
     dnevneAktivne: 0,
@@ -208,7 +211,7 @@
   title={NASLOVNICA_SEO_TITLE}
   description={NASLOVNICA_SEO_DESCRIPTION}
   putanja="/"
-  jsonLd={[...naslovnicaJsonLd(), faqPageJsonLd()]}
+  jsonLd={[...naslovnicaJsonLd(data.ocjena), faqPageJsonLd()]}
 />
 
 <main class="landing">
@@ -424,18 +427,46 @@
       <div class="brze-postavke-blok">
         <BrzePostavke />
       </div>
+
+      <section
+        class="naslovnica-ocjena"
+        aria-label={data.ocjena
+          ? `Prosječna ocjena igrača ${tekstProsjeka(data.ocjena.prosjek)} od 5, ${data.ocjena.brojOcjena} ${oblikOcjena(data.ocjena.brojOcjena)}`
+          : 'Ocijeni igru'}
+        data-testid="naslovnica-ocjena"
+      >
+        {#if data.ocjena}
+          {@const ocjena = data.ocjena}
+          <p class="naslovnica-ocjena__sazetak">
+            <span class="naslovnica-ocjena__broj">{tekstProsjeka(ocjena.prosjek)}</span>
+            <span class="naslovnica-ocjena__zvjezdice" aria-hidden="true">
+              {#each [1, 2, 3, 4, 5] as zvjezdica (zvjezdica)}
+                <img
+                  src={zvjezdica <= Math.round(ocjena.prosjek) ? '/ikone/27-zvjezdica-puna.webp' : '/ikone/26-zvjezdica-prazna.webp'}
+                  alt=""
+                  width="22"
+                  height="22"
+                />
+              {/each}
+            </span>
+            <span class="naslovnica-ocjena__broj-tekst">({ocjena.brojOcjena} {oblikOcjena(ocjena.brojOcjena)})</span>
+          </p>
+        {/if}
+        <a
+          class="naslovnica-ocjena__cta"
+          href="/povratne-informacije"
+          onclick={() =>
+            zabiljeziUmamiDogadjaj('navigacija-klik', { odrediste: 'povratne-informacije', izvor: 'naslovnica' })}
+        >Ocijeni igru</a>
+      </section>
     </div>
   </section>
 
-  <section class="naslovnica-faq" aria-labelledby="naslovnica-faq-naslov" data-testid="naslovnica-faq">
-    <h2 id="naslovnica-faq-naslov">Pitanja</h2>
-    {#each FAQ_PITANJA as stavka (stavka.pitanje)}
-      <article>
-        <h3>{stavka.pitanje}</h3>
-        <p>{stavka.odgovor}</p>
-      </article>
-    {/each}
-  </section>
+  <div class="naslovnica-donji">
+    <section class="naslovnica-faq" aria-label="Kako se igra Kaladont" data-testid="naslovnica-faq">
+      <NaslovnicaVodic istaknute={data.istaknute} />
+    </section>
+  </div>
 
   <div class="landing-prostor landing-prostor--dolje" aria-hidden="true"></div>
 
@@ -946,40 +977,83 @@
     pointer-events: none;
   }
 
-  .naslovnica-faq {
+  .naslovnica-donji {
     position: relative;
     z-index: 1;
     width: min(100%, var(--sirina-grida));
     margin: 28px 0 20px;
     display: grid;
+    gap: 28px;
+  }
+
+  .naslovnica-faq {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    margin: 0;
+    display: grid;
     gap: 8px;
   }
 
-  .naslovnica-faq h2 {
-    margin: 0 0 4px;
+  .naslovnica-ocjena {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 16px;
+    width: min(100%, var(--sirina-grida));
+    margin: 4px 0 0;
+  }
+
+  .naslovnica-ocjena__sazetak {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin: 0;
+  }
+
+  .naslovnica-ocjena__broj {
     font-family: var(--font-naslov);
-    font-size: var(--naslov-3, 1.35rem);
+    font-size: 1.7rem;
+    line-height: 1;
     color: var(--boja-tekst-naslov);
   }
 
-  .naslovnica-faq article {
-    display: grid;
-    gap: 4px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--boja-obrub);
+  .naslovnica-ocjena__zvjezdice {
+    display: inline-flex;
+    gap: 2px;
   }
 
-  .naslovnica-faq h3 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--boja-tekst-osnovni);
+  .naslovnica-ocjena__zvjezdice img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
   }
 
-  .naslovnica-faq p {
-    margin: 0;
+  .naslovnica-ocjena__broj-tekst {
     color: var(--boja-tekst-sekundarni);
-    line-height: 1.5;
+    font-size: var(--tekst-sitni);
+  }
+
+  .naslovnica-ocjena__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-cta-pozadina);
+    color: var(--boja-cta-tekst);
+    font-family: var(--font-naslov);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+  }
+
+  .naslovnica-ocjena__cta:hover {
+    filter: brightness(1.05);
   }
 
   .landing-footer {
@@ -1116,6 +1190,8 @@
     .profil-red {
       align-items: stretch;
       width: 100%;
+      /* Dodatni razmak ispod absolute headera, samo na desktopu. */
+      margin-top: 50px;
     }
 
     .profil-red :global(.naslovnica-napredak-omotac) {
@@ -1133,7 +1209,7 @@
       margin-inline: 0;
     }
 
-    .naslovnica-faq {
+    .naslovnica-donji {
       grid-row: 3;
       margin-top: 8px;
     }

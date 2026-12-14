@@ -57,7 +57,7 @@
   import SanducicToast from '$lib/komponente/SanducicToast.svelte';
   import ObavijestNovihMisija from '$lib/komponente/ObavijestNovihMisija.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
-  import { jeIndeksabilnaPutanja } from '$lib/seo.js';
+  import { jeIndeksabilnaPutanja, robotsZaUrl } from '$lib/seo.js';
   import { stanjeVeze } from '$lib/stanje-veze.svelte.js';
   import type { Component } from 'svelte';
 
@@ -226,9 +226,7 @@
   const prikaziChildren = $derived(
     jeIndeksabilnaPutanja($page.url.pathname) || sesijaSpreman,
   );
-  const robotsMeta = $derived(
-    jeIndeksabilnaPutanja($page.url.pathname) ? 'index, follow' : 'noindex, follow',
-  );
+  const robotsMeta = $derived(robotsZaUrl($page.url));
   // Bočne partije: desktop prostor + ručna postavka; reduced motion ima prednost.
   const prikaziPadajuceRijeci = $derived(
     $page.url.pathname === '/' &&
@@ -394,7 +392,7 @@
       <PadajuceRijeciKomponenta />
     {/if}
     <!-- Naslovnica: Header (s h1) i u SSR-u prije gost-sesije, radi indeksabilnog naslova. -->
-    {#if !bezHeadera && (sesijaSpreman || $page.url.pathname === '/')}
+    {#if !bezHeadera && (sesijaSpreman || jeIndeksabilnaPutanja($page.url.pathname))}
       <Header {prethodnaPutanja} {mozeNaprijed} />
     {/if}
     <div

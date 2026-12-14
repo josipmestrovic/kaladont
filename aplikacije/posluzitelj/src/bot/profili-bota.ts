@@ -1,6 +1,6 @@
 /**
  * Verzionirani profili botova za Trening i Izazov (PR02).
- * Javna Brza forsira Iskusni poluge (`konfiguracijaZaJavnuBrzu`); privatne sobe
+ * Javna Brza forsira Početnik poluge (`konfiguracijaZaJavnuBrzu`); privatne sobe
  * i dalje koriste globalni admin/env resolver.
  */
 import {
@@ -96,14 +96,23 @@ export function razrijesiProfilBotaIliZadani(
   return razrijesiProfilBota(id, baza);
 }
 
+/** Javna Brza: fiksni profil, neovisno o admin polugama. */
+export const PROFIL_JAVNE_BRZE: ProfilBotaIzazova = 'pocetnik';
+
 /**
- * Javna Brza: uvijek Iskusni poluge (agresivnost/Shield/prioritet/neznanje),
+ * Javna Brza: uvijek Početnik poluge (agresivnost/Shield/prioritet/neznanje),
  * ostalo (tempo, popuna, …) ostaje iz admin/env baze.
  */
+export function razrijesiJavnuBrzu(
+  baza: KonfiguracijaBota = ZADANA_KONFIGURACIJA_BOTA,
+): RazrijesenaKonfiguracijaBota {
+  return razrijesiProfilBota(PROFIL_JAVNE_BRZE, baza);
+}
+
 export function konfiguracijaZaJavnuBrzu(
   baza: KonfiguracijaBota = ZADANA_KONFIGURACIJA_BOTA,
 ): KonfiguracijaBota {
-  return razrijesiProfilBota('iskusni', baza).konfiguracija;
+  return razrijesiJavnuBrzu(baza).konfiguracija;
 }
 
 /** Analitička klasifikacija: imenovani profil ili prilagođeno (bez lažnog defaulta na iskusni). */

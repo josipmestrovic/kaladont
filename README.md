@@ -77,7 +77,7 @@ Kazalo i ulazna točka: [docs/README.md](docs/README.md).
 
 ## Licence i autorstvo
 
-Javni repozitorij je vidljiv radi transparentnosti, ali **nije open source** — sva prava pridržana. Detalji i atribucije (hrLex, avatar sustav, fontovi, Lucide) u [LICENCA.md](LICENCA.md).
+Izvorni kod je pod [MIT](LICENSE.md) licencom. Tuđi dijelovi (hrLex, avatar sustav, fontovi, Lucide) zadržavaju svoje licence, opisane u [LICENCA.md](LICENCA.md).
 
 ## Kontakt
 

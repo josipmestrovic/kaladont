@@ -4,7 +4,7 @@ import { otvoriProfilIzbornik } from './pomocnici/naslovnica.js';
 
 const NASLOVNICA_TITLE = 'Kaladont Online - Multiplayer igra riječi';
 const NASLOVNICA_DESCRIPTION =
-  'Zaigraj kaladont i pokušaj ostati zadnji za stolom! Testiraj svoje znanje jezika, osvajaj nagrade, rangiraj se na ljestvicama i još mnogo toga.';
+  'Zaigraj kaladont, potpuno besplatno i bez reklama niti potrebe za registracijom. Za igranje ti samo treba ažuriran internetski preglednik.';
 
 test('naslovnica SSR šalje title i description crawleru', async ({ page, request }) => {
   const odgovor = await request.get('/');
@@ -128,6 +128,8 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
   await expect(izbornik.getByRole('menuitem', { name: 'Postavke' })).toHaveAttribute('href', '/postavke');
   await expect(izbornik.getByTestId('naslovnica-pravila')).toHaveAttribute('href', '/pravila-kaladonta');
   await expect(izbornik.getByRole('menuitem', { name: 'Pravila igre' })).toBeVisible();
+  await expect(izbornik.getByTestId('izbornik-blog')).toHaveAttribute('href', '/blog');
+  await expect(izbornik.getByRole('menuitem', { name: 'O igri' })).toHaveAttribute('href', '/o-igri');
   await expect(izbornik.getByRole('menuitem', { name: 'Povratne informacije' })).toHaveCount(0);
   await expect(izbornik.getByRole('menuitem', { name: 'Misije' })).toHaveCount(0);
   await expect(izbornik.getByRole('menuitem', { name: 'Ljestvice' })).toHaveCount(0);
@@ -411,7 +413,7 @@ test('na drugim stranicama header prikazuje povratnu strelicu', async ({ page })
   await expect(povratak).toHaveCSS('height', '44px');
   const header = page.getByRole('banner');
   await expect(header.getByRole('link', { name: 'Početna' })).toHaveCount(0);
-  // „O igri” nije u headeru (ni više u footeru naslovnice).
+  // „O igri” je u izborniku avatara, ne kao stalna poveznica headera.
   await expect(header.getByRole('link', { name: 'O igri' })).toHaveCount(0);
   await expect(povratak.locator('img.header-ikona')).toBeVisible();
 
