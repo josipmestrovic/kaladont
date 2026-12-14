@@ -131,8 +131,14 @@ describe('poredak i izbor', () => {
     ]);
   });
 
-  it('vraća najviše tri istaknute', () => {
-    expect(istaknute(objave).map((stavka) => stavka.slug)).toEqual(['druga-nova', 'nova', 'cetvrta']);
+  it('vraća najviše četiri istaknute', () => {
+    expect(istaknute(objave).map((stavka) => stavka.slug)).toEqual([
+      'druga-nova',
+      'nova',
+      'cetvrta',
+      'stara',
+    ]);
+    expect(istaknute(objave, 3).map((stavka) => stavka.slug)).toEqual(['druga-nova', 'nova', 'cetvrta']);
   });
 
   it('slične su najnovije ostale objave', () => {
@@ -166,6 +172,7 @@ describe('objave na disku', () => {
       'kako-se-igra-kaladont',
       'moze-li-kaladont-pomoci-djeci-s-disleksijom',
       'slicne-igre-rijeci',
+      'strategije-u-kaladontu',
     ]);
     expect(objave[0]).toMatchObject({
       title: 'Od paste za zube do igre: Kako je nastao Kaladont',
@@ -187,6 +194,7 @@ describe('objave na disku', () => {
       '/blog/kako-se-igra-kaladont',
       '/blog/moze-li-kaladont-pomoci-djeci-s-disleksijom',
       '/blog/slicne-igre-rijeci',
+      '/blog/strategije-u-kaladontu',
     ]);
     expect(stranicaPopisa([], 3).trenutna).toBe(1);
     const xml = await sitemap().text();
@@ -194,6 +202,7 @@ describe('objave na disku', () => {
     expect(xml).toContain('https://kaladont.hr/blog/kako-se-igra-kaladont');
     expect(xml).toContain('https://kaladont.hr/blog/slicne-igre-rijeci');
     expect(xml).toContain('https://kaladont.hr/blog/moze-li-kaladont-pomoci-djeci-s-disleksijom');
+    expect(xml).toContain('https://kaladont.hr/blog/strategije-u-kaladontu');
     expect(xml).toContain('https://kaladont.hr/novosti');
   });
 });

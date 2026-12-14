@@ -3,7 +3,7 @@ import { blokoviMarkdowna, type MarkdownBlok } from './markdown.js';
 
 export const MAKS_OPISA = 140;
 export const PO_STRANICI = 10;
-export const MAKS_ISTAKNUTIH = 3;
+export const MAKS_ISTAKNUTIH = 4;
 export const MAKS_SLICNIH = 4;
 
 const UZORAK_SLUGA = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
