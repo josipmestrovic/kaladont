@@ -54,7 +54,6 @@
   import {
     dohvatiBrojZaZavrsniSazetak,
     dohvatiStanjeSanducica,
-    postaviZavrsniEkranSanducica,
     potvrdiZavrsniSazetak,
   } from '$lib/stanje-sanducica.svelte.js';
   import {
@@ -3918,7 +3917,6 @@
 
   $effect(() => {
     const aktivan = Boolean(stanje.kraj && prikaziRezultate);
-    postaviZavrsniEkranSanducica(aktivan);
     if (!aktivan) {
       if (brojSanducicSazetka !== 0) brojSanducicSazetka = 0;
       if (zavrsniSazetakPotvrden) zavrsniSazetakPotvrden = false;
@@ -4256,7 +4254,6 @@
     ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();
-    postaviZavrsniEkranSanducica(false);
   });
 </script>
 

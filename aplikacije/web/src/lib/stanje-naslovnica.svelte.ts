@@ -149,10 +149,6 @@ export function azurirajAvatarNaslovnice(avatarConfig: AvatarConfigV1, avatarSli
   osigurajResurs()?.azurirajAvatar(avatarConfig, avatarSlikaHash);
 }
 
-export function oznaciNovostiMisijaPregledane(skupine: readonly ('dnevna' | 'tjedna')[]): void {
-  osigurajResurs()?.oznaciNovostiMisijaPregledane(skupine);
-}
-
 export function ukloniObavijestiIzNaslovnice(ids: readonly string[]): void {
   osigurajResurs()?.ukloniObavijestiIzListe(ids);
 }

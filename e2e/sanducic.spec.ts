@@ -27,8 +27,8 @@ test('feed zadržava nepročitano do izlaska, zatim briše', async ({ page }) =>
   const tekst = `Bravo! Otključano dostignuće test ${Date.now()}.`;
   await seedPoruku(page, token, tekst);
 
-  await expect(page.locator('.sanducic-toast')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('link', { name: /Obavijesti,/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Obavijesti,/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.sanducic-toast')).toHaveCount(0);
 
   await page.getByRole('link', { name: /Obavijesti/ }).first().click();
   await expect(page).toHaveURL('/obavijesti');
@@ -67,11 +67,12 @@ test('feed zadržava nepročitano do izlaska, zatim briše', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Obriši sve obavijesti' })).toBeDisabled();
 });
 
-test('toast se potisne u redu bez gubitka badgea', async ({ page }) => {
+test('badge ostaje nakon posjeta redu', async ({ page }) => {
   const token = await cekajGostSesiju(page);
   await seedPoruku(page, token, `Potiskivanje ${Date.now()}`);
 
-  await expect(page.locator('.sanducic-toast')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: /Obavijesti,/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.sanducic-toast')).toHaveCount(0);
   await page.goto('/red?mod=tri_igraca&pravila=klasicni');
   await expect(page.locator('.sanducic-toast')).toHaveCount(0);
 
