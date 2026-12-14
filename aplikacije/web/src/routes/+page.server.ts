@@ -8,14 +8,24 @@ function istaknuteKartice() {
 }
 
 /**
- * Prosjek se čita iz API-ja u istom procesu (127.0.0.1), da Schema.org bude u prvom HTML-u.
+ * Baza API-ja za SSR. U devu i E2E-u web i API su odvojeni procesi, pa ide ista adresa
+ * kao Vite proxy. U produkciji su u istom procesu i slušaju na PORT.
+ */
+function adresaApija(): string {
+  const proxy = (env.VITE_PROXY_ADRESA_POSLUZITELJA || env.VITE_ADRESA_POSLUZITELJA || '').trim();
+  if (proxy) return proxy.replace(/\/+$/, '');
+  const port = env.PORT || process.env.PORT || '3000';
+  return `http://127.0.0.1:${port}`;
+}
+
+/**
+ * Prosjek se čita iz API-ja da Schema.org bude u prvom HTML-u.
  * Ako API nije dostupan, naslovnica ostaje bez ocjene.
  */
 export const load: PageServerLoad = async () => {
-  const port = env.PORT || process.env.PORT || '3000';
   const istaknuteObjave = istaknuteKartice();
   try {
-    const odgovor = await fetch(`http://127.0.0.1:${port}/api/javna-ocjena`, {
+    const odgovor = await fetch(`${adresaApija()}/api/javna-ocjena`, {
       signal: AbortSignal.timeout(1500),
     });
     if (!odgovor.ok) return { ocjena: null, istaknute: istaknuteObjave };

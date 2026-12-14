@@ -4591,7 +4591,7 @@
               {#if tezinaBota}
                 <span class="oznaka-statusa oznaka-tezine-bota">{tezinaBota}</span>
               {/if}
-            {:else if !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId}
+            {:else if !igrac.jeBot && !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId}
               <span class="oznaka-statusa">Gost</span>
             {/if}
           </span>
