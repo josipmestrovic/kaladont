@@ -321,7 +321,7 @@ export function oblikOcjena(broj: number): string {
 
 export const NASLOVNICA_SEO_TITLE = 'Kaladont Online - Multiplayer igra riječi';
 export const NASLOVNICA_SEO_DESCRIPTION =
-  'Zaigraj kaladont i pokušaj ostati zadnji za stolom! Testiraj svoje znanje jezika, osvajaj nagrade, rangiraj se na ljestvicama i još mnogo toga.';
+  'Zaigraj kaladont, potpuno besplatno i bez reklama niti potrebe za registracijom. Za igranje ti samo treba ažuriran internetski preglednik.';
 
 export function naslovnicaJsonLd(ocjena: JavnaOcjena | null = null) {
   const aplikacija: Record<string, unknown> = {

@@ -4,7 +4,7 @@ import { otvoriProfilIzbornik } from './pomocnici/naslovnica.js';
 
 const NASLOVNICA_TITLE = 'Kaladont Online - Multiplayer igra riječi';
 const NASLOVNICA_DESCRIPTION =
-  'Zaigraj kaladont i pokušaj ostati zadnji za stolom! Testiraj svoje znanje jezika, osvajaj nagrade, rangiraj se na ljestvicama i još mnogo toga.';
+  'Zaigraj kaladont, potpuno besplatno i bez reklama niti potrebe za registracijom. Za igranje ti samo treba ažuriran internetski preglednik.';
 
 test('naslovnica SSR šalje title i description crawleru', async ({ page, request }) => {
   const odgovor = await request.get('/');
