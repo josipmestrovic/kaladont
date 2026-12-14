@@ -1,6 +1,10 @@
 <script lang="ts">
   import { putanjaLjestvice } from 'zajednicko';
+  import type { BlogKartica } from '$lib/blog/ucitaj.js';
+  import NaslovnicaIstaknute from '$lib/komponente/NaslovnicaIstaknute.svelte';
   import { FAQ_PITANJA } from '$lib/seo.js';
+
+  let { istaknute = [] }: { istaknute?: BlogKartica[] } = $props();
 
   const mjesecniProsjek = putanjaLjestvice('prosjek_bodova', 'mjesecno');
   const mjesecniNiz = putanjaLjestvice('niz_pobjeda', 'mjesecno');
@@ -161,6 +165,8 @@
       Gost ih čuva na ovom uređaju, a registracijom ostaju uz račun. Nova zvjezdica vidi se na kraju igre i stiže u sandučić. Oznaka „novo” traje 24 sata.
     </p>
   </section>
+
+  <NaslovnicaIstaknute objave={istaknute} />
 
   <section aria-labelledby="naslovnica-faq-naslov">
     <h2 id="naslovnica-faq-naslov">Pitanja</h2>

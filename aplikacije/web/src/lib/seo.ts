@@ -524,7 +524,7 @@ export function blogPopisJsonLd(objave: readonly Pick<BlogZapisLd, 'slug' | 'tit
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     name: 'Blog',
-    description: 'Edukativni tekstovi o Kaladontu i disleksiji.',
+    description: 'Tekstovi o Kaladontu.',
     url: kanonskiUrl('/blog'),
     inLanguage: 'hr',
     itemListOrder: 'https://schema.org/ItemListOrderDescending',

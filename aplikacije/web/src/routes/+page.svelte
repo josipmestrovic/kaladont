@@ -29,7 +29,6 @@
   import { spojiSazetakNaBadgee } from '$lib/naslovnica-sazetak-ui.js';
   import type { TekstSazetkaLjestvice } from '$lib/naslovnica-ljestvice.js';
   import NaslovnicaVodic from '$lib/komponente/NaslovnicaVodic.svelte';
-  import NaslovnicaIstaknute from '$lib/komponente/NaslovnicaIstaknute.svelte';
   import {
     NASLOVNICA_SEO_DESCRIPTION,
     NASLOVNICA_SEO_TITLE,
@@ -464,9 +463,8 @@
   </section>
 
   <div class="naslovnica-donji">
-    <NaslovnicaIstaknute objave={data.istaknute} />
     <section class="naslovnica-faq" aria-label="Kako se igra Kaladont" data-testid="naslovnica-faq">
-      <NaslovnicaVodic />
+      <NaslovnicaVodic istaknute={data.istaknute} />
     </section>
   </div>
 

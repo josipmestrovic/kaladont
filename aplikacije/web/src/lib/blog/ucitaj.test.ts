@@ -18,7 +18,6 @@ function objava(nadomjestak: Partial<BlogObjava> & Pick<BlogObjava, 'slug' | 'da
     title: nadomjestak.slug,
     description: 'Kratak opis.',
     datumHr: '1. 1. 2026.',
-    tags: [],
     featured: false,
     blokovi: [{ vrsta: 'p', dijelovi: [{ vrsta: 'tekst', tekst: 'Tekst' }] }],
     ...nadomjestak,
@@ -29,7 +28,6 @@ const IZVOR = `---
 title: Kako čitati za stolom
 description: Font i čitanje naglas olakšavaju igru.
 date: 2026-12-14
-tags: [disleksija, pravila]
 featured: true
 ---
 
@@ -52,7 +50,6 @@ describe('parsirajObjavu', () => {
       description: 'Font i čitanje naglas olakšavaju igru.',
       date: '2026-12-14',
       datumHr: '14. 12. 2026.',
-      tags: ['disleksija', 'pravila'],
       featured: true,
     });
     expect(objava.blokovi).toEqual([
@@ -116,10 +113,10 @@ describe('htmlMarkdowna', () => {
 
 describe('poredak i izbor', () => {
   const objave = [
-    objava({ slug: 'stara', date: '2026-01-01', tags: ['pravila'], featured: true }),
-    objava({ slug: 'srednja', date: '2026-06-01', tags: ['igra'] }),
-    objava({ slug: 'nova', date: '2026-12-01', tags: ['disleksija', 'pravila'], featured: true }),
-    objava({ slug: 'druga-nova', date: '2026-12-01', tags: ['disleksija'], featured: true }),
+    objava({ slug: 'stara', date: '2026-01-01', featured: true }),
+    objava({ slug: 'srednja', date: '2026-06-01' }),
+    objava({ slug: 'nova', date: '2026-12-01', featured: true }),
+    objava({ slug: 'druga-nova', date: '2026-12-01', featured: true }),
     objava({ slug: 'cetvrta', date: '2026-11-01', featured: true }),
   ];
 
@@ -137,15 +134,11 @@ describe('poredak i izbor', () => {
     expect(istaknute(objave).map((stavka) => stavka.slug)).toEqual(['druga-nova', 'nova', 'cetvrta']);
   });
 
-  it('slične prvo dijele oznaku, inače su najnovije ostale', () => {
+  it('slične su najnovije ostale objave', () => {
     expect(slicne(objave, 'nova').map((stavka) => stavka.slug)).toEqual([
       'druga-nova',
-      'stara',
-    ]);
-    expect(slicne(objave, 'srednja').map((stavka) => stavka.slug)).toEqual([
-      'druga-nova',
-      'nova',
       'cetvrta',
+      'srednja',
       'stara',
     ]);
   });
@@ -164,13 +157,21 @@ describe('poredak i izbor', () => {
   });
 });
 
-describe('prazan blog', () => {
-  it('nema objava dok se datoteke ne dodaju', async () => {
-    expect(sveObjave()).toEqual([]);
-    expect(putanjeBloga()).toEqual(['/blog']);
+describe('objave na disku', () => {
+  it('učitava jedan popis i stavlja ga u sitemap', async () => {
+    const objave = sveObjave();
+    expect(objave.map((stavka) => stavka.slug)).toEqual(['kako-je-nastao-kaladont']);
+    expect(objave[0]).toMatchObject({
+      title: 'Od paste za zube do igre: Kako je nastao Kaladont',
+      date: '2026-12-14',
+      datumHr: '14. 12. 2026.',
+      featured: true,
+    });
+    expect(objave[0]?.description.length).toBeLessThanOrEqual(MAKS_OPISA);
+    expect(putanjeBloga()).toEqual(['/blog', '/blog/kako-je-nastao-kaladont']);
     expect(stranicaPopisa([], 3).trenutna).toBe(1);
     const xml = await sitemap().text();
-    expect(xml).toContain('https://kaladont.hr/blog');
+    expect(xml).toContain('https://kaladont.hr/blog/kako-je-nastao-kaladont');
     expect(xml).toContain('https://kaladont.hr/novosti');
   });
 });

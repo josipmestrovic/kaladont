@@ -14,7 +14,6 @@ export interface BlogObjava {
   description: string;
   date: string;
   datumHr: string;
-  tags: string[];
   featured: boolean;
   blokovi: MarkdownBlok[];
 }
@@ -43,21 +42,15 @@ function tekstPolja(vrijednost: string, naziv: string, slug: string): string {
   return tekst;
 }
 
-function oznake(vrijednost: string | undefined, slug: string): string[] {
-  if (!vrijednost || vrijednost.trim() === '[]') return [];
-  const podudaranje = vrijednost.trim().match(/^\[(.*)\]$/);
-  if (!podudaranje) {
-    throw new Error(`Objava „${slug}”: tags mora biti popis u uglatim zagradama.`);
+function skiniNavodnike(vrijednost: string): string {
+  const tekst = vrijednost.trim();
+  if (
+    (tekst.startsWith('"') && tekst.endsWith('"') && tekst.length >= 2) ||
+    (tekst.startsWith("'") && tekst.endsWith("'") && tekst.length >= 2)
+  ) {
+    return tekst.slice(1, -1).trim();
   }
-  const unutra = podudaranje[1]?.trim() ?? '';
-  if (!unutra) return [];
-  return unutra.split(',').map((oznaka) => {
-    const cista = oznaka.trim().replace(/^["']|["']$/g, '');
-    if (!cista || /\s/.test(cista)) {
-      throw new Error(`Objava „${slug}”: oznaka „${oznaka.trim()}” nije valjana.`);
-    }
-    return cista;
-  });
+  return tekst;
 }
 
 function istaknuta(vrijednost: string | undefined, slug: string): boolean {
@@ -84,7 +77,7 @@ export function parsirajObjavu(slug: string, izvor: string): BlogObjava {
     if (!red.trim()) continue;
     const razdvajanje = red.indexOf(':');
     if (razdvajanje === -1) throw new Error(`Objava „${slug}”: red „${red}” nije polje.`);
-    polja.set(red.slice(0, razdvajanje).trim(), red.slice(razdvajanje + 1).trim());
+    polja.set(red.slice(0, razdvajanje).trim(), skiniNavodnike(red.slice(razdvajanje + 1)));
   }
   const title = tekstPolja(polja.get('title') ?? '', 'title', slug);
   const description = tekstPolja(polja.get('description') ?? '', 'description', slug);
@@ -93,10 +86,9 @@ export function parsirajObjavu(slug: string, izvor: string): BlogObjava {
   }
   const date = tekstPolja(polja.get('date') ?? '', 'date', slug);
   const datumHr = formatirajDatumHr(date);
-  const tags = oznake(polja.get('tags'), slug);
   const featured = istaknuta(polja.get('featured'), slug);
   const tijelo = normaliziran.slice(kraj + '\n---\n'.length).trim();
-  return { slug, title, description, date, datumHr, tags, featured, blokovi: blokoviMarkdowna(tijelo) };
+  return { slug, title, description, date, datumHr, featured, blokovi: blokoviMarkdowna(tijelo) };
 }
 
 export function sortirajObjave(objave: readonly BlogObjava[]): BlogObjava[] {
@@ -115,12 +107,9 @@ export function slicne(
   slug: string,
   najvise = MAKS_SLICNIH,
 ): BlogObjava[] {
-  const poredane = sortirajObjave(objave);
-  const trenutna = poredane.find((objava) => objava.slug === slug);
-  const ostale = poredane.filter((objava) => objava.slug !== slug);
-  if (!trenutna || trenutna.tags.length === 0) return ostale.slice(0, najvise);
-  const sOznakom = ostale.filter((objava) => objava.tags.some((oznaka) => trenutna.tags.includes(oznaka)));
-  return (sOznakom.length > 0 ? sOznakom : ostale).slice(0, najvise);
+  return sortirajObjave(objave)
+    .filter((objava) => objava.slug !== slug)
+    .slice(0, najvise);
 }
 
 export function stranicaPopisa(

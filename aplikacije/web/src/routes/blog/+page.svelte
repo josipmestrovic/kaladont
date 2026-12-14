@@ -4,7 +4,7 @@
 
   let { data } = $props();
 
-  const opis = 'Edukativni tekstovi o Kaladontu i disleksiji.';
+  const opis = 'Tekstovi o Kaladontu.';
 </script>
 
 <SeoGlava
@@ -16,7 +16,6 @@
 
 <main class="blog">
   <header class="zaglavlje">
-    <p class="nadnaslov">Tekstovi</p>
     <h1>Blog</h1>
     <p>{opis}</p>
   </header>
@@ -67,14 +66,6 @@
   .prazno {
     margin: 8px 0 0;
     color: var(--boja-tekst-sekundarni);
-  }
-
-  .nadnaslov {
-    margin: 0 0 4px;
-    color: var(--boja-akcent);
-    font-size: var(--tekst-sitni);
-    font-weight: 800;
-    text-transform: uppercase;
   }
 
   .popis {
