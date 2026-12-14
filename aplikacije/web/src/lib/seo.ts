@@ -197,7 +197,7 @@ export const FAQ_PITANJA: FaqPitanje[] = [
   faq('Zašto piše Piskaralo?', [
     {
       tekst:
-        'Rang stiže nakon 10 javnih igara ukupno (Dvoboj, Brza igra i Četveroboj zajedno). Do tada si Piskaralo.',
+        'Rang stiže nakon 10 brzih igara ukupno. Do tada si Piskaralo, a potom ćeš dobiti rang ovisno o tome kako si odigrao tih 10. Potom rang pada i raste, ovisno da li gubiš ili pobjeđuješ.',
     },
   ]),
   faq('Zašto nisam na ljestvici?', [
