@@ -49,6 +49,8 @@
     {#each dijelovi as dio, dioIndeks (dioIndeks)}
       {#if dio.vrsta === 'jako'}
         <strong>{dio.tekst}</strong>
+      {:else if dio.vrsta === 'kursiv'}
+        <em>{dio.tekst}</em>
       {:else if dio.vrsta === 'poveznica'}
         <a href={dio.href}>{dio.tekst}</a>
       {:else}

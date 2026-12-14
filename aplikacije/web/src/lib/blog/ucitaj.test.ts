@@ -106,6 +106,7 @@ describe('htmlMarkdowna', () => {
   });
 
   it('spušta naslov prve razine na h2', () => {
+    expect(htmlMarkdowna('Riječ *jabuka*.')).toBe('<p>Riječ <em>jabuka</em>.</p>');
     expect(htmlMarkdowna('# Naslov')).toBe('<h2>Naslov</h2>');
     expect(htmlMarkdowna('### Sitnije')).toBe('<h3>Sitnije</h3>');
   });
@@ -160,7 +161,10 @@ describe('poredak i izbor', () => {
 describe('objave na disku', () => {
   it('učitava jedan popis i stavlja ga u sitemap', async () => {
     const objave = sveObjave();
-    expect(objave.map((stavka) => stavka.slug)).toEqual(['kako-je-nastao-kaladont']);
+    expect(objave.map((stavka) => stavka.slug)).toEqual([
+      'kako-je-nastao-kaladont',
+      'kako-se-igra-kaladont',
+    ]);
     expect(objave[0]).toMatchObject({
       title: 'Od paste za zube do igre: Kako je nastao Kaladont',
       date: '2026-12-14',
@@ -168,10 +172,15 @@ describe('objave na disku', () => {
       featured: true,
     });
     expect(objave[0]?.description.length).toBeLessThanOrEqual(MAKS_OPISA);
-    expect(putanjeBloga()).toEqual(['/blog', '/blog/kako-je-nastao-kaladont']);
+    expect(putanjeBloga()).toEqual([
+      '/blog',
+      '/blog/kako-je-nastao-kaladont',
+      '/blog/kako-se-igra-kaladont',
+    ]);
     expect(stranicaPopisa([], 3).trenutna).toBe(1);
     const xml = await sitemap().text();
     expect(xml).toContain('https://kaladont.hr/blog/kako-je-nastao-kaladont');
+    expect(xml).toContain('https://kaladont.hr/blog/kako-se-igra-kaladont');
     expect(xml).toContain('https://kaladont.hr/novosti');
   });
 });

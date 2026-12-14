@@ -6,6 +6,7 @@
 export type InlineDio =
   | { vrsta: 'tekst'; tekst: string }
   | { vrsta: 'jako'; tekst: string }
+  | { vrsta: 'kursiv'; tekst: string }
   | { vrsta: 'poveznica'; tekst: string; href: string };
 
 export type MarkdownBlok =
@@ -43,6 +44,13 @@ function inline(izvor: string): InlineDio[] {
       odloziTekst();
       dijelovi.push({ vrsta: 'jako', tekst: podebljano[1] ?? '' });
       ostatak = ostatak.slice(podebljano[0].length);
+      continue;
+    }
+    const kurziv = ostatak.match(/^\*([^*]+)\*/);
+    if (kurziv) {
+      odloziTekst();
+      dijelovi.push({ vrsta: 'kursiv', tekst: kurziv[1] ?? '' });
+      ostatak = ostatak.slice(kurziv[0].length);
       continue;
     }
     tekst += ostatak[0] ?? '';
@@ -129,6 +137,7 @@ function htmlInline(dijelovi: InlineDio[]): string {
   return dijelovi
     .map((dio) => {
       if (dio.vrsta === 'jako') return `<strong>${escapeHtml(dio.tekst)}</strong>`;
+      if (dio.vrsta === 'kursiv') return `<em>${escapeHtml(dio.tekst)}</em>`;
       if (dio.vrsta === 'poveznica') return `<a href="${escapeHtml(dio.href)}">${escapeHtml(dio.tekst)}</a>`;
       return escapeHtml(dio.tekst);
     })
