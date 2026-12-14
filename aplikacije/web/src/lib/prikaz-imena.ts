@@ -7,3 +7,8 @@ export function prikazImenaIgraca(
 ): string {
   return jeBot === true ? PRIKAZ_BOTA : nadimak;
 }
+
+/** Oznaka „Gost” uz nadimak koji je već „Gost” samo ponavlja istu riječ. */
+export function nadimakJeVecGost(nadimak: string | null | undefined): boolean {
+  return nadimak?.trim().toLocaleLowerCase('hr') === 'gost';
+}
