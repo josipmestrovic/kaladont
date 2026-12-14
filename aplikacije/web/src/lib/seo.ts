@@ -246,11 +246,65 @@ export function faqPageJsonLd() {
   };
 }
 
+export interface JavnaOcjena {
+  /** Prosjek svih zvjezdica, jedna decimala. */
+  prosjek: number;
+  brojOcjena: number;
+  brojRecenzija: number;
+}
+
+export function tekstProsjeka(prosjek: number): string {
+  return prosjek.toFixed(1).replace('.', ',');
+}
+
+export function oblikOcjena(broj: number): string {
+  const zadnja = broj % 10;
+  const zadnjeDvije = broj % 100;
+  if (zadnja === 1 && zadnjeDvije !== 11) return 'ocjena';
+  if (zadnja >= 2 && zadnja <= 4 && (zadnjeDvije < 12 || zadnjeDvije > 14)) return 'ocjene';
+  return 'ocjena';
+}
+
 export const NASLOVNICA_SEO_TITLE = 'Kaladont Online - Multiplayer igra riječi';
 export const NASLOVNICA_SEO_DESCRIPTION =
   'Zaigraj kaladont i pokušaj ostati zadnji za stolom! Testiraj svoje znanje jezika, osvajaj nagrade, rangiraj se na ljestvicama i još mnogo toga.';
 
-export function naslovnicaJsonLd() {
+export function naslovnicaJsonLd(ocjena: JavnaOcjena | null = null) {
+  const aplikacija: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'Kaladont',
+    url: kanonskiUrl('/'),
+    applicationCategory: 'GameApplication',
+    operatingSystem: 'Web',
+    inLanguage: 'hr',
+    isAccessibleForFree: true,
+    description: NASLOVNICA_SEO_DESCRIPTION,
+    sameAs: [...SEO_SAME_AS],
+    accessibilityFeature: [
+      'displayTransformability',
+      'synchronizedAudioText',
+      'timingControl',
+    ],
+    playMode: 'MultiPlayer',
+    gamePlatform: 'Web',
+    genre: 'Igra riječima',
+    typicalAgeRange: '16-',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'EUR',
+    },
+  };
+  if (ocjena && ocjena.brojOcjena > 0) {
+    aplikacija.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: ocjena.prosjek,
+      bestRating: 5,
+      worstRating: 1,
+      ratingCount: ocjena.brojOcjena,
+    };
+  }
   return [
     {
       '@context': 'https://schema.org',
@@ -260,32 +314,7 @@ export function naslovnicaJsonLd() {
       inLanguage: 'hr',
       description: NASLOVNICA_SEO_DESCRIPTION,
     },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'WebApplication',
-      name: 'Kaladont',
-      url: kanonskiUrl('/'),
-      applicationCategory: 'GameApplication',
-      operatingSystem: 'Web',
-      inLanguage: 'hr',
-      isAccessibleForFree: true,
-      description: NASLOVNICA_SEO_DESCRIPTION,
-      sameAs: [...SEO_SAME_AS],
-      accessibilityFeature: [
-        'displayTransformability',
-        'synchronizedAudioText',
-        'timingControl',
-      ],
-      playMode: 'MultiPlayer',
-      gamePlatform: 'Web',
-      genre: 'Igra riječima',
-      typicalAgeRange: '16-',
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'EUR',
-      },
-    },
+    aplikacija,
   ];
 }
 

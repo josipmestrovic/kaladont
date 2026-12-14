@@ -3,7 +3,8 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { dohvatiDefinicijuDostignuca, izracunajNovaDostignuca } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
-import { dostignucaIgraca, igraci, napredakDostignucaIgraca, povratneInformacije } from '../baza/shema.js';
+import { dostignucaIgraca, igraci, napredakDostignucaIgraca, ocjeneRecenzija, povratneInformacije } from '../baza/shema.js';
+import { dohvatiJavnuOcjenu, KATEGORIJE_OCJENE } from './agregat.js';
 import { zahtijevajAdmina, zahtijevajPrijavu, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
 import { emitirajPromjeneSanducica, stvoriPorukeZvjezdica, stvoriZahvaluZaFeedback } from '../sanducic/okidaci.js';
 
@@ -38,6 +39,17 @@ function prazniNapredak() {
 }
 
 export async function registrirajPovratneInformacijeRute(app: FastifyInstance): Promise<void> {
+  app.get('/javna-ocjena', { config: { rateLimit: false } }, async (_zahtjev, odgovor) => {
+    const ocjena = await dohvatiJavnuOcjenu();
+    odgovor.header('cache-control', 'public, max-age=60');
+    return {
+      ok: true,
+      prosjek: ocjena?.prosjek ?? null,
+      brojOcjena: ocjena?.brojOcjena ?? 0,
+      brojRecenzija: ocjena?.brojRecenzija ?? 0,
+    };
+  });
+
   app.get('/povratne-informacije/stanje', { preHandler: zahtijevajPrijavu }, async (zahtjev) => {
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
     const [napredak] = await baza
@@ -84,6 +96,13 @@ export async function registrirajPovratneInformacijeRute(app: FastifyInstance): 
         .insert(povratneInformacije)
         .values({ igracId: igrac.id, poruka: rezultat.data.poruka, ...ocjene })
         .returning({ id: povratneInformacije.id });
+      if (ocjene) {
+        await tx.insert(ocjeneRecenzija).values(KATEGORIJE_OCJENE.map(({ kljuc, kategorija }) => ({
+          povratnaId: povratnaInformacija!.id,
+          kategorija,
+          ocjena: ocjene[kljuc],
+        })));
+      }
       const delta = { povratneInformacije: 1 };
       const [nakon] = await tx
         .update(napredakDostignucaIgraca)

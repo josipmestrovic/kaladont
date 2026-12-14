@@ -6,6 +6,8 @@ import {
   faqPageJsonLd,
   naslovnicaJsonLd,
   novostiJsonLd,
+  oblikOcjena,
+  tekstProsjeka,
 } from './seo.js';
 import type { Izdanje } from './izdanja.js';
 
@@ -53,6 +55,28 @@ describe('naslovnicaJsonLd', () => {
       'https://github.com/josipmestrovic/kaladont',
       'https://forum.kaladont.hr',
     ]);
+  });
+
+  it('ne stavlja AggregateRating dok nema ocjena', () => {
+    expect(aplikacija).not.toHaveProperty('aggregateRating');
+  });
+
+  it('u WebApplication stavlja isti prosjek i broj ocjena koji se vide na stranici', () => {
+    const [, sOcjenom] = naslovnicaJsonLd({ prosjek: 4.3, brojOcjena: 26, brojRecenzija: 5 });
+    expect(sOcjenom).toMatchObject({
+      aggregateRating: {
+        '@type': 'AggregateRating',
+        ratingValue: 4.3,
+        bestRating: 5,
+        worstRating: 1,
+        ratingCount: 26,
+      },
+    });
+    expect(tekstProsjeka(4.3)).toBe('4,3');
+    expect(oblikOcjena(1)).toBe('ocjena');
+    expect(oblikOcjena(26)).toBe('ocjena');
+    expect(oblikOcjena(3)).toBe('ocjene');
+    expect(oblikOcjena(11)).toBe('ocjena');
   });
 });
 

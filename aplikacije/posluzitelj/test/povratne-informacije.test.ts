@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
-import { dostignucaIgraca, igraci, napredakDostignucaIgraca, povratneInformacije } from '../src/baza/shema.js';
+import { dostignucaIgraca, igraci, napredakDostignucaIgraca, ocjeneRecenzija, povratneInformacije } from '../src/baza/shema.js';
 
 let app: FastifyInstance;
 let adresa: string;
@@ -89,7 +89,19 @@ describe('povratne informacije', () => {
       body: JSON.stringify({ poruka: 'Pravila su jasna, a igra se brzo i ugodno učitava.', ocjene }),
     });
     expect(odgovor.status).toBe(200);
-    expect(await odgovor.json()).toMatchObject({ ok: true, anketaIspunjena: true, brojPoslanih: 1 });
+    const tijelo = await odgovor.json() as { ok: boolean; id: number; anketaIspunjena: boolean; brojPoslanih: number };
+    expect(tijelo).toMatchObject({ ok: true, anketaIspunjena: true, brojPoslanih: 1 });
+    const zvjezdice = await baza.select().from(ocjeneRecenzija).where(eq(ocjeneRecenzija.povratnaId, tijelo.id));
+    expect(zvjezdice).toHaveLength(6);
+    expect(zvjezdice.reduce((zbroj, red) => zbroj + red.ocjena, 0) / 6).toBeCloseTo(26 / 6);
+
+    const javna = await fetch(`${adresa}/api/javna-ocjena`);
+    expect(javna.status).toBe(200);
+    const agregat = await javna.json() as { ok: boolean; brojOcjena: number; prosjek: number | null };
+    expect(agregat.ok).toBe(true);
+    expect(agregat.brojOcjena).toBeGreaterThanOrEqual(6);
+    expect(agregat.prosjek).toBeGreaterThanOrEqual(1);
+    expect(agregat.prosjek).toBeLessThanOrEqual(5);
 
     const stanje = await fetch(`${adresa}/api/povratne-informacije/stanje`, { headers: zaglavlja() });
     expect(await stanje.json()).toMatchObject({ anketaIspunjena: true, brojPoslanih: 1 });
