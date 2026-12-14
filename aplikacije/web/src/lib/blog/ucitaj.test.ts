@@ -164,6 +164,7 @@ describe('objave na disku', () => {
     expect(objave.map((stavka) => stavka.slug)).toEqual([
       'kako-je-nastao-kaladont',
       'kako-se-igra-kaladont',
+      'moze-li-kaladont-pomoci-djeci-s-disleksijom',
       'slicne-igre-rijeci',
     ]);
     expect(objave[0]).toMatchObject({
@@ -184,6 +185,7 @@ describe('objave na disku', () => {
       '/blog',
       '/blog/kako-je-nastao-kaladont',
       '/blog/kako-se-igra-kaladont',
+      '/blog/moze-li-kaladont-pomoci-djeci-s-disleksijom',
       '/blog/slicne-igre-rijeci',
     ]);
     expect(stranicaPopisa([], 3).trenutna).toBe(1);
@@ -191,6 +193,7 @@ describe('objave na disku', () => {
     expect(xml).toContain('https://kaladont.hr/blog/kako-je-nastao-kaladont');
     expect(xml).toContain('https://kaladont.hr/blog/kako-se-igra-kaladont');
     expect(xml).toContain('https://kaladont.hr/blog/slicne-igre-rijeci');
+    expect(xml).toContain('https://kaladont.hr/blog/moze-li-kaladont-pomoci-djeci-s-disleksijom');
     expect(xml).toContain('https://kaladont.hr/novosti');
   });
 });
