@@ -520,7 +520,7 @@
   <p role="alert">{poruka}</p>
 {/if}
 
-<p class="prosjek-cekanja">Prosječno čekanje: ~{stanje.prosjekCekanjaSek} s</p>
+<p class="prosjek-cekanja">Prosječno čekanje: 15–20 s</p>
 
 <ul class="mjesta">
   {#each stanje.mjesta as mjesto, indeks (indeks)}
