@@ -218,6 +218,30 @@ export const FAQ_PITANJA: FaqPitanje[] = [
         'Da, za riječi, eliminacije i kaladont, ali ne ulazi u ljestvice Brze igre ni u rang, DNK, formu i bodove. Unutar jedne privatne sobe, dok traje, postoji lokalna ljestvica da možete pratiti tko je najbolji.',
     },
   ]),
+  faq('Kako je napravljen rječnik?', [
+    { tekst: 'Rječnik nije ručno prepisan. Krenuo je od leksikona ' },
+    { tekst: 'hrLex 1.3', href: 'http://hdl.handle.net/11356/1232', vanjski: true },
+    {
+      tekst:
+        ', koji je sastavio Nikola Ljubešić i objavio preko CLARIN.SI. To je velik popis hrvatskih oblika riječi iz korpusa, s oznakom vrste. Za igru je filtriran i dobio je parove slova i grupe povezanih oblika. Licenca je ',
+    },
+    { tekst: 'CC BY-SA 4.0', href: 'https://creativecommons.org/licenses/by-sa/4.0/deed.hr', vanjski: true },
+    { tekst: '. Više piše na stranici ' },
+    { tekst: 'O igri', href: '/o-igri' },
+    { tekst: '.' },
+  ]),
+  faq('Što je ušlo u rječnik, a što nije?', [
+    {
+      tekst:
+        'Ušli su oblici hrvatskih riječi: imenice, glagoli, pridjevi, prilozi i ostale vrste, bez praga koliko se često pojavljuju. Izbačena su vlastita imena, kratice, strane riječi, simboli i sve što nije od hrvatskih slova. Riječ od jednog slova, poput „i” ili „u”, ne može biti potez pa nije u igri.',
+    },
+  ]),
+  faq('Zašto neka riječ fali ili izgleda kao greška?', [
+    {
+      tekst:
+        'Izvor je velik korpus, pa zna ući i tipfeler, a neka prava riječ može izostati. Greške se ne brišu same. Ako vidiš riječ koja nije riječ, ili ti prava riječ ne prolazi, prijavi je na kraju igre. Time se rječnik čisti.',
+    },
+  ]),
 ];
 
 export function jePravilaTema(vrijednost: string): vrijednost is PravilaTema {

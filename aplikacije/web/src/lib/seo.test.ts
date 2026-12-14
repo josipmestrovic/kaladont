@@ -103,6 +103,23 @@ describe('faqPageJsonLd', () => {
     expect(ljestvica?.odgovor).toContain('10 prihvaćenih poteza');
     expect(ljestvica?.odgovor).toContain('inače 20');
   });
+
+  it('na kraju objašnjava kako je rječnik napravljen', () => {
+    const zadnja = FAQ_PITANJA.slice(-3).map((stavka) => stavka.pitanje);
+    expect(zadnja).toEqual([
+      'Kako je napravljen rječnik?',
+      'Što je ušlo u rječnik, a što nije?',
+      'Zašto neka riječ fali ili izgleda kao greška?',
+    ]);
+    const izvor = FAQ_PITANJA.find((stavka) => stavka.pitanje === 'Kako je napravljen rječnik?');
+    expect(izvor?.odgovor).toContain('hrLex 1.3');
+    expect(izvor?.odgovor).toContain('Nikola Ljubešić');
+    expect(izvor?.odgovor).toContain('CC BY-SA 4.0');
+    expect(faqPageJsonLd().mainEntity.at(-1)).toMatchObject({
+      name: 'Zašto neka riječ fali ili izgleda kao greška?',
+      acceptedAnswer: { text: FAQ_PITANJA.at(-1)?.odgovor },
+    });
+  });
 });
 
 describe('novostiJsonLd', () => {
