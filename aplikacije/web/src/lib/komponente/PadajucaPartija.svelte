@@ -287,7 +287,7 @@
         class:rijec--aktivna={rijec.aktivna}
         style={`--velicina:${rijec.velicinaFonta}px;--debljina:${rijec.debljinaFonta};--rotacija:${rijec.rotacija}deg;--odgoda:${rijec.odgodaSekundi}s;--trajanje:${rijec.trajanjeSekundi}s;--putanja:${rijec.putanjaPx}px;--njihanje:${2.8 + (rijec.id % 5) * 0.35}s;--neprozirnost:${rijec.opacity};`}
         onanimationend={(e) => {
-          if (e.animationName.includes('dizanje-partije')) ukloniRijec(rijec.id);
+          if (e.animationName.includes('padanje-partije')) ukloniRijec(rijec.id);
         }}
       >
       <span class="rijec-njihanje">
@@ -354,8 +354,8 @@
     will-change: transform, opacity;
     opacity: var(--neprozirnost);
     color: var(--boja-tekst-sekundarni);
-    animation: dizanje-partije var(--trajanje) linear var(--odgoda) forwards;
-    transform: translate3d(0, var(--putanja), 0) rotate(var(--rotacija));
+    animation: padanje-partije var(--trajanje) linear var(--odgoda) forwards;
+    transform: translate3d(0, -40px, 0) rotate(var(--rotacija));
   }
 
   .rijec-njihanje {
@@ -385,12 +385,12 @@
     color: color-mix(in srgb, var(--boja-zuta-krema) 70%, #8a6400);
   }
 
-  @keyframes dizanje-partije {
+  @keyframes padanje-partije {
     0% {
-      transform: translate3d(0, var(--putanja), 0) rotate(var(--rotacija));
+      transform: translate3d(0, -40px, 0) rotate(var(--rotacija));
     }
     100% {
-      transform: translate3d(0, -40px, 0) rotate(calc(var(--rotacija) * -1));
+      transform: translate3d(0, var(--putanja), 0) rotate(calc(var(--rotacija) * -1));
     }
   }
 
@@ -407,6 +407,11 @@
     .rijec,
     .rijec-njihanje {
       animation: none !important;
+    }
+
+    .rijec {
+      opacity: 0;
+      transform: translate3d(0, var(--putanja), 0);
     }
   }
 </style>

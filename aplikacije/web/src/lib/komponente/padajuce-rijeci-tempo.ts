@@ -1,7 +1,7 @@
 /** Zajednička brzina i razmak bočnih riječi na naslovnici. */
 export const BRZINA_BOCNIH_RIJECI_PX_S = 30;
 export const INTERVAL_BOCNIH_RIJECI_MS = 4000;
-/** Keyframe izlazi 40 px iznad zone; trajanje mora pokriti cijeli put. */
+/** Ulaz je 40 px iznad zone, izlaz je cijela putanja prema dolje. Trajanje pokriva taj put. */
 export const DODATNI_PUT_IZLASKA_PX = 40;
 
 export function trajanjePadanjaSekundi(
