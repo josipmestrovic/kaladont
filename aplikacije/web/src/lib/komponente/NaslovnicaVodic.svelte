@@ -192,13 +192,15 @@
   h2 {
     margin: 0 0 8px;
     font-family: var(--font-naslov);
-    font-size: var(--naslov-3, 1.35rem);
+    font-size: 26px;
+    line-height: 1.15;
     color: var(--boja-tekst-naslov);
   }
 
   h3 {
     margin: 16px 0 6px;
-    font-size: 1.05rem;
+    font-size: 21px;
+    line-height: 1.25;
     font-weight: 700;
     color: var(--boja-tekst-osnovni);
   }
@@ -235,6 +237,15 @@
 
   article h3 {
     margin: 0;
-    font-size: 1rem;
+  }
+
+  @media (min-width: 1000px) {
+    h2 {
+      font-size: var(--naslov-3);
+    }
+
+    h3 {
+      font-size: 26px;
+    }
   }
 </style>
