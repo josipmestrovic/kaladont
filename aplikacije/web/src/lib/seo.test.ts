@@ -95,11 +95,13 @@ describe('faqPageJsonLd', () => {
   it('javni tajmer i ljestvica prate trenutnu Brzu igru', () => {
     const tajmer = FAQ_PITANJA.find((stavka) => stavka.pitanje === 'Kako igrati bez tajmera?');
     const ljestvica = FAQ_PITANJA.find((stavka) => stavka.pitanje === 'Zašto nisam na ljestvici?');
-    expect(tajmer?.odgovor).toContain('Trening nema tajmer poteza');
+    expect(tajmer?.odgovor).toContain('privatnu sobu bez tajmera');
     expect(tajmer?.odgovor).toContain('Javna Brza igra ima 30 sekundi');
+    expect(tajmer?.odgovor).toContain('izazovi variraju');
     expect(tajmer?.odgovor).not.toContain('Četveroboj');
     expect(ljestvica?.odgovor).toContain('5 završenih javnih Brzih igara');
     expect(ljestvica?.odgovor).toContain('10 prihvaćenih poteza');
+    expect(ljestvica?.odgovor).toContain('inače 20');
   });
 });
 

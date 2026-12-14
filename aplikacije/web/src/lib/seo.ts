@@ -83,87 +83,141 @@ export const PRAVILA_TEME_META: {
   },
 ];
 
-export const FAQ_PITANJA: { pitanje: string; odgovor: string }[] = [
-  {
-    pitanje: 'Kako olakšati čitanje kod disleksije?',
-    odgovor:
-      'Uključi font za disleksiju i čitanje naglas na naslovnici ili u Postavkama. Za igru bez tajmera poteza otvori Trening ili privatnu sobu bez tajmera.',
-  },
-  {
-    pitanje: 'Zašto čitanje zvuči engleski ili čudno?',
-    odgovor:
-      'Uređaj nema hrvatski glas, pa preglednik koristi engleski. Dodaj glas hr-HR prema uputama za pristupačnost i osvježi stranicu.',
-  },
-  {
-    pitanje: 'Zašto se čitanje uopće ne čuje?',
-    odgovor:
-      'Provjeri glasnoću, da preglednik dopušta govor i da je glas instaliran. Zatim ponovno učitaj Kaladont.',
-  },
-  {
-    pitanje: 'Zašto su kod „kralj” i „konj” istaknuta tri znaka?',
-    odgovor:
-      'lj, nj i dž jedno su slovo. Zadnja dva slova od „konj” su o + nj, dakle onj. Od „kralj” su a + lj, dakle alj.',
-  },
-  {
-    pitanje: 'Kako igrati bez tajmera?',
-    odgovor:
-      'Trening nema tajmer poteza. U privatnoj sobi domaćin bira „Bez tajmera”. Javna Brza igra ima 30 sekundi po potezu.',
-  },
-  {
-    pitanje: 'Vide li drugi moj font i čitanje naglas?',
-    odgovor: 'Ne. Spremaju se na ovom uređaju i vrijede samo tebi.',
-  },
-  {
-    pitanje: 'Zašto riječ nije prihvaćena?',
-    odgovor:
-      'Provjeri početna slova, kvačice, vrstu riječi i je li oblik već odigran. Pokušaj drugu dok vrijeme traje.',
-  },
-  {
-    pitanje: 'Zašto drugi oblik iste riječi ne prolazi?',
-    odgovor:
-      'Povezani oblici troše se zajedno do kraja igre. Nakon „dobar” ne prolaze „dobra” ni „dobro”.',
-  },
-  {
-    pitanje: 'Zašto sam odmah ispao?',
-    odgovor:
-      '„Ne znam”, istek vremena, mrtva slova, posebna riječ na „ka” (ispada sljedeći na redu), ili prekid veze dulji od 10 sekundi.',
-  },
-  {
-    pitanje: 'Kako prijaviti riječ ili problem?',
-    odgovor: 'Na kraju igre otvori poteze i uz spornu riječ odaberi Prijavi.',
-  },
-  {
-    pitanje: 'Dobivam li u Treningu bodove i XP?',
-    odgovor:
-      'Bodove, rang, DNK, formu i ljestvicu ne. XP za prihvaćene riječi i pobjedu protiv botova (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota) da. Registriranima pobjeda broji i Zagrijan / Utrenirani.',
-  },
-  {
-    pitanje: 'Zašto piše Piskaralo?',
-    // HINT PR15: jedan rang + jedan DNK nakon 10 javnih ukupno (ne po formatu).
-    odgovor:
-      'Rang i Kaladont DNK stižu nakon 10 javnih igara ukupno (Dvoboj, Brza igra i Četveroboj zajedno). Do tada si Piskaralo.',
-  },
-  {
-    pitanje: 'Zašto nisam na ljestvici?',
-    // Javna ljestvica je samo Brza igra (tri_igraca). Niz pobjeda i brzina imaju uži prag.
-    odgovor:
-      'Dnevna ljestvica Brze igre traži 5 završenih javnih Brzih igara tog dana, a tjedna, mjesečna, godišnja i ukupna 10 u tom razdoblju. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 10 prihvaćenih poteza dnevno, inače 20. Igra pripada danu završetka, po hrvatskom vremenu.',
-  },
-  {
-    pitanje: 'Kada dobivam zvjezdicu za Top 10?',
-    odgovor:
-      'Čim dosegneš mjesto od 1 do 10 na dnevnoj, tjednoj ili mjesečnoj ljestvici. Ne treba ostati do kraja razdoblja niti otvoriti ljestvice.',
-  },
-  {
-    pitanje: 'Daje li privatna soba XP?',
-    odgovor:
-      'Da, za riječi, eliminacije i kaladont, ali ne ulazi u ljestvice Brze igre ni u rang, DNK, formu i bodove.',
-  },
-  {
-    pitanje: 'Kako prenijeti napredak ili promijeniti avatar?',
-    odgovor:
-      'Gost ima napredak samo na ovom uređaju. Registracijom ga zadržavaš. Avatar i zvuk su u postavkama profila.',
-  },
+export interface DioFaqOdgovora {
+  tekst: string;
+  href?: string;
+  vanjski?: boolean;
+}
+
+export interface FaqPitanje {
+  pitanje: string;
+  /** Isti tekst koji Schema.org šalje, spojen iz dijelova. */
+  odgovor: string;
+  dijelovi: DioFaqOdgovora[];
+}
+
+function faq(pitanje: string, dijelovi: DioFaqOdgovora[]): FaqPitanje {
+  return { pitanje, odgovor: dijelovi.map((dio) => dio.tekst).join(''), dijelovi };
+}
+
+export const FAQ_PITANJA: FaqPitanje[] = [
+  faq('Da li je igra besplatna?', [
+    { tekst: 'Da, igra je besplatna i otvorenog koda. Repozitorij igre možeš pronaći na ' },
+    { tekst: 'GitHubu', href: 'https://github.com/josipmestrovic/kaladont', vanjski: true },
+    { tekst: '.' },
+  ]),
+  faq('Mogu li igrati bez registracije?', [
+    {
+      tekst:
+        'Da, svi načini igranja otključani su i gostu. Najveća mana je što nemaš trajno spremanje svog napretka.',
+    },
+  ]),
+  faq('Kako prenijeti napredak gosta?', [
+    {
+      tekst:
+        'Gost ima napredak samo na ovom uređaju. Registracijom ga zadržavaš i prenosiš sve što si osvojio.',
+    },
+  ]),
+  faq('Koji su tehnički preduvjeti za igru?', [
+    {
+      tekst:
+        'Trebaš ažuran preglednik. Igri pristupaš sa stolnog računala, laptopa, tableta ili mobitela.',
+    },
+  ]),
+  faq('Ima li reklama u igri? Postoje li opcije plaćanja, pay to win i te sheme?', [
+    { tekst: 'U igri nema reklama. Nema ni bilo kakvih oblika plaćanja ni prednosti koje se kupuju.' },
+  ]),
+  faq('Zašto si napravio ovu igru?', [
+    {
+      tekst:
+        'Htio sam dati ljudima nešto što nije brain rot, nego malo potiče razmišljanje i kreativnost, širi vokabular i općenito je dobro za razvoj mozga.',
+    },
+  ]),
+  faq('Kako olakšati čitanje kod disleksije?', [
+    { tekst: 'Uključi font za disleksiju i čitanje naglas na naslovnici ili u Postavkama.' },
+  ]),
+  faq('Kad uključim font za disleksiju, neka slova izlaze iz svog elementa. Zašto?', [
+    {
+      tekst:
+        'Font za disleksiju je u testnoj fazi i još nismo detaljno testirali ni pokrili sve povezano s njim.',
+    },
+  ]),
+  faq('Zašto čitanje zvuči čudno?', [
+    { tekst: 'Uređaj nema hrvatski glas, pa preglednik možda koristi engleski ili neki drugi. Dodaj glas hr-HR prema ' },
+    { tekst: 'uputama za pristupačnost', href: '/pravila-kaladonta/pristupacnost' },
+    { tekst: ' i osvježi stranicu.' },
+  ]),
+  faq('Zašto se čitanje uopće ne čuje?', [
+    {
+      tekst:
+        'Provjeri glasnoću, da preglednik dopušta govor i da je glas instaliran. Zatim ponovno učitaj Kaladont.',
+    },
+  ]),
+  faq('Zašto su kod „kralj” i „konj” istaknuta tri znaka?', [
+    {
+      tekst:
+        'lj, nj i dž jedno su slovo. Zadnja dva slova od „konj” su o + nj, dakle onj. Od „kralj” su a + lj, dakle alj.',
+    },
+  ]),
+  faq('Kako igrati bez tajmera?', [
+    {
+      tekst:
+        'Za igru bez tajmera poteza otvori Trening ili privatnu sobu bez tajmera. Javna Brza igra ima 30 sekundi po potezu, a izazovi variraju, ali svi imaju tajmer.',
+    },
+  ]),
+  faq('Zašto riječ nije prihvaćena?', [
+    {
+      tekst:
+        'Provjeri početna slova, kvačice, vrstu riječi i je li oblik već odigran. Pokušaj drugu dok vrijeme traje. Ako misliš da je greška, prijavi riječ.',
+    },
+  ]),
+  faq('Zašto drugi oblik iste riječi ne prolazi?', [
+    {
+      tekst:
+        'Povezani oblici troše se zajedno do kraja igre. Nakon „dobar” ne prolaze „dobra” ni „dobro”.',
+    },
+  ]),
+  faq('Zašto sam ispao?', [
+    {
+      tekst:
+        '„Ne znam”, istek vremena, mrtva slova, posebna riječ na „ka” (ispada sljedeći na redu) ili prekid veze dulji od 10 sekundi. Ako protivnik kaže riječ koja nema nastavak (mrtva slova), automatski ispadaš.',
+    },
+  ]),
+  faq('Kako prijaviti riječ ili problem?', [
+    { tekst: 'Na kraju igre, na dnu, otvori poteze i uz spornu riječ odaberi Prijavi. Ili nam ostavi ' },
+    { tekst: 'povratne informacije', href: '/povratne-informacije' },
+    { tekst: '.' },
+  ]),
+  faq('Dobivam li u Treningu bodove i XP?', [
+    {
+      tekst:
+        'XP za prihvaćene riječi i bonus za pobjedu protiv botova, ovisno o težini, dobiješ u treningu. Bodove, rang, DNK, formu i ljestvicu ne.',
+    },
+  ]),
+  faq('Zašto piše Piskaralo?', [
+    {
+      tekst:
+        'Rang stiže nakon 10 javnih igara ukupno (Dvoboj, Brza igra i Četveroboj zajedno). Do tada si Piskaralo.',
+    },
+  ]),
+  faq('Zašto nisam na ljestvici?', [
+    {
+      tekst:
+        'Dnevna ljestvica Brze igre traži 5 završenih javnih Brzih igara tog dana, a tjedna, mjesečna, godišnja i ukupna 10 u tom razdoblju. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 10 prihvaćenih poteza dnevno, inače 20. Igra pripada danu završetka, po hrvatskom vremenu.',
+    },
+  ]),
+  faq('Kada dobivam zvjezdicu za Top 10?', [
+    {
+      tekst:
+        'Čim dosegneš mjesto od 1 do 10 na dnevnoj, tjednoj ili mjesečnoj ljestvici. Ne treba ostati do kraja razdoblja niti otvoriti ljestvice.',
+    },
+  ]),
+  faq('Daje li privatna soba XP?', [
+    {
+      tekst:
+        'Da, za riječi, eliminacije i kaladont, ali ne ulazi u ljestvice Brze igre ni u rang, DNK, formu i bodove. Unutar jedne privatne sobe, dok traje, postoji lokalna ljestvica da možete pratiti tko je najbolji.',
+    },
+  ]),
 ];
 
 export function jePravilaTema(vrijednost: string): vrijednost is PravilaTema {

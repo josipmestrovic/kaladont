@@ -28,8 +28,8 @@
   } from '$lib/naslovnica-misije.js';
   import { spojiSazetakNaBadgee } from '$lib/naslovnica-sazetak-ui.js';
   import type { TekstSazetkaLjestvice } from '$lib/naslovnica-ljestvice.js';
+  import NaslovnicaVodic from '$lib/komponente/NaslovnicaVodic.svelte';
   import {
-    FAQ_PITANJA,
     NASLOVNICA_SEO_DESCRIPTION,
     NASLOVNICA_SEO_TITLE,
     faqPageJsonLd,
@@ -462,14 +462,8 @@
     </div>
   </section>
 
-  <section class="naslovnica-faq" aria-labelledby="naslovnica-faq-naslov" data-testid="naslovnica-faq">
-    <h2 id="naslovnica-faq-naslov">Pitanja</h2>
-    {#each FAQ_PITANJA as stavka (stavka.pitanje)}
-      <article>
-        <h3>{stavka.pitanje}</h3>
-        <p>{stavka.odgovor}</p>
-      </article>
-    {/each}
+  <section class="naslovnica-faq" aria-label="Kako se igra Kaladont" data-testid="naslovnica-faq">
+    <NaslovnicaVodic />
   </section>
 
   <div class="landing-prostor landing-prostor--dolje" aria-hidden="true"></div>
@@ -988,33 +982,6 @@
     margin: 28px 0 20px;
     display: grid;
     gap: 8px;
-  }
-
-  .naslovnica-faq h2 {
-    margin: 0 0 4px;
-    font-family: var(--font-naslov);
-    font-size: var(--naslov-3, 1.35rem);
-    color: var(--boja-tekst-naslov);
-  }
-
-  .naslovnica-faq article {
-    display: grid;
-    gap: 4px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--boja-obrub);
-  }
-
-  .naslovnica-faq h3 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--boja-tekst-osnovni);
-  }
-
-  .naslovnica-faq p {
-    margin: 0;
-    color: var(--boja-tekst-sekundarni);
-    line-height: 1.5;
   }
 
   .naslovnica-ocjena {
