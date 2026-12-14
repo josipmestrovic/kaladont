@@ -512,6 +512,7 @@ export function registrirajPrivatneSobe(
         const clan = soba.clanoviMap.get(igracId)!;
         ponistiGracePrekid(soba, igracId);
         clan.privremenoOdspojen = false;
+        if (typeof socket.data.iskustvoUkupno === 'number') clan.iskustvoUkupno = socket.data.iskustvoUkupno;
         sobaPoIgracu.set(igracId, kod);
         socket.join(SOBA_PREFIX(kod));
         emitirajStanje(soba);
@@ -745,6 +746,12 @@ export function registrirajPrivatneSobe(
         if (soba.partijaId === partijaId) {
           soba.status = 'cekanje';
           soba.partijaId = null;
+          for (const socket of io.sockets.sockets.values()) {
+            const clan = soba.clanoviMap.get(socket.data.igracId);
+            if (clan && typeof socket.data.iskustvoUkupno === 'number') {
+              clan.iskustvoUkupno = socket.data.iskustvoUkupno;
+            }
+          }
           emitirajStanje(soba);
           zakaziBrisanjeSobe(soba, TRAJANJE_NEAKTIVNE_SOBE_MS);
           break;

@@ -10,6 +10,7 @@ import { konfiguracija } from '../konfiguracija.js';
 import { hashSlikeAvatara } from '../avatar/hash.js';
 import { nadopuniIskoristeneGrupe } from '../rjecnik/iskoristene-grupe.js';
 import { promijesajNiz } from './raspored-sjedala.js';
+import { konacnoIskustvoZaVezu, zapamtiIskustvoVeze } from './iskustvo-veze.js';
 import {
   validirajPotez,
   odrediRazlogMrtvihSlova,
@@ -2163,6 +2164,12 @@ export function stvoriUpraviteljPartija(
                 : {}),
             };
             stanje.rezultatiKraja.set(p.igracId, poruka);
+            const ukupno = konacnoIskustvoZaVezu(
+              settlement?.ishodMisija?.ukupnoIskustvo?.poslije.ukupno,
+              obracun?.poslije.ukupno,
+              settlement?.challengeXp.awarded ?? 0,
+            );
+            zapamtiIskustvoVeze(aktivneVeze.dohvatiSocket(p.igracId), ukupno);
             const trenutnaPartija = partijaPoIgracu.get(p.igracId);
             if (trenutnaPartija === stanje.partijaId || trenutnaPartija === undefined) {
               aktivneVeze.dohvatiSocket(p.igracId)?.emit('partija:kraj', poruka);
@@ -2256,6 +2263,11 @@ export function stvoriUpraviteljPartija(
               kontekst: 'trening',
             };
             stanje.rezultatiKraja.set(p.igracId, poruka);
+            const ukupno = konacnoIskustvoZaVezu(
+              p.igracId === pobjednikId ? ishod?.ukupnoIskustvo?.poslije.ukupno : undefined,
+              obracun?.poslije.ukupno,
+            );
+            zapamtiIskustvoVeze(aktivneVeze.dohvatiSocket(p.igracId), ukupno);
             // izadji može obrisati mapiranje prije ovog async upisa; i dalje pošalji kraj
             // dok igrač nije u drugoj partiji.
             const trenutnaPartija = partijaPoIgracu.get(p.igracId);
@@ -2312,6 +2324,10 @@ export function stvoriUpraviteljPartija(
             postavke.naPrivatnaPartijaZavrsila?.(stanje.kodSobe, stanje.partijaId, pobjednikId, plasmani);
           }
           for (const p of plasmani) {
+            zapamtiIskustvoVeze(
+              aktivneVeze.dohvatiSocket(p.igracId),
+              agregati.get(p.igracId)?.iskustvoUkupno,
+            );
             const obracun = privatniObracuni.get(p.igracId);
             const poruka: KrajPartije = {
               partijaId: stanje.partijaId,
@@ -2409,6 +2425,7 @@ export function stvoriUpraviteljPartija(
               socket.data.rangBrojPartija = agregat.rangBrojPartija;
               socket.data.rangSumaJedinica = agregat.rangSumaJedinica ?? 0;
             }
+            zapamtiIskustvoVeze(socket, agregat.iskustvoUkupno);
           }
           const poruka: KrajPartije = {
             partijaId: stanje.partijaId,
