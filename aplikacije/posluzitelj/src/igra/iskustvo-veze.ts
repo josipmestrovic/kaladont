@@ -25,3 +25,12 @@ export function konacnoIskustvoZaVezu(
   const dodatak = typeof dodatniXp === 'number' && Number.isFinite(dodatniXp) ? dodatniXp : 0;
   return ukupnoNakonRijeci + dodatak;
 }
+
+/** Lobby čita samo aktivnu vezu. Bez nje ostaje vrijednost već na članu. */
+export function iskustvoClanaNakonPartije(
+  postojece: number | undefined,
+  aktivno: number | undefined,
+): number | undefined {
+  if (typeof aktivno === 'number' && Number.isFinite(aktivno)) return aktivno;
+  return postojece;
+}
