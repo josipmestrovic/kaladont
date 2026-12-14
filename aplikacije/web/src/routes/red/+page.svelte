@@ -650,7 +650,7 @@
   .red-sadrzaj {
     max-width: 327px;
     margin: 0 auto;
-    padding-top: 8px;
+    padding-top: 56px;
   }
 
   @media (min-width: 1000px) {
