@@ -7669,7 +7669,8 @@
   }
   @media (min-width: 1000px) {
     .igraci-red {
-      padding-top: 52px;
+      /* Toast nagrade je fiksiran gore i inače sječe avatare. */
+      padding-top: 140px;
     }
     .mobilni-unos-host {
       display: none;

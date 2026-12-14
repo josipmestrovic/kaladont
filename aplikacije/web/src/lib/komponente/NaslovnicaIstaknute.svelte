@@ -92,5 +92,18 @@
     ul {
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     }
+
+    .naslov {
+      min-height: calc(1.25em * 3);
+    }
+
+    .opis {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      min-height: calc(1.45em * 3);
+    }
   }
 </style>

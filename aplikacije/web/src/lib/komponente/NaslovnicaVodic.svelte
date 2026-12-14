@@ -206,7 +206,7 @@
   h3 {
     margin: 16px 0 6px;
     font-size: 21px;
-    line-height: 1.1;
+    line-height: var(--visina-reda-naslov);
     font-weight: 700;
     color: var(--boja-tekst-osnovni);
   }
@@ -230,8 +230,10 @@
   }
 
   a {
-    color: var(--boja-akcent);
+    color: var(--boja-pozadina-primarna);
     font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: from-font;
   }
 
   article {

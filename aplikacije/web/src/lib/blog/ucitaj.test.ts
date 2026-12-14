@@ -169,20 +169,27 @@ describe('objave na disku', () => {
   it('učitava jedan popis i stavlja ga u sitemap', async () => {
     const objave = sveObjave();
     expect(objave.map((stavka) => stavka.slug)).toEqual([
+      'fonoloska-svjesnost-kroz-igru',
+      'igre-rijeci-vokabular-pravopis',
       'kako-je-nastao-kaladont',
       'kako-radimo-rjecnik',
       'kako-se-igra-kaladont',
+      'kaladont-u-skoli',
+      'kaladont-vs-kalodont',
+      'kaladont-za-logopede-i-roditelje',
       'moze-li-kaladont-pomoci-djeci-s-disleksijom',
       'slicne-igre-rijeci',
       'strategije-u-kaladontu',
+      'zasto-smo-napravili-kaladont',
     ]);
-    expect(objave[0]).toMatchObject({
+    const nastanak = objave.find((stavka) => stavka.slug === 'kako-je-nastao-kaladont');
+    expect(nastanak).toMatchObject({
       title: 'Od paste za zube do igre: Kako je nastao Kaladont',
       date: '2026-12-14',
       datumHr: '14. 12. 2026.',
-      featured: true,
+      featured: false,
     });
-    expect(objave[0]?.description.length).toBeLessThanOrEqual(MAKS_OPISA);
+    expect(nastanak?.description.length).toBeLessThanOrEqual(MAKS_OPISA);
     const slicne = objave.find((stavka) => stavka.slug === 'slicne-igre-rijeci');
     const poveznice = JSON.stringify(slicne?.blokovi);
     expect(slicne?.description.length).toBeLessThanOrEqual(MAKS_OPISA);
@@ -192,21 +199,33 @@ describe('objave na disku', () => {
     expect(poveznice).toContain('https://en.wikipedia.org/wiki/Antakshari');
     expect(putanjeBloga()).toEqual([
       '/blog',
+      '/blog/fonoloska-svjesnost-kroz-igru',
+      '/blog/igre-rijeci-vokabular-pravopis',
       '/blog/kako-je-nastao-kaladont',
       '/blog/kako-radimo-rjecnik',
       '/blog/kako-se-igra-kaladont',
+      '/blog/kaladont-u-skoli',
+      '/blog/kaladont-vs-kalodont',
+      '/blog/kaladont-za-logopede-i-roditelje',
       '/blog/moze-li-kaladont-pomoci-djeci-s-disleksijom',
       '/blog/slicne-igre-rijeci',
       '/blog/strategije-u-kaladontu',
+      '/blog/zasto-smo-napravili-kaladont',
     ]);
     expect(stranicaPopisa([], 3).trenutna).toBe(1);
     const xml = await sitemap().text();
     expect(xml).toContain('https://kaladont.hr/blog/kako-je-nastao-kaladont');
+    expect(xml).toContain('https://kaladont.hr/blog/igre-rijeci-vokabular-pravopis');
+    expect(xml).toContain('https://kaladont.hr/blog/fonoloska-svjesnost-kroz-igru');
     expect(xml).toContain('https://kaladont.hr/blog/kako-se-igra-kaladont');
+    expect(xml).toContain('https://kaladont.hr/blog/kaladont-u-skoli');
+    expect(xml).toContain('https://kaladont.hr/blog/kaladont-vs-kalodont');
+    expect(xml).toContain('https://kaladont.hr/blog/kaladont-za-logopede-i-roditelje');
     expect(xml).toContain('https://kaladont.hr/blog/kako-radimo-rjecnik');
     expect(xml).toContain('https://kaladont.hr/blog/slicne-igre-rijeci');
     expect(xml).toContain('https://kaladont.hr/blog/moze-li-kaladont-pomoci-djeci-s-disleksijom');
     expect(xml).toContain('https://kaladont.hr/blog/strategije-u-kaladontu');
+    expect(xml).toContain('https://kaladont.hr/blog/zasto-smo-napravili-kaladont');
     expect(xml).toContain('https://kaladont.hr/novosti');
   });
 });

@@ -1,5 +1,5 @@
 ---
-title: 3 savjeta kako postati bolji kaladont igrač
+title: 4 savjeta kako postati bolji kaladont igrač
 description: Naučite kako igrati pametnije u Kaladontu, izbjegavati opasne završetke i tjerati protivnika u teške situacije.
 date: 2026-12-14
 featured: true
@@ -7,34 +7,65 @@ featured: true
 
 U Kaladontu nije dovoljno samo znati puno riječi. Važno je **kako** ih koristite — koje završetke izbjegavate, a koje namjerno ostavljate protivniku.
 
-### 1. Izbjegavajte riječi koje instant dovode do ispadanja
+### 1. Koristite riječi koje odmah izbacuju
 
 Nisu samo riječi na -ka problem. Postoje riječi koje, ako ih kažete, odmah dovode do ispadanja (ili pobjede protivnika) jer nema nastavka ili je završetak smrtonosan.
 
-**Primjeri riječi koje instant dovode do ispadanja (nisu na -ka):**
+- **-ač** — igrač, vozač, proizvođač
+- **-anj** — stupanj, lipanj, svibanj
+- **-ea** — videa
+- **-ec** — mjesec, zec
+- **-eć** — već
+- **-edž** — koledž, bedž
+- **-eđ** — žeđ, smeđ, tamnosmeđ
+- **-elj** — obitelj, prijatelj, voditelj
+- **-ež** — mladež, crtež, svjež
+- **-ic** — vic, stric, blic
+- **-idž** — imidž
+- **-jf** — rajf
+- **-jk** — štrajk, fejk, lajk
+- **-jn** — dizajn, redizajn, kombajn
+- **-jp** — grejp
+- **-jt** — sajt, gigabajt, bajt
+- **-jz** — čušpajz
+- **-lf** — golf, minigolf
+- **-lk** — folk, turbofolk
+- **-lm** — film, napalm, pornofilm
+- **-lp** — skalp
+- **-ls** — impuls, puls
+- **-lt** — revolt, alt, pult
+- **-mb** — gumb, romb, tromb
+- **-mf** — trijumf
+- **-mp** — komp, kamp, autokamp
+- **-nc** — princ
+- **-nč** — linč, ranč, klinč
+- **-nd** — vikend, bend, fond
+- **-nf** — senf
+- **-ng** — trening, marketing, rejting
+- **-nk** — link, punk, tenk
+- **-nr** — žanr, podžanr
+- **-ns** — performans, rebalans, balans
+- **-nš** — revanš
+- **-nt** — dokument, student, argument
+- **-oe** — panoe, sakoe
+- **-oi** — nivoi, panoi, sakoi
+- **-oo** — zoo
+- **-rb** — skrb, grb, uštrb
+- **-rc** — šmrc, rikverc, šverc
+- **-rd** — standard, rekord, apsurd
+- **-rg** — trg, kirurg, dramaturg
+- **-rh** — vrh, povrh, patrijarh
+- **-rk** — park, trk, brk
+- **-rm** — alarm, šarm, grm
+- **-rn** — trn, crn
+- **-rp** — srp
+- **-rš** — marš, krš
+- **-rv** — krv, crv
+- **-uu** — intervjuu, statuu, individuu
 
-- **student** (nt) — nema riječi koja počinje na nt
-- **dokument** (nt)
-- **labirint** (nt)
-- **argument** (nt)
-- **kontinent** (nt)
-- **agent** (nt)
-- **moment** (nt)
-- **talent** (nt)
-- **instrument** (nt)
-- **element** (nt)
-- **segment** (nt)
-- **incident** (nt)
-- **parent** (nt)
-- **akord** (rd) — gotovo ništa ne počinje na rd
-- **rekord** (rd)
-- **diskord** (rd)
-- **nakovanj** (anj) — malo ili nimalo nastavaka na anj
-- **pitanje** (nje) — gotovo nijedna riječ ne počinje na nje
+Ako kažete takvu riječ, vi pobjedujete rundu jer nema nastavka. Ako protivniku ostavite mrtav završetak, on ispada.
 
-Ako kažete riječ na **-nt**, vi pobjedujete rundu (jer nema nastavka). Ako protivniku ostavite mrtav završetak, on ispada. Pazite na ove završetke: **-nt**, **-rd**, **-anj**, **-nje** i slične rijetke kombinacije.
-
-### 2. Ostavljajte protivniku nešto što ima malo nastavaka
+### 2. Ostavite protivniku riječ da vas ne može izbaciti
 
 Dobra strategija nije samo izbjegavati zamke, nego i aktivno tjerati protivnika u teške situacije. Birajte riječi koje završavaju na kombinacije s malim brojem mogućih nastavaka.
 
@@ -71,6 +102,10 @@ konj, kralj, panj, toranj, žeđ, noć, džep, ljubav, njiva, džem, đak, ćeva
 
 Savjet: imajte spremno 5–10 „sigurnih“ riječi za česte završetke (npr. na -na, -ta, -ka izbjegavajte, ali za -an, -ar, -ov imajte odgovore). Ne žurite se — bolje 2 sekunde razmišljanja nego laka riječ protivniku. Gledajte što protivnik izbjegava i prisilite ga na teške završetke.
 
-Na [kaladont.hr](/) možete vježbati protiv računala i testirati svoje strategije u stvarnim partijama.
+### 4. Ako je u igri više od dvoje, asistirajte da izbacite onog nakon sljedećeg
 
-[Igraj odmah](/)
+Kad za stolom sjedi više od dvoje, ne igrate samo protiv onog tko je na redu iza vas. Vaša riječ ide sljedećem, a njegova onom iza njega. Zato gledajte kako da sljedećem ostavite nastavak, a onog nakon njega dovedete u zamku.
+
+Ako sljedeći može odgovoriti, a taj odgovor ostavlja mrtav završetak, izbacujete igrača dva mjesta dalje. U troje ili četvero to često vrijedi više nego izbaciti samo onog odmah do sebe.
+
+Na [kaladont.hr](/) možete vježbati protiv računala i testirati svoje strategije u stvarnim partijama.

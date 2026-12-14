@@ -1190,6 +1190,8 @@
     .profil-red {
       align-items: stretch;
       width: 100%;
+      /* Dodatni razmak ispod absolute headera, samo na desktopu. */
+      margin-top: 50px;
     }
 
     .profil-red :global(.naslovnica-napredak-omotac) {

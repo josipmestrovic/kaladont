@@ -179,6 +179,10 @@
   --razmak-48: 48px;
   /* Razmak slova u prikazu riječi. Vrijednost u stanju i poruci ostaje mala. */
   --razmak-slova-rijeci: 0.09em;
+  /* Naslovi su zbijeniji od tijela. Odlomci dijele mali razmak slova s naslovima. */
+  --visina-reda-naslov: 1.05;
+  --razmak-slova-naslov: 0.02em;
+  --razmak-slova-tekst: 0.015em;
 
   /* Radijusi */
   --radijus-kartica: 16px;
@@ -300,10 +304,16 @@ body {
   line-height: 1.4;
 }
 
-h1, h2, h3 {
+h1, h2, h3, h4 {
   font-family: var(--font-naslov);
   color: var(--boja-tekst-naslov);
   margin: 0 0 var(--razmak-16) 0;
+  line-height: var(--visina-reda-naslov);
+  letter-spacing: var(--razmak-slova-naslov);
+}
+
+p {
+  letter-spacing: var(--razmak-slova-tekst);
 }
 
 h1 {
@@ -316,7 +326,8 @@ h1 {
   font-family: var(--font-naslov);
   font-size: clamp(28px, 4.5vw, 40px);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: var(--visina-reda-naslov);
+  letter-spacing: var(--razmak-slova-naslov);
   color: var(--boja-tekst-naslov);
 }
 

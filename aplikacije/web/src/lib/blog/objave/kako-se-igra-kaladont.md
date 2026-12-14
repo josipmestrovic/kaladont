@@ -2,7 +2,7 @@
 title: Kako se igra Kaladont – pravila i varijante
 description: Jednostavna pravila Kaladonta: lanac riječi, zabrana ponavljanja i moć završetka na -ka.
 date: 2026-12-14
-featured: true
+featured: false
 ---
 
 Kaladont je igra riječi u kojoj svaka nova riječ mora počinjati na **zadnja dva slova** prethodne riječi.
@@ -26,5 +26,3 @@ Ako netko kaže riječ koja završava na **-ka** (npr. *olovka*), sljedeći igra
 - **Dokaži nastavak**: ako protivnik ne zna nastavak, moraš dokazati da postoji.
 
 Na [kaladont.hr](/) možete igrati solo ili protiv drugih igrača s različitim pravilnicima.
-
-[Igraj Kaladont](/)

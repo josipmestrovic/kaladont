@@ -271,7 +271,7 @@
   .modal-sadrzaj h2 {
     margin: 0 36px 22px;
     font-size: 31px;
-    line-height: 1.1;
+    line-height: var(--visina-reda-naslov);
   }
 
   .modal-opcije {
