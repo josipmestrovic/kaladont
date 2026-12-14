@@ -11,7 +11,6 @@
 
 <main class="o-igri">
   <header class="zaglavlje">
-    <p class="nadnaslov">Igra riječi</p>
     <h1>O igri</h1>
     <p>Natječi se s drugima, penji se rangovima i ljestvicama, skupljaj riječi u kolekciju i otključavaj dostignuća!
     I paralelno razvijaš svoje vještine jezika i širiš vokabular.</p>
@@ -26,227 +25,6 @@
         Nekad pasta za zube. Danas igra: reci riječ na zadnja dva slova prethodne.
         Riječ <strong>kaladont</strong> (prihvaćamo i kalodont) završava na <strong>nt</strong>, a nijedna hrvatska riječ
         ne počinje tim slovima.
-      </p>
-      <p>Cilj je jednostavan: ostani zadnji za stolom. Ostali ispadaju, ti slavodobitno skupljaš bodove, penješ se na ljestvicama i otključavaš dostignuća.</p>
-    </section>
-
-    <section>
-      <h2>Kako se igra</h2>
-      <ul>
-        <li>svaka riječ počinje zadnjim <strong>dvama slovima</strong> prethodne (npr. sova → vaza)</li>
-        <li>u javnoj igri imaš <strong>30 sekundi</strong> po potezu</li>
-        <li>kriva riječ ne izbacuje, samo pokušaj opet</li>
-        <li>„Ne znam” je predaja (u Dokaži nastavak može otvoriti dokaz autoru riječi)</li>
-        <li><strong>lj, nj, dž</strong> broje se kao jedno slovo (konj → onj)</li>
-        <li>kvačice su bitne! Jer č nije c, š nije s, ć nije c…</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Pametan sustav riječi</h2>
-      <p>
-        Igra ne gleda samo točno slovo po slovo. Kad netko kaže <strong>kuća</strong>,
-        potrošena je cijela „obitelj” pa <strong>kućom</strong> više ne prolazi.
-       
-      </p>
-      <div class="tablica-omotac">
-        <table class="tablica-mobilni-retci">
-          <thead>
-            <tr>
-              <th scope="col">Primjer</th>
-              <th scope="col">Što to znači</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">kuća → kućom</th>
-              <td data-label="Što to znači">Isti oblik u drugom padežu, već potrošeno.</td>
-            </tr>
-            <tr>
-              <th scope="row">dobar → dobra</th>
-              <td data-label="Što to znači">Ista obitelj. Nakon „dobar” nema „dobra” ni „dobro”.</td>
-            </tr>
-            <tr>
-              <th scope="row">dobar → bolji</th>
-              <td data-label="Što to znači">Drugi stupanj i druga obitelj. Smije se.</td>
-            </tr>
-            <tr>
-              <th scope="row">kaladont</th>
-              <td data-label="Što to znači">Jedina iznimka: može se ponavljati (i kalodont isto).</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section>
-      <h2>Kako sve možeš igrati?</h2>
-      <div class="tablica-omotac">
-        <table class="tablica-mobilni-retci">
-          <thead>
-            <tr>
-              <th scope="col">Način</th>
-              <th scope="col">Tko igra</th>
-              <th scope="col">Bodovi i rang</th>
-              <th scope="col">Dostignuća</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Četveroboj</th>
-              <td data-label="Tko igra">4 igrača</td>
-              <td data-label="Bodovi i rang">Da</td>
-              <td data-label="Dostignuća">Da</td>
-            </tr>
-            <tr>
-              <th scope="row">Brza igra</th>
-              <td data-label="Tko igra">3 igrača</td>
-              <td data-label="Bodovi i rang">Da</td>
-              <td data-label="Dostignuća">Da</td>
-            </tr>
-            <tr>
-              <th scope="row">Dvoboj</th>
-              <td data-label="Tko igra">2 igrača</td>
-              <td data-label="Bodovi i rang">Da</td>
-              <td data-label="Dostignuća">Da</td>
-            </tr>
-            <tr>
-              <th scope="row">Privatna soba</th>
-              <td data-label="Tko igra">2 do 8 prijatelja; pravilnik bira domaćin</td>
-              <td data-label="Bodovi i rang">Ne</td>
-              <td data-label="Dostignuća">Djelomično</td>
-            </tr>
-            <tr>
-              <th scope="row">Zagrijavanje</th>
-              <td data-label="Tko igra">Ti + 1 do 3 Računala (Klasični pravilnik)</td>
-              <td data-label="Bodovi i rang">Ne</td>
-              <td data-label="Dostignuća">Djelomično</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section>
-      <h2>Bodovi, rangovi i ljestvice</h2>
-      <div class="tablica-omotac">
-        <table class="tablica-mobilni-retci">
-          <thead>
-            <tr>
-              <th scope="col">Način</th>
-              <th scope="col">Kako se boduje</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Četveroboj</th>
-              <td data-label="Kako se boduje">Plasman + pobjeda + eliminacije (najviše 7).</td>
-            </tr>
-            <tr>
-              <th scope="row">Brza igra</th>
-              <td data-label="Kako se boduje">Plasman + pobjeda + eliminacije (najviše 5).</td>
-            </tr>
-            <tr>
-              <th scope="row">Dvoboj</th>
-              <td data-label="Kako se boduje">Pobjeda 1, poraz 0.</td>
-            </tr>
-            <tr>
-              <th scope="row">Rang i DNK</th>
-              <td data-label="Kako se boduje">Nakon 10 javnih igara ukupno. Jedan rang i jedan radar za sve formate.</td>
-            </tr>
-            <tr>
-              <th scope="row">Ljestvice</th>
-              <td data-label="Kako se boduje">Zasebno za Dvoboj, Brzu igru i Četveroboj; dnevno od 5, dulje od 10 igara.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <ul>
-        <li>rangovi idu od Prvopisca do Kaladonta, nema matchmakinga po rangu dok se ne poveća baza igrača, ali imamo osnovu da ga uvedemo</li>
-        <li>forma pokazuje kako ti ide zadnjih 10 igara</li>
-        <li>niz pobjeda pali „vatru” na profilu</li>
-        <li>botovi pune prazna mjesta u redu, nemaju javni profil ni rang i ne ulaze na ljestvice</li>
-        <li>Kaladont je namijenjen osobama od 16 godina nadalje (gost i registrirani račun)</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Kako ispadaš iz igre?</h2>
-      <div class="tablica-omotac">
-        <table class="tablica-mobilni-retci">
-          <thead>
-            <tr>
-              <th scope="col">Razlog</th>
-              <th scope="col">Što se događa</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Istek vremena</th>
-              <td data-label="Što se događa">Tajmer istekne prije valjane riječi - van!</td>
-            </tr>
-            <tr>
-              <th scope="row">„Ne znam”</th>
-              <td data-label="Što se događa">Predaja. U Dokaži nastavak može otvoriti dokaz autoru.</td>
-            </tr>
-            <tr>
-              <th scope="row">Mrtva slova</th>
-              <td data-label="Što se događa">Nema nastavka — u Dokaži nastavak ispada autor; inače sljedeći na redu.</td>
-            </tr>
-            <tr>
-              <th scope="row">Kaladont na „ka”</th>
-              <td data-label="Što se događa">Klasični: ispada sljedeći. KA-zna: ispada autor „ka”.</td>
-            </tr>
-            <tr>
-              <th scope="row">Dokaz</th>
-              <td data-label="Što se događa">U Dokaži nastavak autor mora pokazati nastavak ili ispada.</td>
-            </tr>
-            <tr>
-              <th scope="row">Napuštanje</th>
-              <td data-label="Što se događa">Izađeš ili se ne vratiš u 10 sekundi.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section>
-      <h2>Iskustvo</h2>
-      <ul>
-        <li>skupljaj <strong>iskustvo</strong> i penji se razinama (1-100)</li>
-        <li>otključavaj riječi u <strong>kolekciji</strong>, od početnika do legende rječnika</li>
-        <li>lovi <strong>dostignuća</strong> (zvjezdice za duge riječi, kaladonte, eliminacije…)</li>
-        <li>saznaj što ti najbolje ide uz <strong>Kaladont DNK</strong> (vještina, taktika, brzina…)</li>
-        <li>napravi svoj <strong>avatar</strong>: boje, dijelovi, ti si šef</li>
-        <li>gost može igrati odmah; registracija čuva napredak</li>
-      </ul>
-    </section>
-
-    <section>
-      <h2>Za napomenuti</h2>
-      <ul>
-        <li>u javnom redu prazna mjesta mogu popuniti botovi (prepoznatljivi ilustrirani avatari; na završnom poretku oznaka „Bot”); ovo privremeno radi samo za javnu igru dok se ne poveća baza igrača</li>
-        <li>za stolom koristite brze reakcije na stolici tako što kliknete na svoj avatar</li>
-        <li>font za disleksiju i čitanje novih riječi naglas su eksperimentalne funkcionalnosti</li>
-        <li>prijavi ako neka riječ nije riječ ili je netočna, time nam puno pomažeš</li>
-        <li>privatna soba: biraj tajmer i vrste riječi</li>
-      </ul>
-      <p class="poveznica">
-        Želiš sitne detalje? <a href="/pravila-kaladonta">Detaljna pravila →</a>
-      </p>
-    </section>
-
-    <section>
-      <h2>Zajednica</h2>
-      <p>
-        Rasprave, dogovori za igre i povratne informacije žive na forumu.
-        Čitanje je otvoreno; račun trebaš tek kad želiš sudjelovati.
-      </p>
-      <p class="poveznica">
-        <a
-          href="https://forum.kaladont.hr"
-          rel="noopener noreferrer"
-        >Pridruži se zajednici →</a>
       </p>
     </section>
   </article>
@@ -311,22 +89,13 @@
     color: var(--boja-tekst-naslov);
   }
 
-  /* HINT PR15: ne širiti na .nadnaslov — ta ima akcent boju (Bugbot). */
-  .zaglavlje > p:not(.nadnaslov) {
+  .zaglavlje > p {
     margin: 8px 0 0;
     color: var(--boja-tekst-sekundarni);
   }
 
   .poveznica-novosti {
     margin-top: 12px;
-  }
-
-  .nadnaslov {
-    margin: 0 0 4px;
-    color: var(--boja-akcent);
-    font-size: var(--tekst-sitni);
-    font-weight: 800;
-    text-transform: uppercase;
   }
 
   .pregled {
@@ -351,62 +120,13 @@
     font-size: 21px;
   }
 
-  p,
-  li,
-  td,
-  th {
-    line-height: 1.55;
-  }
-
   p {
     margin: 0 0 12px;
-  }
-
-  ul {
-    margin: 0 0 12px;
-    padding-left: 22px;
-  }
-
-  li + li {
-    margin-top: 7px;
+    line-height: 1.55;
   }
 
   a {
     color: var(--boja-pozadina-primarna);
-    font-weight: 700;
-  }
-
-  .poveznica {
-    margin-top: 16px;
-  }
-
-  .tablica-omotac {
-    margin: 16px 0;
-    overflow-x: auto;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    background: var(--boja-povrsina);
-  }
-
-  th,
-  td {
-    padding: 11px 12px;
-    border-bottom: 1px solid var(--boja-obrub);
-    text-align: left;
-    vertical-align: top;
-  }
-
-  thead th {
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-sitni);
-  }
-
-  tbody th {
-    color: var(--boja-tekst-osnovni);
-    font-size: var(--tekst-sitni);
     font-weight: 700;
   }
 
@@ -427,43 +147,6 @@
   @media (max-width: 999px) {
     .o-igri {
       padding: 28px 0 48px;
-    }
-
-    .tablica-omotac {
-      overflow-x: visible;
-    }
-
-    .tablica-mobilni-retci thead {
-      display: none;
-    }
-
-    .tablica-mobilni-retci,
-    .tablica-mobilni-retci tbody,
-    .tablica-mobilni-retci tr,
-    .tablica-mobilni-retci th,
-    .tablica-mobilni-retci td {
-      display: block;
-      width: 100%;
-    }
-
-    .tablica-mobilni-retci tr {
-      margin-bottom: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--boja-obrub);
-    }
-
-    .tablica-mobilni-retci th[scope='row'] {
-      padding-bottom: 4px;
-      border-bottom: none;
-    }
-
-    .tablica-mobilni-retci td {
-      border-bottom: none;
-      padding-top: 4px;
-    }
-
-    .tablica-mobilni-retci td::before {
-      display: none;
     }
   }
 </style>
