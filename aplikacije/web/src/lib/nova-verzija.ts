@@ -17,7 +17,9 @@ export function nacinPuneVerzije(ulaz: {
   return ulaz.tip === 'popstate' ? 'reload' : 'href';
 }
 
-export type AkcijaPuneVerzije = { vrsta: 'href'; href: string } | { vrsta: 'reload' };
+export type AkcijaPuneVerzije =
+  | { vrsta: 'href'; href: string; zamijeni: boolean }
+  | { vrsta: 'reload' };
 
 let navigacijaOtkazana = false;
 
@@ -48,10 +50,11 @@ export function akcijaPuneVerzije(ulaz: {
 }): AkcijaPuneVerzije | null {
   if (!ulaz.nacin || ulaz.otkazano || !ulaz.href) return null;
   if (ulaz.povratakNaNaslovnicu) {
-    return { vrsta: 'href', href: new URL('/', ulaz.href).href };
+    // replace, ne push: Back ne smije vratiti rutu koju je zaštita maknula.
+    return { vrsta: 'href', href: new URL('/', ulaz.href).href, zamijeni: true };
   }
   if (ulaz.nacin === 'reload') return { vrsta: 'reload' };
-  return { vrsta: 'href', href: ulaz.href };
+  return { vrsta: 'href', href: ulaz.href, zamijeni: false };
 }
 
 function bezOznake(href: string): string {

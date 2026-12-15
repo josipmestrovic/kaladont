@@ -189,6 +189,7 @@
         href: to?.url.href ?? '',
       });
       if (akcija?.vrsta === 'reload') location.reload();
+      else if (akcija?.vrsta === 'href' && akcija.zamijeni) location.replace(akcija.href);
       else if (akcija?.vrsta === 'href') location.href = akcija.href;
     }
   });

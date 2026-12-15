@@ -59,13 +59,13 @@ describe('akcijaPuneVerzije', () => {
       otkazano: false,
       povratakNaNaslovnicu: true,
       href: 'https://kaladont.hr/red',
-    })).toEqual({ vrsta: 'href', href: 'https://kaladont.hr/' });
+    })).toEqual({ vrsta: 'href', href: 'https://kaladont.hr/', zamijeni: true });
     expect(akcijaPuneVerzije({
       nacin: 'href',
       otkazano: false,
       povratakNaNaslovnicu: false,
       href: 'https://kaladont.hr/red',
-    })).toEqual({ vrsta: 'href', href: 'https://kaladont.hr/red' });
+    })).toEqual({ vrsta: 'href', href: 'https://kaladont.hr/red', zamijeni: false });
     expect(akcijaPuneVerzije({
       nacin: 'reload',
       otkazano: false,
