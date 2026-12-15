@@ -1664,11 +1664,34 @@
       !stanje.ponistenaPoruka &&
       !gameplayZavrsen,
   );
-  /** Pred-istek SFX: samo lokalni igrač čiji potez (ili dokaz) odbrojava. */
+  /** Otkucaji 5–1: samo lokalni igrač čiji potez (ili dokaz) odbrojava. Upozorenje čuju svi. */
   const lokalniNaPotezuZaPredIstek = $derived(
     Boolean(stanje.mojIgracId) &&
       stanje.mojIgracId === (stanje.dokaz?.autorId ?? stanje.naPotezuId),
   );
+  $effect(() => {
+    if (!lokalniNaPotezuZaPredIstek) return;
+    const partijaId = stanje.partijaId;
+    const istek = stanje.istekPotezaIso;
+    if (!partijaId || !istek) return;
+    const deadlineMs = Date.parse(istek);
+    if (!Number.isFinite(deadlineMs)) return;
+    zakaziZvukoveOdbrojavanja({
+      partijaId,
+      faza: 'zadnje-sekunde',
+      deadlineKljuc: istek,
+      deadlineMs,
+      maxSek: 5,
+      koristiPomakSata: true,
+    });
+    return () => {
+      otkaziZvukoveOdbrojavanja({
+        partijaId,
+        faza: 'zadnje-sekunde',
+        deadlineKljuc: istek,
+      });
+    };
+  });
   const imaAktivnogIgracaNaPotezu = $derived(
     Boolean(stanje.naPotezuId) &&
       !stanje.eliminacije.some((igrac) => igrac.igracId === stanje.naPotezuId) &&

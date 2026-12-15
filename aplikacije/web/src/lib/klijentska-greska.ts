@@ -1,6 +1,6 @@
 import { sanitizirajUmamiPutanju } from './umami-sanitizacija.js';
 
-const GENERICKA_PORUKA = 'Internal Error';
+const GENERICKI_OPISI = new Set(['internal error', 'not found']);
 
 export function podaciKlijentskeGreske(
   status: number,
@@ -18,7 +18,7 @@ export function tekstGreskeStranice(
   poruka: string | undefined,
 ): { naslov: string; opis: string } {
   const cista = poruka?.trim() ?? '';
-  const genericka = cista === '' || cista === GENERICKA_PORUKA;
+  const genericka = cista === '' || GENERICKI_OPISI.has(cista.toLowerCase());
   const naslov = status === 404 ? 'Stranica nije pronađena' : 'Stranica se nije učitala';
   if (!genericka && status < 500) return { naslov, opis: cista };
   if (status === 404) return { naslov, opis: 'Ova adresa ne vodi na stranicu Kaladonta.' };

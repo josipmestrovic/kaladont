@@ -24,4 +24,11 @@ describe('tekstGreskeStranice', () => {
       opis: 'Objava nije pronađena.',
     });
   });
+
+  it('nepoznatu adresu ne ostavlja na engleskom Not Found', () => {
+    expect(tekstGreskeStranice(404, 'Not Found')).toEqual({
+      naslov: 'Stranica nije pronađena',
+      opis: 'Ova adresa ne vodi na stranicu Kaladonta.',
+    });
+  });
 });

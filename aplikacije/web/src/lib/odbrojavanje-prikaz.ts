@@ -116,11 +116,10 @@ export function smijePustitiOdbrojavanjeTick(kljuc: string): boolean {
 export function smijePustitiPredIstek(ulaz: {
   partijaId: string;
   turnToken: string;
-  /** Samo igrač na potezu (ili autor dokaza); false = ne troši dedupe ključ. */
+  /** Zadržano zbog poziva; upozorenje čuju svi za stolom, ne samo igrač na redu. */
   lokalniNaPotezu?: boolean;
 }): boolean {
   if (!ulaz.partijaId || !ulaz.turnToken) return false;
-  if (ulaz.lokalniNaPotezu === false) return false;
   const kljuc = kljucPredIstek(ulaz);
   if (odsviranaUpozorenja.has(kljuc)) return false;
   odsviranaUpozorenja.add(kljuc);

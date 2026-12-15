@@ -4,7 +4,7 @@
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { updated } from '$app/state';
   import { navigating, page } from '$app/stores';
-  import { hrefPuneVerzije } from '$lib/nova-verzija.js';
+  import { nacinPuneVerzije, smijePunoUcitati } from '$lib/nova-verzija.js';
   import {
     dohvatiStanjeIgre,
     napustiLokalnuPartiju,
@@ -82,16 +82,32 @@
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
   }
 
-  beforeNavigate(({ from, to, type, willUnload }) => {
-    const puniHref = hrefPuneVerzije({
+  beforeNavigate((nav) => {
+    const { from, to, type, willUnload } = nav;
+    const nacin = nacinPuneVerzije({
       novaVerzija: updated.current,
       willUnload,
+      tip: type,
       odrediste: to?.url.href,
       trenutno: from?.url.href,
     });
-    if (puniHref) {
-      location.href = puniHref;
-      return;
+    if (nacin && to) {
+      const href = to.url.href;
+      let otkazano = false;
+      // Stranica partije je registrirana prije layouta i može otkazati izlazak.
+      // Odbijeni `complete` stigne prije ovog microtaska, pa reload ne preskače dijalog.
+      void nav.complete.catch(() => {
+        otkazano = true;
+      });
+      queueMicrotask(() => {
+        if (!smijePunoUcitati({
+          nacin,
+          otkazano,
+          povratakNaNaslovnicu: preusmjeriNaslovnicuNakonPopstate,
+        })) return;
+        if (nacin === 'reload') location.reload();
+        else location.href = href;
+      });
     }
 
     if (from && to) prethodnaPutanja = from.url.pathname;
