@@ -4,6 +4,10 @@ import adapter from '@sveltejs/adapter-node';
 const config = {
   kit: {
     adapter: adapter(),
+    version: {
+      // Nakon deploya klijent vidi novu verziju i pri navigaciji radi puni reload.
+      pollInterval: 60_000,
+    },
   },
 };
 

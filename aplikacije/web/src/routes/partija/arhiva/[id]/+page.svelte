@@ -2,7 +2,7 @@
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import Header from '$lib/komponente/Header.svelte';
-  import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
+  import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
   import { pokaziUspjeh } from '$lib/uspjeh-obavijest.svelte.js';
 
   interface Plasman {
@@ -129,7 +129,7 @@
             {/if}
             {#if igrac.jeBot}
               <small>Bot</small>
-            {:else if !igrac.javniProfil}
+            {:else if !igrac.javniProfil && !nadimakJeVecGost(igrac.nadimak)}
               <small>Gost</small>
             {/if}
             <small>{igrac.bodovi} bodova · {igrac.eliminacije} eliminacija</small>

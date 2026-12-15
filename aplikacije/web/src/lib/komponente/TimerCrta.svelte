@@ -24,7 +24,7 @@
     raspored?: 'obicni' | 'zaglavlje';
     partijaId?: string;
     turnToken?: string | null;
-    /** `pred-istek-vremena` samo kad je lokalni igrač na potezu. */
+    /** Zadržano; upozorenje pred istek čuju svi, ne samo lokalni igrač. */
     lokalniNaPotezu?: boolean;
   }
 
@@ -91,7 +91,6 @@
           partijaId: partijaPriOkidanju,
           stale: () =>
             ziv &&
-            lokalniNaPotezu &&
             turnToken === tokenPriOkidanju &&
             partijaId === partijaPriOkidanju &&
             istekIso === istekPriOkidanju &&

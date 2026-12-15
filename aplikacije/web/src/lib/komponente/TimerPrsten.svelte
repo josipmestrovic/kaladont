@@ -21,7 +21,7 @@
     velicina?: number;
     partijaId?: string;
     turnToken?: string | null;
-    /** `pred-istek-vremena` samo kad je lokalni igrač na potezu. */
+    /** Zadržano; upozorenje pred istek čuju svi, ne samo lokalni igrač. */
     lokalniNaPotezu?: boolean;
     promijeniNemirAvatara?: (nemiran: boolean) => void;
     /** standard = desktop; mobilni-prekrov = kompaktni prekrivajući prsten. */
@@ -94,7 +94,6 @@
           partijaId: partijaPriOkidanju,
           stale: () =>
             ziv &&
-            lokalniNaPotezu &&
             turnToken === tokenPriOkidanju &&
             partijaId === partijaPriOkidanju &&
             pulsira,

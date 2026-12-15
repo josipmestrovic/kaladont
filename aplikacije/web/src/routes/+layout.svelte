@@ -2,7 +2,10 @@
   import '../app.css';
   import { onMount } from 'svelte';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+  import { updated } from '$app/state';
   import { navigating, page } from '$app/stores';
+  import { akcijaPuneVerzije, jeNavigacijaOtkazana, nacinPuneVerzije } from '$lib/nova-verzija.js';
+  import PrviOtkazNavigacije from '$lib/komponente/PrviOtkazNavigacije.svelte';
   import {
     dohvatiStanjeIgre,
     napustiLokalnuPartiju,
@@ -80,7 +83,16 @@
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
   }
 
-  beforeNavigate(({ from, to, type }) => {
+  beforeNavigate((nav) => {
+    const { from, to, type, willUnload } = nav;
+    const nacin = nacinPuneVerzije({
+      novaVerzija: updated.current,
+      willUnload,
+      tip: type,
+      odrediste: to?.url.href,
+      trenutno: from?.url.href,
+    });
+    try {
     if (from && to) prethodnaPutanja = from.url.pathname;
     if (!to) return;
 
@@ -169,6 +181,17 @@
       dopustiPopstatePartiju: odluka === 'dopusti' && Boolean(partijaId),
       izvuciPartijaId: izvuciPartijaIdIzPutanje,
     });
+    } finally {
+      const akcija = akcijaPuneVerzije({
+        nacin,
+        otkazano: jeNavigacijaOtkazana(),
+        povratakNaNaslovnicu: preusmjeriNaslovnicuNakonPopstate,
+        href: to?.url.href ?? '',
+      });
+      if (akcija?.vrsta === 'reload') location.reload();
+      else if (akcija?.vrsta === 'href' && akcija.zamijeni) location.replace(akcija.href);
+      else if (akcija?.vrsta === 'href') location.href = akcija.href;
+    }
   });
 
   afterNavigate(({ to, type }) => {
@@ -354,6 +377,7 @@
   {/if}
 </svelte:head>
 
+<PrviOtkazNavigacije />
 <div class:landing-shell={$page.url.pathname === '/'} class="aplikacija">
   <DijalogZauzeteSobe />
   <div class="status-obavijesti">

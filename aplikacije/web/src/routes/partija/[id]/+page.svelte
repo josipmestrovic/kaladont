@@ -193,7 +193,7 @@
   import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
-  import { prikazImenaIgraca } from '$lib/prikaz-imena.js';
+  import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
   import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
   import type { SadrzajToastaNagrade } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
@@ -1664,11 +1664,34 @@
       !stanje.ponistenaPoruka &&
       !gameplayZavrsen,
   );
-  /** Pred-istek SFX: samo lokalni igrač čiji potez (ili dokaz) odbrojava. */
+  /** Otkucaji 5–1: samo lokalni igrač čiji potez (ili dokaz) odbrojava. Upozorenje čuju svi. */
   const lokalniNaPotezuZaPredIstek = $derived(
     Boolean(stanje.mojIgracId) &&
       stanje.mojIgracId === (stanje.dokaz?.autorId ?? stanje.naPotezuId),
   );
+  $effect(() => {
+    if (!lokalniNaPotezuZaPredIstek) return;
+    const partijaId = stanje.partijaId;
+    const istek = stanje.istekPotezaIso;
+    if (!partijaId || !istek) return;
+    const deadlineMs = Date.parse(istek);
+    if (!Number.isFinite(deadlineMs)) return;
+    zakaziZvukoveOdbrojavanja({
+      partijaId,
+      faza: 'zadnje-sekunde',
+      deadlineKljuc: istek,
+      deadlineMs,
+      maxSek: 5,
+      koristiPomakSata: true,
+    });
+    return () => {
+      otkaziZvukoveOdbrojavanja({
+        partijaId,
+        faza: 'zadnje-sekunde',
+        deadlineKljuc: istek,
+      });
+    };
+  });
   const imaAktivnogIgracaNaPotezu = $derived(
     Boolean(stanje.naPotezuId) &&
       !stanje.eliminacije.some((igrac) => igrac.igracId === stanje.naPotezuId) &&
@@ -4588,7 +4611,7 @@
               {#if tezinaBota}
                 <span class="oznaka-statusa oznaka-tezine-bota">{tezinaBota}</span>
               {/if}
-            {:else if !igrac.jeBot && !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId}
+            {:else if !igrac.jeBot && !igrac.javniProfil && igrac.igracId !== stanje.mojIgracId && !nadimakJeVecGost(igrac.nadimak)}
               <span class="oznaka-statusa">Gost</span>
             {/if}
           </span>

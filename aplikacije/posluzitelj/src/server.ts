@@ -1188,6 +1188,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       igracImaAktivnuPartiju: upravitelj.imaAktivnuPartiju,
       razlogBlokadeIgre,
       ukloniIzJavnogReda: redServis.ukloniIzReda,
+      dohvatiAktivniSocket: aktivneVeze.dohvatiSocket,
       dopustiVlastitaImena: konfiguracija.DOPUSTI_VLASTITA_IMENA === 'true',
       gracePrekidCekaoniceMs: opcije.gracePrekidPrivatneCekaoniceMs,
     },

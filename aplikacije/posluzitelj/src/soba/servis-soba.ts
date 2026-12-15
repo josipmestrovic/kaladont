@@ -14,6 +14,7 @@ import type { KaladontIo, KaladontSocket } from '../server.js';
 import type { StavkaReda } from '../red/red-cekanja.js';
 import { z } from 'zod';
 import { hashSlikeAvatara } from '../avatar/hash.js';
+import { iskustvoClanaNakonPartije } from '../igra/iskustvo-veze.js';
 import type { ProvjeriOgranicenjeDogadaja } from '../sigurnost/socket-ogranicenja.js';
 import { omotajSocketHandler, type ZapisSocketHandlerGreske } from '../sigurnost/socket-handler.js';
 
@@ -170,6 +171,8 @@ export function registrirajPrivatneSobe(
     dopustiVlastitaImena?: boolean;
     /** Override grace perioda (samo testovi). */
     gracePrekidCekaoniceMs?: number;
+    /** RS-18: jedina veza čije se iskustvo smije prepisati na člana sobe. */
+    dohvatiAktivniSocket?: (igracId: string) => KaladontSocket | undefined;
   },
 ) {
   const dopustiVlastitaImena = opcije.dopustiVlastitaImena !== false;
@@ -512,6 +515,10 @@ export function registrirajPrivatneSobe(
         const clan = soba.clanoviMap.get(igracId)!;
         ponistiGracePrekid(soba, igracId);
         clan.privremenoOdspojen = false;
+        const aktivni = opcije.dohvatiAktivniSocket?.(igracId);
+        if ((!aktivni || aktivni.id === socket.id) && typeof socket.data.iskustvoUkupno === 'number') {
+          clan.iskustvoUkupno = socket.data.iskustvoUkupno;
+        }
         sobaPoIgracu.set(igracId, kod);
         socket.join(SOBA_PREFIX(kod));
         emitirajStanje(soba);
@@ -745,6 +752,13 @@ export function registrirajPrivatneSobe(
         if (soba.partijaId === partijaId) {
           soba.status = 'cekanje';
           soba.partijaId = null;
+          for (const clan of soba.clanoviMap.values()) {
+            const aktivni = opcije.dohvatiAktivniSocket?.(clan.igracId);
+            clan.iskustvoUkupno = iskustvoClanaNakonPartije(
+              clan.iskustvoUkupno,
+              aktivni?.data.iskustvoUkupno,
+            );
+          }
           emitirajStanje(soba);
           zakaziBrisanjeSobe(soba, TRAJANJE_NEAKTIVNE_SOBE_MS);
           break;
