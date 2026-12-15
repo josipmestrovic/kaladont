@@ -4,7 +4,8 @@
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { updated } from '$app/state';
   import { navigating, page } from '$app/stores';
-  import { nacinPuneVerzije, smijePunoUcitati } from '$lib/nova-verzija.js';
+  import { akcijaPuneVerzije, jeNavigacijaOtkazana, nacinPuneVerzije } from '$lib/nova-verzija.js';
+  import PrviOtkazNavigacije from '$lib/komponente/PrviOtkazNavigacije.svelte';
   import {
     dohvatiStanjeIgre,
     napustiLokalnuPartiju,
@@ -91,25 +92,7 @@
       odrediste: to?.url.href,
       trenutno: from?.url.href,
     });
-    if (nacin && to) {
-      const href = to.url.href;
-      let otkazano = false;
-      // Stranica partije je registrirana prije layouta i može otkazati izlazak.
-      // Odbijeni `complete` stigne prije ovog microtaska, pa reload ne preskače dijalog.
-      void nav.complete.catch(() => {
-        otkazano = true;
-      });
-      queueMicrotask(() => {
-        if (!smijePunoUcitati({
-          nacin,
-          otkazano,
-          povratakNaNaslovnicu: preusmjeriNaslovnicuNakonPopstate,
-        })) return;
-        if (nacin === 'reload') location.reload();
-        else location.href = href;
-      });
-    }
-
+    try {
     if (from && to) prethodnaPutanja = from.url.pathname;
     if (!to) return;
 
@@ -198,6 +181,16 @@
       dopustiPopstatePartiju: odluka === 'dopusti' && Boolean(partijaId),
       izvuciPartijaId: izvuciPartijaIdIzPutanje,
     });
+    } finally {
+      const akcija = akcijaPuneVerzije({
+        nacin,
+        otkazano: jeNavigacijaOtkazana(),
+        povratakNaNaslovnicu: preusmjeriNaslovnicuNakonPopstate,
+        href: to?.url.href ?? '',
+      });
+      if (akcija?.vrsta === 'reload') location.reload();
+      else if (akcija?.vrsta === 'href') location.href = akcija.href;
+    }
   });
 
   afterNavigate(({ to, type }) => {
@@ -383,6 +376,7 @@
   {/if}
 </svelte:head>
 
+<PrviOtkazNavigacije />
 <div class:landing-shell={$page.url.pathname === '/'} class="aplikacija">
   <DijalogZauzeteSobe />
   <div class="status-obavijesti">

@@ -17,15 +17,41 @@ export function nacinPuneVerzije(ulaz: {
   return ulaz.tip === 'popstate' ? 'reload' : 'href';
 }
 
-/** Puni reload ide tek nakon što zaštita izlaska i povratak na naslovnicu kažu da navigacija stoji. */
-export function smijePunoUcitati(ulaz: {
+export type AkcijaPuneVerzije = { vrsta: 'href'; href: string } | { vrsta: 'reload' };
+
+let navigacijaOtkazana = false;
+
+/** Poziva se prije ostalih beforeNavigate handlera i pamti cancel() odmah, ne u microtasku. */
+export function umotajOtkazNavigacije(nav: { cancel: () => void }): void {
+  navigacijaOtkazana = false;
+  const izvorni = nav.cancel.bind(nav);
+  nav.cancel = () => {
+    navigacijaOtkazana = true;
+    izvorni();
+  };
+}
+
+export function jeNavigacijaOtkazana(): boolean {
+  return navigacijaOtkazana;
+}
+
+/**
+ * Otkazan izlazak ne smije učitati stranicu.
+ * Povratak koji bi SPA-om otišao na naslovnicu ide punim učitavanjem `/`,
+ * jer stari chunkovi mogu pasti prije afterNavigate.
+ */
+export function akcijaPuneVerzije(ulaz: {
   nacin: NacinPuneVerzije | null;
   otkazano: boolean;
   povratakNaNaslovnicu: boolean;
-}): boolean {
-  if (!ulaz.nacin || ulaz.otkazano) return false;
-  if (ulaz.nacin === 'reload' && ulaz.povratakNaNaslovnicu) return false;
-  return true;
+  href: string;
+}): AkcijaPuneVerzije | null {
+  if (!ulaz.nacin || ulaz.otkazano || !ulaz.href) return null;
+  if (ulaz.povratakNaNaslovnicu) {
+    return { vrsta: 'href', href: new URL('/', ulaz.href).href };
+  }
+  if (ulaz.nacin === 'reload') return { vrsta: 'reload' };
+  return { vrsta: 'href', href: ulaz.href };
 }
 
 function bezOznake(href: string): string {

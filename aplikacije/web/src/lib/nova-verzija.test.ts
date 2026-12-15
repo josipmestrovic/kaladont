@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nacinPuneVerzije, smijePunoUcitati } from './nova-verzija.js';
+import { akcijaPuneVerzije, jeNavigacijaOtkazana, nacinPuneVerzije, umotajOtkazNavigacije } from './nova-verzija.js';
 
 const trenutno = 'https://kaladont.hr/red?mod=tri_igraca&pravila=klasicni';
 
@@ -46,11 +46,41 @@ describe('nacinPuneVerzije', () => {
   });
 });
 
-describe('smijePunoUcitati', () => {
-  it('ne učitava ako je izlazak otkazan ili povratak ide na naslovnicu', () => {
-    expect(smijePunoUcitati({ nacin: 'href', otkazano: true, povratakNaNaslovnicu: false })).toBe(false);
-    expect(smijePunoUcitati({ nacin: 'reload', otkazano: false, povratakNaNaslovnicu: true })).toBe(false);
-    expect(smijePunoUcitati({ nacin: 'href', otkazano: false, povratakNaNaslovnicu: false })).toBe(true);
-    expect(smijePunoUcitati({ nacin: 'reload', otkazano: false, povratakNaNaslovnicu: false })).toBe(true);
+describe('akcijaPuneVerzije', () => {
+  it('otkazan izlazak ne učitava, a povratak na naslovnicu ide punim hrefom', () => {
+    expect(akcijaPuneVerzije({
+      nacin: 'href',
+      otkazano: true,
+      povratakNaNaslovnicu: false,
+      href: 'https://kaladont.hr/red',
+    })).toBeNull();
+    expect(akcijaPuneVerzije({
+      nacin: 'reload',
+      otkazano: false,
+      povratakNaNaslovnicu: true,
+      href: 'https://kaladont.hr/red',
+    })).toEqual({ vrsta: 'href', href: 'https://kaladont.hr/' });
+    expect(akcijaPuneVerzije({
+      nacin: 'href',
+      otkazano: false,
+      povratakNaNaslovnicu: false,
+      href: 'https://kaladont.hr/red',
+    })).toEqual({ vrsta: 'href', href: 'https://kaladont.hr/red' });
+    expect(akcijaPuneVerzije({
+      nacin: 'reload',
+      otkazano: false,
+      povratakNaNaslovnicu: false,
+      href: 'https://kaladont.hr/red',
+    })).toEqual({ vrsta: 'reload' });
+  });
+});
+
+describe('umotajOtkazNavigacije', () => {
+  it('pamti otkaz odmah, prije microtaska', () => {
+    const nav = { cancel: () => undefined };
+    umotajOtkazNavigacije(nav);
+    expect(jeNavigacijaOtkazana()).toBe(false);
+    nav.cancel();
+    expect(jeNavigacijaOtkazana()).toBe(true);
   });
 });
