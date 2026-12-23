@@ -6350,6 +6350,8 @@
     padding: 12px 16px;
     border-block: 1px solid var(--boja-rub);
     background: var(--boja-povrsina);
+    position: relative;
+    z-index: 90;
   }
   .trening-neaktivnost p { margin: 0; }
   .trening-neaktivnost button {
@@ -8430,6 +8432,6 @@
   }
 </style>
 
-{#if jeTutorial && tutorialKorak && tutorialKorak !== 'zavrsetak'}
+{#if jeTutorial && tutorialKorak && tutorialKorak !== 'zavrsetak' && !stanje.treningNeaktivnost?.upozorenje}
   <TutorialSpotlight tekst={tutorialTekst} cilj={tutorialCilj()} onRazumijem={tutorialRazumijem} />
 {/if}

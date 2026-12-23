@@ -52,8 +52,16 @@ describe('tutorial gate', () => {
     })).toBe(false);
   });
 
-  it('gost token s prvog posjeta ne označava tutorial odrađenim', () => {
+  it('postojeći gost prije gatea migrira se jednom i više ne vidi tutorial', () => {
     const p = pohrana({ kaladont_gost_token: 'gost.abc' });
+    uskladiTutorialSaPostojecimIgracem(p);
+    expect(tutorialOdradenIzPohrane(p)).toBe(true);
+  });
+
+  it('gost token nastao nakon migracije ne označava tutorial odrađenim', () => {
+    const p = pohrana({ kaladont_tutorial_migracija_v1: '1' });
+    uskladiTutorialSaPostojecimIgracem(p);
+    p.setItem('kaladont_gost_token', 'gost.novi');
     uskladiTutorialSaPostojecimIgracem(p);
     expect(tutorialOdradenIzPohrane(p)).toBe(false);
   });

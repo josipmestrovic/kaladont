@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { beforeNavigate } from '$app/navigation';
   import { PORUKE } from 'zajednicko';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
@@ -9,7 +10,12 @@
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let poruka = $state<string | null>(null);
-  let otkaziPokretanje: (() => void) | null = null;
+  let otkaziPokretanje: ((opcije?: { zadrziNavigaciju?: boolean }) => void) | null = null;
+  let odlazakNaPartiju = false;
+
+  beforeNavigate(({ to }) => {
+    odlazakNaPartiju = Boolean(to?.url.pathname.startsWith('/partija/'));
+  });
 
   onMount(() => {
     zabiljeziUmamiDogadjaj('tutorial-pokrenut');
@@ -17,13 +23,13 @@
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
     aktivirajAudio();
-    otkaziPokretanje = zapocniTutorialPartiju(dohvatiSocket() as never, (nova) => {
+    otkaziPokretanje = zapocniTutorialPartiju(dohvatiSocket(), (nova) => {
       poruka = nova;
     });
   });
 
   onDestroy(() => {
-    otkaziPokretanje?.();
+    otkaziPokretanje?.({ zadrziNavigaciju: odlazakNaPartiju });
     otkaziPokretanje = null;
   });
 </script>
