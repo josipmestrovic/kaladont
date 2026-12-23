@@ -343,7 +343,8 @@ export class BotKontroler {
 
   private planiraj(dogadaj: DogadajPoteza): void {
     const prethodniPlan = this.planirano.get(dogadaj.partijaId);
-    if (dogadaj.tutorialPauza) {
+    // Kraj partije mora očistiti botove i kad je tutorial još pauziran.
+    if (dogadaj.tutorialPauza && !dogadaj.zavrsena) {
       this.aktualniPotezi.set(dogadaj.partijaId, dogadaj);
       this.otkaziPlan(dogadaj.partijaId);
       return;

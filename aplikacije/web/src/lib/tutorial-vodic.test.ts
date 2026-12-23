@@ -44,7 +44,13 @@ describe('koraci tutorial vodilje', () => {
       razumioIspadanje: true,
       razumioAvatar: true,
       razumioUnos: true,
-    })).toBe(null);
+    })).toBe('ispadanje');
+    expect(odrediKorakTutoriala({
+      ...baza,
+      pauza: 'uvod',
+      razumioAvatar: true,
+      razumioUnos: true,
+    })).toBe('unos');
     expect(odrediKorakTutoriala({
       ...baza,
       pauza: null,

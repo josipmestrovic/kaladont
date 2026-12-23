@@ -26,14 +26,17 @@ export function tutorialRijecZakljucanaUUnosu(ulaz: {
 
 export function odrediKorakTutoriala(ulaz: UlazKorakaTutoriala): TutorialKorak | null {
   if (ulaz.kontekst !== 'tutorial') return null;
-  if (!ulaz.razumioIspadanje && (ulaz.pauza === 'ispadanje' || (ulaz.eliminacijaVidljiva && !ulaz.partijaZavrsena))) {
-    return 'ispadanje';
-  }
+  // Pauza na poslužitelju drži popup dok `tutorial:nastavi` stvarno ne nastavi partiju.
+  if (ulaz.pauza === 'ispadanje') return 'ispadanje';
   if (ulaz.eliminacijaVidljiva && !ulaz.razumioIspadanje) return 'ispadanje';
   if (ulaz.partijaZavrsena) return 'zavrsetak';
   if (ulaz.pauza === 'cestitka') return 'cestitka';
   if (ulaz.pauza === 'prilika') return 'prilika';
-  if (ulaz.pauza === 'uvod' || !ulaz.razumioAvatar || !ulaz.razumioUnos) {
+  if (ulaz.pauza === 'uvod') {
+    if (!ulaz.razumioAvatar) return 'avatar';
+    return 'unos';
+  }
+  if (!ulaz.razumioAvatar || !ulaz.razumioUnos) {
     if (!ulaz.razumioAvatar) return 'avatar';
     if (!ulaz.razumioUnos) return 'unos';
   }

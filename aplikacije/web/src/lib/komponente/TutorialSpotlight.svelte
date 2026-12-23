@@ -41,6 +41,10 @@
 
   function pozicionirajGore() {
     if (polozaj !== 'gore' || window.innerWidth < 1000 || !karticaEl) {
+      if (karticaEl) {
+        karticaEl.style.maxHeight = '';
+        karticaEl.style.overflowY = '';
+      }
       pomakGore = null;
       return;
     }
@@ -50,8 +54,19 @@
     const sirina = karticaEl.offsetWidth;
     const unosVrh = unos ? unos.getBoundingClientRect().top : window.innerHeight;
     const avatarVrh = avatari instanceof HTMLElement ? avatari.getBoundingClientRect().top : 24;
-    const maxVrh = unosVrh - 16 - visina;
-    const top = Math.max(12, Math.min(Math.max(16, avatarVrh), maxVrh));
+    // Kartica mora stati iznad unosa; na niskom viewportu se skrati i skrola, umjesto da prekrije polje.
+    const dostupno = Math.max(96, unosVrh - 28);
+    if (visina > dostupno) {
+      karticaEl.style.maxHeight = `${dostupno}px`;
+      karticaEl.style.overflowY = 'auto';
+    } else {
+      karticaEl.style.maxHeight = '';
+      karticaEl.style.overflowY = '';
+    }
+    const visinaKartice = karticaEl.offsetHeight;
+    const maxVrh = unosVrh - 16 - visinaKartice;
+    // Donji rub ostaje iznad unosa i kad kartica mora krenuti od vrha ili iznad njega.
+    const top = Math.min(Math.max(16, avatarVrh), maxVrh);
     const left = Math.max(16, (window.innerWidth - sirina) / 2);
     pomakGore = { top, left };
   }
