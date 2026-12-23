@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { randomUUID } from 'node:crypto';
-import type { PocetakPartije, RundaOtvorena } from 'zajednicko';
+import type { Eliminacija, PocetakPartije, RundaOtvorena, StanjePartije } from 'zajednicko';
 import { izgradiPosluzitelj, type Posluzitelj } from '../src/server.js';
 import { stvoriGostSesiju } from '../src/racuni/sesije.js';
 
@@ -67,4 +67,86 @@ describe('tutorial partija', () => {
       socket.disconnect();
     }
   });
+
+  it('drži ispadanje do Razumijem i ne mijenja zadnju riječ dok traje pauza', async () => {
+    const zive = ['uho', 'uha', 'hoda', 'hobi', 'haba', 'hala', 'dama', 'dana', 'nada', 'nala', 'bila', 'bilo', 'lova', 'loda', 'vaza', 'vala', 'zala', 'zada', 'baba', 'bala', 'baka', 'kapa', 'kara', 'raka', 'rasa', 'pala', 'papa', 'lala', 'lama', 'laka', 'mama', 'masa', 'sala', 'sapa'];
+    const mrtve = ['baax', 'kaax', 'raax', 'paax', 'laax', 'maax', 'saax'];
+    const sesija = await stvoriGostSesiju(`gost.${randomUUID().replaceAll('-', '')}`);
+    const socket = await spoji(sesija.token);
+    let stanje: StanjePartije | null = null;
+    let eliminacija: Eliminacija | null = null;
+    socket.on('partija:stanje', (poruka: StanjePartije) => { stanje = poruka; });
+    socket.on('partija:eliminacija', (poruka: Eliminacija) => { eliminacija = poruka; });
+    try {
+      const pocetakPromise = cekaj<PocetakPartije>(socket, 'partija:pocetak');
+      const potvrda = await new Promise<{ pokrenut: boolean }>((resolve) => {
+        socket.emit('tutorial:zapocni', resolve);
+      });
+      expect(potvrda.pokrenut).toBe(true);
+      const pocetak = await pocetakPromise;
+      const rundaPromise = cekaj<RundaOtvorena>(socket, 'partija:runda-otvorena');
+      socket.emit('partija:spreman', { partijaId: pocetak.partijaId });
+      await rundaPromise;
+
+      const odigrane = new Set<string>(['suh']);
+      const rok = Date.now() + 80_000;
+      let mrtvaRijec: string | null = null;
+      while (Date.now() < rok && !mrtvaRijec) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (!stanje) continue;
+        if (stanje.tutorialPauza === 'uvod' || stanje.tutorialPauza === 'cestitka' || stanje.tutorialPauza === 'prilika') {
+          socket.emit('tutorial:nastavi', {});
+          continue;
+        }
+        if (stanje.tutorialPauza) continue;
+        if (stanje.naPotezuId !== pocetak.mojIgracId || !stanje.trazenaSlova || !stanje.turnToken) continue;
+        const prefiks = stanje.trazenaSlova;
+        const mrtva = mrtve.find((rijec) => rijec.startsWith(prefiks) && !odigrane.has(rijec));
+        const ziva = zive.find((rijec) => rijec.startsWith(prefiks) && !odigrane.has(rijec));
+        const rijec = stanje.tutorialPrilikaRijec ?? (stanje.brojIskoristenih >= 4 && mrtva ? mrtva : ziva);
+        if (!rijec) continue;
+        const ack = await new Promise<{ ishod?: string }>((resolve) => {
+          socket.timeout(4000).emit(
+            'potez:rijec',
+            { rijec, turnToken: stanje?.turnToken, partijaId: pocetak.partijaId, requestId: randomUUID() },
+            (_greska: unknown, odgovor: { ishod?: string }) => resolve(odgovor ?? {}),
+          );
+        });
+        if (ack.ishod !== 'prihvacen') continue;
+        odigrane.add(rijec);
+        if (mrtve.includes(rijec)) mrtvaRijec = rijec;
+      }
+      expect(mrtvaRijec).toBeTruthy();
+
+      const pauzaRok = Date.now() + 5_000;
+      while (Date.now() < pauzaRok && stanje?.tutorialPauza !== 'ispadanje' && stanje?.tutorialPauza !== 'cestitka') {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      if (stanje?.tutorialPauza === 'cestitka') {
+        socket.emit('tutorial:nastavi', {});
+        const ispadanjeRok = Date.now() + 5_000;
+        while (Date.now() < ispadanjeRok && stanje?.tutorialPauza !== 'ispadanje') {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+      expect(stanje?.tutorialPauza).toBe('ispadanje');
+      expect(stanje?.zadnjaRijec).toBe(mrtvaRijec);
+      expect(eliminacija).toBeNull();
+      expect(stanje?.eliminacije ?? []).toHaveLength(0);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(eliminacija).toBeNull();
+      expect(stanje?.zadnjaRijec).toBe(mrtvaRijec);
+
+      socket.emit('tutorial:nastavi', {});
+      const elimRok = Date.now() + 5_000;
+      while (Date.now() < elimRok && !eliminacija) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(eliminacija).toBeTruthy();
+      expect(eliminacija?.rijecUzrok).toBe(mrtvaRijec);
+    } finally {
+      socket.emit('partija:izadji');
+      socket.disconnect();
+    }
+  }, 90_000);
 });

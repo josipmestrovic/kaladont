@@ -410,6 +410,18 @@ interface StanjeStola {
   tutorialPrilikaOdradena: boolean;
   tutorialOdgodjenaRadnja: SljedecaRadnja | null;
   tutorialOdgodiZakljucak: boolean;
+  /** Prvo ispadanje u tutorialu čeka Razumijem; žrtva ostaje u igri dok popup traje. */
+  tutorialOdgodjenaEliminacija: {
+    igracId: string;
+    razlog: RazlogEliminacije;
+    kontekstPrekida?: Pick<PrekidUTijeku, 'bioNaPotezu' | 'napadacId'>;
+    opcije?: {
+      uzrocnikId?: string | null;
+      odgodiNastavakRadiDokaza?: boolean;
+      preskociNastavak?: boolean;
+      rijecZaNajopasnije?: string | null;
+    };
+  } | null;
   vrijemePocetkaPotezaMs: number;
   timerHandle: SatHandle | null;
   izborUToku: boolean; // true dok sustav bira rijec za otvaranje runde (RS: nitko ne moze igrati)
@@ -691,6 +703,29 @@ export function stvoriUpraviteljPartija(
     if (razlog === 'cestitka') {
       stanje.tutorialCestitkaOdradena = true;
       stanje.tutorialSamostalniDio = true;
+    }
+    // Ispadanje se izvršava tek nakon Razumijem, da unos do tada drži odigranu riječ.
+    if (stanje.tutorialOdgodjenaEliminacija) {
+      if (razlog === 'cestitka') {
+        postaviTutorialPauzu(stanje, 'ispadanje');
+        return;
+      }
+      if (razlog === 'ispadanje') {
+        const odgodjenaElim = stanje.tutorialOdgodjenaEliminacija;
+        stanje.tutorialOdgodjenaEliminacija = null;
+        stanje.tutorialIspadanjeOdradena = true;
+        // Klijent mora odmah saznati da je pauza gotova; inače popup ostaje do nove runde.
+        povecajVerzijuStanja(stanje);
+        posaljiStanjeSvima(stanje);
+        primijeniPotvrdjenuEliminaciju(
+          stanje,
+          odgodjenaElim.igracId,
+          odgodjenaElim.razlog,
+          odgodjenaElim.kontekstPrekida,
+          odgodjenaElim.opcije,
+        );
+        return;
+      }
     }
     if (razlog === 'ispadanje') stanje.tutorialIspadanjeOdradena = true;
 
@@ -1976,6 +2011,7 @@ export function stvoriUpraviteljPartija(
       tutorialPrilikaOdradena: false,
       tutorialOdgodjenaRadnja: null,
       tutorialOdgodiZakljucak: false,
+      tutorialOdgodjenaEliminacija: null,
       vrijemePocetkaPotezaMs: sat.sada(),
       timerHandle: null,
       izborUToku: true, // do prve riječi sustava potezi nisu mogući
@@ -3278,6 +3314,26 @@ export function stvoriUpraviteljPartija(
       rijecZaNajopasnije?: string | null;
     },
   ): void {
+    if (
+      stanje.kontekst === 'tutorial'
+      && !stanje.zavrsena
+      && !stanje.tutorialIspadanjeOdradena
+      && stanje.aktivni.has(igracId)
+    ) {
+      if (!stanje.tutorialOdgodjenaEliminacija) {
+        stanje.tutorialOdgodjenaEliminacija = { igracId, razlog, kontekstPrekida, opcije };
+      }
+      if (!stanje.tutorialPauza) {
+        const covjekId = covjekTutoriala(stanje);
+        const prviPotez = Boolean(
+          covjekId
+          && (stanje.statistikeRijeci.get(covjekId)?.prihvaceniPotezi ?? 0) === 1
+          && !stanje.tutorialCestitkaOdradena,
+        );
+        postaviTutorialPauzu(stanje, prviPotez ? 'cestitka' : 'ispadanje');
+      }
+      return;
+    }
     primijeniPotvrdjenuEliminaciju(stanje, igracId, razlog, kontekstPrekida, opcije);
   }
 
@@ -4900,6 +4956,7 @@ export function stvoriUpraviteljPartija(
       tutorialPrilikaOdradena: false,
       tutorialOdgodjenaRadnja: null,
       tutorialOdgodiZakljucak: false,
+      tutorialOdgodjenaEliminacija: null,
       vrijemePocetkaPotezaMs: sat.sada(),
       timerHandle: null,
       izborUToku: true,

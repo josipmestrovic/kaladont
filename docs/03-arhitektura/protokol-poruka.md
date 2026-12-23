@@ -23,7 +23,7 @@ Poslužitelj razrješava identitet (ili stvara novog gosta) i veže socket uz `i
 | `trening:zapocni` | opcionalni `{ pravila?, brojRacunala?, profileId? }` + ack | Pokreće Trening (Klasični + 1–3 bota); napušta javni red, odbija se uz aktivnu partiju ili sobu |
 | `trening:nastavi` | `{}` | Izričito nastavlja aktivni vlastiti trening i resetira ljudsku neaktivnost; ne utječe na redni timer poteza |
 | `tutorial:zapocni` | ack | Pokreće onboarding tutorial (Troboj, 2 Početnik bota, početna `suh`, bez timera) |
-| `tutorial:nastavi` | `{}` | Nastavlja pauziranu tutorial partiju nakon što igrač klikne Razumijem |
+| `tutorial:nastavi` | `{}` | Nastavlja pauziranu tutorial partiju nakon što igrač klikne Razumijem. Prvo ispadanje u tutorialu stiže tek nakon ove potvrde; do tada je odigrana riječ i dalje zadnja riječ stola. |
 | `red:izadji` | `{}` | Dobrovoljni izlazak iz reda |
 | `partija:stanje` | `{}` | Zahtjev za trenutačnim stanjem partije nakon ponovnog spajanja |
 | `potez:rijec` | `{ rijec: string, turnToken?: string }` | Pokušaj poteza vezan uz trenutačni potez |

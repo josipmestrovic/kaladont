@@ -10,9 +10,23 @@ export type UlazKorakaTutoriala = {
   razumioIspadanje: boolean;
 };
 
+/** Dok traje pauza nakon igračeve riječi, unos drži tu riječ umjesto sljedećeg prefiksa. */
+export function tutorialRijecZakljucanaUUnosu(ulaz: {
+  kontekst: string | null | undefined;
+  pauza: TutorialPauzaRazlog | null | undefined;
+  zadnjaRijec: string | null | undefined;
+  zadnjaRijecIgracId: string | null | undefined;
+  mojIgracId: string | null | undefined;
+}): string | null {
+  if (ulaz.kontekst !== 'tutorial') return null;
+  if (ulaz.pauza !== 'ispadanje' && ulaz.pauza !== 'cestitka') return null;
+  if (!ulaz.zadnjaRijec || !ulaz.mojIgracId || ulaz.zadnjaRijecIgracId !== ulaz.mojIgracId) return null;
+  return ulaz.zadnjaRijec;
+}
+
 export function odrediKorakTutoriala(ulaz: UlazKorakaTutoriala): TutorialKorak | null {
   if (ulaz.kontekst !== 'tutorial') return null;
-  if (ulaz.pauza === 'ispadanje' || (ulaz.eliminacijaVidljiva && !ulaz.razumioIspadanje && !ulaz.partijaZavrsena)) {
+  if (!ulaz.razumioIspadanje && (ulaz.pauza === 'ispadanje' || (ulaz.eliminacijaVidljiva && !ulaz.partijaZavrsena))) {
     return 'ispadanje';
   }
   if (ulaz.eliminacijaVidljiva && !ulaz.razumioIspadanje) return 'ispadanje';

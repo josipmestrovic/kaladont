@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { odrediKorakTutoriala, type UlazKorakaTutoriala } from './tutorial-vodic.js';
+import { odrediKorakTutoriala, tutorialRijecZakljucanaUUnosu, type UlazKorakaTutoriala } from './tutorial-vodic.js';
 
 const baza: UlazKorakaTutoriala = {
   kontekst: 'tutorial',
@@ -39,6 +39,14 @@ describe('koraci tutorial vodilje', () => {
     expect(odrediKorakTutoriala({ ...baza, pauza: 'ispadanje', eliminacijaVidljiva: true })).toBe('ispadanje');
     expect(odrediKorakTutoriala({
       ...baza,
+      pauza: 'ispadanje',
+      eliminacijaVidljiva: false,
+      razumioIspadanje: true,
+      razumioAvatar: true,
+      razumioUnos: true,
+    })).toBe(null);
+    expect(odrediKorakTutoriala({
+      ...baza,
       pauza: null,
       eliminacijaVidljiva: true,
       razumioIspadanje: false,
@@ -56,5 +64,22 @@ describe('koraci tutorial vodilje', () => {
       partijaZavrsena: true,
     })).toBe('zavrsetak');
     expect(odrediKorakTutoriala({ ...baza, kontekst: 'trening' })).toBe(null);
+  });
+
+  it('dok traje pauza ispadanja unos drži igračevu odigranu riječ', () => {
+    expect(tutorialRijecZakljucanaUUnosu({
+      kontekst: 'tutorial',
+      pauza: 'ispadanje',
+      zadnjaRijec: 'megabajt',
+      zadnjaRijecIgracId: 'covjek',
+      mojIgracId: 'covjek',
+    })).toBe('megabajt');
+    expect(tutorialRijecZakljucanaUUnosu({
+      kontekst: 'tutorial',
+      pauza: null,
+      zadnjaRijec: 'megabajt',
+      zadnjaRijecIgracId: 'covjek',
+      mojIgracId: 'covjek',
+    })).toBe(null);
   });
 });

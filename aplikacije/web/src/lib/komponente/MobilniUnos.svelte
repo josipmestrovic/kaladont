@@ -59,6 +59,7 @@
     onFokus = () => {},
     onGubitakFokusa = () => {},
     skrivena = false,
+    zakljucanaRijec = null,
   }: {
     inputEl?: HTMLInputElement | null;
     nastavak: string;
@@ -84,9 +85,12 @@
     onGubitakFokusa?: (event: FocusEvent) => void;
     /** Info sloj je preko; čvor ostaje u DOM-u i drži visinu. */
     skrivena?: boolean;
+    /** Tutorial pauza: prikaži odigranu riječ iako unos nije za uređivanje. */
+    zakljucanaRijec?: string | null;
   } = $props();
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
+  const prikazZakljucaneRijeci = $derived(zakljucanaRijec ? normalizirajNastavak(zakljucanaRijec) : '');
   const profil = $derived(profilTipkovnice(niski));
   let lokalniNastavak = $state('');
   let logickaSelekcija = $state<{ start: number; end: number } | null>(null);
@@ -544,7 +548,7 @@
       <input
         bind:this={inputEl}
         type="text"
-        value={mozeUrediti ? `${prefiksUnosa}${lokalniNastavak}` : ''}
+        value={prikazZakljucaneRijeci || (mozeUrediti ? `${prefiksUnosa}${lokalniNastavak}` : '')}
         autocomplete="off"
         autocapitalize="none"
         autocorrect="off"
@@ -557,8 +561,8 @@
         aria-invalid={ariaInvalid}
         use:ponoviPotres={potres}
         aria-busy={slanjeUTijeku}
-        readonly={!mozeUrediti}
-        aria-disabled={!mozeUrediti}
+        readonly={!mozeUrediti || Boolean(prikazZakljucaneRijeci)}
+        aria-disabled={!mozeUrediti || Boolean(prikazZakljucaneRijeci)}
         onfocus={onFokus}
         onblur={onGubitakFokusa}
         onbeforeinput={naBeforeInput}

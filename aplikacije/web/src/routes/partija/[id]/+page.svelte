@@ -79,7 +79,7 @@
   import { glasUkljucen, izgovoriRijec, zaustaviGovor } from '$lib/glasovni-manager.js';
   import { izvediLokalniRedSjedala } from '$lib/raspored-sjedala.js';
   import TutorialSpotlight from '$lib/komponente/TutorialSpotlight.svelte';
-  import { odrediKorakTutoriala } from '$lib/tutorial-vodic.js';
+  import { odrediKorakTutoriala, tutorialRijecZakljucanaUUnosu } from '$lib/tutorial-vodic.js';
   import { oznaciTutorialOdradenim } from '$lib/tutorial-stanje.js';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
@@ -568,6 +568,29 @@
   let tutorialRazumioAvatar = $state(false);
   let tutorialRazumioUnos = $state(false);
   let tutorialRazumioIspadanje = $state(false);
+  const tutorialZadrzanaRijec = $derived.by(() => {
+    const izPauze = tutorialRijecZakljucanaUUnosu({
+      kontekst: stanje.kontekst,
+      pauza: stanje.tutorialPauza,
+      zadnjaRijec: stanje.zadnjaRijec,
+      zadnjaRijecIgracId: stanje.zadnjaRijecIgracId,
+      mojIgracId: stanje.mojIgracId,
+    });
+    if (izPauze) return izPauze;
+    // Nakon Razumijem pauza padne prije eliminacije; ne prikaži mrtvi nastavak u međuvremenu.
+    if (
+      jeTutorial
+      && tutorialRazumioIspadanje
+      && stanje.tutorialPauza == null
+      && stanje.zadnjaRijec
+      && stanje.zadnjaRijecIgracId === stanje.mojIgracId
+      && stanje.eliminacije.length === 0
+      && !stanje.sustavBiraRijec
+    ) {
+      return stanje.zadnjaRijec;
+    }
+    return null;
+  });
   let tutorialZadnjiKorak = $state<string | null>(null);
   const tutorialKorak = $derived(odrediKorakTutoriala({
     kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
@@ -1808,7 +1831,7 @@
       !gameplayZavrsen,
   );
   const prikaziUnosPoteza = $derived(
-    imaAktivnogIgracaNaPotezu && !jeEliminiran,
+    (imaAktivnogIgracaNaPotezu || Boolean(tutorialZadrzanaRijec)) && !jeEliminiran,
   );
   const prikazanaSjedala = $derived(
     izvediLokalniRedSjedala(stanje.sjedala, stanje.mojIgracId),
@@ -1955,7 +1978,9 @@
       }),
   );
   const mobilniAriaLabela = $derived(
-    mobilniSklop.status === 'povezivanje'
+    tutorialZadrzanaRijec
+      ? `Odigrana riječ ${tutorialZadrzanaRijec}`
+      : mobilniSklop.status === 'povezivanje'
       ? 'Povezivanje'
       : mobilniSklop.status === 'ispao'
         ? 'Ispao si'
@@ -5453,9 +5478,9 @@
       {#if prikaziUnosPoteza && potvrdenMobilni !== true}
         <form
           class="zona-poteza"
-          class:zona-poteza-neaktivna={!jeNaPotezu}
-          class:zona-poteza-samo-desktop={!jeNaPotezu}
-          class:zona-poteza-ceka-red={!jeNaPotezu}
+          class:zona-poteza-neaktivna={!jeNaPotezu || Boolean(tutorialZadrzanaRijec)}
+          class:zona-poteza-samo-desktop={!jeNaPotezu && !tutorialZadrzanaRijec}
+          class:zona-poteza-ceka-red={!jeNaPotezu && !tutorialZadrzanaRijec}
           use:pratiMobilniUnos
           onsubmit={(e) => { e.preventDefault(); if (jeNaPotezu) posaljiPotez(); }}
           aria-disabled={!jeNaPotezu}
@@ -5513,7 +5538,9 @@
             {/if}
             <div class="desktop-unos-omot">
               <div class="unos-rijeci" class:unos-ima-gresku={unosImaGresku}>
-                {#if jeNaPotezu}
+                {#if tutorialZadrzanaRijec}
+                  <!-- Cijela odigrana riječ ostaje u polju dok traje popup ispadanja. -->
+                {:else if jeNaPotezu}
                   <span class="prefiks-unosa" aria-hidden="true">{prefiksRijeci}</span>
                 {:else}
                   <span class="desktop-cekanje-reda">
@@ -5523,7 +5550,7 @@
                 <input
                   bind:this={unosInput}
                   type="text"
-                  value={jeNaPotezu ? unosNastavkaRijeci : ''}
+                  value={tutorialZadrzanaRijec ?? (jeNaPotezu ? unosNastavkaRijeci : '')}
                   onfocus={() => {
                     if (!jeNaPotezu || gameplayZavrsen) {
                       unosInput?.blur();
@@ -5567,8 +5594,10 @@
                   spellcheck={false}
                   inputmode="text"
                   enterkeyhint="send"
-                  maxlength={najviseZnakovaNastavka}
-                  aria-label={!jeNaPotezu
+                  maxlength={tutorialZadrzanaRijec ? 31 : najviseZnakovaNastavka}
+                  aria-label={tutorialZadrzanaRijec
+                    ? `Odigrana riječ ${tutorialZadrzanaRijec}`
+                    : !jeNaPotezu
                     ? 'Čekaš red'
                     : jaDokazujem
                       ? `Dokaži nastavak na ${prefiksRijeci.toUpperCase()}`
@@ -5580,7 +5609,7 @@
                       ? 'greska-rijec-iskoristena'
                       : undefined}
                   aria-busy={jeNaPotezu && slanjeUTijeku}
-                  disabled={!jeNaPotezu || !vezaSpremna}
+                  disabled={!jeNaPotezu || !vezaSpremna || Boolean(tutorialZadrzanaRijec)}
                 />
               </div>
             </div>
@@ -5590,7 +5619,7 @@
                   <button
                     type="button"
                     class="ne-znam-gumb ne-znam-gumb--ikona"
-                    disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen}
+                    disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || Boolean(tutorialZadrzanaRijec)}
                     onclick={posaljiNeZnam}
                     aria-label="Ne znam"
                   >
@@ -5610,7 +5639,7 @@
                   class:posalji-gumb--ikona={posaljiTekstStanja === null}
                   class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
                   class:posalji-rijec-ne-postoji={greskaRijeciNaGumbu && jeNaPotezu && !posaljiOdbijen}
-                  disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena}
+                  disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena || Boolean(tutorialZadrzanaRijec)}
                   onmousedown={(e) => e.preventDefault()}
                   aria-label={!jeNaPotezu
                     ? `Pošalji (nije tvoj red), niz bez greške: ${stanje.trenutniStreak}`
@@ -5707,15 +5736,16 @@
       {#if !jeEliminiran}
       <MobilniUnos
         bind:inputEl={unosInput}
-        nastavak={unosNastavkaRijeci}
-        prefiks={prefiksRijeci}
-        maxlength={najviseZnakovaNastavka}
+        nastavak={tutorialZadrzanaRijec ?? unosNastavkaRijeci}
+        prefiks={tutorialZadrzanaRijec ? '' : prefiksRijeci}
+        maxlength={tutorialZadrzanaRijec ? 31 : najviseZnakovaNastavka}
         ariaLabel={mobilniAriaLabela}
-        status={mobilniSklop.status}
-        siv={mobilniSklop.siv}
+        status={tutorialZadrzanaRijec ? 'neaktivan' : mobilniSklop.status}
+        siv={tutorialZadrzanaRijec ? true : mobilniSklop.siv}
         niski={false}
-        mozeUrediti={mobilniSklop.uredjivanje}
-        mozePoslati={mobilniSklop.slanje}
+        mozeUrediti={tutorialZadrzanaRijec ? false : mobilniSklop.uredjivanje}
+        mozePoslati={tutorialZadrzanaRijec ? false : mobilniSklop.slanje}
+        zakljucanaRijec={tutorialZadrzanaRijec}
         {slanjeUTijeku}
         ariaInvalid={unosImaGresku}
         potres={unosImaGresku ? brojGreskeUnosa : 0}
