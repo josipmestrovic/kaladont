@@ -104,7 +104,7 @@ interface StanjeIgre {
   dokaz: SnimkaDokaza | null;
   /** Kratka banner poruka nakon ishoda dokaza (uspjeh/neuspjeh). */
   ishodDokazaPoruka: string | null;
-  kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' | null;
+  kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' | 'tutorial' | null;
   treningNeaktivnost: Omit<TreningNeaktivnost, 'partijaId'> | null;
   jePrivatna: boolean;
   kodSobe: string | null;
@@ -421,7 +421,7 @@ function primijeniStanjePartije(p: StanjePartije): void {
     : null;
   if (p.fazaPocetka) {
     stanje.fazaPocetka = p.fazaPocetka;
-  } else if (p.runda === 0 && !p.istekIzboraIso && (p.kontekst === 'trening' || p.kontekst === 'izazov')) {
+  } else if (p.runda === 0 && !p.istekIzboraIso && (p.kontekst === 'trening' || p.kontekst === 'izazov' || p.kontekst === 'tutorial')) {
     stanje.fazaPocetka = 'priprema';
   } else if (p.runda === 0 && p.istekIzboraIso) {
     stanje.fazaPocetka = 'odbrojavanje';
@@ -445,7 +445,7 @@ function primijeniStanjePartije(p: StanjePartije): void {
     stanje.fazaPocetka === 'priprema'
     && !stanje.pocetakPartijeIso
     && !p.istekIzboraIso
-    && (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
+    && (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov' || stanje.kontekst === 'tutorial')
     && p.partijaId
   ) {
     oslobodiPripremuPocetka(p.partijaId);

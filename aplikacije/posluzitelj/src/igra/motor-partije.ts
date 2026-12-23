@@ -80,6 +80,10 @@ import {
   ZADANI_PRAVILNIK,
   profilBotaZaZavrsniPlasman,
   type FazaPocetkaPartije,
+  cuvaUlazniRasporedSjedala,
+  jeKontekstBezTimeraPoteza,
+  koristiClientReady,
+  TUTORIAL_POCETNA_RIJEC,
 } from 'zajednicko';
 import { evaluirajNapredak, prazneCinjenice } from '../izazovi/evaluacija.js';
 import type { KaladontIo, KaladontSocket } from '../server.js';
@@ -580,6 +584,8 @@ export function stvoriUpraviteljPartija(
         dopusteneVrste: stanje.dopusteneVrste,
         zavrseniRedovniPoteziBota: zavrseniRedovniPotezi(stanje.brojacRedovnihPoteza, stanje.zavrsena ? null : stanje.naPotezuId),
         sudionici: stanje.sudionici.map((s) => ({ igracId: s.igracId, upravljac: s.upravljac, aktivan: stanje.aktivni.has(s.igracId) })),
+        tutorialPrviKrug: stanje.kontekst === 'tutorial' && stanje.runda === 1 && stanje.brojOdigranih < 4,
+        brojOdigranihPoteza: stanje.brojOdigranih,
         dokaz: stanje.dokaz
           ? {
               autorId: stanje.dokaz.autorId,
@@ -601,7 +607,7 @@ export function stvoriUpraviteljPartija(
 
   function brojAktivnihTreninga(): number {
     let broj = 0;
-    for (const stanje of partije.values()) if (stanje.kontekst === 'trening' && !stanje.zavrsena) broj += 1;
+    for (const stanje of partije.values()) if ((stanje.kontekst === 'trening' || stanje.kontekst === 'tutorial') && !stanje.zavrsena) broj += 1;
     return broj;
   }
 
@@ -711,7 +717,7 @@ export function stvoriUpraviteljPartija(
   function zakaziNeaktivnostTreninga(stanje: StanjeStola, aktivnostMs = sat.sada()): void {
     if (stanje.treningUpozorenjeHandle) sat.otkazi(stanje.treningUpozorenjeHandle);
     if (stanje.treningZatvaranjeHandle) sat.otkazi(stanje.treningZatvaranjeHandle);
-    if (stanje.kontekst !== 'trening' || stanje.zavrsena) return;
+    if ((stanje.kontekst !== 'trening' && stanje.kontekst !== 'tutorial') || stanje.zavrsena) return;
     const rokovi = stanje.treningRokovi ??= structuredClone(postavke.dohvatiRokoveNeaktivnostiTreninga?.() ?? ZADANI_ROKOVI_NEAKTIVNOSTI_TRENINGA);
     const generacija = ++stanje.treningGeneration;
     const rok = izracunajRokoveNeaktivnostiTreninga(aktivnostMs, rokovi);
@@ -727,7 +733,9 @@ export function stvoriUpraviteljPartija(
     stanje.treningUpozorenjeHandle.unref();
     const zatvoriAkoIsteko = () => {
       if (stanje.zavrsena || stanje.treningGeneration !== generacija || stanjeNeaktivnostiTreninga(aktivnostMs, sat.sada(), rokovi) !== 'isteklo') return;
-      ponistiStol(stanje, 'Trening je zatvoren nakon pet minuta neaktivnosti.');
+      ponistiStol(stanje, stanje.kontekst === 'tutorial'
+        ? 'Tutorial je zatvoren nakon pet minuta neaktivnosti.'
+        : 'Trening je zatvoren nakon pet minuta neaktivnosti.');
     };
     stanje.treningZatvaranjeHandle = sat.zakazi(zatvoriAkoIsteko, Math.max(0, zatvaraMs - sat.sada()));
     stanje.treningZatvaranjeHandle.unref();
@@ -1236,7 +1244,7 @@ export function stvoriUpraviteljPartija(
       ...(stanje.izborUToku && stanje.sljedeciNaPotezuId
         ? { sljedeciNaPotezuId: stanje.sljedeciNaPotezuId }
         : {}),
-      ...(stanje.kontekst === 'trening' || stanje.kontekst === 'izazov'
+      ...(koristiClientReady(stanje.kontekst)
         ? { fazaPocetka: stanje.fazaPocetka }
         : {}),
       zadnjaRijec: stanje.zadnjaRijec,
@@ -1259,7 +1267,7 @@ export function stvoriUpraviteljPartija(
           ...(stanje.privremeniPlasmani ? { privremeniPlasmani: stanje.privremeniPlasmani } : {}),
         }
         : {}),
-      ...(stanje.treningNeaktivnost && stanje.kontekst === 'trening' ? { treningNeaktivnost: { ...stanje.treningNeaktivnost } } : {}),
+      ...(stanje.treningNeaktivnost && (stanje.kontekst === 'trening' || stanje.kontekst === 'tutorial') ? { treningNeaktivnost: { ...stanje.treningNeaktivnost } } : {}),
       // PR05→PR14: reconnect vraća baš ovu snimku (faza+dokaz), bez ponovnog izvlačenja roka.
       faza: fazaStola(stanje),
       dokaz: snimkaDokazaZaKlijenta(stanje),
@@ -1539,7 +1547,7 @@ export function stvoriUpraviteljPartija(
    */
   function objaviPocetnoOdbrojavanje(stanje: StanjeStola): boolean {
     if (stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen || stanje.izborHandle) return false;
-    if (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov') {
+    if (koristiClientReady(stanje.kontekst)) {
       if (!stanje.clientReadyPrihvatljiv || stanje.fazaPocetka !== 'priprema') return false;
     }
     if (stanje.spremanostHandle) {
@@ -1626,7 +1634,7 @@ export function stvoriUpraviteljPartija(
   function otkljucajClientReady(partijaId: string): void {
     const stanje = partije.get(partijaId);
     if (!stanje || stanje.zavrsena || stanje.pocetakOdbrojavanjaObjavljen) return;
-    if (stanje.kontekst !== 'trening' && stanje.kontekst !== 'izazov') return;
+    if (!koristiClientReady(stanje.kontekst)) return;
     if (stanje.clientReadyPrihvatljiv) return;
     stanje.clientReadyPrihvatljiv = true;
     povecajVerzijuStanja(stanje);
@@ -1644,7 +1652,7 @@ export function stvoriUpraviteljPartija(
     const stanje = partije.get(partijaId);
     if (!stanje) return { prihvaceno: false, razlog: 'nepoznata_partija' };
     if (stanje.zavrsena) return { prihvaceno: false, razlog: 'zavrsena' };
-    if (stanje.kontekst !== 'trening' && stanje.kontekst !== 'izazov') {
+    if (!koristiClientReady(stanje.kontekst)) {
       return { prihvaceno: false, razlog: 'nije_priprema' };
     }
     const sudionik = stanje.sudionici.find((s) => s.igracId === sudionikId);
@@ -1669,7 +1677,7 @@ export function stvoriUpraviteljPartija(
     sudioniciUlaz: StavkaReda[],
     mod: ModPartije = 'cetiri_igraca',
     opcije: {
-      kontekst?: 'javna' | 'trening' | 'izazov';
+      kontekst?: 'javna' | 'trening' | 'izazov' | 'tutorial';
       pravila?: PravilnikPartije;
       /** Kanonski ka_zna u spojenom Dvoboju; UI odabir ostaje na sudioniku (odabranaPravila). */
       spojeniDvoboj?: boolean;
@@ -1691,7 +1699,7 @@ export function stvoriUpraviteljPartija(
     const spojeniDvoboj = opcije.spojeniDvoboj ?? false;
     if (zaustavljanje) return Promise.resolve({ ishod: 'zaustavljanje', partijaId: null });
     if (partije.size >= maksimalnoAktivnihPartija) return Promise.resolve({ ishod: 'limit', partijaId: null });
-    if (kontekst === 'trening' && brojAktivnihTreninga() >= maksimalnoAktivnihTreninga) {
+    if ((kontekst === 'trening' || kontekst === 'tutorial') && brojAktivnihTreninga() >= maksimalnoAktivnihTreninga) {
       return Promise.resolve({ ishod: 'limit', partijaId: null });
     }
     // Botovi V8: botovi samo u Klasičnom — ne „glume” Klasicni unutar KA-ZNA/Dokaži partije.
@@ -1707,7 +1715,7 @@ export function stvoriUpraviteljPartija(
     const politika = politikaZaKontekst(kontekst);
     // Trening/Izazov: ulazni red je [čovjek, …botovi] — zadrži ga da ljudski igrač uvijek krene prvi.
     const izmjesano =
-      kontekst === 'trening' || kontekst === 'izazov'
+      cuvaUlazniRasporedSjedala(kontekst)
         ? [...sudioniciUlaz]
         : promijesajNiz(sudioniciUlaz);
     const sudionici: SudionikPartije[] = izmjesano.map((s, sjedalo) => {
@@ -1797,7 +1805,7 @@ export function stvoriUpraviteljPartija(
           ?? (opcije.izazovTimerPolitika
             ? Math.round(opcije.izazovTimerPolitika.covjekMs / 1000)
             : 30))
-        : (timerOnemogucen || kontekst === 'trening'
+        : (timerOnemogucen || jeKontekstBezTimeraPoteza(kontekst)
           ? 0
           : Math.round(trajanjePotezaMs / 1000)),
       sudionici,
@@ -1827,7 +1835,7 @@ export function stvoriUpraviteljPartija(
       izborHandle: null,
       istekIzboraIso: null,
       sljedeciNaPotezuId: prviIgracId,
-      fazaPocetka: kontekst === 'trening' || kontekst === 'izazov' ? 'priprema' : 'odbrojavanje',
+      fazaPocetka: koristiClientReady(kontekst) ? 'priprema' : 'odbrojavanje',
       pocetakOdbrojavanjaObjavljen: false,
       clientReadyPrihvatljiv: false,
       spremanostHandle: null,
@@ -1879,7 +1887,7 @@ export function stvoriUpraviteljPartija(
     if (opcije.botKonfiguracija) {
       postavke.naKonfiguracijuBotovaPartije?.(partijaId, opcije.botKonfiguracija);
     }
-    if (kontekst === 'trening') zakaziNeaktivnostTreninga(stanje);
+    if (kontekst === 'trening' || kontekst === 'tutorial') zakaziNeaktivnostTreninga(stanje);
     for (const s of sudionici) partijaPoIgracu.set(s.igracId, partijaId);
 
     for (const s of sudionici) {
@@ -1980,10 +1988,10 @@ export function stvoriUpraviteljPartija(
       if (stanje.izborHandle || stanje.pocetakOdbrojavanjaObjavljen) {
         return { ishod: 'pokrenuta' as const, partijaId };
       }
-      const trebaClientReady = kontekst === 'trening' || kontekst === 'izazov';
+      const trebaClientReady = koristiClientReady(kontekst);
       if (trebaClientReady) {
-        // Trening: odmah prihvati spreman. Izazov: tek nakon CAS + sesije (otkljucajClientReady).
-        pokreniPripremuPocetka(stanje, kontekst === 'trening');
+        // Trening/tutorial: odmah prihvati spreman. Izazov: tek nakon CAS + sesije (otkljucajClientReady).
+        pokreniPripremuPocetka(stanje, kontekst === 'trening' || kontekst === 'tutorial');
       } else {
         objaviPocetnoOdbrojavanje(stanje);
       }
@@ -2074,7 +2082,7 @@ export function stvoriUpraviteljPartija(
       const eliminacije = stanje.eliminacijeBrojac.get(igracId) ?? 0;
       let bodovi = 0;
 
-      if (stanje.kontekst === 'trening') {
+      if (stanje.kontekst === 'trening' || stanje.kontekst === 'tutorial') {
         bodovi = 0;
       } else if (stanje.jePrivatna) {
         const pobjednikBodova = 2;
@@ -2170,6 +2178,45 @@ export function stvoriUpraviteljPartija(
               settlement?.challengeXp.awarded ?? 0,
             );
             zapamtiIskustvoVeze(aktivneVeze.dohvatiSocket(p.igracId), ukupno);
+            const trenutnaPartija = partijaPoIgracu.get(p.igracId);
+            if (trenutnaPartija === stanje.partijaId || trenutnaPartija === undefined) {
+              aktivneVeze.dohvatiSocket(p.igracId)?.emit('partija:kraj', poruka);
+            }
+          }
+        },
+        () => {
+          postavke.naPartijaZavrsila?.(stanje.partijaId);
+          zakaziBrisanjeNakonSpremanja(stanje);
+        },
+      );
+      return;
+    }
+
+    if (stanje.kontekst === 'tutorial') {
+      pokreniSpremanjeRezultata(
+        stanje,
+        async () => {
+          if (stanje.politika.zapisujePovijest) {
+            await zakljuciPovijestIzazovaUBazi(stanje.partijaId, pobjednikId, zavrsenoU);
+          }
+          for (const p of plasmani) {
+            const poruka: KrajPartije = {
+              partijaId: stanje.partijaId,
+              prikazRezultataOdIso,
+              serverVrijemeIso: new Date(sat.sada()).toISOString(),
+              plasmani,
+              mojNoviProsjek: 0,
+              mojRang: null,
+              mojeIskustvo: null,
+              mojaOcjenaIgre: null,
+              bonusOcjenaIgre: 0,
+              novaDostignuca: [],
+              mod: stanje.mod,
+              pravila: stanje.pravila,
+              spojeniDvoboj: stanje.spojeniDvoboj,
+              kontekst: 'tutorial',
+            };
+            stanje.rezultatiKraja.set(p.igracId, poruka);
             const trenutnaPartija = partijaPoIgracu.get(p.igracId);
             if (trenutnaPartija === stanje.partijaId || trenutnaPartija === undefined) {
               aktivneVeze.dohvatiSocket(p.igracId)?.emit('partija:kraj', poruka);
@@ -2500,13 +2547,14 @@ export function stvoriUpraviteljPartija(
     stanje: StanjeStola,
     kontekst: KontekstPartije,
   ): Promise<void> {
+    if (kontekst === 'tutorial') return;
     try {
       await Promise.all(stanje.sudionici.map((sudionik) => mozdaObavijestiPrvuIgru({
         igracId: sudionik.igracId,
         jeGost: sudionik.vrsta === 'gost',
         jeBot: sudionik.upravljac === 'bot',
         izvorId: stanje.partijaId,
-        kontekst,
+        kontekst: kontekst as 'javna' | 'privatna' | 'trening' | 'izazov',
         mod: stanje.mod,
       })));
     } catch (greska) {
@@ -2740,7 +2788,14 @@ export function stvoriUpraviteljPartija(
     const fazaOdbrojavanja = stanje.runda === 0 ? 'pocetak' as const : 'medurunda' as const;
     const t0IzborMs = sat.sada();
     stanje.izborHandle = null;
-    const odabir = rjecnik.nasumicnaPocetnaRijec(stanje.iskoristeneGrupe, stanje.dopusteneVrste);
+    const tutorialPocetnaIgriva = stanje.kontekst === 'tutorial'
+      && stanje.runda === 0
+      && rjecnik.jePostojecaRijec(TUTORIAL_POCETNA_RIJEC)
+      && rjecnik.grupeZa(TUTORIAL_POCETNA_RIJEC).every((grupa) => !stanje.iskoristeneGrupe.has(grupa))
+      && rjecnik.imaSlobodnuRijecNa('uh', stanje.iskoristeneGrupe, stanje.dopusteneVrste);
+    const odabir = tutorialPocetnaIgriva
+      ? { rijec: TUTORIAL_POCETNA_RIJEC, izvor: 'sigurni_skup' as const }
+      : rjecnik.nasumicnaPocetnaRijec(stanje.iskoristeneGrupe, stanje.dopusteneVrste);
     zabiljeziServerskoOdbrojavanje({
       dogadaj: 'izbor_rijeci',
       partijaId: stanje.partijaId,
@@ -2949,7 +3004,7 @@ export function stvoriUpraviteljPartija(
       (id) => stanje.sudionici.find((s) => s.igracId === id)?.upravljac === 'covjek',
     );
     const raniStopBezCovjeka =
-      (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
+      (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov' || stanje.kontekst === 'tutorial')
       && eliminiranJeCovjek
       && !imaAktivnogCovjeka;
     // Nepovratna odluka o završetku — usklađeno s stvarnim zakljuci u ovoj funkciji /
@@ -3358,7 +3413,7 @@ export function stvoriUpraviteljPartija(
     const kolekcijaAktivna = gamifikacijaAktivna || (stanje.politika.zapisujeKolekcijuTreninga && sudionik?.upravljac === 'covjek');
     const prikazujeStreak = gamifikacijaAktivna || stanje.kontekst === 'izazov';
     const trenutniStreak = prikazujeStreak ? (stanje.streakovi.get(igracId) ?? 0) + 1 : 0;
-    if (stanje.kontekst === 'trening' && sudionik?.upravljac === 'covjek') zakaziNeaktivnostTreninga(stanje);
+    if ((stanje.kontekst === 'trening' || stanje.kontekst === 'tutorial') && sudionik?.upravljac === 'covjek') zakaziNeaktivnostTreninga(stanje);
     if (prikazujeStreak) stanje.streakovi.set(igracId, trenutniStreak);
     const statistikaPoteza = stanje.statistikeRijeci.get(igracId)!;
     statistikaPoteza.prihvaceniPotezi += 1;
@@ -4021,7 +4076,7 @@ export function stvoriUpraviteljPartija(
       // Client Ready: istek reconnect grace tijekom pripreme → tehnicki, bez kazne/nagrada.
       if (
         !stanje.pocetakOdbrojavanjaObjavljen
-        && (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
+        && koristiClientReady(stanje.kontekst)
         && stanje.runda === 0
       ) {
         prekiniPripremuPocetka(stanje, 'Igra nije započela. Pokušaj ponovno.', 'napustanje');
@@ -4116,7 +4171,7 @@ export function stvoriUpraviteljPartija(
       const partijaId = partijaPoIgracu.get(socket.data.igracId);
       const stanje = partijaId ? partije.get(partijaId) : undefined;
       const sudionik = stanje?.sudionici.find((stavka) => stavka.igracId === socket.data.igracId);
-      if (!stanje || stanje.kontekst !== 'trening' || stanje.zavrsena || !sudionik || sudionik.upravljac !== 'covjek' || !stanje.aktivni.has(socket.data.igracId)) return;
+      if (!stanje || (stanje.kontekst !== 'trening' && stanje.kontekst !== 'tutorial') || stanje.zavrsena || !sudionik || sudionik.upravljac !== 'covjek' || !stanje.aktivni.has(socket.data.igracId)) return;
       zakaziNeaktivnostTreninga(stanje);
     }));
 
@@ -4539,7 +4594,7 @@ export function stvoriUpraviteljPartija(
       if (
         !stanje.zavrsena
         && !stanje.pocetakOdbrojavanjaObjavljen
-        && (stanje.kontekst === 'trening' || stanje.kontekst === 'izazov')
+        && koristiClientReady(stanje.kontekst)
         && stanje.runda === 0
       ) {
         prekiniPripremuPocetka(stanje, 'Igra nije započela. Pokušaj ponovno.', 'napustanje');

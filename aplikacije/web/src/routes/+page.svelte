@@ -44,6 +44,12 @@
     osigurajNaslovnicaSazetak,
   } from '$lib/stanje-naslovnica.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { PORUKE } from 'zajednicko';
+  import {
+    trebaPrikazatiTutorialGate,
+    tutorialOdradenIzPohrane,
+    uskladiTutorialSaPostojecimIgracem,
+  } from '$lib/tutorial-stanje.js';
 
   let { data } = $props();
   const naslovnica = dohvatiStanjeNaslovnice();
@@ -110,6 +116,26 @@
   const jeGost = $derived(
     stanjeProfila.status === 'spreman' && stanjeProfila.profil?.vrsta === 'gost',
   );
+  let tutorialGateSpreman = $state(false);
+  let prikaziTutorialGate = $state(false);
+
+  function osvjeziTutorialGate() {
+    if (typeof localStorage === 'undefined') return;
+    uskladiTutorialSaPostojecimIgracem(localStorage);
+    prikaziTutorialGate = trebaPrikazatiTutorialGate({
+      putanja: '/',
+      tutorialOdraden: tutorialOdradenIzPohrane(localStorage),
+      imaSesijskiToken: Boolean(localStorage.getItem('kaladont_sesijski_token')),
+      imaPostojeciGostToken: false,
+    });
+    tutorialGateSpreman = true;
+  }
+
+  function kreniUTutorial() {
+    zabiljeziUmamiDogadjaj('tutorial-korak', { korak: 'avatar' });
+    zagrijGameplayZvukove();
+    void goto('/tutorial');
+  }
 
   function idiUBrzuIgru(opcije: { izQueryja?: boolean } = {}) {
     if (!opcije.izQueryja) {
@@ -161,6 +187,7 @@
   function pokreniIgrajQueryAkoTreba() {
     if (igrajQueryPotrosen) return;
     if ($page.url.pathname !== '/') return;
+    if (prikaziTutorialGate) return;
     if ($page.url.searchParams.get('igraj') !== '1') return;
     igrajQueryPotrosen = true;
     idiUBrzuIgru({ izQueryja: true });
@@ -177,6 +204,7 @@
   });
 
   onMount(() => {
+    osvjeziTutorialGate();
     // ?igraj=1 → izravno Troboj / Brza igra (bez modala).
     pokreniIgrajQueryAkoTreba();
 
@@ -214,6 +242,21 @@
   jsonLd={[...naslovnicaJsonLd(data.ocjena), faqPageJsonLd()]}
 />
 
+{#if tutorialGateSpreman && prikaziTutorialGate}
+<main class="landing tutorial-gate" data-testid="tutorial-gate">
+  <section class="tutorial-gate-sadrzaj" aria-labelledby="tutorial-gate-naslov">
+    <h1 id="tutorial-gate-naslov">KALADONT</h1>
+    <button
+      type="button"
+      class="tutorial-gate-gumb"
+      data-testid="tutorial-nauci"
+      onclick={kreniUTutorial}
+    >
+      {PORUKE.tutorialNauci}
+    </button>
+  </section>
+</main>
+{:else}
 <main class="landing">
   <section class="izbornik" aria-labelledby="naslov-kaladont">
     <div class="navigacijski-blok">
@@ -498,8 +541,31 @@
     <p class="copyright">© {godinaCopyright} Kaladont.hr</p>
   </footer>
 </main>
+{/if}
 
 <style>
+  .tutorial-gate {
+    min-height: 70vh;
+    display: grid;
+    place-items: center;
+  }
+  .tutorial-gate-sadrzaj {
+    display: grid;
+    gap: 24px;
+    justify-items: center;
+    text-align: center;
+  }
+  .tutorial-gate-gumb {
+    min-height: 52px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: 999px;
+    background: #f5c542;
+    color: #1b2030;
+    font-size: 1.15rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
   /* Centriran landing; naslov (h1) je u Headeru kao logo (absolute overlay). */
   .landing {
     /* Visina absolute headera + željeni razmak do profila. */

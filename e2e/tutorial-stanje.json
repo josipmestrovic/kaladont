@@ -1,0 +1,9 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:5174",
+      "localStorage": [{ "name": "kaladont_tutorial_odraden", "value": "1" }]
+    }
+  ]
+}

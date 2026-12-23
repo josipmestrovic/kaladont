@@ -9,6 +9,9 @@ export async function dodajIgrace(browser: Browser, broj: number): Promise<E2EIg
   return Promise.all(
     Array.from({ length: broj }, async () => {
       const kontekst = await browser.newContext();
+      await kontekst.addInitScript(() => {
+        localStorage.setItem('kaladont_tutorial_odraden', '1');
+      });
       const stranica = await kontekst.newPage();
       return { kontekst, stranica };
     }),

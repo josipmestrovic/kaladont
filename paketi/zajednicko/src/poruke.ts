@@ -20,4 +20,15 @@ export const PORUKE = {
   sustavBiraRijec: 'Sustav bira novu riječ. Pričekaj trenutak.',
   prebrzo: 'Usporeni, molimo pričekaj trenutak.',
   vecURedu: 'Već si u redu čekanja.',
+  tutorialNauci: 'Nauči kako se igra',
+  tutorialRazumijem: 'Razumijem',
+  tutorialAvatar: 'Ovo je tvoj avatar. Uvijek sjediš prvi s lijeve strane.',
+  tutorialUnosMobitel: 'Upiši riječ koja počinje na zadnja dva slova prethodne riječi, zatim pošalji tipkom za slanje.',
+  tutorialUnosDesktop: 'Upiši riječ koja počinje na zadnja dva slova prethodne riječi. Pošalji tipkom za slanje ili pritisni Enter.',
+  tutorialBotPotez: (nadimak: string, rijec: string) =>
+    `Sada je na redu ${nadimak}. Nastavio je riječju ${rijec}.`,
+  tutorialSamostalno: 'Tutorial je gotov. Čestitamo! Sada samostalno odigraj partiju do kraja.',
+  tutorialIspadanje: 'Igra automatski izbacuje igrača kad nema nastavka. Cilj je ostati zadnji.',
+  tutorialZavrsetak: 'Tutorial je uspješno završen. Sada možeš igrati koliko hoćeš — spreman si za penjanje po ljestvicama.',
+  tutorialNedostupan: 'Tutorial trenutačno nije dostupan. Pokušaj ponovno.',
 } as const;

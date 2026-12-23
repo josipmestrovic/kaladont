@@ -33,6 +33,10 @@ const POLITIKE: Record<KontekstPartije, PolitikaUcinkaPartije> = {
    * Kolekcija i opća dostignuća riječi uključeni; bez ranga/DNK/forme.
    */
   izazov: { kontekst: 'izazov', zapisujePovijest: true, dajeNapredak: true, dajeDostignucaIKolekcije: true, zapisujeKolekcijuTreninga: false },
+  /**
+   * Onboarding: povijest radi prijave riječi (FK), bez XP-a, kolekcije, ranga i dostignuća.
+   */
+  tutorial: { kontekst: 'tutorial', zapisujePovijest: true, dajeNapredak: false, dajeDostignucaIKolekcije: false, zapisujeKolekcijuTreninga: false },
 };
 
 export function politikaZaKontekst(kontekst: KontekstPartije): PolitikaUcinkaPartije {
@@ -71,6 +75,10 @@ export interface DogadajPoteza {
   /** Koliko je redovnih poteza igrač na redu već razriješio u ovoj partiji. */
   zavrseniRedovniPoteziBota?: number;
   sudionici: readonly { igracId: string; upravljac: 'covjek' | 'bot'; aktivan: boolean }[];
+  /** Tutorial: prvi krug (čovjek + 2 bota) još nije završen — botovi ne izbacuju nikoga. */
+  tutorialPrviKrug?: boolean;
+  /** Broj prihvaćenih riječi igrača/botova (bez sustavske početne). */
+  brojOdigranihPoteza?: number;
   /** PR05: tko dokazuje / tko čeka — bot ne emitira ispadanje čekača prije potvrde. */
   dokaz?: {
     autorId: string;

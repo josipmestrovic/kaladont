@@ -57,6 +57,10 @@
   import UspjehObavijest from '$lib/komponente/UspjehObavijest.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { jeIndeksabilnaPutanja, robotsZaUrl } from '$lib/seo.js';
+  import {
+    trebaPreskocitiTutorialZbogPutanje,
+    uskladiTutorialSaPostojecimIgracem,
+  } from '$lib/tutorial-stanje.js';
   import { stanjeVeze } from '$lib/stanje-veze.svelte.js';
   import type { Component } from 'svelte';
 
@@ -207,6 +211,9 @@
     }
     const novaPutanja = putanja(to);
     postaviPutanjuSanducica(to.url.pathname);
+    if (typeof localStorage !== 'undefined') {
+      trebaPreskocitiTutorialZbogPutanje(to.url.pathname, localStorage);
+    }
     if (povijestAplikacije.length === 0) {
       povijestAplikacije = [novaPutanja];
       indeksPovijesti = 0;
@@ -287,6 +294,10 @@
   });
 
   onMount(() => {
+    if (typeof localStorage !== 'undefined') {
+      uskladiTutorialSaPostojecimIgracem(localStorage);
+      trebaPreskocitiTutorialZbogPutanje($page.url.pathname, localStorage);
+    }
     inicijalizirajTemu();
     inicijalizirajFontPostavku();
     inicijalizirajAnimacijuPozadine();

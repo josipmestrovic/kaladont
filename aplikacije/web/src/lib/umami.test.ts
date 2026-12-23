@@ -14,6 +14,19 @@ describe('zabiljeziUmamiDogadjaj', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it('šalje tutorial događaje lijevka', () => {
+    const track = vi.fn();
+    vi.stubGlobal('window', { umami: { track } });
+    zabiljeziUmamiDogadjaj('tutorial-pokrenut');
+    zabiljeziUmamiDogadjaj('tutorial-korak', { korak: 'avatar' });
+    zabiljeziUmamiDogadjaj('tutorial-odustao', { korak: 'unos' });
+    zabiljeziUmamiDogadjaj('tutorial-zavrsen');
+    expect(track).toHaveBeenNthCalledWith(1, 'tutorial-pokrenut');
+    expect(track).toHaveBeenNthCalledWith(2, 'tutorial-korak', { korak: 'avatar' });
+    expect(track).toHaveBeenNthCalledWith(3, 'tutorial-odustao', { korak: 'unos' });
+    expect(track).toHaveBeenNthCalledWith(4, 'tutorial-zavrsen');
+  });
+
   it('šalje događaj s parametrima', () => {
     const track = vi.fn();
     vi.stubGlobal('window', { umami: { track } });

@@ -193,11 +193,11 @@ export interface PayloadIzbaciIzSobe {
  * Javna partija (bodovi, rang, XP), privatna soba, trening ili kampanjski Izazov.
  * Kampanjski challengeId ≠ dokaz `izazovId`.
  */
-export type KontekstPartije = 'javna' | 'privatna' | 'trening' | 'izazov';
+export type KontekstPartije = 'javna' | 'privatna' | 'trening' | 'izazov' | 'tutorial';
 
 /** Autoritativna odgoda prikaza rezultata prema kontekstu partije (#177 Commit 4). */
 export function odgodaPrikazaRezultataMs(kontekst: KontekstPartije | null | undefined): number {
-  if (kontekst === 'trening') return ODGODA_PRIKAZA_REZULTATA_TRENING_MS;
+  if (kontekst === 'trening' || kontekst === 'tutorial') return ODGODA_PRIKAZA_REZULTATA_TRENING_MS;
   if (kontekst === 'izazov') return ODGODA_PRIKAZA_REZULTATA_IZAZOV_MS;
   return ODGODA_PRIKAZA_REZULTATA_MS;
 }
@@ -646,6 +646,7 @@ export type KodGreske =
   | 'PREVISE_PARTIJA'
   | 'UPIS_PARTIJE_NEUSPJEO'
   | 'TRENING_NEDOSTUPAN'
+  | 'TUTORIAL_NEDOSTUPAN'
   | 'JAVNI_RED_NEDOSTUPAN'
   | 'IZAZOV_NEDOSTUPAN'
   | 'IZAZOV_ZAKLJUCAN'
@@ -691,6 +692,9 @@ export type PotvrdaTreninga = (
     | { pokrenut: true; partijaId?: string }
     | { pokrenut: false; kod: KodGreske; poruka: string },
 ) => void;
+
+/** Pokretanje onboarding tutoriala: Troboj, 2 Početnik bota, bez dodatnog payloada. */
+export type PotvrdaTutoriala = PotvrdaTreninga;
 
 /** Start kampanjskog Izazova; challengeId ≠ dokaz izazovId. */
 export interface PayloadIzazovZapocni {
@@ -805,6 +809,7 @@ export interface DogadajiKlijentPoslužitelj {
   /** Stari klijent šalje samo callback; novi može poslati `{ pravila }` pa callback. */
   'trening:zapocni': (payloadIliPotvrda?: PayloadTreningZapocni | PotvrdaTreninga, potvrda?: PotvrdaTreninga) => void;
   'trening:nastavi': (payload: Record<string, never>) => void;
+  'tutorial:zapocni': (potvrda?: PotvrdaTutoriala) => void;
   'izazov:zapocni': (payload: PayloadIzazovZapocni, potvrda?: PotvrdaIzazova) => void;
   'red:stanje': (payload?: PayloadUdjiURed) => void;
   'red:izadji': () => void;

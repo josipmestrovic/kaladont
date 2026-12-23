@@ -78,6 +78,9 @@
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import { glasUkljucen, izgovoriRijec, zaustaviGovor } from '$lib/glasovni-manager.js';
   import { izvediLokalniRedSjedala } from '$lib/raspored-sjedala.js';
+  import TutorialSpotlight from '$lib/komponente/TutorialSpotlight.svelte';
+  import { odrediKorakTutoriala } from '$lib/tutorial-vodic.js';
+  import { oznaciTutorialOdradenim } from '$lib/tutorial-stanje.js';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import {
@@ -559,7 +562,79 @@
   /** Pobjeda se toasti samo ako smo ovu partiju vidjeli uživo, ne otvaranjem gotovog rezultata. */
   let pobjedaToastDozvoljen = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
+  const jeTutorial = $derived(stanje.kontekst === 'tutorial' || stanje.kraj?.kontekst === 'tutorial');
   const jeIzazov = $derived(stanje.kontekst === 'izazov' || stanje.kraj?.kontekst === 'izazov');
+  let tutorialRazumioAvatar = $state(false);
+  let tutorialRazumioUnos = $state(false);
+  let tutorialRazumioBota1 = $state(false);
+  let tutorialRazumioBota2 = $state(false);
+  let tutorialRazumioSamostalno = $state(false);
+  let tutorialRazumioIspadanje = $state(false);
+  let tutorialZadnjiKorak = $state<string | null>(null);
+  const tutorialKorak = $derived(odrediKorakTutoriala({
+    kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
+    mojIgracId: stanje.mojIgracId,
+    naPotezuId: stanje.naPotezuId,
+    zadnjaRijecIgracId: stanje.zadnjaRijecIgracId,
+    zadnjaRijec: stanje.zadnjaRijec,
+    igraci: (stanje.sjedala ?? []).map((s) => ({ igracId: s.igracId, nadimak: s.nadimak })),
+    prihvaceniPoteziIgraca: stanje.zadnjaRijecIgracId === stanje.mojIgracId || tutorialRazumioUnos ? 1 : 0,
+    eliminacijaVidljiva: Boolean(stanje.eliminacije.length),
+    partijaZavrsena: Boolean(stanje.kraj),
+    razumioAvatar: tutorialRazumioAvatar,
+    razumioUnos: tutorialRazumioUnos,
+    razumioBota1: tutorialRazumioBota1,
+    razumioBota2: tutorialRazumioBota2,
+    razumioSamostalno: tutorialRazumioSamostalno,
+    razumioIspadanje: tutorialRazumioIspadanje,
+  }));
+  const tutorialTekst = $derived.by(() => {
+    if (tutorialKorak === 'avatar') return PORUKE.tutorialAvatar;
+    if (tutorialKorak === 'unos') {
+      return typeof window !== 'undefined' && window.matchMedia('(max-width: 800px)').matches
+        ? PORUKE.tutorialUnosMobitel
+        : PORUKE.tutorialUnosDesktop;
+    }
+    if (tutorialKorak === 'bot1' || tutorialKorak === 'bot2') {
+      const bot = (stanje.sjedala ?? []).find((s) => s.igracId === stanje.zadnjaRijecIgracId);
+      return PORUKE.tutorialBotPotez(bot?.nadimak ?? 'Bot', stanje.zadnjaRijec ?? '');
+    }
+    if (tutorialKorak === 'samostalno') return PORUKE.tutorialSamostalno;
+    if (tutorialKorak === 'ispadanje') return PORUKE.tutorialIspadanje;
+    return '';
+  });
+  function tutorialCilj(): HTMLElement | null {
+    if (typeof document === 'undefined') return null;
+    if (tutorialKorak === 'avatar') {
+      return document.querySelector(`[data-igrac-id="${stanje.mojIgracId}"]`) as HTMLElement | null;
+    }
+    if (tutorialKorak === 'unos') {
+      return (document.querySelector('.unos-rijeci')
+        ?? document.querySelector('.mobilni-unos')
+        ?? document.querySelector('[data-testid="tipka-enter"]')) as HTMLElement | null;
+    }
+    if (tutorialKorak === 'bot1' || tutorialKorak === 'bot2') {
+      return document.querySelector(`[data-igrac-id="${stanje.zadnjaRijecIgracId}"]`) as HTMLElement | null;
+    }
+    return null;
+  }
+  function tutorialRazumijem() {
+    if (tutorialKorak === 'avatar') tutorialRazumioAvatar = true;
+    else if (tutorialKorak === 'unos') tutorialRazumioUnos = true;
+    else if (tutorialKorak === 'bot1') tutorialRazumioBota1 = true;
+    else if (tutorialKorak === 'bot2') tutorialRazumioBota2 = true;
+    else if (tutorialKorak === 'samostalno') tutorialRazumioSamostalno = true;
+    else if (tutorialKorak === 'ispadanje') tutorialRazumioIspadanje = true;
+  }
+  $effect(() => {
+    if (!jeTutorial || !tutorialKorak || tutorialKorak === tutorialZadnjiKorak) return;
+    tutorialZadnjiKorak = tutorialKorak;
+    zabiljeziUmamiDogadjaj('tutorial-korak', { korak: tutorialKorak });
+    if (tutorialKorak === 'zavrsetak' && typeof localStorage !== 'undefined') {
+      oznaciTutorialOdradenim(localStorage);
+      zabiljeziUmamiDogadjaj('tutorial-zavrsen');
+    }
+  });
   const jeJavna = $derived(stanje.kontekst === 'javna' || stanje.kraj?.kontekst === 'javna');
   const izazovChallengeId = $derived(stanje.izazovChallengeId ?? procitajZadnjiChallengeId());
   /** Zadrži istu težinu pri „Igraj novi trening” (Bugbot PR02). */
@@ -1645,7 +1720,7 @@
    * Uvod treninga i izazova („Ti igraš prvi” i odbrojavanje) stoji na mjestu
    * trenutne riječi. Ostali dock tekstovi ostaju u docku.
    */
-  const uvodNaMjestuRijeci = $derived((jeTrening || jeIzazov) && jePocetniPrijelaz);
+  const uvodNaMjestuRijeci = $derived((jeTrening || jeIzazov || jeTutorial) && jePocetniPrijelaz);
   const cekamDokaz = $derived(
     fazaDokaza
       && dokaz !== null
@@ -2837,7 +2912,7 @@
     (jeIzazov || jeTrening) && jePocetnoOdbrojavanje ? tekstNajavePrvog : null,
   );
   const botDebugKontekstOk = $derived(
-    stanje.kontekst === 'javna' || stanje.kontekst === 'trening' || stanje.kontekst === 'izazov',
+    stanje.kontekst === 'javna' || stanje.kontekst === 'trening' || stanje.kontekst === 'izazov' || stanje.kontekst === 'tutorial',
   );
   let botDebugDesktop = $state(false);
   const botDebugVidljiv = $derived(
@@ -4277,6 +4352,9 @@
     ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();
+    if (jeTutorial && !stanje.kraj && tutorialZadnjiKorak && tutorialZadnjiKorak !== 'zavrsetak') {
+      zabiljeziUmamiDogadjaj('tutorial-odustao', { korak: tutorialZadnjiKorak });
+    }
   });
 </script>
 
@@ -4578,8 +4656,14 @@
     {/if}
     <div class="kraj-donje-praznine" aria-hidden="true"></div>
   {:else}
-  <h2>{jeTrening ? 'Kraj treninga' : 'Završni poredak'}</h2>
-  {#if jeTrening}
+  <h2>{jeTutorial ? 'Tutorial završen' : jeTrening ? 'Kraj treninga' : 'Završni poredak'}</h2>
+  {#if jeTutorial}
+    <p class="privatna-obavijest" data-testid="tutorial-zavrsetak">{PORUKE.tutorialZavrsetak}</p>
+    <div class="kraj-akcije">
+      <a href="/red?mod=tri_igraca&pravila=klasicni" class="igraj-opet-gumb">Igraj sada</a>
+      <a href="/ljestvice" class="sporedni-gumb">Ljestvice</a>
+    </div>
+  {:else if jeTrening}
     <p class="privatna-obavijest" data-testid="trening-obavijest">
       Trening nije natjecateljska igra: XP, kolekcija i dostignuća riječi se bilježe, ali bez bodova, ranga, forme i ljestvice.
     </p>
@@ -4624,12 +4708,14 @@
           {/if}
         </span>
         <span class="plasman-bodovi">
-          {#if jeTrening}{igrac.plasman === 1 ? 'Pobjeda' : 'Poraz'}{:else}{igrac.bodovi} bodova{#if modZavrsnePartije === 'cetiri_igraca'}{' '}({igrac.eliminacije} elim.){/if}{/if}
+          {#if jeTrening || jeTutorial}{igrac.plasman === 1 ? 'Pobjeda' : 'Poraz'}{:else}{igrac.bodovi} bodova{#if modZavrsnePartije === 'cetiri_igraca'}{' '}({igrac.eliminacije} elim.){/if}{/if}
         </span>
       </li>
     {/each}
   </ol>
-  {#if jeTrening}
+  {#if jeTutorial}
+    <!-- Akcije tutoriala već su iznad poretka. -->
+  {:else if jeTrening}
     {@const putanjaTreninga = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
     <div class="kraj-akcije">
       <a
@@ -4661,7 +4747,7 @@
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {/if}
-  {#if !jeTrening}
+  {#if !jeTrening && !jeTutorial}
   <section class="ocjena-igre-zavrsna" aria-label="Ocjena igre">
     {#if stanje.kraj.jePrivatna || stanje.jePrivatna}
       <span>Ocjena igre se ne računa u privatnoj sobi.</span>
@@ -8325,3 +8411,7 @@
     }
   }
 </style>
+
+{#if jeTutorial && tutorialKorak && tutorialKorak !== 'zavrsetak'}
+  <TutorialSpotlight tekst={tutorialTekst} cilj={tutorialCilj()} onRazumijem={tutorialRazumijem} />
+{/if}
