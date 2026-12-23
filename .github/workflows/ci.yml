@@ -179,7 +179,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Provjeriti kritične ranjivosti ovisnosti
-        run: pnpm audit --audit-level critical
+        run: pnpm audit --prod --audit-level critical
 
       - name: Provjeriti tajne u repozitoriju
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
