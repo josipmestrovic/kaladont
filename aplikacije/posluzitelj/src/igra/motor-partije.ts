@@ -64,6 +64,7 @@ import {
   type VrstaRijeci,
   type DeltaNapretkaDostignuca,
   type KontekstPartije,
+  type TutorialPauzaRazlog,
   type BrzaPoruka,
   type IzvorPocetneRijeci,
   type ModPartije,
@@ -110,9 +111,12 @@ import { zabiljeziPobjeduTreninga } from '../trening/upis-napretka.js';
 import { mozdaObavijestiPrvuIgru, obradiDovrsenuIgruSanducic } from '../sanducic/okidaci.js';
 import { izracunajRokoveNeaktivnostiTreninga, stanjeNeaktivnostiTreninga, ZADANI_ROKOVI_NEAKTIVNOSTI_TRENINGA } from '../trening/neaktivnost.js';
 import { stvoriStvarniSat, type Sat, type SatHandle } from './sat.js';
+import { nadjiTutorialPrilikuPool1 } from './tutorial-prilika.js';
+import { kandidatiPoola, type SnimkaPoolova } from '../bot/poolovi-indeks.js';
 import {
   ishodDokaza,
   odlukaNakonEliminacije,
+  type SljedecaRadnja,
   odrediMetuPosebneRijeci,
   sljedeciAktivniIza,
   trebaOtvoritiDokaz,
@@ -234,6 +238,8 @@ export interface PostavkeMotoraPartije {
     razlog: string,
   ) => void;
   maksimalnoAktivnihTreninga?: number;
+  /** Tutorial: aktualna snimka Pool 1 za vođenu priliku izbacivanja. */
+  dohvatiPooloveBotova?: () => SnimkaPoolova;
   dohvatiRokoveNeaktivnostiTreninga?: () => { upozorenjeMs: number; zatvaranjeMs: number };
   /**
    * PR03 Izazov: sinkroni hookovi. Odbijeni potez može zatražiti stop prije sljedećeg zakazivanja.
@@ -395,6 +401,15 @@ interface StanjeStola {
   brojOdigranih: number; // broj prihvaćenih riječi (uključivo sustavske) - za brojIskoristenih u payloadu
   runda: number;
   redniBroj: number;
+  /** Tutorial pauza dok igrač čita objašnjenje. */
+  tutorialPauza: TutorialPauzaRazlog | null;
+  tutorialCestitkaOdradena: boolean;
+  tutorialSamostalniDio: boolean;
+  tutorialIspadanjeOdradena: boolean;
+  tutorialPrilikaRijec: string | null;
+  tutorialPrilikaOdradena: boolean;
+  tutorialOdgodjenaRadnja: SljedecaRadnja | null;
+  tutorialOdgodiZakljucak: boolean;
   vrijemePocetkaPotezaMs: number;
   timerHandle: SatHandle | null;
   izborUToku: boolean; // true dok sustav bira rijec za otvaranje runde (RS: nitko ne moze igrati)
@@ -585,6 +600,7 @@ export function stvoriUpraviteljPartija(
         zavrseniRedovniPoteziBota: zavrseniRedovniPotezi(stanje.brojacRedovnihPoteza, stanje.zavrsena ? null : stanje.naPotezuId),
         sudionici: stanje.sudionici.map((s) => ({ igracId: s.igracId, upravljac: s.upravljac, aktivan: stanje.aktivni.has(s.igracId) })),
         tutorialPrviKrug: stanje.kontekst === 'tutorial' && stanje.runda === 1 && stanje.brojOdigranih < 4,
+        tutorialPauza: Boolean(stanje.tutorialPauza),
         brojOdigranihPoteza: stanje.brojOdigranih,
         dokaz: stanje.dokaz
           ? {
@@ -603,6 +619,123 @@ export function stvoriUpraviteljPartija(
     } catch (greska) {
       console.error('Promatrač poteza bacio je pogrešku:', greska);
     }
+  }
+
+  function covjekTutoriala(stanje: StanjeStola): string | null {
+    return stanje.sudionici.find((s) => s.upravljac === 'covjek')?.igracId ?? null;
+  }
+
+  function postaviTutorialPauzu(stanje: StanjeStola, razlog: TutorialPauzaRazlog): void {
+    if (stanje.kontekst !== 'tutorial' || stanje.zavrsena) return;
+    stanje.tutorialPauza = razlog;
+    povecajVerzijuStanja(stanje);
+    posaljiStanjeSvima(stanje);
+    objaviPromjenuPoteza(stanje);
+  }
+
+  function mozdaPokreniTutorialPriliku(stanje: StanjeStola): void {
+    if (stanje.kontekst !== 'tutorial' || stanje.zavrsena || stanje.tutorialPauza) return;
+    if (!stanje.tutorialSamostalniDio || stanje.tutorialPrilikaOdradena || stanje.tutorialPrilikaRijec) return;
+    if (stanje.izborUToku || stanje.brojOdigranih < 4) return;
+    const covjekId = covjekTutoriala(stanje);
+    if (!covjekId || stanje.naPotezuId !== covjekId || !stanje.trazenaSlova) return;
+    const poolovi = postavke.dohvatiPooloveBotova?.();
+    if (!poolovi) return;
+    const rijec = nadjiTutorialPrilikuPool1({
+      prefiks: stanje.trazenaSlova,
+      kandidati: kandidatiPoola(poolovi, stanje.trazenaSlova, 'pool_1'),
+      iskoristeneGrupe: stanje.iskoristeneGrupe,
+      dopusteneVrste: stanje.dopusteneVrste,
+      rjecnik,
+    });
+    if (!rijec) return;
+    stanje.tutorialPrilikaRijec = rijec;
+    postaviTutorialPauzu(stanje, 'prilika');
+  }
+
+  function izvrsiNastavakEliminacije(stanje: StanjeStola, odluka: SljedecaRadnja): void {
+    if (odluka.vrsta === 'zakljuci') {
+      zakljuciPartiju(stanje);
+      return;
+    }
+    if (odluka.vrsta === 'preskociSjedalo') {
+      const sljedeci = sljedeciAktivni(stanje, odluka.sljedeciId);
+      if (sljedeci) {
+        stanje.naPotezuId = sljedeci;
+        noviTurnToken(stanje);
+        if (stanje.izborUToku && stanje.aktivni.size >= 2) {
+          stanje.sljedeciNaPotezuId = sljedeci;
+        }
+        if (!stanje.izborUToku) postaviTimer(stanje);
+        posaljiStanjeSvima(stanje);
+        objaviPromjenuPoteza(stanje);
+        mozdaPokreniTutorialPriliku(stanje);
+      }
+      return;
+    }
+    if (odluka.vrsta === 'nista') {
+      if (stanje.izborUToku) posaljiStanjeSvima(stanje);
+      return;
+    }
+    if (stanje.timerHandle) {
+      sat.otkazi(stanje.timerHandle);
+      stanje.timerHandle = null;
+    }
+    zapocniIzborRijeciSustava(stanje, odluka.sidroId);
+  }
+
+  function nastaviTutorialNakonPauze(stanje: StanjeStola): void {
+    if (stanje.kontekst !== 'tutorial' || !stanje.tutorialPauza || stanje.zavrsena) return;
+    const razlog = stanje.tutorialPauza;
+    stanje.tutorialPauza = null;
+    if (razlog === 'cestitka') {
+      stanje.tutorialCestitkaOdradena = true;
+      stanje.tutorialSamostalniDio = true;
+    }
+    if (razlog === 'ispadanje') stanje.tutorialIspadanjeOdradena = true;
+
+    const odgodjena = stanje.tutorialOdgodjenaRadnja;
+    const odgodiZakljucak = stanje.tutorialOdgodiZakljucak;
+    stanje.tutorialOdgodjenaRadnja = null;
+    stanje.tutorialOdgodiZakljucak = false;
+
+    if (razlog === 'cestitka' && (odgodjena || odgodiZakljucak) && !stanje.tutorialIspadanjeOdradena) {
+      stanje.tutorialOdgodjenaRadnja = odgodjena;
+      stanje.tutorialOdgodiZakljucak = odgodiZakljucak;
+      postaviTutorialPauzu(stanje, 'ispadanje');
+      return;
+    }
+
+    povecajVerzijuStanja(stanje);
+    posaljiStanjeSvima(stanje);
+    if (odgodiZakljucak) {
+      zakljuciPartiju(stanje);
+      return;
+    }
+    if (odgodjena) {
+      izvrsiNastavakEliminacije(stanje, odgodjena);
+      return;
+    }
+    objaviPromjenuPoteza(stanje);
+    mozdaPokreniTutorialPriliku(stanje);
+  }
+
+  function tutorialZakljucajPotez(stanje: StanjeStola, rijec: string | null): RezultatNaredbe | null {
+    if (stanje.kontekst !== 'tutorial') return null;
+    if (stanje.tutorialPauza) {
+      return { ishod: 'odbijen', kod: 'TUTORIAL_PAUZA', poruka: PORUKE.tutorialPauza };
+    }
+    if (stanje.tutorialPrilikaRijec && !stanje.tutorialPrilikaOdradena) {
+      const ponudjena = stanje.tutorialPrilikaRijec;
+      if (rijec === null || rijec.normalize('NFC').trim().toLowerCase() !== ponudjena) {
+        return {
+          ishod: 'odbijen',
+          kod: 'TUTORIAL_PRILIKA',
+          poruka: PORUKE.tutorialPrilikaDrugaRijec(ponudjena),
+        };
+      }
+    }
+    return null;
   }
 
   function brojAktivnihTreninga(): number {
@@ -1268,6 +1401,12 @@ export function stvoriUpraviteljPartija(
         }
         : {}),
       ...(stanje.treningNeaktivnost && (stanje.kontekst === 'trening' || stanje.kontekst === 'tutorial') ? { treningNeaktivnost: { ...stanje.treningNeaktivnost } } : {}),
+      ...(stanje.kontekst === 'tutorial'
+        ? {
+          tutorialPauza: stanje.tutorialPauza,
+          tutorialPrilikaRijec: stanje.tutorialPrilikaOdradena ? null : stanje.tutorialPrilikaRijec,
+        }
+        : {}),
       // PR05→PR14: reconnect vraća baš ovu snimku (faza+dokaz), bez ponovnog izvlačenja roka.
       faza: fazaStola(stanje),
       dokaz: snimkaDokazaZaKlijenta(stanje),
@@ -1829,6 +1968,14 @@ export function stvoriUpraviteljPartija(
       brojOdigranih: 0,
       runda: 0,
       redniBroj: 0,
+      tutorialPauza: null,
+      tutorialCestitkaOdradena: false,
+      tutorialSamostalniDio: false,
+      tutorialIspadanjeOdradena: false,
+      tutorialPrilikaRijec: null,
+      tutorialPrilikaOdradena: false,
+      tutorialOdgodjenaRadnja: null,
+      tutorialOdgodiZakljucak: false,
       vrijemePocetkaPotezaMs: sat.sada(),
       timerHandle: null,
       izborUToku: true, // do prve riječi sustava potezi nisu mogući
@@ -2887,7 +3034,13 @@ export function stvoriUpraviteljPartija(
       deadlineIso,
       serverNowMs: sat.sada(),
     });
+    if (stanje.kontekst === 'tutorial' && stanje.runda === 1) {
+      stanje.tutorialPauza = 'uvod';
+      povecajVerzijuStanja(stanje);
+    }
+    posaljiStanjeSvima(stanje);
     objaviPromjenuPoteza(stanje);
+    if (!stanje.tutorialPauza) mozdaPokreniTutorialPriliku(stanje);
   }
 
   /**
@@ -3031,7 +3184,9 @@ export function stvoriUpraviteljPartija(
     const jePrekidIzvanPoteza = razlog === 'prekid' && !bioNaPotezuKodPrekida;
     const rijecZaNajopasnije = opcije?.rijecZaNajopasnije
       ?? (stanje.zadnjaRijecVrsta === 'rijec' ? stanje.zadnjaRijec : null);
-    if (!jePrekidIzvanPoteza && rijecZaNajopasnije) {
+    // Tutorial je onboarding, ne javna statistika najopasnijih riječi.
+    // Upis s kontekstom `tutorial` ruši završni retry ako enum još nema tu vrijednost.
+    if (!jePrekidIzvanPoteza && rijecZaNajopasnije && stanje.kontekst !== 'tutorial') {
       const zrtvaId = igracId.startsWith('racunalo-') ? null : igracId;
       const zapisEliminacije: ZapisEliminacijePoRijeci = {
         partijaId: stanje.partijaId,
@@ -3076,6 +3231,13 @@ export function stvoriUpraviteljPartija(
     // Zagrijavanje / Izazov: čim ispadne jedini čovjek, ne čekaj bot-vs-bot do kraja.
     if (raniStopBezCovjeka) {
       sabijPreostaleZaRaniStop(stanje);
+      if (stanje.kontekst === 'tutorial' && !stanje.tutorialIspadanjeOdradena) {
+        stanje.tutorialOdgodiZakljucak = true;
+        const covjekId = covjekTutoriala(stanje);
+        const prviPotez = Boolean(covjekId && (stanje.statistikeRijeci.get(covjekId)?.prihvaceniPotezi ?? 0) === 1 && !stanje.tutorialCestitkaOdradena);
+        postaviTutorialPauzu(stanje, prviPotez ? 'cestitka' : 'ispadanje');
+        return;
+      }
       zakljuciPartiju(stanje);
       return;
     }
@@ -3092,38 +3254,16 @@ export function stvoriUpraviteljPartija(
       odgodiNastavakRadiDokaza: opcije?.odgodiNastavakRadiDokaza,
     });
 
-    if (odluka.vrsta === 'zakljuci') {
-      zakljuciPartiju(stanje);
+    if (stanje.kontekst === 'tutorial' && !stanje.tutorialIspadanjeOdradena && odluka.vrsta !== 'nista') {
+      stanje.tutorialOdgodjenaRadnja = odluka;
+      if (odluka.vrsta === 'zakljuci') stanje.tutorialOdgodiZakljucak = true;
+      const covjekId = covjekTutoriala(stanje);
+      const prviPotez = Boolean(covjekId && (stanje.statistikeRijeci.get(covjekId)?.prihvaceniPotezi ?? 0) === 1 && !stanje.tutorialCestitkaOdradena);
+      postaviTutorialPauzu(stanje, prviPotez ? 'cestitka' : 'ispadanje');
       return;
     }
 
-    if (odluka.vrsta === 'preskociSjedalo') {
-      const sljedeci = sljedeciAktivni(stanje, odluka.sljedeciId);
-      if (sljedeci) {
-        stanje.naPotezuId = sljedeci;
-        noviTurnToken(stanje);
-        if (stanje.izborUToku && stanje.aktivni.size >= 2) {
-          stanje.sljedeciNaPotezuId = sljedeci;
-        }
-        if (!stanje.izborUToku) postaviTimer(stanje);
-        posaljiStanjeSvima(stanje);
-        objaviPromjenuPoteza(stanje);
-      }
-      return;
-    }
-
-    if (odluka.vrsta === 'nista') {
-      // Najava se mogla promijeniti (napuštanje najavljenog tijekom izbora) — pošalji snimku.
-      if (stanje.izborUToku) posaljiStanjeSvima(stanje);
-      return;
-    }
-
-    // otvoriRundu — sidro je uzročnik ili žrtva; objaviRijecSustava radi sljedeciAktivni.
-    if (stanje.timerHandle) {
-      sat.otkazi(stanje.timerHandle);
-      stanje.timerHandle = null;
-    }
-    zapocniIzborRijeciSustava(stanje, odluka.sidroId);
+    izvrsiNastavakEliminacije(stanje, odluka);
   }
 
   function eliminirajIgraca(
@@ -3690,6 +3830,14 @@ export function stvoriUpraviteljPartija(
       return;
     }
 
+    if (
+      stanje.kontekst === 'tutorial'
+      && stanje.tutorialPrilikaRijec
+      && rijecNormalizirana === stanje.tutorialPrilikaRijec
+    ) {
+      stanje.tutorialPrilikaOdradena = true;
+    }
+
     const novaTrazenaSlova = zadnjaDva(rijecNormalizirana);
     // PR05: mrtva slova != dokaz. Provjera i dalje ide nakon SVAKE prihvaćene riječi (cement).
     // Dokaz se NE otvara ovdje — samo instant elim. U dokazi_nastavak žrtva = autor, bez kredita.
@@ -3766,8 +3914,18 @@ export function stvoriUpraviteljPartija(
       trajanjePotezaSek: trajanjePotezaSekZaKlijenta(stanje),
     };
     emitirajPrihvacenPotezSvima(stanje, poruka, izvorniSocket);
+    const covjekId = covjekTutoriala(stanje);
+    if (
+      stanje.kontekst === 'tutorial'
+      && igracId === covjekId
+      && (stanje.statistikeRijeci.get(igracId)?.prihvaceniPotezi ?? 0) === 1
+      && !stanje.tutorialCestitkaOdradena
+    ) {
+      stanje.tutorialPauza = 'cestitka';
+    }
     if (!stanje.prekidiUTijeku.has(sljedeci)) posaljiStanjeSvima(stanje);
     objaviPromjenuPoteza(stanje);
+    if (!stanje.tutorialPauza) mozdaPokreniTutorialPriliku(stanje);
   }
 
   /**
@@ -3854,6 +4012,8 @@ export function stvoriUpraviteljPartija(
     }
     if (stanje.naPotezuId !== igracId) return { ishod: 'odbijen', kod: 'NIJE_TVOJ_POTEZ', poruka: PORUKE.nijeTvojPotez };
     if (stanje.izborUToku) return { ishod: 'odbijen', kod: 'SUSTAV_BIRA_RIJEC', poruka: PORUKE.sustavBiraRijec };
+    const tutorialBlokada = tutorialZakljucajPotez(stanje, rijec);
+    if (tutorialBlokada) return tutorialBlokada;
 
     const rijecNormalizirana = rijec.normalize('NFC').trim().toLowerCase();
     const rezultat = validirajPotez({
@@ -3949,6 +4109,8 @@ export function stvoriUpraviteljPartija(
     }
     if (stanje.izborUToku) return { ishod: 'ignoriran', razlog: 'sustav_bira' };
     if (stanje.naPotezuId !== igracId) return { ishod: 'ignoriran', razlog: 'nije_na_potezu' };
+    const tutorialBlokada = tutorialZakljucajPotez(stanje, null);
+    if (tutorialBlokada) return tutorialBlokada;
     oznaciZavrsenRedovniPotez(stanje, igracId);
 
     // PR05: u dokazu Anin „Ne znam” = neuspjeh dokaza (Bruno ostaje, bez kredita).
@@ -3986,6 +4148,7 @@ export function stvoriUpraviteljPartija(
   ): RezultatNaredbe {
     const stanje = partije.get(partijaId);
     if (!stanje) return { ishod: 'ignoriran', razlog: 'nema_partije' };
+    if (stanje.tutorialPauza) return { ishod: 'ignoriran', razlog: 'nije_na_potezu' };
     const sudionik = stanje.sudionici.find((s) => s.igracId === igracId);
     if (!sudionik || sudionik.upravljac !== 'bot') return { ishod: 'ignoriran', razlog: 'nije_sudionik' };
     return naredba.vrsta === 'rijec'
@@ -4162,6 +4325,20 @@ export function stvoriUpraviteljPartija(
   }
 
   function registrirajHandlere(socket: KaladontSocket): void {
+    socket.on('tutorial:nastavi', omotajSocketHandler(socket, 'tutorial:nastavi', zapisSocketHandlerGreske, (payload: unknown, ...dodatniArgumenti: unknown[]) => {
+      if (!ShemaTreningNastavi.safeParse(payload).success || dodatniArgumenti.length > 0) {
+        socket.emit('greska', { kod: 'NEVALJAN_PAYLOAD', poruka: 'Poslana poruka nije ispravna.' });
+        return;
+      }
+      if (!provjeriDogadaj(socket.data.igracId, 'tutorial:nastavi')) return;
+      const partijaId = partijaPoIgracu.get(socket.data.igracId);
+      const stanje = partijaId ? partije.get(partijaId) : undefined;
+      const sudionik = stanje?.sudionici.find((stavka) => stavka.igracId === socket.data.igracId);
+      if (!stanje || stanje.kontekst !== 'tutorial' || !sudionik || sudionik.upravljac !== 'covjek') return;
+      nastaviTutorialNakonPauze(stanje);
+      zakaziNeaktivnostTreninga(stanje);
+    }));
+
     socket.on('trening:nastavi', omotajSocketHandler(socket, 'trening:nastavi', zapisSocketHandlerGreske, (payload: unknown, ...dodatniArgumenti: unknown[]) => {
       if (!ShemaTreningNastavi.safeParse(payload).success || dodatniArgumenti.length > 0) {
         socket.emit('greska', { kod: 'NEVALJAN_PAYLOAD', poruka: 'Poslana poruka nije ispravna.' });
@@ -4715,6 +4892,14 @@ export function stvoriUpraviteljPartija(
       brojOdigranih: 0,
       runda: 0,
       redniBroj: 0,
+      tutorialPauza: null,
+      tutorialCestitkaOdradena: false,
+      tutorialSamostalniDio: false,
+      tutorialIspadanjeOdradena: false,
+      tutorialPrilikaRijec: null,
+      tutorialPrilikaOdradena: false,
+      tutorialOdgodjenaRadnja: null,
+      tutorialOdgodiZakljucak: false,
       vrijemePocetkaPotezaMs: sat.sada(),
       timerHandle: null,
       izborUToku: true,

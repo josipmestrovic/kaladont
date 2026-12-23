@@ -692,7 +692,7 @@ export type ZapisEliminacijePoRijeci = {
   zrtvaId: string | null;
 };
 
-/** Idempotentan upis uzročne riječi potvrđene eliminacije (svi konteksti, uklj. trening). */
+/** Idempotentan upis uzročne riječi potvrđene eliminacije (javna, privatna, trening, izazov). */
 export async function zapisiEliminacijuPoRijeci(zapis: ZapisEliminacijePoRijeci): Promise<void> {
   try {
     await baza.insert(eliminacijePoRijeci).values(zapis).onConflictDoNothing();

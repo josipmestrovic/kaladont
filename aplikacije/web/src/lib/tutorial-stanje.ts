@@ -10,6 +10,35 @@ const KLJUC_SESIJSKI_TOKEN = 'kaladont_sesijski_token';
 const KLJUC_GOST_TOKEN = 'kaladont_gost_token';
 /** Jednokratno: uređaj koji je već imao gosta prije ovog gatea. */
 export const KLJUC_TUTORIAL_MIGRACIJA = 'kaladont_tutorial_migracija_v1';
+/** Čitljiv kolačić da SSR odmah zna je li tutorial odrađen. */
+export const KOLACIC_TUTORIAL_ODRADEN = 'kaladont_tutorial_odraden';
+export const NAZIV_KOLACICA_SESIJE = 'kaladont_sesija';
+
+const UZORAK_CRAWLERA =
+  /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex(?:bot|images)|facebookexternalhit|twitterbot|linkedinbot|applebot|semrushbot|ahrefsbot|petalbot|bytespider|gptbot|claudebot|ia_archiver/i;
+
+export function jeCrawlerKorisnickiAgent(userAgent: string | null | undefined): boolean {
+  return Boolean(userAgent && UZORAK_CRAWLERA.test(userAgent));
+}
+
+export function trebaSsrTutorialGate(ulaz: {
+  putanja: string;
+  userAgent: string | null | undefined;
+  imaSesijskiKolacic: boolean;
+  tutorialOdradenKolacic: boolean;
+}): boolean {
+  if (ulaz.putanja !== '/' && ulaz.putanja !== '') return false;
+  if (jeCrawlerKorisnickiAgent(ulaz.userAgent)) return false;
+  if (ulaz.imaSesijskiKolacic) return false;
+  if (ulaz.tutorialOdradenKolacic) return false;
+  return true;
+}
+
+export function zapisiTutorialKolacic(): void {
+  if (typeof document === 'undefined') return;
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${KOLACIC_TUTORIAL_ODRADEN}=1; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+}
 
 export type UlazTutorialGatea = {
   putanja: string;
@@ -39,6 +68,18 @@ export function tutorialOdradenIzPohrane(pohrana: Pick<Storage, 'getItem'> | nul
 
 export function oznaciTutorialOdradenim(pohrana: Pick<Storage, 'setItem'> | null | undefined): void {
   pohrana?.setItem(KLJUC_TUTORIAL_ODRADEN, '1');
+  zapisiTutorialKolacic();
+}
+
+/** Stari gost ili localStorage bez kolačića: upiši kolačić da sljedeći SSR ne bljesne. */
+export function sinkronizirajTutorialKolacicIzPohrane(
+  pohrana: Pick<Storage, 'getItem' | 'setItem'> | null | undefined,
+): void {
+  if (!pohrana) return;
+  uskladiTutorialSaPostojecimIgracem(pohrana);
+  if (tutorialOdradenIzPohrane(pohrana) || pohrana.getItem(KLJUC_SESIJSKI_TOKEN)) {
+    oznaciTutorialOdradenim(pohrana);
+  }
 }
 
 /**

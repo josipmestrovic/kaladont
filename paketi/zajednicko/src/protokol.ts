@@ -332,6 +332,10 @@ export interface StanjePartije {
   trajanjePotezaSek?: number;
   dopusteneVrste?: VrstaRijeci[];
   treningNeaktivnost?: { upozorenjeIso: string; zatvaraIso: string; upozorenje: boolean };
+  /** Tutorial: partija stoji dok igrač ne potvrdi objašnjenje. */
+  tutorialPauza?: import('./tutorial.js').TutorialPauzaRazlog | null;
+  /** Tutorial: ponuđena Pool 1 riječ za vođeno izbacivanje; null kad prilika nije aktivna. */
+  tutorialPrilikaRijec?: string | null;
   /** PR05 aditivno; stari klijent ignorira. */
   faza?: FazaPoteza;
   /** PR05: popunjeno samo dok traje dokaz_nastavka. */
@@ -448,7 +452,9 @@ export interface OdbijenPotez {
     | 'SUSTAV_BIRA_RIJEC'
     | 'NEDOPUSTENA_VRSTA'
     | 'NIJE_OSNOVNI_OBLIK'
-    | 'PREKRATKA_RIJEC';
+    | 'PREKRATKA_RIJEC'
+    | 'TUTORIAL_PRILIKA'
+    | 'TUTORIAL_PAUZA';
   poruka: string;
 }
 
@@ -810,6 +816,8 @@ export interface DogadajiKlijentPoslužitelj {
   'trening:zapocni': (payloadIliPotvrda?: PayloadTreningZapocni | PotvrdaTreninga, potvrda?: PotvrdaTreninga) => void;
   'trening:nastavi': (payload: Record<string, never>) => void;
   'tutorial:zapocni': (potvrda?: PotvrdaTutoriala) => void;
+  /** Tutorial: igrač je kliknuo Razumijem i partija smije nastaviti. */
+  'tutorial:nastavi': (payload: Record<string, never>) => void;
   'izazov:zapocni': (payload: PayloadIzazovZapocni, potvrda?: PotvrdaIzazova) => void;
   'red:stanje': (payload?: PayloadUdjiURed) => void;
   'red:izadji': () => void;

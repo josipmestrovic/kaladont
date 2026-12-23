@@ -1,5 +1,6 @@
 /** Gost identitet - opaque token u localStorageu; javni igracId nikad nije bearer token. */
 import { apiUrl } from './api-url.js';
+import { oznaciTutorialOdradenim } from './tutorial-stanje.js';
 
 const KLJUC_GOST_TOKEN = 'kaladont_gost_token';
 const KLJUC_SESIJSKI_TOKEN = 'kaladont_sesijski_token';
@@ -186,7 +187,7 @@ export async function inicijalizirajGostSesiju(ocekivaniToken?: string): Promise
 export function spremiSesijskiToken(token: string): void {
   localStorage.setItem(KLJUC_SESIJSKI_TOKEN, token);
   localStorage.removeItem(KLJUC_GOST_TOKEN);
-  localStorage.setItem('kaladont_tutorial_odraden', '1');
+  oznaciTutorialOdradenim(localStorage);
 }
 
 /** Samo sesijski token. Za odjavu + novi gost koristi `prijediNaGostujucuSesiju`. */
@@ -199,7 +200,7 @@ export async function prijediNaGostujucuSesiju(ocekivaniToken?: string): Promise
   if (typeof localStorage === 'undefined') return false;
   const trenutniToken = dohvatiAuthToken();
   if (ocekivaniToken !== undefined && trenutniToken !== ocekivaniToken) return false;
-  localStorage.setItem('kaladont_tutorial_odraden', '1');
+  oznaciTutorialOdradenim(localStorage);
   localStorage.removeItem(KLJUC_SESIJSKI_TOKEN);
   localStorage.removeItem(KLJUC_GOST_TOKEN);
   localStorage.removeItem(KLJUC_ONBORDING_ZAVRSEN);

@@ -343,6 +343,11 @@ export class BotKontroler {
 
   private planiraj(dogadaj: DogadajPoteza): void {
     const prethodniPlan = this.planirano.get(dogadaj.partijaId);
+    if (dogadaj.tutorialPauza) {
+      this.aktualniPotezi.set(dogadaj.partijaId, dogadaj);
+      this.otkaziPlan(dogadaj.partijaId);
+      return;
+    }
     if (!dogadaj.zavrsena && !dogadaj.izborUToku && (prethodniPlan?.turnToken === dogadaj.turnToken || this.dovrseniTokeni.get(dogadaj.partijaId) === dogadaj.turnToken)) return;
     this.otkaziPlan(dogadaj.partijaId);
     if (this.zaustavljen) return;
@@ -974,7 +979,7 @@ export class BotKontroler {
 
   private aktualni(dogadaj: DogadajPoteza, igracId: string): DogadajPoteza | null {
     const aktualni = this.ovisnosti.dohvatiPotez ? this.ovisnosti.dohvatiPotez(dogadaj.partijaId) : this.aktualniPotezi.get(dogadaj.partijaId);
-    if (this.zaustavljen || !aktualni || aktualni.zavrsena || aktualni.izborUToku || aktualni.turnToken !== dogadaj.turnToken || aktualni.naPotezuId !== igracId || !aktualni.sudionici.some((sudionik) => sudionik.igracId === igracId && sudionik.upravljac === 'bot' && sudionik.aktivan)) return null;
+    if (this.zaustavljen || !aktualni || aktualni.zavrsena || aktualni.izborUToku || aktualni.tutorialPauza || aktualni.turnToken !== dogadaj.turnToken || aktualni.naPotezuId !== igracId || !aktualni.sudionici.some((sudionik) => sudionik.igracId === igracId && sudionik.upravljac === 'bot' && sudionik.aktivan)) return null;
     if (aktualni.istekPotezaMs !== null && aktualni.istekPotezaMs <= this.sada()) return null;
     return aktualni;
   }

@@ -7,14 +7,18 @@ export const TUTORIAL_POCETNA_RIJEC = 'suh';
 export const TUTORIAL_KORACI = [
   'avatar',
   'unos',
-  'bot1',
-  'bot2',
-  'samostalno',
+  'cestitka',
+  'prilika',
   'ispadanje',
   'zavrsetak',
 ] as const;
 
 export type TutorialKorak = (typeof TUTORIAL_KORACI)[number];
+
+/** Zašto je tutorial partija pauzirana dok igrač ne klikne Razumijem. */
+export const TUTORIAL_PAUZA_RAZLOZI = ['uvod', 'cestitka', 'prilika', 'ispadanje'] as const;
+
+export type TutorialPauzaRazlog = (typeof TUTORIAL_PAUZA_RAZLOZI)[number];
 
 export const KLJUC_TUTORIAL_ODRADEN = 'kaladont_tutorial_odraden';
 

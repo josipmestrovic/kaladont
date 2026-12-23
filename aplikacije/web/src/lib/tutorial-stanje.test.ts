@@ -4,8 +4,10 @@ import {
   oznaciTutorialOdradenim,
   trebaPrikazatiTutorialGate,
   trebaPreskocitiTutorialZbogPutanje,
+  trebaSsrTutorialGate,
   tutorialOdradenIzPohrane,
   uskladiTutorialSaPostojecimIgracem,
+  jeCrawlerKorisnickiAgent,
 } from './tutorial-stanje.js';
 
 function pohrana(pocetno: Record<string, string> = {}) {
@@ -73,6 +75,35 @@ describe('tutorial gate', () => {
     const nakonOdjave = pohrana({ kaladont_tutorial_odraden: '1' });
     uskladiTutorialSaPostojecimIgracem(nakonOdjave);
     expect(tutorialOdradenIzPohrane(nakonOdjave)).toBe(true);
+  });
+
+  it('SSR gate vrijedi samo za novog gosta, ne za crawlera, sesiju ni kolačić', () => {
+    expect(jeCrawlerKorisnickiAgent('Mozilla/5.0 (compatible; Googlebot/2.1)')).toBe(true);
+    expect(jeCrawlerKorisnickiAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0')).toBe(false);
+    expect(trebaSsrTutorialGate({
+      putanja: '/',
+      userAgent: 'Mozilla/5.0',
+      imaSesijskiKolacic: false,
+      tutorialOdradenKolacic: false,
+    })).toBe(true);
+    expect(trebaSsrTutorialGate({
+      putanja: '/',
+      userAgent: 'Googlebot/2.1',
+      imaSesijskiKolacic: false,
+      tutorialOdradenKolacic: false,
+    })).toBe(false);
+    expect(trebaSsrTutorialGate({
+      putanja: '/',
+      userAgent: 'Mozilla/5.0',
+      imaSesijskiKolacic: true,
+      tutorialOdradenKolacic: false,
+    })).toBe(false);
+    expect(trebaSsrTutorialGate({
+      putanja: '/',
+      userAgent: 'Mozilla/5.0',
+      imaSesijskiKolacic: false,
+      tutorialOdradenKolacic: true,
+    })).toBe(false);
   });
 
   it('privatna soba označava tutorial odrađenim', () => {

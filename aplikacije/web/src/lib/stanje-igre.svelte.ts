@@ -106,6 +106,8 @@ interface StanjeIgre {
   ishodDokazaPoruka: string | null;
   kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' | 'tutorial' | null;
   treningNeaktivnost: Omit<TreningNeaktivnost, 'partijaId'> | null;
+  tutorialPauza: import('zajednicko').TutorialPauzaRazlog | null;
+  tutorialPrilikaRijec: string | null;
   jePrivatna: boolean;
   kodSobe: string | null;
   trajanjePotezaSek: number | null;
@@ -169,6 +171,8 @@ const stanje = $state<StanjeIgre>({
   ishodDokazaPoruka: null,
   kontekst: null,
   treningNeaktivnost: null,
+  tutorialPauza: null,
+  tutorialPrilikaRijec: null,
   jePrivatna: false,
   kodSobe: null,
   trajanjePotezaSek: null,
@@ -342,6 +346,8 @@ function primijeniStanjePartije(p: StanjePartije): void {
       }
     }
     if (p.treningNeaktivnost !== undefined) stanje.treningNeaktivnost = p.treningNeaktivnost ?? null;
+    if (p.tutorialPauza !== undefined) stanje.tutorialPauza = p.tutorialPauza ?? null;
+    if (p.tutorialPrilikaRijec !== undefined) stanje.tutorialPrilikaRijec = p.tutorialPrilikaRijec ?? null;
     const zakrpaKredita = zakrpaNaknadnogKreditaEliminacije(stanje.eliminacije, p.eliminacije);
     if (zakrpaKredita) {
       stanje.eliminacije = zakrpaKredita;
@@ -431,6 +437,8 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.zadnjaRijecVrsta = p.zadnjaRijecVrsta;
   stanje.statusSpremanja = p.statusSpremanja;
   stanje.treningNeaktivnost = p.treningNeaktivnost ?? null;
+  stanje.tutorialPauza = p.tutorialPauza ?? null;
+  stanje.tutorialPrilikaRijec = p.tutorialPrilikaRijec ?? null;
   stanje.zadnjaNagrada = null;
   stanje.mod = p.mod ?? null;
   stanje.pravila = p.pravila ?? null;
@@ -806,6 +814,8 @@ export function pokreniSlusateljeIgre(): void {
     stanje.dokaz = null;
     stanje.ishodDokazaPoruka = null;
     stanje.treningNeaktivnost = null;
+    stanje.tutorialPauza = null;
+    stanje.tutorialPrilikaRijec = null;
     stanje.izazovTerminal = null;
   });
 
@@ -1419,6 +1429,8 @@ export function napustiLokalnuPartiju(): void {
   stanje.mod = null;
   stanje.kontekst = null;
   stanje.treningNeaktivnost = null;
+  stanje.tutorialPauza = null;
+  stanje.tutorialPrilikaRijec = null;
   stanje.jePrivatna = false;
   stanje.kodSobe = null;
   stanje.trajanjePotezaSek = null;

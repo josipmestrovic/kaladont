@@ -15,9 +15,8 @@ describe('tutorial konstante i kontekst', () => {
     expect(TUTORIAL_KORACI).toEqual([
       'avatar',
       'unos',
-      'bot1',
-      'bot2',
-      'samostalno',
+      'cestitka',
+      'prilika',
       'ispadanje',
       'zavrsetak',
     ]);

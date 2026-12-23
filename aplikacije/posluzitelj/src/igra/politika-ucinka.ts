@@ -77,6 +77,8 @@ export interface DogadajPoteza {
   sudionici: readonly { igracId: string; upravljac: 'covjek' | 'bot'; aktivan: boolean }[];
   /** Tutorial: prvi krug (čovjek + 2 bota) još nije završen — botovi ne izbacuju nikoga. */
   tutorialPrviKrug?: boolean;
+  /** Tutorial: botovi ne igraju dok igrač ne potvrdi objašnjenje. */
+  tutorialPauza?: boolean;
   /** Broj prihvaćenih riječi igrača/botova (bez sustavske početne). */
   brojOdigranihPoteza?: number;
   /** PR05: tko dokazuje / tko čeka — bot ne emitira ispadanje čekača prije potvrde. */

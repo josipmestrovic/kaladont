@@ -197,7 +197,7 @@
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, grafemi, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
   import type { SadrzajToastaNagrade } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -439,6 +439,7 @@
         if (odbijenaRijec) prikaziGreskuRijecIskoristena(odbijenaRijec, oblik);
       } else {
         prikaziGreskuPoteza(poruka, kod === 'VLASTITO_IME' ? odbijenaRijec : null);
+        if (kod === 'TUTORIAL_PRILIKA') prefillajTutorialPriliku();
       }
     } else if (odluka.desktopTehnickaPoruka) {
       prikaziGreskuPoteza(odluka.desktopTehnickaPoruka);
@@ -566,44 +567,25 @@
   const jeIzazov = $derived(stanje.kontekst === 'izazov' || stanje.kraj?.kontekst === 'izazov');
   let tutorialRazumioAvatar = $state(false);
   let tutorialRazumioUnos = $state(false);
-  let tutorialRazumioBota1 = $state(false);
-  let tutorialRazumioBota2 = $state(false);
-  let tutorialRazumioSamostalno = $state(false);
   let tutorialRazumioIspadanje = $state(false);
   let tutorialZadnjiKorak = $state<string | null>(null);
-  let tutorialRijecBota1 = $state<string | null>(null);
-  let tutorialRijecBota2 = $state<string | null>(null);
-  const tutorialBotovi = $derived(
-    (stanje.sjedala ?? []).filter((s) => s.igracId !== stanje.mojIgracId),
-  );
-  $effect(() => {
-    if (!jeTutorial || !stanje.zadnjaRijec || !stanje.zadnjaRijecIgracId) return;
-    if (stanje.zadnjaRijecIgracId === tutorialBotovi[0]?.igracId && !tutorialRijecBota1) {
-      tutorialRijecBota1 = stanje.zadnjaRijec;
-    }
-    if (stanje.zadnjaRijecIgracId === tutorialBotovi[1]?.igracId && !tutorialRijecBota2) {
-      tutorialRijecBota2 = stanje.zadnjaRijec;
-    }
-  });
   const tutorialKorak = $derived(odrediKorakTutoriala({
     kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
-    mojIgracId: stanje.mojIgracId,
-    naPotezuId: stanje.naPotezuId,
-    zadnjaRijecIgracId: stanje.zadnjaRijecIgracId,
-    zadnjaRijec: stanje.zadnjaRijec,
-    igraci: (stanje.sjedala ?? []).map((s) => ({ igracId: s.igracId, nadimak: s.nadimak })),
-    prihvaceniPoteziIgraca: stanje.zadnjaRijecIgracId === stanje.mojIgracId || tutorialRazumioUnos ? 1 : 0,
+    pauza: stanje.tutorialPauza,
     eliminacijaVidljiva: Boolean(stanje.eliminacije.length),
-    partijaZavrsena: Boolean(stanje.kraj),
+    partijaZavrsena: Boolean(
+      (stanje.kraj?.plasmani?.length ?? 0) > 0
+      || (stanje.zavrsniPrijelaz?.plasmani?.length ?? 0) > 0,
+    ),
     razumioAvatar: tutorialRazumioAvatar,
     razumioUnos: tutorialRazumioUnos,
-    razumioBota1: tutorialRazumioBota1,
-    razumioBota2: tutorialRazumioBota2,
-    razumioSamostalno: tutorialRazumioSamostalno,
     razumioIspadanje: tutorialRazumioIspadanje,
-    rijecBota1: tutorialRijecBota1,
-    rijecBota2: tutorialRijecBota2,
   }));
+  const tutorialIgracPobijedio = $derived.by(() => {
+    const plasmani = stanje.kraj?.plasmani ?? stanje.zavrsniPrijelaz?.plasmani ?? [];
+    const pobjednikId = plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
+    return Boolean(pobjednikId && stanje.mojIgracId && pobjednikId === stanje.mojIgracId);
+  });
   const tutorialTekst = $derived.by(() => {
     if (tutorialKorak === 'avatar') return PORUKE.tutorialAvatar;
     if (tutorialKorak === 'unos') {
@@ -611,13 +593,12 @@
         ? PORUKE.tutorialUnosMobitel
         : PORUKE.tutorialUnosDesktop;
     }
-    if (tutorialKorak === 'bot1' || tutorialKorak === 'bot2') {
-      const bot = tutorialKorak === 'bot1' ? tutorialBotovi[0] : tutorialBotovi[1];
-      const rijec = tutorialKorak === 'bot1' ? tutorialRijecBota1 : tutorialRijecBota2;
-      return PORUKE.tutorialBotPotez(bot?.nadimak ?? 'Bot', rijec ?? '');
-    }
-    if (tutorialKorak === 'samostalno') return PORUKE.tutorialSamostalno;
+    if (tutorialKorak === 'cestitka') return PORUKE.tutorialCestitka;
+    if (tutorialKorak === 'prilika') return PORUKE.tutorialPrilika(stanje.tutorialPrilikaRijec ?? '');
     if (tutorialKorak === 'ispadanje') return PORUKE.tutorialIspadanje;
+    if (tutorialKorak === 'zavrsetak') {
+      return tutorialIgracPobijedio ? PORUKE.tutorialZavrsetakPobjeda : PORUKE.tutorialZavrsetakKraj;
+    }
     return '';
   });
   function tutorialCilj(): HTMLElement | null {
@@ -626,31 +607,57 @@
       return document.querySelector(`[data-igrac-id="${stanje.mojIgracId}"]`) as HTMLElement | null;
     }
     if (tutorialKorak === 'unos') {
+      const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1000px)').matches;
+      if (desktop) {
+        return (document.querySelector('.zona-poteza')
+          ?? document.querySelector('.unos-rijeci')) as HTMLElement | null;
+      }
       return (document.querySelector('.unos-rijeci')
         ?? document.querySelector('.mobilni-unos')
         ?? document.querySelector('[data-testid="tipka-enter"]')) as HTMLElement | null;
     }
-    if (tutorialKorak === 'bot1' || tutorialKorak === 'bot2') {
-      const botId = tutorialKorak === 'bot1' ? tutorialBotovi[0]?.igracId : tutorialBotovi[1]?.igracId;
-      return document.querySelector(`[data-igrac-id="${botId}"]`) as HTMLElement | null;
-    }
     return null;
   }
+  function nastavakTutorialPrilike(rijec: string, prefiks: string): string {
+    const puna = grafemi(rijec.normalize('NFC').toLocaleLowerCase('hr-HR'));
+    const pref = grafemi(prefiks.normalize('NFC').toLocaleLowerCase('hr-HR'));
+    if (pref.length > 0 && pref.every((grafem, indeks) => puna[indeks] === grafem)) {
+      return puna.slice(pref.length).join('');
+    }
+    return rijec;
+  }
+  function prefillajTutorialPriliku() {
+    const rijec = stanje.tutorialPrilikaRijec;
+    if (!rijec) return;
+    postaviNastavakRijeci(nastavakTutorialPrilike(rijec, prefiksRijeci));
+  }
   function tutorialRazumijem() {
-    if (tutorialKorak === 'avatar') tutorialRazumioAvatar = true;
-    else if (tutorialKorak === 'unos') tutorialRazumioUnos = true;
-    else if (tutorialKorak === 'bot1') tutorialRazumioBota1 = true;
-    else if (tutorialKorak === 'bot2') tutorialRazumioBota2 = true;
-    else if (tutorialKorak === 'samostalno') tutorialRazumioSamostalno = true;
-    else if (tutorialKorak === 'ispadanje') tutorialRazumioIspadanje = true;
+    if (tutorialKorak === 'avatar') {
+      tutorialRazumioAvatar = true;
+      return;
+    }
+    if (tutorialKorak === 'unos') tutorialRazumioUnos = true;
+    if (tutorialKorak === 'ispadanje') tutorialRazumioIspadanje = true;
+    if (tutorialKorak === 'zavrsetak') {
+      if (typeof localStorage !== 'undefined') oznaciTutorialOdradenim(localStorage);
+      napustiNakonZavrsetkaNaNaslovnu();
+      return;
+    }
+    const prilika = tutorialKorak === 'prilika';
+    dohvatiSocket()?.emit('tutorial:nastavi', {});
+    if (prilika) queueMicrotask(() => prefillajTutorialPriliku());
   }
   $effect(() => {
     if (!jeTutorial || !tutorialKorak || tutorialKorak === tutorialZadnjiKorak) return;
     tutorialZadnjiKorak = tutorialKorak;
     zabiljeziUmamiDogadjaj('tutorial-korak', { korak: tutorialKorak });
-    if (tutorialKorak === 'zavrsetak' && typeof localStorage !== 'undefined') {
-      oznaciTutorialOdradenim(localStorage);
+    if (tutorialKorak === 'zavrsetak') {
+      if (typeof localStorage !== 'undefined') oznaciTutorialOdradenim(localStorage);
       zabiljeziUmamiDogadjaj('tutorial-zavrsen');
+      if (tutorialIgracPobijedio && partijaId) {
+        pokusajPljesakPobjede(partijaId, stanje.mojIgracId, stanje.mojIgracId);
+        if (trebaKonfetiRezultata(partijaId)) prikaziKonfetiRezultata = true;
+      }
     }
   });
   const jeJavna = $derived(stanje.kontekst === 'javna' || stanje.kraj?.kontekst === 'javna');
@@ -734,6 +741,12 @@
 
   function posaljiPotez() {
     const rijec = normalizirajRijecPoteza(unosNastavkaRijeci);
+    if (jeTutorial && stanje.tutorialPauza) return;
+    if (jeTutorial && stanje.tutorialPrilikaRijec && rijec !== stanje.tutorialPrilikaRijec) {
+      prikaziGreskuPoteza(PORUKE.tutorialPrilikaDrugaRijec(stanje.tutorialPrilikaRijec));
+      prefillajTutorialPriliku();
+      return;
+    }
     const putanja: PutanjaNaredbePoteza = potvrdenMobilni === true ? 'mobilni' : 'desktop';
     // #222 C02/C04: guard na razini naredbe (ne samo gumb).
     if (putanja === 'mobilni' && mobilniDijalogOtvoren) return;
@@ -842,6 +855,7 @@
 
   function posaljiNeZnam() {
     // #222 C02/C04: X — guard na razini naredbe prije dijaloga.
+    if (jeTutorial && (stanje.tutorialPauza || stanje.tutorialPrilikaRijec)) return;
     if (potvrdenMobilni === true && mobilniDijalogOtvoren) return;
     if (potvrdenMobilni === true) {
       if (!mobilnaSocketSpremna()) return;
@@ -4480,7 +4494,7 @@
     {#if osobniRazlogMrtvihSlova && !(prikaziZavrsniSazetak && (jeJavna || jeTrening))}
       {@render osobniRazlogBlok()}
     {/if}
-    {#if prikaziZavrsniSazetak}
+    {#if prikaziZavrsniSazetak && !jeTutorial}
       {@render zavrsniSazetakBlok()}
     {/if}
   </div>
@@ -4552,6 +4566,7 @@
     <span class="poruka-poteza__tekst">
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku
+        {#if !jeTutorial}
         <button
           type="button"
           class="prijava-uz-gresku"
@@ -4562,6 +4577,7 @@
         >{natpisPrijaveOdbijene(odbijenaNepostojecaRijec)}</button>
         {#if porukaNeuspjelaPrijava}
           <span class="prijava-uz-gresku-poruka" role="alert">{porukaNeuspjelaPrijava}</span>
+        {/if}
         {/if}
       {:else if greskaIskoristenaKaoPoruka && iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
@@ -4644,7 +4660,7 @@
         {/if}
       </section>
     {/if}
-    {#if PanelPrijavaRijeciKomponenta}
+    {#if PanelPrijavaRijeciKomponenta && !jeTutorial}
       <PanelPrijavaRijeciKomponenta
         partijaId={partijaId!}
         istaknutoZaglavlje={true}
@@ -4970,7 +4986,7 @@
         zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'zavrsetak_partije' })}
     >Registriraj se</a>
   {/if}
-  {#if PanelPrijavaRijeciKomponenta}
+  {#if PanelPrijavaRijeciKomponenta && !jeTutorial}
     <PanelPrijavaRijeciKomponenta
       partijaId={partijaId!}
       potezi={lokalniPoteziZaPrijavu}
@@ -5049,7 +5065,7 @@
             expiresAt={mobilnaGreska.expiresAt}
             sadaMs={mobilnaGreskaSadaMs}
             porukaPrijave={porukaNeuspjelaPrijava}
-            prijava={smijePrijavitiOdbijenuUzGresku(mobilnaGreska.kod) && odbijenaNepostojecaRijec
+            prijava={!jeTutorial && smijePrijavitiOdbijenuUzGresku(mobilnaGreska.kod) && odbijenaNepostojecaRijec
               ? {
                   natpis: natpisPrijaveOdbijene(odbijenaNepostojecaRijec),
                   onemogucen: natpisPrijaveOdbijene(odbijenaNepostojecaRijec) !== TEKST_PRIJAVI_ODBIJENU,
@@ -5381,7 +5397,7 @@
     {#if stanje.ponistenaPoruka}
       <p class="obavijest-igre" role="alert">{stanje.ponistenaPoruka} <a href="/">Povratak</a></p>
     {/if}
-    {#if prikaziZavrsniSazetak && potvrdenMobilni !== true}
+    {#if prikaziZavrsniSazetak && potvrdenMobilni !== true && !jeTutorial}
       {@render zavrsniSazetakBlok()}
     {:else}
       {#if smijePrikazatiSpremanje({
@@ -5622,7 +5638,7 @@
           </div>
         </form>
         {#if partijaId}
-          {#if PanelPrijavaRijeciKomponenta && partijaId}
+          {#if PanelPrijavaRijeciKomponenta && partijaId && !jeTutorial}
             <div class="prijava-rijeci-igra">
               <PanelPrijavaRijeciKomponenta
                 {partijaId}
@@ -8432,6 +8448,12 @@
   }
 </style>
 
-{#if jeTutorial && tutorialKorak && tutorialKorak !== 'zavrsetak' && !stanje.treningNeaktivnost?.upozorenje}
-  <TutorialSpotlight tekst={tutorialTekst} cilj={tutorialCilj()} onRazumijem={tutorialRazumijem} />
+{#if jeTutorial && tutorialKorak && !stanje.treningNeaktivnost?.upozorenje}
+  <TutorialSpotlight
+    tekst={tutorialTekst}
+    cilj={tutorialCilj()}
+    polozaj={tutorialKorak === 'unos' ? 'gore' : 'sredina'}
+    gumbTekst={tutorialKorak === 'zavrsetak' ? PORUKE.tutorialVidiNacineIgranja : PORUKE.tutorialRazumijem}
+    onRazumijem={tutorialRazumijem}
+  />
 {/if}
