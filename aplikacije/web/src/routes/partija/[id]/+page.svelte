@@ -78,6 +78,9 @@
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import { glasUkljucen, izgovoriRijec, zaustaviGovor } from '$lib/glasovni-manager.js';
   import { izvediLokalniRedSjedala } from '$lib/raspored-sjedala.js';
+  import TutorialSpotlight from '$lib/komponente/TutorialSpotlight.svelte';
+  import { odrediKorakTutoriala, tutorialRijecZakljucanaUUnosu } from '$lib/tutorial-vodic.js';
+  import { oznaciTutorialOdradenim } from '$lib/tutorial-stanje.js';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import {
@@ -194,7 +197,7 @@
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, grafemi, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
   import type { SadrzajToastaNagrade } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -436,6 +439,7 @@
         if (odbijenaRijec) prikaziGreskuRijecIskoristena(odbijenaRijec, oblik);
       } else {
         prikaziGreskuPoteza(poruka, kod === 'VLASTITO_IME' ? odbijenaRijec : null);
+        if (kod === 'TUTORIAL_PRILIKA') prefillajTutorialPriliku();
       }
     } else if (odluka.desktopTehnickaPoruka) {
       prikaziGreskuPoteza(odluka.desktopTehnickaPoruka);
@@ -559,7 +563,126 @@
   /** Pobjeda se toasti samo ako smo ovu partiju vidjeli uživo, ne otvaranjem gotovog rezultata. */
   let pobjedaToastDozvoljen = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
+  const jeTutorial = $derived(stanje.kontekst === 'tutorial' || stanje.kraj?.kontekst === 'tutorial');
   const jeIzazov = $derived(stanje.kontekst === 'izazov' || stanje.kraj?.kontekst === 'izazov');
+  let tutorialRazumioAvatar = $state(false);
+  let tutorialRazumioUnos = $state(false);
+  let tutorialRazumioIspadanje = $state(false);
+  const tutorialZadrzanaRijec = $derived.by(() => {
+    const izPauze = tutorialRijecZakljucanaUUnosu({
+      kontekst: stanje.kontekst,
+      pauza: stanje.tutorialPauza,
+      zadnjaRijec: stanje.zadnjaRijec,
+      zadnjaRijecIgracId: stanje.zadnjaRijecIgracId,
+      mojIgracId: stanje.mojIgracId,
+    });
+    if (izPauze) return izPauze;
+    // Nakon Razumijem pauza padne prije eliminacije; ne prikaži mrtvi nastavak u međuvremenu.
+    if (
+      jeTutorial
+      && tutorialRazumioIspadanje
+      && stanje.tutorialPauza == null
+      && stanje.zadnjaRijec
+      && stanje.zadnjaRijecIgracId === stanje.mojIgracId
+      && stanje.eliminacije.length === 0
+      && !stanje.sustavBiraRijec
+    ) {
+      return stanje.zadnjaRijec;
+    }
+    return null;
+  });
+  let tutorialZadnjiKorak = $state<string | null>(null);
+  const tutorialKorak = $derived(odrediKorakTutoriala({
+    kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
+    pauza: stanje.tutorialPauza,
+    eliminacijaVidljiva: Boolean(stanje.eliminacije.length),
+    partijaZavrsena: Boolean(
+      (stanje.kraj?.plasmani?.length ?? 0) > 0
+      || (stanje.zavrsniPrijelaz?.plasmani?.length ?? 0) > 0,
+    ),
+    razumioAvatar: tutorialRazumioAvatar,
+    razumioUnos: tutorialRazumioUnos,
+    razumioIspadanje: tutorialRazumioIspadanje,
+  }));
+  const tutorialIgracPobijedio = $derived.by(() => {
+    const plasmani = stanje.kraj?.plasmani ?? stanje.zavrsniPrijelaz?.plasmani ?? [];
+    const pobjednikId = plasmani.find((igrac) => igrac.plasman === 1)?.igracId;
+    return Boolean(pobjednikId && stanje.mojIgracId && pobjednikId === stanje.mojIgracId);
+  });
+  const tutorialTekst = $derived.by(() => {
+    if (tutorialKorak === 'avatar') return PORUKE.tutorialAvatar;
+    if (tutorialKorak === 'unos') {
+      return typeof window !== 'undefined' && window.matchMedia('(max-width: 800px)').matches
+        ? PORUKE.tutorialUnosMobitel
+        : PORUKE.tutorialUnosDesktop;
+    }
+    if (tutorialKorak === 'cestitka') return PORUKE.tutorialCestitka;
+    if (tutorialKorak === 'prilika') return PORUKE.tutorialPrilika(stanje.tutorialPrilikaRijec ?? '');
+    if (tutorialKorak === 'ispadanje') return PORUKE.tutorialIspadanje;
+    if (tutorialKorak === 'zavrsetak') {
+      return tutorialIgracPobijedio ? PORUKE.tutorialZavrsetakPobjeda : PORUKE.tutorialZavrsetakKraj;
+    }
+    return '';
+  });
+  function tutorialCilj(): HTMLElement | null {
+    if (typeof document === 'undefined') return null;
+    if (tutorialKorak === 'avatar') {
+      return document.querySelector(`[data-igrac-id="${stanje.mojIgracId}"]`) as HTMLElement | null;
+    }
+    if (tutorialKorak === 'unos') {
+      const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1000px)').matches;
+      if (desktop) {
+        return (document.querySelector('.zona-poteza')
+          ?? document.querySelector('.unos-rijeci')) as HTMLElement | null;
+      }
+      return (document.querySelector('.unos-rijeci')
+        ?? document.querySelector('.mobilni-unos')
+        ?? document.querySelector('[data-testid="tipka-enter"]')) as HTMLElement | null;
+    }
+    return null;
+  }
+  function nastavakTutorialPrilike(rijec: string, prefiks: string): string {
+    const puna = grafemi(rijec.normalize('NFC').toLocaleLowerCase('hr-HR'));
+    const pref = grafemi(prefiks.normalize('NFC').toLocaleLowerCase('hr-HR'));
+    if (pref.length > 0 && pref.every((grafem, indeks) => puna[indeks] === grafem)) {
+      return puna.slice(pref.length).join('');
+    }
+    return rijec;
+  }
+  function prefillajTutorialPriliku() {
+    const rijec = stanje.tutorialPrilikaRijec;
+    if (!rijec) return;
+    postaviNastavakRijeci(nastavakTutorialPrilike(rijec, prefiksRijeci));
+  }
+  function tutorialRazumijem() {
+    if (tutorialKorak === 'avatar') {
+      tutorialRazumioAvatar = true;
+      return;
+    }
+    if (tutorialKorak === 'unos') tutorialRazumioUnos = true;
+    if (tutorialKorak === 'ispadanje') tutorialRazumioIspadanje = true;
+    if (tutorialKorak === 'zavrsetak') {
+      if (typeof localStorage !== 'undefined') oznaciTutorialOdradenim(localStorage);
+      napustiNakonZavrsetkaNaNaslovnu();
+      return;
+    }
+    const prilika = tutorialKorak === 'prilika';
+    dohvatiSocket()?.emit('tutorial:nastavi', {});
+    if (prilika) queueMicrotask(() => prefillajTutorialPriliku());
+  }
+  $effect(() => {
+    if (!jeTutorial || !tutorialKorak || tutorialKorak === tutorialZadnjiKorak) return;
+    tutorialZadnjiKorak = tutorialKorak;
+    zabiljeziUmamiDogadjaj('tutorial-korak', { korak: tutorialKorak });
+    if (tutorialKorak === 'zavrsetak') {
+      if (typeof localStorage !== 'undefined') oznaciTutorialOdradenim(localStorage);
+      zabiljeziUmamiDogadjaj('tutorial-zavrsen');
+      if (tutorialIgracPobijedio && partijaId) {
+        pokusajPljesakPobjede(partijaId, stanje.mojIgracId, stanje.mojIgracId);
+        if (trebaKonfetiRezultata(partijaId)) prikaziKonfetiRezultata = true;
+      }
+    }
+  });
   const jeJavna = $derived(stanje.kontekst === 'javna' || stanje.kraj?.kontekst === 'javna');
   const izazovChallengeId = $derived(stanje.izazovChallengeId ?? procitajZadnjiChallengeId());
   /** Zadrži istu težinu pri „Igraj novi trening” (Bugbot PR02). */
@@ -641,6 +764,12 @@
 
   function posaljiPotez() {
     const rijec = normalizirajRijecPoteza(unosNastavkaRijeci);
+    if (jeTutorial && stanje.tutorialPauza) return;
+    if (jeTutorial && stanje.tutorialPrilikaRijec && rijec !== stanje.tutorialPrilikaRijec) {
+      prikaziGreskuPoteza(PORUKE.tutorialPrilikaDrugaRijec(stanje.tutorialPrilikaRijec));
+      prefillajTutorialPriliku();
+      return;
+    }
     const putanja: PutanjaNaredbePoteza = potvrdenMobilni === true ? 'mobilni' : 'desktop';
     // #222 C02/C04: guard na razini naredbe (ne samo gumb).
     if (putanja === 'mobilni' && mobilniDijalogOtvoren) return;
@@ -749,6 +878,7 @@
 
   function posaljiNeZnam() {
     // #222 C02/C04: X — guard na razini naredbe prije dijaloga.
+    if (jeTutorial && (stanje.tutorialPauza || stanje.tutorialPrilikaRijec)) return;
     if (potvrdenMobilni === true && mobilniDijalogOtvoren) return;
     if (potvrdenMobilni === true) {
       if (!mobilnaSocketSpremna()) return;
@@ -1645,7 +1775,7 @@
    * Uvod treninga i izazova („Ti igraš prvi” i odbrojavanje) stoji na mjestu
    * trenutne riječi. Ostali dock tekstovi ostaju u docku.
    */
-  const uvodNaMjestuRijeci = $derived((jeTrening || jeIzazov) && jePocetniPrijelaz);
+  const uvodNaMjestuRijeci = $derived((jeTrening || jeIzazov || jeTutorial) && jePocetniPrijelaz);
   const cekamDokaz = $derived(
     fazaDokaza
       && dokaz !== null
@@ -1701,7 +1831,7 @@
       !gameplayZavrsen,
   );
   const prikaziUnosPoteza = $derived(
-    imaAktivnogIgracaNaPotezu && !jeEliminiran,
+    (imaAktivnogIgracaNaPotezu || Boolean(tutorialZadrzanaRijec)) && !jeEliminiran,
   );
   const prikazanaSjedala = $derived(
     izvediLokalniRedSjedala(stanje.sjedala, stanje.mojIgracId),
@@ -1848,7 +1978,9 @@
       }),
   );
   const mobilniAriaLabela = $derived(
-    mobilniSklop.status === 'povezivanje'
+    tutorialZadrzanaRijec
+      ? `Odigrana riječ ${tutorialZadrzanaRijec}`
+      : mobilniSklop.status === 'povezivanje'
       ? 'Povezivanje'
       : mobilniSklop.status === 'ispao'
         ? 'Ispao si'
@@ -2837,7 +2969,7 @@
     (jeIzazov || jeTrening) && jePocetnoOdbrojavanje ? tekstNajavePrvog : null,
   );
   const botDebugKontekstOk = $derived(
-    stanje.kontekst === 'javna' || stanje.kontekst === 'trening' || stanje.kontekst === 'izazov',
+    stanje.kontekst === 'javna' || stanje.kontekst === 'trening' || stanje.kontekst === 'izazov' || stanje.kontekst === 'tutorial',
   );
   let botDebugDesktop = $state(false);
   const botDebugVidljiv = $derived(
@@ -4277,6 +4409,9 @@
     ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();
+    if (jeTutorial && !stanje.kraj && tutorialZadnjiKorak && tutorialZadnjiKorak !== 'zavrsetak') {
+      zabiljeziUmamiDogadjaj('tutorial-odustao', { korak: tutorialZadnjiKorak });
+    }
   });
 </script>
 
@@ -4384,7 +4519,7 @@
     {#if osobniRazlogMrtvihSlova && !(prikaziZavrsniSazetak && (jeJavna || jeTrening))}
       {@render osobniRazlogBlok()}
     {/if}
-    {#if prikaziZavrsniSazetak}
+    {#if prikaziZavrsniSazetak && !jeTutorial}
       {@render zavrsniSazetakBlok()}
     {/if}
   </div>
@@ -4456,6 +4591,7 @@
     <span class="poruka-poteza__tekst">
       {#if greskaNePostojiKaoPoruka && odbijenaNepostojecaRijec}
         <strong class="odbijena-rijec">{odbijenaNepostojecaRijec}</strong> ne postoji u našem rječniku
+        {#if !jeTutorial}
         <button
           type="button"
           class="prijava-uz-gresku"
@@ -4466,6 +4602,7 @@
         >{natpisPrijaveOdbijene(odbijenaNepostojecaRijec)}</button>
         {#if porukaNeuspjelaPrijava}
           <span class="prijava-uz-gresku-poruka" role="alert">{porukaNeuspjelaPrijava}</span>
+        {/if}
         {/if}
       {:else if greskaIskoristenaKaoPoruka && iskoristeniOblik}
         {uvodPorukeOblika}<strong class="odbijena-rijec">{iskoristeniOblik}</strong>{krajPorukeOblika}
@@ -4548,7 +4685,7 @@
         {/if}
       </section>
     {/if}
-    {#if PanelPrijavaRijeciKomponenta}
+    {#if PanelPrijavaRijeciKomponenta && !jeTutorial}
       <PanelPrijavaRijeciKomponenta
         partijaId={partijaId!}
         istaknutoZaglavlje={true}
@@ -4578,8 +4715,14 @@
     {/if}
     <div class="kraj-donje-praznine" aria-hidden="true"></div>
   {:else}
-  <h2>{jeTrening ? 'Kraj treninga' : 'Završni poredak'}</h2>
-  {#if jeTrening}
+  <h2>{jeTutorial ? 'Tutorial završen' : jeTrening ? 'Kraj treninga' : 'Završni poredak'}</h2>
+  {#if jeTutorial}
+    <p class="privatna-obavijest" data-testid="tutorial-zavrsetak">{PORUKE.tutorialZavrsetak}</p>
+    <div class="kraj-akcije">
+      <a href="/red?mod=tri_igraca&pravila=klasicni" class="igraj-opet-gumb">Igraj sada</a>
+      <a href="/ljestvice" class="sporedni-gumb">Ljestvice</a>
+    </div>
+  {:else if jeTrening}
     <p class="privatna-obavijest" data-testid="trening-obavijest">
       Trening nije natjecateljska igra: XP, kolekcija i dostignuća riječi se bilježe, ali bez bodova, ranga, forme i ljestvice.
     </p>
@@ -4624,12 +4767,14 @@
           {/if}
         </span>
         <span class="plasman-bodovi">
-          {#if jeTrening}{igrac.plasman === 1 ? 'Pobjeda' : 'Poraz'}{:else}{igrac.bodovi} bodova{#if modZavrsnePartije === 'cetiri_igraca'}{' '}({igrac.eliminacije} elim.){/if}{/if}
+          {#if jeTrening || jeTutorial}{igrac.plasman === 1 ? 'Pobjeda' : 'Poraz'}{:else}{igrac.bodovi} bodova{#if modZavrsnePartije === 'cetiri_igraca'}{' '}({igrac.eliminacije} elim.){/if}{/if}
         </span>
       </li>
     {/each}
   </ol>
-  {#if jeTrening}
+  {#if jeTutorial}
+    <!-- Akcije tutoriala već su iznad poretka. -->
+  {:else if jeTrening}
     {@const putanjaTreninga = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
     <div class="kraj-akcije">
       <a
@@ -4661,7 +4806,7 @@
       <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na naslovnu</a>
     </div>
   {/if}
-  {#if !jeTrening}
+  {#if !jeTrening && !jeTutorial}
   <section class="ocjena-igre-zavrsna" aria-label="Ocjena igre">
     {#if stanje.kraj.jePrivatna || stanje.jePrivatna}
       <span>Ocjena igre se ne računa u privatnoj sobi.</span>
@@ -4866,7 +5011,7 @@
         zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'zavrsetak_partije' })}
     >Registriraj se</a>
   {/if}
-  {#if PanelPrijavaRijeciKomponenta}
+  {#if PanelPrijavaRijeciKomponenta && !jeTutorial}
     <PanelPrijavaRijeciKomponenta
       partijaId={partijaId!}
       potezi={lokalniPoteziZaPrijavu}
@@ -4945,7 +5090,7 @@
             expiresAt={mobilnaGreska.expiresAt}
             sadaMs={mobilnaGreskaSadaMs}
             porukaPrijave={porukaNeuspjelaPrijava}
-            prijava={smijePrijavitiOdbijenuUzGresku(mobilnaGreska.kod) && odbijenaNepostojecaRijec
+            prijava={!jeTutorial && smijePrijavitiOdbijenuUzGresku(mobilnaGreska.kod) && odbijenaNepostojecaRijec
               ? {
                   natpis: natpisPrijaveOdbijene(odbijenaNepostojecaRijec),
                   onemogucen: natpisPrijaveOdbijene(odbijenaNepostojecaRijec) !== TEKST_PRIJAVI_ODBIJENU,
@@ -5266,10 +5411,10 @@
       {/if}
     </div>
   {/if}
-  {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
+  {#if (jeTrening || jeTutorial) && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
     <section class="trening-neaktivnost" role="status" aria-live="polite">
-      <p>Trening će se zatvoriti nakon pet minuta neaktivnosti.</p>
-      <button type="button" onclick={nastaviTrening}>Nastavi trening</button>
+      <p>{jeTutorial ? 'Tutorial će se zatvoriti nakon pet minuta neaktivnosti.' : 'Trening će se zatvoriti nakon pet minuta neaktivnosti.'}</p>
+      <button type="button" onclick={nastaviTrening}>{jeTutorial ? 'Nastavi tutorial' : 'Nastavi trening'}</button>
     </section>
   {/if}
 
@@ -5277,7 +5422,7 @@
     {#if stanje.ponistenaPoruka}
       <p class="obavijest-igre" role="alert">{stanje.ponistenaPoruka} <a href="/">Povratak</a></p>
     {/if}
-    {#if prikaziZavrsniSazetak && potvrdenMobilni !== true}
+    {#if prikaziZavrsniSazetak && potvrdenMobilni !== true && !jeTutorial}
       {@render zavrsniSazetakBlok()}
     {:else}
       {#if smijePrikazatiSpremanje({
@@ -5333,9 +5478,9 @@
       {#if prikaziUnosPoteza && potvrdenMobilni !== true}
         <form
           class="zona-poteza"
-          class:zona-poteza-neaktivna={!jeNaPotezu}
-          class:zona-poteza-samo-desktop={!jeNaPotezu}
-          class:zona-poteza-ceka-red={!jeNaPotezu}
+          class:zona-poteza-neaktivna={!jeNaPotezu || Boolean(tutorialZadrzanaRijec)}
+          class:zona-poteza-samo-desktop={!jeNaPotezu && !tutorialZadrzanaRijec}
+          class:zona-poteza-ceka-red={!jeNaPotezu && !tutorialZadrzanaRijec}
           use:pratiMobilniUnos
           onsubmit={(e) => { e.preventDefault(); if (jeNaPotezu) posaljiPotez(); }}
           aria-disabled={!jeNaPotezu}
@@ -5393,7 +5538,9 @@
             {/if}
             <div class="desktop-unos-omot">
               <div class="unos-rijeci" class:unos-ima-gresku={unosImaGresku}>
-                {#if jeNaPotezu}
+                {#if tutorialZadrzanaRijec}
+                  <!-- Cijela odigrana riječ ostaje u polju dok traje popup ispadanja. -->
+                {:else if jeNaPotezu}
                   <span class="prefiks-unosa" aria-hidden="true">{prefiksRijeci}</span>
                 {:else}
                   <span class="desktop-cekanje-reda">
@@ -5403,7 +5550,7 @@
                 <input
                   bind:this={unosInput}
                   type="text"
-                  value={jeNaPotezu ? unosNastavkaRijeci : ''}
+                  value={tutorialZadrzanaRijec ?? (jeNaPotezu ? unosNastavkaRijeci : '')}
                   onfocus={() => {
                     if (!jeNaPotezu || gameplayZavrsen) {
                       unosInput?.blur();
@@ -5447,8 +5594,10 @@
                   spellcheck={false}
                   inputmode="text"
                   enterkeyhint="send"
-                  maxlength={najviseZnakovaNastavka}
-                  aria-label={!jeNaPotezu
+                  maxlength={tutorialZadrzanaRijec ? 31 : najviseZnakovaNastavka}
+                  aria-label={tutorialZadrzanaRijec
+                    ? `Odigrana riječ ${tutorialZadrzanaRijec}`
+                    : !jeNaPotezu
                     ? 'Čekaš red'
                     : jaDokazujem
                       ? `Dokaži nastavak na ${prefiksRijeci.toUpperCase()}`
@@ -5460,7 +5609,7 @@
                       ? 'greska-rijec-iskoristena'
                       : undefined}
                   aria-busy={jeNaPotezu && slanjeUTijeku}
-                  disabled={!jeNaPotezu || !vezaSpremna}
+                  disabled={!jeNaPotezu || !vezaSpremna || Boolean(tutorialZadrzanaRijec)}
                 />
               </div>
             </div>
@@ -5470,7 +5619,7 @@
                   <button
                     type="button"
                     class="ne-znam-gumb ne-znam-gumb--ikona"
-                    disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen}
+                    disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || Boolean(tutorialZadrzanaRijec)}
                     onclick={posaljiNeZnam}
                     aria-label="Ne znam"
                   >
@@ -5490,7 +5639,7 @@
                   class:posalji-gumb--ikona={posaljiTekstStanja === null}
                   class:posalji-odbijen={posaljiOdbijen && jeNaPotezu}
                   class:posalji-rijec-ne-postoji={greskaRijeciNaGumbu && jeNaPotezu && !posaljiOdbijen}
-                  disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena}
+                  disabled={!jeNaPotezu || slanjeUTijeku || !vezaSpremna || posaljiOdbijen || greskaRijecNePostoji || greskaRijecIskoristena || Boolean(tutorialZadrzanaRijec)}
                   onmousedown={(e) => e.preventDefault()}
                   aria-label={!jeNaPotezu
                     ? `Pošalji (nije tvoj red), niz bez greške: ${stanje.trenutniStreak}`
@@ -5518,7 +5667,7 @@
           </div>
         </form>
         {#if partijaId}
-          {#if PanelPrijavaRijeciKomponenta && partijaId}
+          {#if PanelPrijavaRijeciKomponenta && partijaId && !jeTutorial}
             <div class="prijava-rijeci-igra">
               <PanelPrijavaRijeciKomponenta
                 {partijaId}
@@ -5587,15 +5736,16 @@
       {#if !jeEliminiran}
       <MobilniUnos
         bind:inputEl={unosInput}
-        nastavak={unosNastavkaRijeci}
-        prefiks={prefiksRijeci}
-        maxlength={najviseZnakovaNastavka}
+        nastavak={tutorialZadrzanaRijec ?? unosNastavkaRijeci}
+        prefiks={tutorialZadrzanaRijec ? '' : prefiksRijeci}
+        maxlength={tutorialZadrzanaRijec ? 31 : najviseZnakovaNastavka}
         ariaLabel={mobilniAriaLabela}
-        status={mobilniSklop.status}
-        siv={mobilniSklop.siv}
+        status={tutorialZadrzanaRijec ? 'neaktivan' : mobilniSklop.status}
+        siv={tutorialZadrzanaRijec ? true : mobilniSklop.siv}
         niski={false}
-        mozeUrediti={mobilniSklop.uredjivanje}
-        mozePoslati={mobilniSklop.slanje}
+        mozeUrediti={tutorialZadrzanaRijec ? false : mobilniSklop.uredjivanje}
+        mozePoslati={tutorialZadrzanaRijec ? false : mobilniSklop.slanje}
+        zakljucanaRijec={tutorialZadrzanaRijec}
         {slanjeUTijeku}
         ariaInvalid={unosImaGresku}
         potres={unosImaGresku ? brojGreskeUnosa : 0}
@@ -6246,6 +6396,8 @@
     padding: 12px 16px;
     border-block: 1px solid var(--boja-rub);
     background: var(--boja-povrsina);
+    position: relative;
+    z-index: 90;
   }
   .trening-neaktivnost p { margin: 0; }
   .trening-neaktivnost button {
@@ -8325,3 +8477,13 @@
     }
   }
 </style>
+
+{#if jeTutorial && tutorialKorak && !stanje.treningNeaktivnost?.upozorenje}
+  <TutorialSpotlight
+    tekst={tutorialTekst}
+    cilj={tutorialCilj()}
+    polozaj={tutorialKorak === 'unos' ? 'gore' : 'sredina'}
+    gumbTekst={tutorialKorak === 'zavrsetak' ? PORUKE.tutorialVidiNacineIgranja : PORUKE.tutorialRazumijem}
+    onRazumijem={tutorialRazumijem}
+  />
+{/if}

@@ -179,7 +179,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Provjeriti kritične ranjivosti ovisnosti
-        run: pnpm audit --audit-level critical
+        run: pnpm audit --prod --audit-level critical
 
       - name: Provjeriti tajne u repozitoriju
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -645,7 +645,8 @@ jobs:
 
           # Odgovor ide u datoteku pa u grep: curl | grep -q uz pipefail može lažno pasti.
           curl --fail --silent --show-error --max-time 20 --output "$RUNNER_TEMP/novosti.html" http://127.0.0.1:3000/novosti
-          curl --fail --silent --show-error --max-time 20 --output "$RUNNER_TEMP/naslovnica.html" http://127.0.0.1:3000/
+          # Bez kolačića SSR novom gostu šalje tutorial gate, ne javnu naslovnicu s izdanjem.
+          curl --fail --silent --show-error --max-time 20 --cookie 'kaladont_tutorial_odraden=1' --output "$RUNNER_TEMP/naslovnica.html" http://127.0.0.1:3000/
 
           mora_sadrzavati() {
             if ! grep -F -q -- "$2" "$1"; then

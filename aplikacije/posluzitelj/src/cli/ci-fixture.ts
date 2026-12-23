@@ -26,6 +26,26 @@ const ziveRijeci = [
   'sala',
   'sapa',
   'apa',
+  // Tutorial (#317): suh → uh; CI mora imati igriv lanac za prvi krug.
+  'suh',
+  'uho',
+  'uha',
+  'hoda',
+  'hobi',
+  'haba',
+  'hala',
+  'dama',
+  'dana',
+  'nada',
+  'nala',
+  'bila',
+  'bilo',
+  'lova',
+  'loda',
+  'vaza',
+  'vala',
+  'zala',
+  'zada',
 ] as const;
 
 const mrtveRijeci = ['baax', 'kaax', 'raax', 'paax', 'laax', 'maax', 'saax'] as const;

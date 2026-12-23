@@ -10,7 +10,7 @@ export const SPREMAN_RETRY_MS = 400;
 export type UlazSpremnostiPocetka = {
   rutaPartijaId: string;
   stanjePartijaId: string | null;
-  kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' | null;
+  kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' | 'tutorial' | null;
   /** `priprema` ili null-rok na rundi 0. */
   fazaPocetka: 'priprema' | 'odbrojavanje' | null | undefined;
   runda: number;
@@ -63,7 +63,7 @@ export function potvrdiOdbrojavanjePocetka(partijaId: string): void {
  * True kad stol čeka Client Ready (nema još autoritativnog roka odbrojavanja).
  */
 export function cekaClientReady(ulaz: UlazSpremnostiPocetka): boolean {
-  if (ulaz.kontekst !== 'trening' && ulaz.kontekst !== 'izazov') return false;
+  if (ulaz.kontekst !== 'trening' && ulaz.kontekst !== 'izazov' && ulaz.kontekst !== 'tutorial') return false;
   if (ulaz.runda !== 0) return false;
   if (ulaz.fazaPocetka === 'odbrojavanje') return false;
   if (ulaz.pocetakPartijeIso || ulaz.istekIzboraIso) return false;

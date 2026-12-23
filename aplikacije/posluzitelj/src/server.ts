@@ -79,6 +79,7 @@ import { BotDebugPretplate } from './bot/bot-debug-pretplata.js';
 import { pragoviPopuneZaOkruzenje } from './red/raspored-popune.js';
 import { FondBotova, ucitajIdentiteteBotova } from './bot/fond.js';
 import { registrirajTrening } from './trening/servis-treninga.js';
+import { registrirajTutorial } from './tutorial/servis-tutoriala.js';
 import { registrirajIzazoviRute } from './izazovi/rute.js';
 import { registrirajIzazovSocket } from './izazovi/socket.js';
 import { ocistiStareGostIzazove, oznaciNedovrsenePokusajeTehnickimPrekidom } from './izazovi/pohrana.js';
@@ -676,6 +677,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       naPromjenuPoteza: (dogadaj) => botKontroler.naPromjenuPoteza(dogadaj),
       naPocetakPartijeZaBotove: (partijaId, kontekst, botIds) => botKontroler.naPocetakPartije(partijaId, kontekst, botIds),
       naKonfiguracijuBotovaPartije: (partijaId, konfiguracija) => botKontroler.postaviKonfiguracijuPartije(partijaId, konfiguracija),
+      dohvatiPooloveBotova: () => rjecnik.pooloviBotova(),
       naEliminacijuZaBotove: (partijaId, kontekst, zrtvaId, bodZaId, sudionici, eliminacijaId, razlog) => botKontroler.naEliminaciju(partijaId, kontekst, zrtvaId, bodZaId, sudionici, eliminacijaId, razlog),
       naPartijaZavrsila: (partijaId) => {
         botDebugPretplate.ocistiPartiju(partijaId);
@@ -1205,6 +1207,24 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       const { ishod, partijaId } = await upravitelj.zapocniPartiju(sudionici, mod, {
         kontekst: 'trening',
         pravila,
+        botKonfiguracija,
+        botAnalitika,
+      });
+      return { ishod, partijaId };
+    },
+    igracImaAktivnuPartiju: upravitelj.imaAktivnuPartiju,
+    igracImaPrivatnuSobu: sobaServis.imaPrivatnuSobu,
+    ukloniIzJavnogReda: redServis.ukloniIzReda,
+    provjeriDogadaj,
+    zapisSocketHandlerGreske,
+  });
+
+  registrirajTutorial(io, {
+    omogucen: () => postavkeBotova.treningOmogucen && upravitelj.mozePokrenutiPartiju(),
+    zapocniTutorial: async (sudionici, botKonfiguracija, botAnalitika) => {
+      const { ishod, partijaId } = await upravitelj.zapocniPartiju(sudionici, 'tri_igraca', {
+        kontekst: 'tutorial',
+        pravila: 'klasicni',
         botKonfiguracija,
         botAnalitika,
       });

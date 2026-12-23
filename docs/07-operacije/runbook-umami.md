@@ -191,6 +191,10 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | `avatar-uredjivanje-otvoreno` | `izvor` | Svjesno otvaranje editora (`/profil/avatar`) |
 | `avatar-spremljen` | — | Nakon uspješnog PUT avatara |
 | `povratne-informacije-poslane` | — | Nakon uspješnog POST-a forme |
+| `tutorial-pokrenut` | — | Ulazak u `/tutorial` |
+| `tutorial-korak` | `korak` | Prikaz koraka: `avatar`, `unos`, `bot1`, `bot2`, `samostalno`, `ispadanje`, `zavrsetak` |
+| `tutorial-odustao` | `korak` | Napuštanje tutoriala prije završetka |
+| `tutorial-zavrsen` | — | Završni ekran tutoriala |
 
 Dopuštene vrijednosti:
 

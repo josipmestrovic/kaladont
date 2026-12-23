@@ -57,6 +57,12 @@
   import UspjehObavijest from '$lib/komponente/UspjehObavijest.svelte';
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { jeIndeksabilnaPutanja, robotsZaUrl } from '$lib/seo.js';
+  import {
+    sinkronizirajTutorialKolacicIzPohrane,
+    trebaPreskocitiTutorialZbogPutanje,
+    tutorialOdradenIzPohrane,
+  } from '$lib/tutorial-stanje.js';
+  import { postaviTutorialGateAktivan, stanjeTutorialGatea } from '$lib/tutorial-gate-stanje.svelte.js';
   import { stanjeVeze } from '$lib/stanje-veze.svelte.js';
   import type { Component } from 'svelte';
 
@@ -207,6 +213,9 @@
     }
     const novaPutanja = putanja(to);
     postaviPutanjuSanducica(to.url.pathname);
+    if (typeof localStorage !== 'undefined') {
+      trebaPreskocitiTutorialZbogPutanje(to.url.pathname, localStorage);
+    }
     if (povijestAplikacije.length === 0) {
       povijestAplikacije = [novaPutanja];
       indeksPovijesti = 0;
@@ -224,8 +233,13 @@
   });
 
   // Čekaonica i partija nemaju zajedničko zaglavlje. Naslovnica: logo lijevo + profil desno.
+  let tutorialGateKlijentSpreman = $state(false);
   const bezHeadera = $derived(
-    $page.url.pathname === '/red' || $page.url.pathname.startsWith('/partija/'),
+    $page.url.pathname === '/red' ||
+      $page.url.pathname.startsWith('/partija/') ||
+      (tutorialGateKlijentSpreman
+        ? stanjeTutorialGatea.aktivan
+        : Boolean(data.tutorialGateNaNaslovnici) && $page.url.pathname === '/'),
   );
   const urlCilja = $derived($navigating?.to?.url ?? $page.url);
   // Kostur na /red: dok sesija nije gotova ili dok traje navigacija prema redu.
@@ -250,6 +264,7 @@
   const prikaziPadajuceRijeci = $derived(
     $page.url.pathname === '/' &&
       sesijaSpreman &&
+      !stanjeTutorialGatea.aktivan &&
       desktopPadajuceRijeci &&
       animacijaUkljucena &&
       !reducedMotion,
@@ -287,6 +302,21 @@
   });
 
   onMount(() => {
+    if (typeof localStorage !== 'undefined') {
+      sinkronizirajTutorialKolacicIzPohrane(localStorage);
+      trebaPreskocitiTutorialZbogPutanje($page.url.pathname, localStorage);
+      const lokalnoOdraden =
+        tutorialOdradenIzPohrane(localStorage)
+        || Boolean(localStorage.getItem('kaladont_sesijski_token'));
+      postaviTutorialGateAktivan(
+        $page.url.pathname === '/'
+        && Boolean(data.tutorialGateNaNaslovnici)
+        && !lokalnoOdraden,
+      );
+      tutorialGateKlijentSpreman = true;
+    } else {
+      tutorialGateKlijentSpreman = true;
+    }
     inicijalizirajTemu();
     inicijalizirajFontPostavku();
     inicijalizirajAnimacijuPozadine();

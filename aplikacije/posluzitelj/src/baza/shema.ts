@@ -1289,7 +1289,7 @@ export const nizAktivnostiIgraca = pgTable('niz_aktivnosti_igraca', {
   check('chk_niz_aktivnosti_najbolji', sql`${tablica.najboljiNiz} >= ${tablica.trenutniNiz}`),
 ]);
 
-export const kontekstAnalitike = pgEnum('kontekst_analitike', ['javna', 'privatna', 'trening', 'izazov']);
+export const kontekstAnalitike = pgEnum('kontekst_analitike', ['javna', 'privatna', 'trening', 'izazov', 'tutorial']);
 
 /**
  * Potvrđene eliminacije s uzročnom odigranom riječi (najopasnije riječi).

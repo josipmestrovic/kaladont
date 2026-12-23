@@ -43,7 +43,7 @@ export interface BotIgrac {
 interface MjerenaPartija {
   id: string;
   mod: ModPartije;
-  kontekst: 'javna' | 'privatna' | 'trening' | 'izazov';
+  kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' | 'tutorial';
   jePrivatna: boolean;
   kodSobe: string | null;
   vlasnikId: string | null;

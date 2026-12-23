@@ -1831,6 +1831,20 @@ describe('bot kontroler', () => {
     expect(timeri).toHaveLength(0);
   });
 
+  it('kraj tutoriala tijekom pauze čisti konfiguraciju botova', () => {
+    const izvrsi = vi.fn(() => ({ ishod: 'prihvacen' }) as RezultatNaredbe);
+    const { kontroler } = stvori(izvrsi);
+    kontroler.naPromjenuPoteza(dogadaj({ kontekst: 'tutorial', tutorialPauza: true, naPotezuId: 'covjek' }));
+    expect(kontroler.dohvatiKonfiguracijuPartije('p1')).not.toBeNull();
+    kontroler.naPromjenuPoteza(dogadaj({
+      kontekst: 'tutorial',
+      tutorialPauza: true,
+      zavrsena: true,
+      naPotezuId: null,
+    }));
+    expect(kontroler.dohvatiKonfiguracijuPartije('p1')).toBeNull();
+  });
+
   it('promjena poteza otkazuje stari plan; zakašnjeli callback ne igra sa starim tokenom', async () => {
     const izvrsi = vi.fn(() => ({ ishod: 'prihvacen' }) as RezultatNaredbe);
     const { kontroler, timeri, odgubi } = stvori(izvrsi);

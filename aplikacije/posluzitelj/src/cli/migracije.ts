@@ -20,6 +20,10 @@ async function glavno(): Promise<void> {
   try {
     const baza = drizzle(klijent);
     await migrate(baza, { migrationsFolder: direktorijMigracija });
+    // Drizzle preskače migraciju ako je zadnji created_at >= njezin journal `when`.
+    // 0091 ima `when` 2026-12-08, pa baza čiji je zadnji zapis noviji od toga
+    // javi uspjeh, a enum i dalje nema `tutorial`. Idempotentna dopuna pokriva i taj slučaj.
+    await klijent`ALTER TYPE "public"."kontekst_analitike" ADD VALUE IF NOT EXISTS 'tutorial'`;
     console.log('Migracije su uspješno primijenjene.');
   } finally {
     await klijent.end({ timeout: 5 });

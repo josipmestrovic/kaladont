@@ -15,6 +15,7 @@ export default defineConfig({
   outputDir: 'test-results/http',
   use: {
     baseURL: process.env.E2E_HTTP_ADRESA ?? 'http://127.0.0.1:3000',
+    storageState: 'e2e/tutorial-stanje-http.json',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

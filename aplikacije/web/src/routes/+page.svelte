@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
@@ -44,6 +44,13 @@
     osigurajNaslovnicaSazetak,
   } from '$lib/stanje-naslovnica.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { PORUKE } from 'zajednicko';
+  import {
+    sinkronizirajTutorialKolacicIzPohrane,
+    trebaPrikazatiTutorialGate,
+    tutorialOdradenIzPohrane,
+  } from '$lib/tutorial-stanje.js';
+  import { postaviTutorialGateAktivan } from '$lib/tutorial-gate-stanje.svelte.js';
 
   let { data } = $props();
   const naslovnica = dohvatiStanjeNaslovnice();
@@ -110,6 +117,26 @@
   const jeGost = $derived(
     stanjeProfila.status === 'spreman' && stanjeProfila.profil?.vrsta === 'gost',
   );
+  let prikaziTutorialGate = $state(Boolean(data.tutorialGateNaNaslovnici));
+
+  function osvjeziTutorialGate() {
+    if (typeof localStorage === 'undefined') return;
+    sinkronizirajTutorialKolacicIzPohrane(localStorage);
+    const lokalnoTrebaGate = trebaPrikazatiTutorialGate({
+      putanja: '/',
+      tutorialOdraden: tutorialOdradenIzPohrane(localStorage),
+      imaSesijskiToken: Boolean(localStorage.getItem('kaladont_sesijski_token')),
+      imaPostojeciGostToken: false,
+    });
+    // SSR odluka ostaje za crawlere i kolačić; localStorage samo sakrije gate starom gostu.
+    prikaziTutorialGate = Boolean(data.tutorialGateNaNaslovnici) && lokalnoTrebaGate;
+    postaviTutorialGateAktivan(prikaziTutorialGate);
+  }
+
+  function kreniUTutorial() {
+    zagrijGameplayZvukove();
+    void goto('/tutorial');
+  }
 
   function idiUBrzuIgru(opcije: { izQueryja?: boolean } = {}) {
     if (!opcije.izQueryja) {
@@ -161,6 +188,7 @@
   function pokreniIgrajQueryAkoTreba() {
     if (igrajQueryPotrosen) return;
     if ($page.url.pathname !== '/') return;
+    if (prikaziTutorialGate) return;
     if ($page.url.searchParams.get('igraj') !== '1') return;
     igrajQueryPotrosen = true;
     idiUBrzuIgru({ izQueryja: true });
@@ -176,7 +204,12 @@
     pokreniIgrajQueryAkoTreba();
   });
 
+  onDestroy(() => {
+    postaviTutorialGateAktivan(false);
+  });
+
   onMount(() => {
+    osvjeziTutorialGate();
     // ?igraj=1 → izravno Troboj / Brza igra (bez modala).
     pokreniIgrajQueryAkoTreba();
 
@@ -214,6 +247,34 @@
   jsonLd={[...naslovnicaJsonLd(data.ocjena), faqPageJsonLd()]}
 />
 
+{#if prikaziTutorialGate}
+<main class="landing tutorial-gate" data-testid="tutorial-gate">
+  <h1 id="tutorial-gate-naslov" class="tutorial-gate-naslov">KALADONT</h1>
+  <button
+    type="button"
+    class="navigacijska-stavka primarna tutorial-gate-kartica"
+    data-testid="tutorial-nauci"
+    aria-labelledby="tutorial-gate-kartica-naslov"
+    aria-describedby="tutorial-gate-kartica-opis"
+    onclick={kreniUTutorial}
+  >
+    <span class="stavka-sadrzaj">
+      <span class="stavka-tekst">
+        <strong id="tutorial-gate-kartica-naslov">{PORUKE.tutorialKarticaNaslov}</strong>
+        <small id="tutorial-gate-kartica-opis">{PORUKE.tutorialKarticaOpis}</small>
+      </span>
+    </span>
+    <span class="primarna-akcija">
+      <span class="cta" aria-hidden="true">
+        <svg class="cta-play" viewBox="0 0 12 14" width="16" height="18" aria-hidden="true">
+          <path fill="currentColor" d="M1 1.2v11.6L11 7 1 1.2Z" />
+        </svg>
+        {PORUKE.tutorialIgrajOdmah}
+      </span>
+    </span>
+  </button>
+</main>
+{:else}
 <main class="landing">
   <section class="izbornik" aria-labelledby="naslov-kaladont">
     <div class="navigacijski-blok">
@@ -498,8 +559,39 @@
     <p class="copyright">© {godinaCopyright} Kaladont.hr</p>
   </footer>
 </main>
+{/if}
 
 <style>
+  /* Jače od .landing grida: inače se kartica rastegne u visoku žutu pilulu. */
+  .landing.tutorial-gate {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px 16px;
+  }
+  .tutorial-gate-naslov {
+    margin: 0;
+    color: var(--boja-tekst-osnovni);
+    font-family: var(--font-naslov);
+    font-size: clamp(40px, 8vw, 72px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-align: center;
+  }
+  .landing.tutorial-gate .tutorial-gate-kartica {
+    width: min(100%, var(--sirina-grida));
+    max-width: var(--sirina-grida);
+    margin-inline: auto;
+    text-align: left;
+  }
+  .tutorial-gate-kartica .stavka-sadrzaj {
+    grid-template-columns: minmax(0, 1fr);
+  }
   /* Centriran landing; naslov (h1) je u Headeru kao logo (absolute overlay). */
   .landing {
     /* Visina absolute headera + željeni razmak do profila. */

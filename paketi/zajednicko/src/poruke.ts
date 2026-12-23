@@ -20,4 +20,26 @@ export const PORUKE = {
   sustavBiraRijec: 'Sustav bira novu riječ. Pričekaj trenutak.',
   prebrzo: 'Usporeni, molimo pričekaj trenutak.',
   vecURedu: 'Već si u redu čekanja.',
+  tutorialNauci: 'Nauči kako se igra',
+  tutorialKarticaNaslov: 'Tutorial',
+  tutorialKarticaOpis: 'Ostatak igre otključat će se nakon što prođeš ovaj prvi tutorial.',
+  tutorialIgrajOdmah: 'Igraj odmah',
+  tutorialRazumijem: 'Razumijem',
+  tutorialAvatar: 'Ovo je tvoj avatar. Uvijek sjediš prvi s lijeve strane.',
+  tutorialUnosMobitel: 'Upiši riječ koja počinje na zadnja dva slova prethodne riječi, zatim pošalji tipkom za slanje.',
+  tutorialUnosDesktop: 'Upiši riječ koja počinje na zadnja dva slova prethodne riječi. Pošalji tipkom za slanje ili pritisni Enter.',
+  tutorialCestitka:
+    'Čestitamo, naučio si sve što treba! Ispada onaj tko ne zna nastavak. Cilj je ostati zadnji. Sada odigraj samostalno do kraja i pokušaj pobijediti!',
+  tutorialPrilika: (rijec: string) =>
+    `Ovo je tutorial, pa ti pomažemo: ako pošalješ riječ „${rijec}”, sljedeći igrač odmah ispada. To je i cilj igre.`,
+  tutorialPrilikaDrugaRijec: (rijec: string) =>
+    `Upravo imaš priliku izbaciti sljedećeg igrača. Pošalji ponuđenu riječ „${rijec}”.`,
+  tutorialPauza: 'Pričekaj i klikni Razumijem.',
+  tutorialIspadanje: 'Igra automatski izbacuje igrača kad nema nastavka. Cilj je ostati zadnji.',
+  tutorialZavrsetak: 'Tutorial je uspješno završen. Sada možeš igrati koliko hoćeš — spreman si za penjanje po ljestvicama.',
+  tutorialZavrsetakPobjeda:
+    'Čestitamo, pobijedio si u tutorialu! Spreman si za igru i penjanje po ljestvicama.',
+  tutorialZavrsetakKraj: 'Prošao si tutorial. Sada si spreman za igranje.',
+  tutorialVidiNacineIgranja: 'Vidi sve načine igranja',
+  tutorialNedostupan: 'Tutorial trenutačno nije dostupan. Pokušaj ponovno.',
 } as const;
