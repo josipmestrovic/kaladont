@@ -51,6 +51,7 @@
     const unos = (cilj?.closest('.zona-poteza') as HTMLElement | null) ?? cilj;
     const avatari = document.querySelector('.igraci-red');
     // Prirodnu visinu mjeri bez prethodnog ograničenja, inače se kartica naizmjence skraćuje i raste.
+    const scrollPrije = karticaEl.scrollTop;
     karticaEl.style.maxHeight = '';
     karticaEl.style.overflowY = '';
     const visina = karticaEl.offsetHeight;
@@ -62,6 +63,7 @@
     if (visina > dostupno) {
       karticaEl.style.maxHeight = `${dostupno}px`;
       karticaEl.style.overflowY = 'auto';
+      karticaEl.scrollTop = scrollPrije;
     }
     const visinaKartice = Math.min(visina, dostupno);
     const maxVrh = unosVrh - 16 - visinaKartice;
@@ -76,7 +78,10 @@
     void polozaj;
     void tekst;
     izmjeri();
-    const naPromjenu = () => izmjeri();
+    const naPromjenu = (event?: Event) => {
+      if (event?.target instanceof Node && karticaEl?.contains(event.target)) return;
+      izmjeri();
+    };
     window.addEventListener('resize', naPromjenu);
     window.addEventListener('scroll', naPromjenu, true);
     const id = window.setInterval(izmjeri, 250);
