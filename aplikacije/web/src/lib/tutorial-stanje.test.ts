@@ -52,8 +52,14 @@ describe('tutorial gate', () => {
     })).toBe(false);
   });
 
-  it('postojeći gost token i odjava ostavljaju tutorial odrađenim', () => {
+  it('gost token s prvog posjeta ne označava tutorial odrađenim', () => {
     const p = pohrana({ kaladont_gost_token: 'gost.abc' });
+    uskladiTutorialSaPostojecimIgracem(p);
+    expect(tutorialOdradenIzPohrane(p)).toBe(false);
+  });
+
+  it('registrirana sesija i odjava ostavljaju tutorial odrađenim', () => {
+    const p = pohrana({ kaladont_sesijski_token: 'sesija.abc' });
     uskladiTutorialSaPostojecimIgracem(p);
     expect(tutorialOdradenIzPohrane(p)).toBe(true);
     const nakonOdjave = pohrana({ kaladont_tutorial_odraden: '1' });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { PORUKE } from 'zajednicko';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
@@ -9,6 +9,7 @@
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let poruka = $state<string | null>(null);
+  let otkaziPokretanje: (() => void) | null = null;
 
   onMount(() => {
     zabiljeziUmamiDogadjaj('tutorial-pokrenut');
@@ -16,9 +17,14 @@
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
     aktivirajAudio();
-    zapocniTutorialPartiju(dohvatiSocket() as never, (nova) => {
+    otkaziPokretanje = zapocniTutorialPartiju(dohvatiSocket() as never, (nova) => {
       poruka = nova;
     });
+  });
+
+  onDestroy(() => {
+    otkaziPokretanje?.();
+    otkaziPokretanje = null;
   });
 </script>
 

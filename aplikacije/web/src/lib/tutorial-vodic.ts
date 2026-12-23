@@ -16,6 +16,9 @@ export type UlazKorakaTutoriala = {
   razumioBota2: boolean;
   razumioSamostalno: boolean;
   razumioIspadanje: boolean;
+  /** Zapamćeni potez bota 1 — ostaje i kad bot 2 već odigra. */
+  rijecBota1: string | null;
+  rijecBota2: string | null;
 };
 
 export function odrediKorakTutoriala(ulaz: UlazKorakaTutoriala): TutorialKorak | null {
@@ -28,10 +31,10 @@ export function odrediKorakTutoriala(ulaz: UlazKorakaTutoriala): TutorialKorak |
   const botovi = ulaz.igraci.filter((i) => i.igracId !== ulaz.mojIgracId);
   const bot1 = botovi[0];
   const bot2 = botovi[1];
-  if (bot1 && ulaz.zadnjaRijecIgracId === bot1.igracId && ulaz.zadnjaRijec && !ulaz.razumioBota1) {
+  if (bot1 && ulaz.rijecBota1 && !ulaz.razumioBota1) {
     return 'bot1';
   }
-  if (ulaz.razumioBota1 && bot2 && ulaz.zadnjaRijecIgracId === bot2.igracId && ulaz.zadnjaRijec && !ulaz.razumioBota2) {
+  if (ulaz.razumioBota1 && bot2 && ulaz.rijecBota2 && !ulaz.razumioBota2) {
     return 'bot2';
   }
   if (

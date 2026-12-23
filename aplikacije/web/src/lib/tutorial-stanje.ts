@@ -6,7 +6,6 @@ import { KLJUC_TUTORIAL_ODRADEN } from 'zajednicko';
 
 export { KLJUC_TUTORIAL_ODRADEN };
 
-const KLJUC_GOST_TOKEN = 'kaladont_gost_token';
 const KLJUC_SESIJSKI_TOKEN = 'kaladont_sesijski_token';
 
 export type UlazTutorialGatea = {
@@ -39,13 +38,16 @@ export function oznaciTutorialOdradenim(pohrana: Pick<Storage, 'setItem'> | null
   pohrana?.setItem(KLJUC_TUTORIAL_ODRADEN, '1');
 }
 
-/** Prije stvaranja novog gosta: postojeći token ili sesija znače da uređaj već igra. */
+/**
+ * Registrirana sesija znači da uređaj već igra.
+ * Gost token se stvara na prvom posjetu i ne smije sakriti tutorial.
+ */
 export function uskladiTutorialSaPostojecimIgracem(
   pohrana: Pick<Storage, 'getItem' | 'setItem'> | null | undefined,
 ): void {
   if (!pohrana) return;
   if (tutorialOdradenIzPohrane(pohrana)) return;
-  if (pohrana.getItem(KLJUC_SESIJSKI_TOKEN) || pohrana.getItem(KLJUC_GOST_TOKEN)) {
+  if (pohrana.getItem(KLJUC_SESIJSKI_TOKEN)) {
     oznaciTutorialOdradenim(pohrana);
   }
 }

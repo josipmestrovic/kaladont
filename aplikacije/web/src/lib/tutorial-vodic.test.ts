@@ -21,6 +21,8 @@ const baza: UlazKorakaTutoriala = {
   razumioBota2: false,
   razumioSamostalno: false,
   razumioIspadanje: false,
+  rijecBota1: null,
+  rijecBota2: null,
 };
 
 describe('koraci tutorial vodilje', () => {
@@ -33,13 +35,24 @@ describe('koraci tutorial vodilje', () => {
     const nakonUnosa = { ...baza, razumioAvatar: true, razumioUnos: true, prihvaceniPoteziIgraca: 1 };
     expect(odrediKorakTutoriala({
       ...nakonUnosa,
+      rijecBota1: 'uho',
       zadnjaRijecIgracId: 'b1',
       zadnjaRijec: 'uho',
       naPotezuId: 'b2',
     })).toBe('bot1');
     expect(odrediKorakTutoriala({
       ...nakonUnosa,
+      rijecBota1: 'uho',
+      rijecBota2: 'orah',
+      zadnjaRijecIgracId: 'b2',
+      zadnjaRijec: 'orah',
+      naPotezuId: 'ja',
+    })).toBe('bot1');
+    expect(odrediKorakTutoriala({
+      ...nakonUnosa,
       razumioBota1: true,
+      rijecBota1: 'uho',
+      rijecBota2: 'orah',
       zadnjaRijecIgracId: 'b2',
       zadnjaRijec: 'orah',
       naPotezuId: 'ja',

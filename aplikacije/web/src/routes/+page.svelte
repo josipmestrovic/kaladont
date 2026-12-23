@@ -132,7 +132,6 @@
   }
 
   function kreniUTutorial() {
-    zabiljeziUmamiDogadjaj('tutorial-korak', { korak: 'avatar' });
     zagrijGameplayZvukove();
     void goto('/tutorial');
   }

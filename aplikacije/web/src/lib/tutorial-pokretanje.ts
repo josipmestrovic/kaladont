@@ -11,9 +11,12 @@ export type TutorialSocket = {
 export function zapocniTutorialPartiju(
   socket: TutorialSocket,
   onPoruka: (poruka: string | null) => void,
-): void {
+): () => void {
+  let otkazano = false;
   const posalji = () => {
+    if (otkazano) return;
     socket.emit('tutorial:zapocni', (ishod) => {
+      if (otkazano) return;
       if (ishod.pokrenut && ishod.partijaId) {
         void idiNaPartiju(ishod.partijaId, { izvor: 'tutorial' });
         return;
@@ -23,4 +26,8 @@ export function zapocniTutorialPartiju(
   };
   if (socket.connected) posalji();
   else socket.once('connect', posalji);
+  return () => {
+    otkazano = true;
+    socket.off('connect', posalji);
+  };
 }

@@ -571,6 +571,20 @@
   let tutorialRazumioSamostalno = $state(false);
   let tutorialRazumioIspadanje = $state(false);
   let tutorialZadnjiKorak = $state<string | null>(null);
+  let tutorialRijecBota1 = $state<string | null>(null);
+  let tutorialRijecBota2 = $state<string | null>(null);
+  const tutorialBotovi = $derived(
+    (stanje.sjedala ?? []).filter((s) => s.igracId !== stanje.mojIgracId),
+  );
+  $effect(() => {
+    if (!jeTutorial || !stanje.zadnjaRijec || !stanje.zadnjaRijecIgracId) return;
+    if (stanje.zadnjaRijecIgracId === tutorialBotovi[0]?.igracId && !tutorialRijecBota1) {
+      tutorialRijecBota1 = stanje.zadnjaRijec;
+    }
+    if (stanje.zadnjaRijecIgracId === tutorialBotovi[1]?.igracId && !tutorialRijecBota2) {
+      tutorialRijecBota2 = stanje.zadnjaRijec;
+    }
+  });
   const tutorialKorak = $derived(odrediKorakTutoriala({
     kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
     mojIgracId: stanje.mojIgracId,
@@ -587,6 +601,8 @@
     razumioBota2: tutorialRazumioBota2,
     razumioSamostalno: tutorialRazumioSamostalno,
     razumioIspadanje: tutorialRazumioIspadanje,
+    rijecBota1: tutorialRijecBota1,
+    rijecBota2: tutorialRijecBota2,
   }));
   const tutorialTekst = $derived.by(() => {
     if (tutorialKorak === 'avatar') return PORUKE.tutorialAvatar;
@@ -596,8 +612,9 @@
         : PORUKE.tutorialUnosDesktop;
     }
     if (tutorialKorak === 'bot1' || tutorialKorak === 'bot2') {
-      const bot = (stanje.sjedala ?? []).find((s) => s.igracId === stanje.zadnjaRijecIgracId);
-      return PORUKE.tutorialBotPotez(bot?.nadimak ?? 'Bot', stanje.zadnjaRijec ?? '');
+      const bot = tutorialKorak === 'bot1' ? tutorialBotovi[0] : tutorialBotovi[1];
+      const rijec = tutorialKorak === 'bot1' ? tutorialRijecBota1 : tutorialRijecBota2;
+      return PORUKE.tutorialBotPotez(bot?.nadimak ?? 'Bot', rijec ?? '');
     }
     if (tutorialKorak === 'samostalno') return PORUKE.tutorialSamostalno;
     if (tutorialKorak === 'ispadanje') return PORUKE.tutorialIspadanje;
@@ -614,7 +631,8 @@
         ?? document.querySelector('[data-testid="tipka-enter"]')) as HTMLElement | null;
     }
     if (tutorialKorak === 'bot1' || tutorialKorak === 'bot2') {
-      return document.querySelector(`[data-igrac-id="${stanje.zadnjaRijecIgracId}"]`) as HTMLElement | null;
+      const botId = tutorialKorak === 'bot1' ? tutorialBotovi[0]?.igracId : tutorialBotovi[1]?.igracId;
+      return document.querySelector(`[data-igrac-id="${botId}"]`) as HTMLElement | null;
     }
     return null;
   }
@@ -5352,10 +5370,10 @@
       {/if}
     </div>
   {/if}
-  {#if jeTrening && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
+  {#if (jeTrening || jeTutorial) && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
     <section class="trening-neaktivnost" role="status" aria-live="polite">
-      <p>Trening će se zatvoriti nakon pet minuta neaktivnosti.</p>
-      <button type="button" onclick={nastaviTrening}>Nastavi trening</button>
+      <p>{jeTutorial ? 'Tutorial će se zatvoriti nakon pet minuta neaktivnosti.' : 'Trening će se zatvoriti nakon pet minuta neaktivnosti.'}</p>
+      <button type="button" onclick={nastaviTrening}>{jeTutorial ? 'Nastavi tutorial' : 'Nastavi trening'}</button>
     </section>
   {/if}
 
