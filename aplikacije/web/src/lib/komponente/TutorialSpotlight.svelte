@@ -50,6 +50,9 @@
     }
     const unos = (cilj?.closest('.zona-poteza') as HTMLElement | null) ?? cilj;
     const avatari = document.querySelector('.igraci-red');
+    // Prirodnu visinu mjeri bez prethodnog ograničenja, inače se kartica naizmjence skraćuje i raste.
+    karticaEl.style.maxHeight = '';
+    karticaEl.style.overflowY = '';
     const visina = karticaEl.offsetHeight;
     const sirina = karticaEl.offsetWidth;
     const unosVrh = unos ? unos.getBoundingClientRect().top : window.innerHeight;
@@ -59,11 +62,8 @@
     if (visina > dostupno) {
       karticaEl.style.maxHeight = `${dostupno}px`;
       karticaEl.style.overflowY = 'auto';
-    } else {
-      karticaEl.style.maxHeight = '';
-      karticaEl.style.overflowY = '';
     }
-    const visinaKartice = karticaEl.offsetHeight;
+    const visinaKartice = Math.min(visina, dostupno);
     const maxVrh = unosVrh - 16 - visinaKartice;
     // Donji rub ostaje iznad unosa i kad kartica mora krenuti od vrha ili iznad njega.
     const top = Math.min(Math.max(16, avatarVrh), maxVrh);
