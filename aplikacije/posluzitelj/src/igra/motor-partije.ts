@@ -3074,7 +3074,8 @@ export function stvoriUpraviteljPartija(
       stanje.tutorialPauza = 'uvod';
       povecajVerzijuStanja(stanje);
     }
-    posaljiStanjeSvima(stanje);
+    // Tutorial treba snimku pauze odmah nakon otvaranja runde.
+    if (stanje.kontekst === 'tutorial') posaljiStanjeSvima(stanje);
     objaviPromjenuPoteza(stanje);
     if (!stanje.tutorialPauza) mozdaPokreniTutorialPriliku(stanje);
   }

@@ -2,13 +2,20 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { randomUUID } from 'node:crypto';
 import type { Eliminacija, PocetakPartije, RundaOtvorena, StanjePartije } from 'zajednicko';
+import { inArray } from 'drizzle-orm';
 import { izgradiPosluzitelj, type Posluzitelj } from '../src/server.js';
 import { stvoriGostSesiju } from '../src/racuni/sesije.js';
+import { baza } from '../src/baza/klijent.js';
+import { rijeci } from '../src/baza/shema.js';
 
 let posluzitelj: Posluzitelj;
 let adresa: string;
 
+/** Admin čišćenje nstandardnih riječi deaktivira CI mrtve nastavke (*aax) jer sadrže x. */
+const MRTVE_RIJECI = ['baax', 'kaax', 'raax', 'paax', 'laax', 'maax', 'saax'] as const;
+
 beforeAll(async () => {
+  await baza.update(rijeci).set({ aktivna: true }).where(inArray(rijeci.rijec, [...MRTVE_RIJECI]));
   posluzitelj = await izgradiPosluzitelj({
     socketOgranicenja: { handshakePoIpMinuti: 1_000 },
     postavkeMotora: { timerOnemogucen: false, trajanjePotezaMs: 30_000 },
@@ -70,7 +77,7 @@ describe('tutorial partija', () => {
 
   it('drži ispadanje do Razumijem i ne mijenja zadnju riječ dok traje pauza', async () => {
     const zive = ['uho', 'uha', 'hoda', 'hobi', 'haba', 'hala', 'dama', 'dana', 'nada', 'nala', 'bila', 'bilo', 'lova', 'loda', 'vaza', 'vala', 'zala', 'zada', 'baba', 'bala', 'baka', 'kapa', 'kara', 'raka', 'rasa', 'pala', 'papa', 'lala', 'lama', 'laka', 'mama', 'masa', 'sala', 'sapa'];
-    const mrtve = ['baax', 'kaax', 'raax', 'paax', 'laax', 'maax', 'saax'];
+    const mrtve = [...MRTVE_RIJECI];
     const sesija = await stvoriGostSesiju(`gost.${randomUUID().replaceAll('-', '')}`);
     const socket = await spoji(sesija.token);
     let stanje: StanjePartije | null = null;
