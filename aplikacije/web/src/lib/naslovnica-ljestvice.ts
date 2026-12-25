@@ -8,6 +8,7 @@ import {
   REDOSLIJED_RAZDOBLJA_SAZETKA,
   REGISTAR_METRIKA_LJESTVICA,
   type MetrikaLjestvice,
+  type ModLjestviceSazetka,
   type RangiraniSazetakLjestvice,
   type RazdobljeLjestvice,
   type StatusSazetkaLjestvice,
@@ -47,20 +48,29 @@ export interface PrikazStanjaLjestvica {
   napredak: KontejnerStanjaLjestvice | null;
 }
 
+function nazivFormataLjestvice(mod: ModLjestviceSazetka | null | undefined): string {
+  if (mod === 'tri_igraca') return 'Troboj';
+  if (mod === 'dva_igraca') return 'Dvoboj';
+  return '';
+}
+
 function stavkaStanja(
   metrika: MetrikaLjestvice,
   mjesto: number,
   razdoblje: RazdobljeLjestvice | null,
   natpis: string,
+  mod?: ModLjestviceSazetka | null,
 ): StavkaStanjaLjestvice {
   const naziv = REGISTAR_METRIKA_LJESTVICA[metrika].naziv;
   const razdobljeTekst = razdoblje ? NAZIV_RAZDOBLJA_KRATKI[razdoblje] : '';
+  const format = nazivFormataLjestvice(mod);
+  const natpisSFormatom = format ? `${natpis} · ${format}` : natpis;
   return {
-    natpis,
+    natpis: natpisSFormatom,
     rang: `${mjesto}. mjesto`,
-    href: putanjaLjestvice(metrika, razdoblje),
+    href: putanjaLjestvice(metrika, razdoblje, mod ?? 'dva_igraca'),
     aria: razdoblje
-      ? `${mjesto}. mjesto na ljestvici ${naziv}, ${razdobljeTekst}`
+      ? `${mjesto}. mjesto na ljestvici ${naziv}, ${razdobljeTekst}${format ? `, ${format}` : ''}`
       : `${mjesto}. mjesto na ljestvici ${naziv}`,
   };
 }
@@ -72,9 +82,9 @@ export function grupirajRangiraneLjestvice(
   const vremenske: KontejnerStanjaLjestvice[] = [];
   for (const metrika of METRIKE_VREMENSKE_LJESTVICA) {
     const stavke = REDOSLIJED_RAZDOBLJA_SAZETKA.flatMap((razdoblje) => {
-      const stavka = rangirani.find((kandidat) => kandidat.metrika === metrika && kandidat.razdoblje === razdoblje);
-      if (!stavka || stavka.mjesto <= 0) return [];
-      return [stavkaStanja(metrika, stavka.mjesto, razdoblje, NAZIV_RAZDOBLJA_RETKA[razdoblje])];
+      return rangirani
+        .filter((kandidat) => kandidat.metrika === metrika && kandidat.razdoblje === razdoblje && kandidat.mjesto > 0)
+        .map((stavka) => stavkaStanja(metrika, stavka.mjesto, razdoblje, NAZIV_RAZDOBLJA_RETKA[razdoblje], stavka.mod));
     });
     if (stavke.length === 0) continue;
     vremenske.push({
@@ -133,8 +143,9 @@ function opisRangiranog(
   metrika: MetrikaLjestvice,
   mjesto: number,
   razdoblje: RazdobljeLjestvice | null,
+  mod?: ModLjestviceSazetka | null,
 ): TekstSazetkaLjestvice {
-  const href = putanjaLjestvice(metrika, razdoblje);
+  const href = putanjaLjestvice(metrika, razdoblje, mod ?? 'dva_igraca');
   const naziv = REGISTAR_METRIKA_LJESTVICA[metrika].naziv;
   const razdobljeDodatak =
     razdoblje && razdoblje !== 'svih_vremena' ? ` · ${NAZIV_RAZDOBLJA_KRATKI[razdoblje]}` : '';
@@ -152,5 +163,5 @@ function opisRangiranog(
 /** Samo rangirani sažetak (najniže mjesto); inače `null` → default opis na kartici. */
 export function tekstSazetkaLjestvice(status: StatusSazetkaLjestvice): TekstSazetkaLjestvice | null {
   if (status.vrsta !== 'rangiran') return null;
-  return opisRangiranog(status.metrika, status.mjesto, status.razdoblje);
+  return opisRangiranog(status.metrika, status.mjesto, status.razdoblje, status.mod);
 }

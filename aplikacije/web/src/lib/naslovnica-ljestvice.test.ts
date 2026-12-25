@@ -28,10 +28,12 @@ describe('naslovnica-ljestvice', () => {
       mjesto: 1,
       metrika: 'niz_pobjeda',
       razdoblje: 'mjesecno',
+      mod: 'tri_igraca',
     })).toMatchObject({
       opis: '1. mjesto · Niz pobjeda · mjesečno',
       rang: '1. mjesto',
       ostatak: ' · Niz pobjeda · mjesečno',
+      href: '/ljestvice?kategorija=igraci&metrika=niz_pobjeda&mod=tri_igraca&razdoblje=mjesecno',
     });
 
     expect(tekstSazetkaLjestvice({
@@ -78,6 +80,14 @@ describe('naslovnica-ljestvice', () => {
     expect(prikaz.vremenske[0]?.stavke[0]?.href).toBe(
       '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&mod=dva_igraca&razdoblje=mjesecno',
     );
+
+    const troboj = grupirajRangiraneLjestvice([
+      { mjesto: 2, metrika: 'prosjek_bodova', razdoblje: 'mjesecno', mod: 'tri_igraca' },
+    ]);
+    expect(troboj.vremenske[0]?.stavke[0]?.href).toBe(
+      '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&mod=tri_igraca&razdoblje=mjesecno',
+    );
+    expect(troboj.vremenske[0]?.stavke[0]?.natpis).toBe('Mjesečno · Troboj');
     expect(prikaz.napredak?.naslov).toBe('Trajni napredak');
     expect(prikaz.napredak?.stavke.map((stavka) => stavka.natpis)).toEqual([
       'Iskustvo (XP)',

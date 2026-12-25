@@ -1510,10 +1510,29 @@ export async function registrirajProfilRute(
           .orderBy(desc(sql`${colBodovi}::float / ${colOdigrane}`))
           .limit(limit);
 
+        const trobojPoIgracu = new Map<string, { odigrane: number; pobjede: number }>();
+        if (kandidati.length > 0) {
+          const trobojRedovi = await baza
+            .select({
+              igracId: statistikeModaIgraca.igracId,
+              odigrane: statistikeModaIgraca.odigrane,
+              pobjede: statistikeModaIgraca.pobjede,
+            })
+            .from(statistikeModaIgraca)
+            .where(and(
+              eq(statistikeModaIgraca.mod, 'tri_igraca'),
+              inArray(statistikeModaIgraca.igracId, kandidati.map((igrac) => igrac.id)),
+            ));
+          for (const red of trobojRedovi) {
+            trobojPoIgracu.set(red.igracId, { odigrane: red.odigrane, pobjede: red.pobjede });
+          }
+        }
+
         ljestvica = kandidati.map((igrac, indeks) => {
           const odig = je1v1 ? igrac.odigrane1v1 : igrac.odigrane;
           const bod = je1v1 ? igrac.bodovi1v1 : igrac.bodoviUkupno;
           const pobj = je1v1 ? igrac.pobjede1v1 : igrac.pobjede;
+          const troboj = trobojPoIgracu.get(igrac.id);
           return {
             mjesto: indeks + 1,
             igracId: igrac.id,
@@ -1522,8 +1541,8 @@ export async function registrirajProfilRute(
             rang: javniRangIzPolja({
               odigrane1v1: igrac.odigrane1v1,
               pobjede1v1: igrac.pobjede1v1,
-              odigrane3p: 0,
-              pobjede3p: 0,
+              odigrane3p: troboj?.odigrane ?? 0,
+              pobjede3p: troboj?.pobjede ?? 0,
               odigrane: igrac.odigrane,
               pobjede: igrac.pobjede,
             }).rang,
@@ -1596,6 +1615,7 @@ export async function registrirajProfilRute(
               .where(
                 sql`${igraci.upravljac} = 'covjek' and ${colOdigrane} >= ${LEGACY_MINIMUM_LJESTVICE} and ${colBodovi}::float / ${colOdigrane} > ${prosjekMoj}`,
               );
+            const trobojMoj = await dohvatiBrojacTroboja(igrac.id);
             mojeMjesto = {
               mjesto: (redakBoljih?.boljihOdMene ?? 0) + 1,
               igracId: igrac.id,
@@ -1604,8 +1624,8 @@ export async function registrirajProfilRute(
               rang: javniRangIzPolja({
                 odigrane1v1: igrac.odigrane1v1,
                 pobjede1v1: igrac.pobjede1v1,
-                odigrane3p: 0,
-                pobjede3p: 0,
+                odigrane3p: trobojMoj.odigrane,
+                pobjede3p: trobojMoj.pobjede,
                 odigrane: igrac.odigrane,
                 pobjede: igrac.pobjede,
               }).rang,

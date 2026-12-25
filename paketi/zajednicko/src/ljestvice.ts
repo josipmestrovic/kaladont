@@ -276,16 +276,20 @@ export interface OdgovorNapretkaLjestvice extends OdgovorLjestviceBazni {
 
 export type OdgovorLjestvice = OdgovorVremenskeLjestvice | OdgovorNapretkaLjestvice;
 
+export type ModLjestviceSazetka = 'dva_igraca' | 'tri_igraca';
+
 export type StatusSazetkaLjestvice =
-  | { vrsta: 'rangiran'; mjesto: number; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null }
-  | { vrsta: 'nedostaje'; nedostajeIgara: number; metrika: MetrikaVremenskaLjestvice; razdoblje: RazdobljeLjestvice }
-  | { vrsta: 'nema_rezultata'; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null }
+  | { vrsta: 'rangiran'; mjesto: number; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null; mod?: ModLjestviceSazetka | null }
+  | { vrsta: 'nedostaje'; nedostajeIgara: number; metrika: MetrikaVremenskaLjestvice; razdoblje: RazdobljeLjestvice; mod?: ModLjestviceSazetka | null }
+  | { vrsta: 'nema_rezultata'; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null; mod?: ModLjestviceSazetka | null }
   | { vrsta: 'neutralan' };
 
 export interface KandidatSazetkaLjestvice {
   metrika: MetrikaLjestvice;
   /** `null` za kumulativne metrike. */
   razdoblje: RazdobljeLjestvice | null;
+  /** Format vremenske ljestvice; napredak nema format. */
+  mod?: ModLjestviceSazetka | null;
   pozicija: PozicijaNaLjestvici;
 }
 
@@ -300,7 +304,12 @@ function usporediKandidateSazetka(a: KandidatSazetkaLjestvice, b: KandidatSazetk
   if (a.razdoblje === null && b.razdoblje === null) return 0;
   if (a.razdoblje === null) return 1;
   if (b.razdoblje === null) return -1;
-  return REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(a.razdoblje) - REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(b.razdoblje);
+  const razdoblje = REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(a.razdoblje) - REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(b.razdoblje);
+  if (razdoblje !== 0) return razdoblje;
+  if (a.mod === b.mod) return 0;
+  if (a.mod === 'dva_igraca') return -1;
+  if (b.mod === 'dva_igraca') return 1;
+  return 0;
 }
 
 export interface RangiraniSazetakLjestvice {
@@ -308,6 +317,7 @@ export interface RangiraniSazetakLjestvice {
   metrika: MetrikaLjestvice;
   /** `null` za kumulativne metrike. */
   razdoblje: RazdobljeLjestvice | null;
+  mod?: ModLjestviceSazetka | null;
 }
 
 /** Sve ljestvice na kojima je igrač rangiran; najbolje mjesto prvo. */
@@ -330,6 +340,7 @@ export function izdvojiRangiraneSazetke(
       mjesto: kandidat.pozicija.mjesto!,
       metrika: kandidat.metrika,
       razdoblje: kandidat.razdoblje,
+      mod: kandidat.mod ?? null,
     }));
 }
 
@@ -350,6 +361,7 @@ export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjest
       mjesto: najbolji.pozicija.mjesto!,
       metrika: najbolji.metrika,
       razdoblje: najbolji.razdoblje,
+      mod: najbolji.mod ?? null,
     };
   }
 
@@ -375,6 +387,7 @@ export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjest
       nedostajeIgara: najbolji.pozicija.nedostajeIgara!,
       metrika: najbolji.metrika as MetrikaVremenskaLjestvice,
       razdoblje: najbolji.razdoblje!,
+      mod: najbolji.mod ?? null,
     };
   }
 
@@ -384,6 +397,7 @@ export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjest
       vrsta: 'nema_rezultata',
       metrika: bezRezultata.metrika,
       razdoblje: bezRezultata.razdoblje,
+      mod: bezRezultata.mod ?? null,
     };
   }
 

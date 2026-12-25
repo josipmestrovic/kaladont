@@ -180,7 +180,7 @@ describe('odaberiSazetakLjestvice', () => {
         { metrika: 'prosjek_bodova', razdoblje: 'mjesecno', pozicija: pozicija({ status: 'rangiran', mjesto: 4 }) },
         { metrika: 'prosjek_bodova', razdoblje: 'dnevno', pozicija: pozicija({ status: 'rangiran', mjesto: 24 }) },
       ]),
-    ).toEqual({ vrsta: 'rangiran', mjesto: 4, metrika: 'prosjek_bodova', razdoblje: 'mjesecno' });
+    ).toEqual({ vrsta: 'rangiran', mjesto: 4, metrika: 'prosjek_bodova', razdoblje: 'mjesecno', mod: null });
   });
 
   it('pri istom mjestu prednost ima troboj ispred napretka, zatim brzina ispred niza riječi', () => {
@@ -190,7 +190,7 @@ describe('odaberiSazetakLjestvice', () => {
         { metrika: 'najbrzi_igraci', razdoblje: 'tjedno', pozicija: pozicija({ status: 'rangiran', mjesto: 2 }) },
         { metrika: 'niz_rijeci', razdoblje: 'svih_vremena', pozicija: pozicija({ status: 'rangiran', mjesto: 2 }) },
       ]),
-    ).toEqual({ vrsta: 'rangiran', mjesto: 2, metrika: 'najbrzi_igraci', razdoblje: 'tjedno' });
+    ).toEqual({ vrsta: 'rangiran', mjesto: 2, metrika: 'najbrzi_igraci', razdoblje: 'tjedno', mod: null });
   });
 
   it('bez ranga bira najmanji pozitivni nedostajeIgara', () => {
@@ -212,7 +212,7 @@ describe('odaberiSazetakLjestvice', () => {
           pozicija: pozicija({ status: 'nema_rezultata', odigraneIgre: 5, nedostajeIgara: 0 }),
         },
       ]),
-    ).toEqual({ vrsta: 'nedostaje', nedostajeIgara: 1, metrika: 'prosjek_bodova', razdoblje: 'dnevno' });
+    ).toEqual({ vrsta: 'nedostaje', nedostajeIgara: 1, metrika: 'prosjek_bodova', razdoblje: 'dnevno', mod: null });
   });
 
   it('izdvaja samo rangirane ljestvice, najbolje mjesto prvo', () => {
@@ -228,8 +228,8 @@ describe('odaberiSazetakLjestvice', () => {
         { metrika: 'prosjek_bodova', razdoblje: 'dnevno', pozicija: pozicija({ status: 'nema_rezultata' }) },
       ]),
     ).toEqual([
-      { mjesto: 2, metrika: 'kolekcija', razdoblje: null },
-      { mjesto: 8, metrika: 'niz_pobjeda', razdoblje: 'dnevno' },
+      { mjesto: 2, metrika: 'kolekcija', razdoblje: null, mod: null },
+      { mjesto: 8, metrika: 'niz_pobjeda', razdoblje: 'dnevno', mod: null },
     ]);
   });
 
@@ -250,6 +250,15 @@ describe('odaberiSazetakLjestvice', () => {
           pozicija: pozicija({ status: 'nema_rezultata', odigraneIgre: 10, nedostajeIgara: 0 }),
         },
       ]),
-    ).toEqual({ vrsta: 'nema_rezultata', metrika: 'niz_pobjeda', razdoblje: 'tjedno' });
+    ).toEqual({ vrsta: 'nema_rezultata', metrika: 'niz_pobjeda', razdoblje: 'tjedno', mod: null });
+  });
+
+  it('čuva format vremenske ljestvice u sažetku', () => {
+    expect(
+      odaberiSazetakLjestvice([
+        { metrika: 'prosjek_bodova', razdoblje: 'mjesecno', mod: 'tri_igraca', pozicija: pozicija({ status: 'rangiran', mjesto: 3 }) },
+        { metrika: 'prosjek_bodova', razdoblje: 'mjesecno', mod: 'dva_igraca', pozicija: pozicija({ status: 'rangiran', mjesto: 8 }) },
+      ]),
+    ).toEqual({ vrsta: 'rangiran', mjesto: 3, metrika: 'prosjek_bodova', razdoblje: 'mjesecno', mod: 'tri_igraca' });
   });
 });

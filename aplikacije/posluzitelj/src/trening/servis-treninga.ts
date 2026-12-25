@@ -167,6 +167,8 @@ export function registrirajTrening(io: KaladontIo, opcije: OpcijeServisaTreninga
         odigrane1v1: socket.data.odigrane1v1 ?? 0,
         pobjede1v1: socket.data.pobjede1v1 ?? 0,
         bodovi1v1: socket.data.bodovi1v1 ?? 0,
+        odigrane3p: socket.data.odigrane3p ?? 0,
+        pobjede3p: socket.data.pobjede3p ?? 0,
         rangBrojPartija: socket.data.rangBrojPartija ?? 0,
         rangSumaJedinica: socket.data.rangSumaJedinica ?? 0,
         iskustvoUkupno: socket.data.iskustvoUkupno ?? 0,

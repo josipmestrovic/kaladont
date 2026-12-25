@@ -742,6 +742,8 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         odigrane1v1: socket.data.odigrane1v1,
         pobjede1v1: socket.data.pobjede1v1,
         bodovi1v1: socket.data.bodovi1v1,
+        odigrane3p: socket.data.odigrane3p,
+        pobjede3p: socket.data.pobjede3p,
         rangBrojPartija: socket.data.rangBrojPartija,
         rangSumaJedinica: socket.data.rangSumaJedinica,
         iskustvoUkupno: socket.data.iskustvoUkupno,

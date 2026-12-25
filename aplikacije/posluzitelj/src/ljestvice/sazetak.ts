@@ -36,7 +36,7 @@ export async function izgradiOdgovorSazetkaLjestvice(
           const obuhvat = obuhvati[razdoblje];
           if (obuhvat.zakljucano) return;
           const poredak = await dohvatiPoredak(mod, metrika, razdoblje, obuhvat.od, obuhvat.doUpita, sada);
-          kandidati.push({ metrika, razdoblje, pozicija: pozicijaIgraca(poredak, igracId, opcije) });
+          kandidati.push({ metrika, razdoblje, mod, pozicija: pozicijaIgraca(poredak, igracId, opcije) });
         }),
       ),
     ),
