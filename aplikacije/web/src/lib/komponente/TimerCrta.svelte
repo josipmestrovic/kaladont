@@ -191,7 +191,7 @@
     transition: color 180ms ease;
   }
   .timer-crta--zaglavlje .timer-crta-sekunde {
-    /* Isti kontrastni tretman kao TVOJ RED preko žutog / crvenog fill-a. */
+    /* Isti kontrastni tretman kao TI SI NA REDU preko žutog / crvenog fill-a. */
     color: var(--boja-krem);
     text-shadow:
       -1px -1px 0 #0f3b31,

@@ -315,6 +315,9 @@ Obvezni testovi i njihovi rizici:
 | `test/popuna-reda.test.ts` | Integracija s kratkim pragovima (`popunaBotovima` opcija poslužitelja): bot ulazi nakon praga, `partije.broj_botova = 1`, čekanje bota 0, isti javni obračun ljudima, fond oslobođen nakon spremanja; troboj i četveroboj prikazuju rezervirane botove u čekaonici; dva čovjeka prije praga igraju bez bota. |
 | `web/src/lib/red-cekaonica-prikaz.test.ts` | Copy, countdown, online tekst, vidljivost gumba pri 1 vs ≥2 ljudi i Umami kante. |
 | `web/src/lib/umami.test.ts` | Umami eventi reda šalju se s kantama; tracker greške ne ruše UI. |
+| `web/src/lib/indikator-poteza.test.ts` | „TI SI NA REDU” samo na lokalnom sjedalu u aktivnoj fazi; tuđi čovjek zadržava „Na redu!”; overlay i jači timer ne cure u `zavrsni_tijek` ni `rezultati`. |
+| `web/src/lib/bot-razmislja.test.ts` | „Bot razmišlja…” samo dok je bot na potezu u aktivnoj fazi; čekanje čovjeka ostaje „Čekaš red” / „Čekaš svoj red”. |
+| `web/src/lib/first-time-hint.test.ts` | Hint samo za javnu Brzu igru uz eksplicitni `odigraneJavne === 0`; fail-closed bez profila; tutorial/trening/privatna/izazov i završne faze bez hinta. |
 | `test/admin-statistika.test.ts` | 401/403/400/200 i izračun čekanja samo ljudima, raspodjela po broju botova, pobjede po sastavu i načini ispadanja botova na fiksturi. |
 | `e2e/zagrijavanje.spec.ts` | Kartica → partija s Računalom → kraj treninga bez napretka → novi trening u stvarnom pregledniku. |
 
