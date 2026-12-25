@@ -1,0 +1,291 @@
+/**
+ * Jednokratni klijentski mikro-toastovi. Bez baze i bez serverskog upisa.
+ * Zastava se piše tek kad je toast stvarno prikazan.
+ */
+import { jeSljedeciKalendarskiDan, lokalniDatumIso } from 'zajednicko';
+
+export const KLJUC_EFEMERNIH_TOASTOVA = 'kaladont_efemerni_toastovi_v1';
+export const TRAJANJE_EFEMERNOG_TOASTA_MS = 4000;
+
+export type IdEfemernogToasta =
+  | 'prvi_potez'
+  | 'prva_pobjeda'
+  | 'tri_zaredom'
+  | 'pet_partija'
+  | 'prva_eliminacija'
+  | 'drugi_dan';
+
+export const TEKSTOVI_EFEMERNIH_TOASTOVA: Record<IdEfemernogToasta, string> = {
+  prvi_potez: 'Bravo za prvi odigrani potez!',
+  prva_pobjeda: 'Prva pobjeda — kaladontski start!',
+  tri_zaredom: 'Tri riječi zaredom — lanac je tvoj!',
+  pet_partija: 'Pet partija iza tebe — postaješ redoviti igrač!',
+  prva_eliminacija: 'Prva eliminacija — oštro oko!',
+  drugi_dan: 'Drugi dan zaredom — streak je započeo!',
+};
+
+export const REDOSLIJED_EFEMERNIH_TOASTOVA: readonly IdEfemernogToasta[] = [
+  'prvi_potez',
+  'tri_zaredom',
+  'prva_eliminacija',
+  'prva_pobjeda',
+  'pet_partija',
+  'drugi_dan',
+];
+
+export type PohranaEfemernihToastova = {
+  prikazani: Partial<Record<IdEfemernogToasta, true>>;
+  zadnjiDanIgre?: string;
+};
+
+export type PohranaKlijenta = Pick<Storage, 'getItem' | 'setItem'> | null;
+
+export type VeteranSnimka = {
+  spreman: boolean;
+  odigraneJavne?: number;
+  pobjedeJavne?: number;
+  eliminacijeJavne?: number;
+  nizPrihvacenihRijeci?: number;
+};
+
+const PRAZNA_POHRANA: PohranaEfemernihToastova = { prikazani: {} };
+
+let memorijskaPohrana: PohranaEfemernihToastova = { prikazani: {} };
+
+export function praznaPohranaEfemernih(): PohranaEfemernihToastova {
+  return { prikazani: {} };
+}
+
+export function kontekstDopustaEfemerniToast(
+  kontekst: string | null | undefined,
+): boolean {
+  return (
+    kontekst === 'javna' ||
+    kontekst === 'privatna' ||
+    kontekst === 'trening' ||
+    kontekst === 'izazov'
+  );
+}
+
+function jeIdEfemernogToasta(vrijednost: unknown): vrijednost is IdEfemernogToasta {
+  return (
+    vrijednost === 'prvi_potez' ||
+    vrijednost === 'prva_pobjeda' ||
+    vrijednost === 'tri_zaredom' ||
+    vrijednost === 'pet_partija' ||
+    vrijednost === 'prva_eliminacija' ||
+    vrijednost === 'drugi_dan'
+  );
+}
+
+export function procitajPohranuEfemernih(
+  storage: PohranaKlijenta,
+): PohranaEfemernihToastova {
+  if (!storage) return { ...memorijskaPohrana, prikazani: { ...memorijskaPohrana.prikazani } };
+  try {
+    const sirovo = storage.getItem(KLJUC_EFEMERNIH_TOASTOVA);
+    if (!sirovo) return praznaPohranaEfemernih();
+    const parsed = JSON.parse(sirovo) as unknown;
+    if (!parsed || typeof parsed !== 'object') return praznaPohranaEfemernih();
+    const zapis = parsed as { prikazani?: unknown; zadnjiDanIgre?: unknown };
+    const prikazani: Partial<Record<IdEfemernogToasta, true>> = {};
+    if (zapis.prikazani && typeof zapis.prikazani === 'object') {
+      for (const [kljuc, vrijednost] of Object.entries(zapis.prikazani)) {
+        if (jeIdEfemernogToasta(kljuc) && vrijednost === true) prikazani[kljuc] = true;
+      }
+    }
+    const zadnjiDanIgre =
+      typeof zapis.zadnjiDanIgre === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(zapis.zadnjiDanIgre)
+        ? zapis.zadnjiDanIgre
+        : undefined;
+    return { prikazani, zadnjiDanIgre };
+  } catch {
+    return { ...memorijskaPohrana, prikazani: { ...memorijskaPohrana.prikazani } };
+  }
+}
+
+export function zapisiPohranuEfemernih(
+  storage: PohranaKlijenta,
+  pohrana: PohranaEfemernihToastova,
+): void {
+  memorijskaPohrana = {
+    prikazani: { ...pohrana.prikazani },
+    zadnjiDanIgre: pohrana.zadnjiDanIgre,
+  };
+  if (!storage) return;
+  try {
+    storage.setItem(KLJUC_EFEMERNIH_TOASTOVA, JSON.stringify(pohrana));
+  } catch {
+    /* kvota / privatni način — ostaje memorijski trag za ovu sesiju */
+  }
+}
+
+export function toastJeVecPrikazan(
+  pohrana: PohranaEfemernihToastova,
+  id: IdEfemernogToasta,
+): boolean {
+  return pohrana.prikazani[id] === true;
+}
+
+export function oznaciToastPrikazanim(
+  storage: PohranaKlijenta,
+  id: IdEfemernogToasta,
+): PohranaEfemernihToastova {
+  const pohrana = procitajPohranuEfemernih(storage);
+  if (pohrana.prikazani[id]) return pohrana;
+  const sljedeca = {
+    ...pohrana,
+    prikazani: { ...pohrana.prikazani, [id]: true as const },
+  };
+  zapisiPohranuEfemernih(storage, sljedeca);
+  return sljedeca;
+}
+
+export function veteranTrebaCekatiProfil(id: IdEfemernogToasta): boolean {
+  return id !== 'drugi_dan';
+}
+
+export function veteranVecOstvario(id: IdEfemernogToasta, veteran: VeteranSnimka): boolean {
+  if (!veteran.spreman) return false;
+  switch (id) {
+    case 'prvi_potez':
+      return (veteran.odigraneJavne ?? 0) > 0;
+    case 'prva_pobjeda':
+      return (veteran.pobjedeJavne ?? 0) > 0;
+    case 'tri_zaredom':
+      return (veteran.nizPrihvacenihRijeci ?? 0) >= 3;
+    case 'pet_partija':
+      // Strogo više od 5: nakon 5. javne profil može već biti 5, a toast još nije prikazan.
+      return (veteran.odigraneJavne ?? 0) > 5;
+    case 'prva_eliminacija':
+      return (veteran.eliminacijeJavne ?? 0) > 0;
+    case 'drugi_dan':
+      return false;
+  }
+}
+
+export function veteranIzProfila(
+  profil: unknown,
+  potpun: boolean,
+): VeteranSnimka {
+  if (!potpun || !profil || typeof profil !== 'object') return { spreman: false };
+  const zapis = profil as {
+    odigraneJavne?: unknown;
+    pobjedeJavne?: unknown;
+    eliminacijeJavne?: unknown;
+    dnk?: { metrike?: { nizPrihvacenihRijeci?: unknown } };
+  };
+  return {
+    spreman: true,
+    odigraneJavne: typeof zapis.odigraneJavne === 'number' ? zapis.odigraneJavne : undefined,
+    pobjedeJavne: typeof zapis.pobjedeJavne === 'number' ? zapis.pobjedeJavne : undefined,
+    eliminacijeJavne:
+      typeof zapis.eliminacijeJavne === 'number' ? zapis.eliminacijeJavne : undefined,
+    nizPrihvacenihRijeci:
+      typeof zapis.dnk?.metrike?.nizPrihvacenihRijeci === 'number'
+        ? zapis.dnk.metrike.nizPrihvacenihRijeci
+        : undefined,
+  };
+}
+
+export function kandidatiNakonPrihvata(ulaz: {
+  kontekst: string | null | undefined;
+  mojPotez: boolean;
+  streak: number;
+}): IdEfemernogToasta[] {
+  if (!kontekstDopustaEfemerniToast(ulaz.kontekst) || !ulaz.mojPotez) return [];
+  const ids: IdEfemernogToasta[] = ['prvi_potez'];
+  if (ulaz.streak >= 3) ids.push('tri_zaredom');
+  return ids;
+}
+
+export function kandidatPrveEliminacije(ulaz: {
+  kontekst: string | null | undefined;
+  bodZa: string | null | undefined;
+  mojIgracId: string | null | undefined;
+}): IdEfemernogToasta[] {
+  if (!kontekstDopustaEfemerniToast(ulaz.kontekst)) return [];
+  if (!ulaz.mojIgracId || ulaz.bodZa !== ulaz.mojIgracId) return [];
+  return ['prva_eliminacija'];
+}
+
+export function ishodDanaIgre(
+  zadnjiDanIgre: string | undefined,
+  danas: string,
+): { toastDrugiDan: boolean; sljedeciZadnjiDan: string } {
+  if (!zadnjiDanIgre) return { toastDrugiDan: false, sljedeciZadnjiDan: danas };
+  if (zadnjiDanIgre === danas) return { toastDrugiDan: false, sljedeciZadnjiDan: danas };
+  if (jeSljedeciKalendarskiDan(zadnjiDanIgre, danas)) {
+    return { toastDrugiDan: true, sljedeciZadnjiDan: danas };
+  }
+  return { toastDrugiDan: false, sljedeciZadnjiDan: danas };
+}
+
+export function kandidatiNakonZavrsetka(ulaz: {
+  kontekst: string | null | undefined;
+  uzivo: boolean;
+  pobjeda: boolean;
+  odigranoJavno: unknown;
+  pohrana: PohranaEfemernihToastova;
+  sada?: Date;
+}): { toastovi: IdEfemernogToasta[]; pohrana: PohranaEfemernihToastova } {
+  if (!ulaz.uzivo || !kontekstDopustaEfemerniToast(ulaz.kontekst)) {
+    return { toastovi: [], pohrana: ulaz.pohrana };
+  }
+  const toastovi: IdEfemernogToasta[] = [];
+  if (ulaz.pobjeda) toastovi.push('prva_pobjeda');
+  if (ulaz.kontekst === 'javna' && ulaz.odigranoJavno === 5) toastovi.push('pet_partija');
+  const danas = lokalniDatumIso(ulaz.sada ?? new Date());
+  const dan = ishodDanaIgre(ulaz.pohrana.zadnjiDanIgre, danas);
+  if (dan.toastDrugiDan) toastovi.push('drugi_dan');
+  return {
+    toastovi,
+    pohrana: { ...ulaz.pohrana, zadnjiDanIgre: dan.sljedeciZadnjiDan },
+  };
+}
+
+export function efemerniToastBlokiran(ulaz: {
+  firstTimeHint: boolean;
+  toastNagradeVidljiv: boolean;
+  uMobilnomFokusu: boolean;
+  greskaVidljiva: boolean;
+  dostignuceVidljivo: boolean;
+}): boolean {
+  return (
+    ulaz.firstTimeHint ||
+    ulaz.toastNagradeVidljiv ||
+    ulaz.uMobilnomFokusu ||
+    ulaz.greskaVidljiva ||
+    ulaz.dostignuceVidljivo
+  );
+}
+
+export function dodajURedEfemernih(
+  red: readonly IdEfemernogToasta[],
+  kandidati: readonly IdEfemernogToasta[],
+  aktivni: IdEfemernogToasta | null,
+): IdEfemernogToasta[] {
+  const vidjeni = new Set<IdEfemernogToasta>(red);
+  if (aktivni) vidjeni.add(aktivni);
+  const sljedeci = [...red];
+  for (const id of REDOSLIJED_EFEMERNIH_TOASTOVA) {
+    if (!kandidati.includes(id) || vidjeni.has(id)) continue;
+    sljedeci.push(id);
+    vidjeni.add(id);
+  }
+  return sljedeci;
+}
+
+export function storageEfemernihToastova(): PohranaKlijenta {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    localStorage.getItem(KLJUC_EFEMERNIH_TOASTOVA);
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function resetirajMemorijuEfemernihZaTest(): void {
+  memorijskaPohrana = { ...PRAZNA_POHRANA, prikazani: {} };
+}

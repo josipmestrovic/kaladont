@@ -9,6 +9,15 @@
   import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
   import { prikaziNapredakTituleNaZavrsetku } from '$lib/napredak-titule.js';
   import NapredakTituleZavrsetak from '$lib/komponente/NapredakTituleZavrsetak.svelte';
+  import EfemerniToast from '$lib/komponente/EfemerniToast.svelte';
+  import {
+    postaviBlokaduEfemernogToasta,
+    postaviVeteranSnimku,
+    resetirajEfemerneToastoveZaPartiju,
+    zabiljeziEfemerniPrihvat,
+    zabiljeziEfemerniZavrsetak,
+    zabiljeziEfemernuEliminaciju,
+  } from '$lib/efemerni-toastovi.svelte.js';
   import {
     jeAktivnaFazaGameplaya,
     tekstDesktopLabeleSjedala,
@@ -3127,6 +3136,108 @@
     }
   });
 
+  let efemerniPartijaId: string | null = null;
+  let efemerniOznakaPoteza = 0;
+  let efemerniBrojEliminacija = 0;
+  let efemerniEliminacijeBazirane = false;
+  let efemerniZavrsetakId: string | null = null;
+  let veteranZakljucanZaPartiju: string | null = null;
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (id === efemerniPartijaId) return;
+    efemerniPartijaId = id;
+    efemerniOznakaPoteza = stanje.oznakaPrihvacenogPoteza;
+    efemerniBrojEliminacija = stanje.eliminacije.length;
+    efemerniEliminacijeBazirane = false;
+    efemerniZavrsetakId = null;
+    veteranZakljucanZaPartiju = null;
+    resetirajEfemerneToastoveZaPartiju();
+  });
+
+  $effect(() => {
+    if (!stanje.partijaId || jeTutorial) return;
+    void osigurajProfil();
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (!id || veteranZakljucanZaPartiju === id) return;
+    if (stanjeProfila.status === 'spreman' && stanjeProfila.potpun) {
+      postaviVeteranSnimku(stanjeProfila.profil, true);
+      veteranZakljucanZaPartiju = id;
+    }
+  });
+
+  $effect(() => {
+    postaviBlokaduEfemernogToasta({
+      firstTimeHint: prikaziFirstTimeHint,
+      toastNagradeVidljiv: toastNagradeJeVidljiv(toastNagrade),
+      uMobilnomFokusu,
+      greskaVidljiva: mobilnaGreska != null,
+      dostignuceVidljivo: stanje.novaDostignucaTijekomPartije.length > 0,
+    });
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    const oznaka = stanje.oznakaPrihvacenogPoteza;
+    if (!id || id !== efemerniPartijaId) return;
+    if (oznaka <= efemerniOznakaPoteza) return;
+    efemerniOznakaPoteza = oznaka;
+    untrack(() => {
+      zabiljeziEfemerniPrihvat({
+        kontekst: stanje.kontekst,
+        mojPotez:
+          stanje.zadnjaRijecIgracId === stanje.mojIgracId && stanje.zadnjaRijecVrsta === 'rijec',
+        streak: stanje.trenutniStreak,
+      });
+    });
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    const broj = stanje.eliminacije.length;
+    const verzija = stanje.verzijaStanja;
+    if (!id || id !== efemerniPartijaId) return;
+    if (!efemerniEliminacijeBazirane) {
+      if (verzija <= 0 && broj === 0) return;
+      efemerniEliminacijeBazirane = true;
+      efemerniBrojEliminacija = broj;
+      return;
+    }
+    if (broj <= efemerniBrojEliminacija) {
+      efemerniBrojEliminacija = broj;
+      return;
+    }
+    const nove = stanje.eliminacije.slice(efemerniBrojEliminacija);
+    efemerniBrojEliminacija = broj;
+    untrack(() => {
+      for (const elim of nove) {
+        zabiljeziEfemernuEliminaciju({
+          kontekst: stanje.kontekst,
+          bodZa: elim.bodZa,
+          mojIgracId: stanje.mojIgracId,
+        });
+      }
+    });
+  });
+
+  $effect(() => {
+    if (prikazRutePartije !== 'rezultati' || !stanje.kraj || !stanje.partijaId) return;
+    if (efemerniZavrsetakId === stanje.partijaId) return;
+    efemerniZavrsetakId = stanje.partijaId;
+    untrack(() => {
+      const ja = stanje.kraj?.plasmani.find((p) => p.igracId === stanje.mojIgracId);
+      zabiljeziEfemerniZavrsetak({
+        kontekst: stanje.kraj?.kontekst ?? stanje.kontekst,
+        uzivo: pobjedaToastDozvoljen,
+        pobjeda: ja?.plasman === 1,
+        odigranoJavno: stanje.kraj?.mojDnk?.odigrano,
+      });
+    });
+  });
+
   /** C07: reaktivni kriterij za markup / lokalne effecte (bez drugog gameplay storea). */
   const potiskivanjeProlaznih = $derived(
     trebaPotiskivanjeProlaznihEfekata({
@@ -5015,6 +5126,7 @@
   </p>
 {/snippet}
 
+<EfemerniToast />
 {#if toastNagradeJeVidljiv(toastNagrade) && toastNagrade.sadrzaj}
   <div
     class="toast-nagrade-poteza"

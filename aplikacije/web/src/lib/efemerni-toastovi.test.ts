@@ -1,0 +1,211 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  KLJUC_EFEMERNIH_TOASTOVA,
+  dodajURedEfemernih,
+  efemerniToastBlokiran,
+  ishodDanaIgre,
+  kandidatiNakonPrihvata,
+  kandidatiNakonZavrsetka,
+  kandidatPrveEliminacije,
+  oznaciToastPrikazanim,
+  procitajPohranuEfemernih,
+  resetirajMemorijuEfemernihZaTest,
+  veteranIzProfila,
+  veteranVecOstvario,
+  zapisiPohranuEfemernih,
+} from './efemerni-toastovi.js';
+import { TEKSTOVI_EFEMERNIH_TOASTOVA } from './efemerni-toastovi.js';
+
+function laznaPohrana(pocetno: Record<string, string> = {}) {
+  const mapa = new Map(Object.entries(pocetno));
+  return {
+    getItem(kljuc: string) {
+      return mapa.get(kljuc) ?? null;
+    },
+    setItem(kljuc: string, vrijednost: string) {
+      mapa.set(kljuc, vrijednost);
+    },
+    baca: false,
+  };
+}
+
+function pohranaKojaBaca() {
+  return {
+    getItem() {
+      throw new Error('zabranjeno');
+    },
+    setItem() {
+      throw new Error('zabranjeno');
+    },
+  };
+}
+
+beforeEach(() => {
+  resetirajMemorijuEfemernihZaTest();
+});
+
+describe('tekstovi toastova', () => {
+  it('drži točan copy svih šest poruka', () => {
+    expect(TEKSTOVI_EFEMERNIH_TOASTOVA.prvi_potez).toBe('Bravo za prvi odigrani potez!');
+    expect(TEKSTOVI_EFEMERNIH_TOASTOVA.prva_pobjeda).toBe('Prva pobjeda — kaladontski start!');
+    expect(TEKSTOVI_EFEMERNIH_TOASTOVA.tri_zaredom).toBe('Tri riječi zaredom — lanac je tvoj!');
+    expect(TEKSTOVI_EFEMERNIH_TOASTOVA.pet_partija).toBe(
+      'Pet partija iza tebe — postaješ redoviti igrač!',
+    );
+    expect(TEKSTOVI_EFEMERNIH_TOASTOVA.prva_eliminacija).toBe('Prva eliminacija — oštro oko!');
+    expect(TEKSTOVI_EFEMERNIH_TOASTOVA.drugi_dan).toBe('Drugi dan zaredom — streak je započeo!');
+  });
+});
+
+describe('pohrana', () => {
+  it('toast se pamti tek nakon oznake prikaza i ne ponavlja se', () => {
+    const storage = laznaPohrana();
+    expect(procitajPohranuEfemernih(storage).prikazani.prvi_potez).toBeUndefined();
+    oznaciToastPrikazanim(storage, 'prvi_potez');
+    expect(procitajPohranuEfemernih(storage).prikazani.prvi_potez).toBe(true);
+    oznaciToastPrikazanim(storage, 'prvi_potez');
+    expect(JSON.parse(storage.getItem(KLJUC_EFEMERNIH_TOASTOVA)!).prikazani.prvi_potez).toBe(true);
+  });
+
+  it('pokvaren localStorage ne ruši čitanje', () => {
+    expect(procitajPohranuEfemernih(pohranaKojaBaca()).prikazani).toEqual({});
+    expect(() => zapisiPohranuEfemernih(pohranaKojaBaca(), { prikazani: { prvi_potez: true } })).not.toThrow();
+    expect(procitajPohranuEfemernih(null).prikazani.prvi_potez).toBe(true);
+  });
+});
+
+describe('kandidati', () => {
+  it('prvi potez i tri zaredom samo za vlastiti dopušteni kontekst', () => {
+    expect(kandidatiNakonPrihvata({ kontekst: 'javna', mojPotez: true, streak: 1 })).toEqual([
+      'prvi_potez',
+    ]);
+    expect(kandidatiNakonPrihvata({ kontekst: 'trening', mojPotez: true, streak: 3 })).toEqual([
+      'prvi_potez',
+      'tri_zaredom',
+    ]);
+    expect(kandidatiNakonPrihvata({ kontekst: 'tutorial', mojPotez: true, streak: 3 })).toEqual([]);
+    expect(kandidatiNakonPrihvata({ kontekst: 'javna', mojPotez: false, streak: 3 })).toEqual([]);
+  });
+
+  it('eliminacija samo kad je bodZa lokalni igrač', () => {
+    expect(
+      kandidatPrveEliminacije({ kontekst: 'javna', bodZa: 'ana', mojIgracId: 'ana' }),
+    ).toEqual(['prva_eliminacija']);
+    expect(
+      kandidatPrveEliminacije({ kontekst: 'javna', bodZa: 'bruno', mojIgracId: 'ana' }),
+    ).toEqual([]);
+    expect(
+      kandidatPrveEliminacije({ kontekst: 'tutorial', bodZa: 'ana', mojIgracId: 'ana' }),
+    ).toEqual([]);
+  });
+});
+
+describe('veteran-gate', () => {
+  it('javni brojači skrivaju već ostvarene prve toastove', () => {
+    const veteran = veteranIzProfila(
+      {
+        odigraneJavne: 8,
+        pobjedeJavne: 2,
+        eliminacijeJavne: 1,
+        dnk: { metrike: { nizPrihvacenihRijeci: 4 } },
+      },
+      true,
+    );
+    expect(veteranVecOstvario('prvi_potez', veteran)).toBe(true);
+    expect(veteranVecOstvario('prva_pobjeda', veteran)).toBe(true);
+    expect(veteranVecOstvario('prva_eliminacija', veteran)).toBe(true);
+    expect(veteranVecOstvario('tri_zaredom', veteran)).toBe(true);
+    expect(veteranVecOstvario('pet_partija', veteran)).toBe(true);
+    expect(veteranVecOstvario('drugi_dan', veteran)).toBe(false);
+    expect(
+      veteranVecOstvario(
+        'pet_partija',
+        veteranIzProfila({ odigraneJavne: 5 }, true),
+      ),
+    ).toBe(false);
+  });
+
+  it('nepotpun profil ne tretira igrača kao veterana', () => {
+    const veteran = veteranIzProfila({ odigraneJavne: 8 }, false);
+    expect(veteran.spreman).toBe(false);
+    expect(veteranVecOstvario('prvi_potez', veteran)).toBe(false);
+  });
+});
+
+describe('dan igre Europe/Zagreb', () => {
+  it('prvi dan samo pamti datum, drugi uzastopni dan pali toast', () => {
+    expect(ishodDanaIgre(undefined, '2026-12-25')).toEqual({
+      toastDrugiDan: false,
+      sljedeciZadnjiDan: '2026-12-25',
+    });
+    expect(ishodDanaIgre('2026-12-25', '2026-12-25').toastDrugiDan).toBe(false);
+    expect(ishodDanaIgre('2026-12-24', '2026-12-25')).toEqual({
+      toastDrugiDan: true,
+      sljedeciZadnjiDan: '2026-12-25',
+    });
+    expect(ishodDanaIgre('2026-12-23', '2026-12-25').toastDrugiDan).toBe(false);
+  });
+
+  it('završetak uživo predlaže pobjedu, petu javnu i drugi dan', () => {
+    const ishod = kandidatiNakonZavrsetka({
+      kontekst: 'javna',
+      uzivo: true,
+      pobjeda: true,
+      odigranoJavno: 5,
+      pohrana: { prikazani: {}, zadnjiDanIgre: '2026-12-24' },
+      sada: new Date('2026-12-25T12:00:00Z'),
+    });
+    expect(ishod.toastovi).toEqual(['prva_pobjeda', 'pet_partija', 'drugi_dan']);
+    expect(ishod.pohrana.zadnjiDanIgre).toBe('2026-12-25');
+  });
+
+  it('tutorial i pregled bez uživo ne predlažu toastove', () => {
+    expect(
+      kandidatiNakonZavrsetka({
+        kontekst: 'tutorial',
+        uzivo: true,
+        pobjeda: true,
+        odigranoJavno: 5,
+        pohrana: { prikazani: {} },
+      }).toastovi,
+    ).toEqual([]);
+    expect(
+      kandidatiNakonZavrsetka({
+        kontekst: 'javna',
+        uzivo: false,
+        pobjeda: true,
+        odigranoJavno: 5,
+        pohrana: { prikazani: {} },
+      }).toastovi,
+    ).toEqual([]);
+  });
+});
+
+describe('red i blokada', () => {
+  it('ne dodaje duplikat i drži zadani redoslijed', () => {
+    expect(dodajURedEfemernih(['prvi_potez'], ['tri_zaredom', 'prvi_potez'], null)).toEqual([
+      'prvi_potez',
+      'tri_zaredom',
+    ]);
+    expect(dodajURedEfemernih([], ['drugi_dan', 'prva_pobjeda'], 'prvi_potez')).toEqual([
+      'prva_pobjeda',
+      'drugi_dan',
+    ]);
+  });
+
+  it('čeka hint, nagradu, fokus, grešku i dostignuće', () => {
+    const mirno = {
+      firstTimeHint: false,
+      toastNagradeVidljiv: false,
+      uMobilnomFokusu: false,
+      greskaVidljiva: false,
+      dostignuceVidljivo: false,
+    };
+    expect(efemerniToastBlokiran(mirno)).toBe(false);
+    expect(efemerniToastBlokiran({ ...mirno, firstTimeHint: true })).toBe(true);
+    expect(efemerniToastBlokiran({ ...mirno, toastNagradeVidljiv: true })).toBe(true);
+    expect(efemerniToastBlokiran({ ...mirno, uMobilnomFokusu: true })).toBe(true);
+    expect(efemerniToastBlokiran({ ...mirno, greskaVidljiva: true })).toBe(true);
+    expect(efemerniToastBlokiran({ ...mirno, dostignuceVidljivo: true })).toBe(true);
+  });
+});
