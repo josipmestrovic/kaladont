@@ -191,10 +191,17 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | `avatar-uredjivanje-otvoreno` | `izvor` | Svjesno otvaranje editora (`/profil/avatar`) |
 | `avatar-spremljen` | — | Nakon uspješnog PUT avatara |
 | `povratne-informacije-poslane` | — | Nakon uspješnog POST-a forme |
-| `tutorial-pokrenut` | — | Ulazak u `/tutorial` |
-| `tutorial-korak` | `korak` | Prikaz koraka: `avatar`, `unos`, `bot1`, `bot2`, `samostalno`, `ispadanje`, `zavrsetak` |
-| `tutorial-odustao` | `korak` | Napuštanje tutoriala prije završetka |
-| `tutorial-zavrsen` | — | Završni ekran tutoriala |
+| `tutorial-pokrenut` | `uredjaj`, `gost`, `verzija` | Ulazak u `/tutorial` |
+| `tutorial-korak` | `korak`, `akcija`, `vrijeme_sec` | Pregled ili dovršetak koraka: `avatar`, `word_input`, `surrender_intro`, `free_play`, `dangerous_help`, `game_end`, `see_modes` |
+| `tutorial-odustao` | `korak`, `vrijeme_sec`, `potezi`, `uredjaj` | Napuštanje tutoriala prije završetka (`pagehide` ili izlaz sa stranice) |
+| `tutorial-zavrsen` | `ishod`, `potezi`, `ukupno_poteza`, `trajanje_sec`, `botovi`, `nevaljani`, `prva_rijec_sec`, `uredjaj` | Završni ekran tutoriala |
+| `tutorial-rijec` | `valjana`, `prva`, `opasna`, `vrijeme_ms`, `pokusaj`, `greska` | Poslana riječ u tutorialu |
+| `tutorial-predaja` | `blokirano` | Klik na crvenu tipku; `da` prije prve riječi |
+| `tutorial-pomoc` | `izbacio_bota` | Korištenje pomoći za opasnu riječ |
+| `tutorial-auth` | `vrsta`, `mjesto` | Prijava ili registracija s tutorial gatea ili nakon tutoriala |
+| `tutorial-nakon` | `akcija` | CTA nakon tutoriala |
+| `tutorial-prva-igra` | `kontekst` | Prva stvarna igra nakon odrađenog tutoriala |
+| `tutorial-racun` | — | Gost koji je završio tutorial napravio je račun |
 
 Dopuštene vrijednosti:
 

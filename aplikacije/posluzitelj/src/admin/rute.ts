@@ -59,6 +59,7 @@ import {
   type KontekstOtvaranjaAnalitike,
 } from '../analitika/otvaranja.js';
 import { agregirajDnevneIgre } from '../analitika/igre.js';
+import { agregirajStatistikuTutoriala } from '../analitika/tutorial.js';
 import { agregirajAktivnostIgraca } from '../analitika/igraci.js';
 import { agregirajPartije } from '../analitika/partije.js';
 import { agregirajCekanje } from '../analitika/cekanje.js';
@@ -1019,6 +1020,14 @@ export async function registrirajAdminRute(
         }
         : null,
     };
+  });
+
+  app.get('/admin/analitika/tutorial', { preHandler: zahtijevajAdmina }, async (zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'no-store');
+    const filter = parsirajFilterAnalitike(zahtjev.query);
+    if (!filter.ok) return odgovor.code(400).send({ ok: false, greska: filter.greska });
+    const sazetak = await agregirajStatistikuTutoriala({ odDan: filter.od, doDan: filter.do });
+    return { ok: true, od: filter.od, do: filter.do, ...sazetak };
   });
 
   app.get('/admin/analitika/status', { preHandler: zahtijevajAdmina }, async (_zahtjev, odgovor) => {

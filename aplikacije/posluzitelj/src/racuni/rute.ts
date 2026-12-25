@@ -25,6 +25,7 @@ import {
   type ZahtjevSIgracem,
 } from './autentikacija.js';
 import { zabiljeziAktivniDan } from './aktivnost-dana.js';
+import { zabiljeziRacunNakonTutorialaAnalitike } from '../analitika/tutorial.js';
 import {
   izdajSesiju,
   jeSesijskiToken,
@@ -439,6 +440,7 @@ export async function registrirajRacuneRute(
         return odgovor.code(500).send({ ok: false, greska: 'Registracija nije uspjela. Pokušaj ponovno.' });
       }
       igracId = postojeciGost.id;
+      zabiljeziRacunNakonTutorialaAnalitike(postojeciGost.id);
       konacniNadimak = nadimak;
       opozvanaGostSesijaId = gostSesijaId;
       // Nadimak/vrsta/avatar u poretku moraju biti svježi odmah, ne tek nakon 30 s TTL-a.

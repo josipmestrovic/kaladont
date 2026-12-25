@@ -137,6 +137,12 @@ import {
   type SnimkaBotovaPocetka,
 } from '../analitika/igre.js';
 import {
+  zabiljeziKrajTutoriala,
+  zabiljeziPocetakTutoriala,
+  zabiljeziPrvuStvarnuIgruAnalitike,
+} from '../analitika/tutorial.js';
+import { ishodTutorialaIzKraja } from '../analitika/tutorial-sazetak.js';
+import {
   klasificirajProfilIzKonfiguracije,
   type SnimkaBotAnalitike,
 } from '../bot/profili-bota.js';
@@ -408,6 +414,8 @@ interface StanjeStola {
   tutorialIspadanjeOdradena: boolean;
   tutorialPrilikaRijec: string | null;
   tutorialPrilikaOdradena: boolean;
+  tutorialPrvaRijecMs: number | null;
+  tutorialPomocIzbacilaBota: boolean | null;
   tutorialOdgodjenaRadnja: SljedecaRadnja | null;
   tutorialOdgodiZakljucak: boolean;
   /** Prvo ispadanje u tutorialu čeka Razumijem; žrtva ostaje u igri dok popup traje. */
@@ -824,6 +832,60 @@ export function stvoriUpraviteljPartija(
           vrstaRacunaNaPocetku: mapirajVrstuRacuna(s.vrsta),
         })),
     });
+    const ljudi = stanje.sudionici.filter((s) => s.upravljac === 'covjek');
+    if (stanje.kontekst === 'tutorial') {
+      const covjek = ljudi[0];
+      if (covjek) {
+        zabiljeziPocetakTutoriala({
+          partijaId: stanje.partijaId,
+          igracId: covjek.igracId,
+          gost: covjek.vrsta === 'gost',
+          zapocetoU: new Date(stanje.pocetakPartijeMs),
+        });
+      }
+    } else if (
+      stanje.kontekst === 'javna'
+      || stanje.kontekst === 'privatna'
+      || stanje.kontekst === 'trening'
+      || stanje.kontekst === 'izazov'
+    ) {
+      for (const covjek of ljudi) {
+        zabiljeziPrvuStvarnuIgruAnalitike({
+          igracId: covjek.igracId,
+          kontekst: stanje.kontekst,
+          pocetakU: new Date(stanje.pocetakPartijeMs),
+        });
+      }
+    }
+  }
+
+  function zabiljeziAnalitikuKrajaTutoriala(
+    stanje: StanjeStola,
+    ishod: 'win' | 'loss' | 'surrender' | 'abandoned',
+  ): void {
+    if (stanje.kontekst !== 'tutorial') return;
+    const covjekId = covjekTutoriala(stanje);
+    if (!covjekId) return;
+    const statistika = stanje.statistikeRijeci.get(covjekId);
+    const botoviIspali = stanje.sudionici.filter((s) =>
+      s.upravljac === 'bot' && stanje.eliminirani.includes(s.igracId),
+    ).length;
+    const prvaRijecSec = stanje.tutorialPrvaRijecMs == null
+      ? null
+      : Math.max(0, Math.round((stanje.tutorialPrvaRijecMs - stanje.pocetakPartijeMs) / 1000));
+    zabiljeziKrajTutoriala({
+      partijaId: stanje.partijaId,
+      zavrsenoU: new Date(sat.sada()),
+      ishod,
+      trajanjeSec: Math.max(0, Math.round((sat.sada() - stanje.pocetakPartijeMs) / 1000)),
+      poteziIgraca: statistika?.prihvaceniPotezi ?? 0,
+      ukupnoPoteza: stanje.brojOdigranih,
+      botoviIspali,
+      nevaljaniPokusaji: statistika?.pogresniUnosi ?? 0,
+      prvaRijecSec,
+      pomocKoristena: stanje.tutorialPrilikaOdradena,
+      pomocIzbacilaBota: stanje.tutorialPrilikaOdradena ? Boolean(stanje.tutorialPomocIzbacilaBota) : null,
+    });
   }
 
   function sazetakBotAnalitikeKraja(
@@ -866,6 +928,7 @@ export function stvoriUpraviteljPartija(
     stanje.zavrsena = true;
     zatvoriAnalitikaProzorNepotpuno(stanje);
     zabiljeziKrajIgre(partijaId, new Date(sat.sada()), 'prekinuta', metaKrajaAnalitike(stanje, 'prekinuta'));
+    zabiljeziAnalitikuKrajaTutoriala(stanje, 'abandoned');
     namjerniIsteciBotova.delete(partijaId);
     if (stanje.timerHandle) sat.otkazi(stanje.timerHandle);
     if (stanje.izborHandle) sat.otkazi(stanje.izborHandle);
@@ -1514,6 +1577,7 @@ export function stvoriUpraviteljPartija(
       if (!vecZavrsena) {
         zatvoriAnalitikaProzorNepotpuno(stanje);
         zabiljeziKrajIgre(stanje.partijaId, new Date(sat.sada()), 'prekinuta', metaKrajaAnalitike(stanje, 'prekinuta'));
+        zabiljeziAnalitikuKrajaTutoriala(stanje, 'abandoned');
       }
       if (stanje.timerHandle) sat.otkazi(stanje.timerHandle);
       if (stanje.izborHandle) sat.otkazi(stanje.izborHandle);
@@ -2025,6 +2089,8 @@ export function stvoriUpraviteljPartija(
       tutorialIspadanjeOdradena: false,
       tutorialPrilikaRijec: null,
       tutorialPrilikaOdradena: false,
+      tutorialPrvaRijecMs: null,
+      tutorialPomocIzbacilaBota: null,
       tutorialOdgodjenaRadnja: null,
       tutorialOdgodiZakljucak: false,
       tutorialOdgodjenaEliminacija: null,
@@ -2246,6 +2312,14 @@ export function stvoriUpraviteljPartija(
     povecajVerzijuStanja(stanje);
     zatvoriAnalitikaProzorNepotpuno(stanje);
     zabiljeziKrajIgre(stanje.partijaId, new Date(sat.sada()), 'zavrsena', metaKrajaAnalitike(stanje, 'zavrsena'));
+    if (stanje.kontekst === 'tutorial') {
+      const covjekId = covjekTutoriala(stanje);
+      const pobjednikId = [...stanje.aktivni][0] ?? null;
+      zabiljeziAnalitikuKrajaTutoriala(stanje, ishodTutorialaIzKraja({
+        covjekPobijedio: Boolean(covjekId && pobjednikId === covjekId),
+        nacinIspadanja: covjekId ? nacinIspadanjaZaIgraca(stanje, covjekId) : null,
+      }));
+    }
     if (stanje.treningUpozorenjeHandle) sat.otkazi(stanje.treningUpozorenjeHandle);
     if (stanje.treningZatvaranjeHandle) sat.otkazi(stanje.treningZatvaranjeHandle);
     // Retry preko ponoći ne smije premjestiti igru u drugi dan ljestvice.
@@ -3121,6 +3195,15 @@ export function stvoriUpraviteljPartija(
   ): void {
     if (stanje.zavrsena || !stanje.aktivni.has(igracId)) return;
 
+    if (
+      stanje.kontekst === 'tutorial'
+      && stanje.tutorialPrilikaOdradena
+      && stanje.sudionici.find((s) => s.igracId === igracId)?.upravljac === 'bot'
+      && stanje.zadnjaRijecIgracId === covjekTutoriala(stanje)
+    ) {
+      stanje.tutorialPomocIzbacilaBota = true;
+    }
+
     // Rani incident mrtvih slova zatvara se u obradi poteza prije ovog poziva.
     if (!razlog.startsWith('mrtva_slova')) zatvoriAnalitikaProzorDrugim(stanje);
 
@@ -3630,6 +3713,13 @@ export function stvoriUpraviteljPartija(
     if (prikazujeStreak) stanje.streakovi.set(igracId, trenutniStreak);
     const statistikaPoteza = stanje.statistikeRijeci.get(igracId)!;
     statistikaPoteza.prihvaceniPotezi += 1;
+    if (
+      stanje.kontekst === 'tutorial'
+      && igracId === covjekTutoriala(stanje)
+      && stanje.tutorialPrvaRijecMs == null
+    ) {
+      stanje.tutorialPrvaRijecMs = sat.sada();
+    }
     const trajanjePotezaMs = Math.max(0, trajanjeMs);
     statistikaPoteza.ukupnoTrajanjePrihvaceniPoteziMs += trajanjePotezaMs;
     if (trajanjePotezaMs > 0) {
@@ -4971,6 +5061,8 @@ export function stvoriUpraviteljPartija(
       tutorialIspadanjeOdradena: false,
       tutorialPrilikaRijec: null,
       tutorialPrilikaOdradena: false,
+      tutorialPrvaRijecMs: null,
+      tutorialPomocIzbacilaBota: null,
       tutorialOdgodjenaRadnja: null,
       tutorialOdgodiZakljucak: false,
       tutorialOdgodjenaEliminacija: null,

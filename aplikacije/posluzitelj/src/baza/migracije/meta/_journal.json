@@ -652,6 +652,13 @@
       "when": 1800000000000,
       "tag": "0092_kontekst_tutorial_ponovo",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1800100000000,
+      "tag": "0093_analitika_tutoriala",
+      "breakpoints": true
     }
   ]
 }

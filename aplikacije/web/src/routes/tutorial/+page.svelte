@@ -7,7 +7,7 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import { pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { zapocniTutorialPartiju } from '$lib/tutorial-pokretanje.js';
-  import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { zabiljeziPocetakTutorialaUmami } from '$lib/tutorial-analitika.js';
 
   let poruka = $state<string | null>(null);
   let otkaziPokretanje: ((opcije?: { zadrziNavigaciju?: boolean }) => void) | null = null;
@@ -18,7 +18,7 @@
   });
 
   onMount(() => {
-    zabiljeziUmamiDogadjaj('tutorial-pokrenut');
+    zabiljeziPocetakTutorialaUmami();
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();

@@ -6,6 +6,7 @@ import { igraci } from '../baza/shema.js';
 import { preuzmiGostovskeRangDoprinose } from '../igra/univerzalni-rang.js';
 import { ocistiMemorijuLjestvica } from '../ljestvice/servis.js';
 import { stvoriDobrodoslicu, stvoriPorukuPotvrdeEmaila } from '../sanducic/okidaci.js';
+import { zabiljeziRacunNakonTutorialaAnalitike } from '../analitika/tutorial.js';
 import { zakljucajAuthEmail } from './auth-email-lock.js';
 import { zakljucajAuthPreglednik } from './auth-tok-preglednika.js';
 import { pronadiIgracaPoAuthEmailu } from './auth-email-provjera.js';
@@ -315,6 +316,7 @@ export async function dovrsiRegistracijuNaCekanju(
   }
 
   ocistiMemorijuLjestvica();
+  zabiljeziRacunNakonTutorialaAnalitike(rezultat.igracId);
   // Račun je već commit-an — side-effect ne smije pretvoriti uspjeh u grešku odgovora.
   try {
     await stvoriDobrodoslicu(rezultat.igracId, rezultat.email);

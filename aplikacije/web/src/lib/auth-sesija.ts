@@ -1,7 +1,8 @@
 import { apiUrl } from './api-url.js';
 import { dohvatiAuthToken, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
 import { osvjeziSocketIdentitet } from './socket.js';
-import { oznaciTutorialOdradenim } from './tutorial-stanje.js';
+import { oznaciTutorialOdradenim, tutorialOdradenIzPohrane } from './tutorial-stanje.js';
+import { zabiljeziUmamiDogadjaj } from './umami.js';
 
 async function opozoviZakasnjeniSesijskiToken(
   sesijskiToken: string,
@@ -58,6 +59,9 @@ export async function primijeniAutentificiranuSesiju(
       return false;
     }
     window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+    if (!postojeciRacun && typeof localStorage !== 'undefined' && tutorialOdradenIzPohrane(localStorage)) {
+      zabiljeziUmamiDogadjaj('tutorial-racun');
+    }
     void osvjezavanjeSocketa.finally(zavrsiPrijelaz);
     return true;
   } catch (greska) {

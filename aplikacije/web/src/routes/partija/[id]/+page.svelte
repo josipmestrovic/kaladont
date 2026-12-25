@@ -76,6 +76,13 @@
     smijePustitiOdbrojavanjeTick,
   } from '$lib/odbrojavanje-prikaz.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import {
+    greskaTutorialaIzKoda,
+    korakZaAnalitiku,
+    posaljiTutorialAnalitiku,
+    uredjajTutoriala,
+    zabiljeziKorakTutoriala,
+  } from '$lib/tutorial-analitika.js';
   import { glasUkljucen, izgovoriRijec, zaustaviGovor } from '$lib/glasovni-manager.js';
   import { izvediLokalniRedSjedala } from '$lib/raspored-sjedala.js';
   import TutorialSpotlight from '$lib/komponente/TutorialSpotlight.svelte';
@@ -417,6 +424,27 @@
       }
     }
 
+    if (jeTutorial && zahtjev?.vrsta === 'rijec' && potvrda.ishod === 'odbijen') {
+      tutorialNevaljani += 1;
+      zabiljeziUmamiDogadjaj('tutorial-rijec', {
+        valjana: 'ne',
+        prva: tutorialPrvaRijecMs ? 'ne' : 'da',
+        opasna: stanje.tutorialPrilikaRijec ? 'da' : 'ne',
+        vrijeme_ms: String(tutorialSlanjeMs ? Date.now() - tutorialSlanjeMs : 0),
+        pokusaj: String(tutorialPokusajRijeci),
+        greska: greskaTutorialaIzKoda(potvrda.kod),
+      });
+    } else if (jeTutorial && zahtjev?.vrsta === 'rijec' && potvrda.ishod === 'prihvacen') {
+      const prva = tutorialPrvaRijecMs == null;
+      if (prva) tutorialPrvaRijecMs = Date.now();
+      zabiljeziUmamiDogadjaj('tutorial-rijec', {
+        valjana: 'da',
+        prva: prva ? 'da' : 'ne',
+        opasna: Boolean(stanje.tutorialPrilikaRijec) || tutorialPomocCekaIshod ? 'da' : 'ne',
+        vrijeme_ms: String(tutorialSlanjeMs ? Date.now() - tutorialSlanjeMs : 0),
+        pokusaj: String(tutorialPokusajRijeci),
+      });
+    }
     if (odluka.evidentirajOdbijenu && odluka.rijecZaEvidenciju) {
       dodajOdbijenuRijec(odluka.rijecZaEvidenciju);
       if (jeIzazov) odbijenaRijecZaIzazov = odluka.rijecZaEvidenciju;
@@ -596,6 +624,15 @@
     return null;
   });
   let tutorialZadnjiKorak = $state<string | null>(null);
+  let tutorialKorakPocetakMs = 0;
+  let tutorialPocetakMs = 0;
+  let tutorialPokusajRijeci = 0;
+  let tutorialSlanjeMs = 0;
+  let tutorialPrvaRijecMs: number | null = null;
+  let tutorialNevaljani = 0;
+  let tutorialOdustajanjePoslano = false;
+  let tutorialPomocCekaIshod = false;
+  let tutorialZadnjiAnalitickiKorak: string | null = null;
   const tutorialKorak = $derived(odrediKorakTutoriala({
     kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
     pauza: stanje.tutorialPauza,
@@ -699,20 +736,97 @@
     if (tutorialKorak === 'ispadanje') tutorialRazumioIspadanje = true;
     if (tutorialKorak === 'zavrsetak') {
       if (typeof localStorage !== 'undefined') oznaciTutorialOdradenim(localStorage);
+      zabiljeziUmamiDogadjaj('tutorial-nakon', { akcija: 'see_modes' });
+      if (partijaId) {
+        posaljiTutorialAnalitiku({
+          partijaId,
+          zadnjiKorak: 'see_modes',
+          korak: 'see_modes',
+          akcija: 'viewed',
+          uredjaj: uredjajTutoriala(),
+        });
+      }
       napustiNakonZavrsetkaNaNaslovnu();
       return;
     }
     const prilika = tutorialKorak === 'prilika';
+    if (prilika) {
+      tutorialPomocCekaIshod = true;
+      zabiljeziUmamiDogadjaj('tutorial-pomoc', { izbacio_bota: 'ne' });
+      if (partijaId) posaljiTutorialAnalitiku({ partijaId, pomocKoristena: true, uredjaj: uredjajTutoriala() });
+    }
     dohvatiSocket()?.emit('tutorial:nastavi', {});
     if (prilika) queueMicrotask(() => prefillajTutorialPriliku());
   }
+  function trajanjeTutorialaSec(): number {
+    if (!tutorialPocetakMs) return 0;
+    return Math.max(0, Math.round((Date.now() - tutorialPocetakMs) / 1000));
+  }
+  function posaljiOdustajanjeTutoriala(): void {
+    if (!jeTutorial || stanje.kraj || tutorialOdustajanjePoslano) return;
+    const korak = tutorialZadnjiAnalitickiKorak ?? korakZaAnalitiku(tutorialZadnjiKorak);
+    if (!korak || korak === 'game_end' || korak === 'see_modes') return;
+    tutorialOdustajanjePoslano = true;
+    zabiljeziUmamiDogadjaj('tutorial-odustao', {
+      korak,
+      vrijeme_sec: String(trajanjeTutorialaSec()),
+      potezi: String(Math.max(0, tutorialPokusajRijeci - tutorialNevaljani)),
+      uredjaj: uredjajTutoriala(),
+    });
+    if (partijaId) {
+      posaljiTutorialAnalitiku({
+        partijaId,
+        odustao: true,
+        zadnjiKorak: korak,
+        trajanjeSec: trajanjeTutorialaSec(),
+        poteziIgraca: Math.max(0, tutorialPokusajRijeci - tutorialNevaljani),
+        uredjaj: uredjajTutoriala(),
+      }, { keepalive: true });
+    }
+  }
   $effect(() => {
-    if (!jeTutorial || !tutorialKorak || tutorialKorak === tutorialZadnjiKorak) return;
-    tutorialZadnjiKorak = tutorialKorak;
-    zabiljeziUmamiDogadjaj('tutorial-korak', { korak: tutorialKorak });
+    if (!jeTutorial) return;
+    if (!tutorialPocetakMs) tutorialPocetakMs = Date.now();
+    const analiticki = korakZaAnalitiku(tutorialKorak);
+    if (analiticki === tutorialZadnjiAnalitickiKorak) return;
+    const sada = Date.now();
+    if (tutorialZadnjiAnalitickiKorak) {
+      zabiljeziKorakTutoriala({
+        korak: tutorialZadnjiAnalitickiKorak,
+        akcija: 'completed',
+        trajanjeSec: tutorialKorakPocetakMs ? (sada - tutorialKorakPocetakMs) / 1000 : 0,
+        partijaId,
+      });
+    }
+    tutorialZadnjiAnalitickiKorak = analiticki;
+    tutorialKorakPocetakMs = sada;
+    tutorialZadnjiKorak = tutorialKorak ?? analiticki;
+    zabiljeziKorakTutoriala({
+      korak: analiticki,
+      akcija: 'viewed',
+      trajanjeSec: 0,
+      partijaId,
+    });
     if (tutorialKorak === 'zavrsetak') {
       if (typeof localStorage !== 'undefined') oznaciTutorialOdradenim(localStorage);
-      zabiljeziUmamiDogadjaj('tutorial-zavrsen');
+      const predaja = stanje.eliminacije.some((e) => e.igracId === stanje.mojIgracId && e.razlog === 'ne_znam');
+      zabiljeziUmamiDogadjaj('tutorial-zavrsen', {
+        ishod: tutorialIgracPobijedio ? 'win' : predaja ? 'surrender' : 'loss',
+        potezi: String(Math.max(0, tutorialPokusajRijeci - tutorialNevaljani)),
+        ukupno_poteza: String(stanje.brojIskoristenih),
+        trajanje_sec: String(trajanjeTutorialaSec()),
+        botovi: String(stanje.eliminacije.filter((e) => e.igracId !== stanje.mojIgracId).length),
+        nevaljani: String(tutorialNevaljani),
+        prva_rijec_sec: tutorialPrvaRijecMs && tutorialPocetakMs
+          ? String(Math.max(0, Math.round((tutorialPrvaRijecMs - tutorialPocetakMs) / 1000)))
+          : '',
+        uredjaj: uredjajTutoriala(),
+      });
+      if (tutorialPomocCekaIshod) {
+        const izbacio = stanje.eliminacije.some((e) => e.igracId !== stanje.mojIgracId);
+        zabiljeziUmamiDogadjaj('tutorial-pomoc', { izbacio_bota: izbacio ? 'da' : 'ne' });
+        tutorialPomocCekaIshod = false;
+      }
       if (tutorialIgracPobijedio && partijaId) {
         pokusajPljesakPobjede(partijaId, stanje.mojIgracId, stanje.mojIgracId);
         if (trebaKonfetiRezultata(partijaId)) prikaziKonfetiRezultata = true;
@@ -844,6 +958,10 @@
       draftRev,
     });
     if (!zahtjev) return;
+    if (jeTutorial) {
+      tutorialPokusajRijeci += 1;
+      tutorialSlanjeMs = Date.now();
+    }
     porukaPoteza = null;
     iskoristenaRijec = null;
     iskoristeniOblik = null;
@@ -917,7 +1035,13 @@
     if (jeTutorial && (stanje.tutorialPauza || stanje.tutorialPrilikaRijec)) return;
     if (tutorialJosNijeOdigraoPrvuRijec()) {
       tutorialPredajaBlokada = true;
+      zabiljeziUmamiDogadjaj('tutorial-predaja', { blokirano: 'da' });
+      if (partijaId) posaljiTutorialAnalitiku({ partijaId, predajaBlokirana: true });
       return;
+    }
+    if (jeTutorial) {
+      zabiljeziUmamiDogadjaj('tutorial-predaja', { blokirano: 'ne' });
+      if (partijaId) posaljiTutorialAnalitiku({ partijaId, predajaBlokirana: false });
     }
     if (potvrdenMobilni === true && mobilniDijalogOtvoren) return;
     if (potvrdenMobilni === true) {
@@ -4202,6 +4326,8 @@
   const REAKCIJE_TEKST_PROSIRENE: Record<VrstaReakcije, string> = { ...REAKCIJE_TEKST, tuzan: 'Ne znam' };
 
   onMount(() => {
+    const naPageHide = () => posaljiOdustajanjeTutoriala();
+    window.addEventListener('pagehide', naPageHide);
     // Kuka mora pokazivati na proxy koji ova stranica crta, ne na drugi Vite chunk.
     const e2eProzor = window as Window & {
       __KALADONT_E2E_STANJE__?: typeof stanje;
@@ -4410,6 +4536,7 @@
     }
 
     return () => {
+      window.removeEventListener('pagehide', naPageHide);
       window.removeEventListener('kaladont:e2e-dogadaj', naE2EDogadaj);
       if (e2eProzor.__KALADONT_E2E_EMIT__ === emitirajE2E) {
         e2eProzor.__KALADONT_E2E_EMIT__ = primijeniE2EDogadaj;
@@ -4449,9 +4576,7 @@
     ocistiTimerToastaNagrade();
     kontrolerSlanja.ocisti();
     zaustaviGovor();
-    if (jeTutorial && !stanje.kraj && tutorialZadnjiKorak && tutorialZadnjiKorak !== 'zavrsetak') {
-      zabiljeziUmamiDogadjaj('tutorial-odustao', { korak: tutorialZadnjiKorak });
-    }
+    posaljiOdustajanjeTutoriala();
   });
 </script>
 
@@ -5047,8 +5172,10 @@
     </p>
     <a
       href="/registracija"
-      onclick={() =>
-        zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'zavrsetak_partije' })}
+      onclick={() => {
+        zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'zavrsetak_partije' });
+        if (jeTutorial) zabiljeziUmamiDogadjaj('tutorial-auth', { vrsta: 'signup', mjesto: 'post_tutorial' });
+      }}
     >Registriraj se</a>
   {/if}
   {#if PanelPrijavaRijeciKomponenta && !jeTutorial}

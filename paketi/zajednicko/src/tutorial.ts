@@ -4,6 +4,9 @@
  */
 export const TUTORIAL_POCETNA_RIJEC = 'suh';
 
+/** Verzija onboarding toka za analitiku; diže se kad se mijenja lijevak koraka. */
+export const TUTORIAL_VERZIJA = '2';
+
 export const TUTORIAL_KORACI = [
   'avatar',
   'unos',

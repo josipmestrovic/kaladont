@@ -279,14 +279,20 @@
         <a
           href="/prijava"
           data-testid="tutorial-gate-prijava"
-          onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'naslovnica' })}
+          onclick={() => {
+            zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'naslovnica' });
+            zabiljeziUmamiDogadjaj('tutorial-auth', { vrsta: 'login', mjesto: 'pre_tutorial' });
+          }}
         >{PORUKE.tutorialGatePrijavaLink}</a>
       </p>
       <p>
         <a
           href="/registracija"
           data-testid="tutorial-gate-registracija"
-          onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' })}
+          onclick={() => {
+            zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' });
+            zabiljeziUmamiDogadjaj('tutorial-auth', { vrsta: 'signup', mjesto: 'pre_tutorial' });
+          }}
         >{PORUKE.tutorialGateRegistracija}</a>
       </p>
     </nav>
