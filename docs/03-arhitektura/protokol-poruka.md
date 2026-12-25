@@ -92,19 +92,37 @@ interface PayloadUdjiURed {
 }
 
 interface StanjeReda {
+  mojIgracId: string;
   mod: ModPartije;
   pravila?: PravilnikPartije;
   /** 2/3/4 mjesta; null = prazno. Igrači vide tko sjeda u real-timeu, s punom statistikom. */
   mjesta: ({
+    igracId: string;
     nadimak: string;
+    jeGost: boolean;
+    jeBot: boolean;
     avatarId: number;
     rang: string | null;      // null dok je Piskaralo (< 10 partija)
+    razina: number;
+    odigrane: number;
     prosjekBodova: number;
     postotakPobjeda: number;
     odabranaPravila?: PravilnikPartije;
   } | null)[];
-  /** Prosjek čekanja zadnjih 100 partija, u sekundama */
+  /** Prosjek čekanja zadnjih 100 partija, u sekundama; čekaonica ga više ne prikazuje. */
   prosjekCekanjaSek: number;
+  /** Samo ljudi u ovom redu, bez botova. */
+  brojLjudiURedu?: number;
+  /** true samo kad je u redu točno jedan čovjek i popuna odmah smije krenuti. */
+  smijePopunitiBotovima?: boolean;
+  najstarijiUsaoUIso?: string | null;
+  /** Apsolutni rok sljedećeg bota iz iste epizode pragova kao stvarna popuna. */
+  sljedeciBotUlazIso?: string | null;
+  /** true kad je prag prošao, a fond nema slobodnog bota. */
+  cekaSlobodnogBota?: boolean;
+  serverVrijemeIso?: string;
+  /** Jedinstveni spojeni ljudi (bez botova); samo za čekaonicu. */
+  onlineLjudi?: number;
 }
 
 interface PostavkePrivatneSobe {
@@ -261,7 +279,9 @@ interface KrajPartije {
   mojRang: string | null;
 }
 
-type KodGreske = "PREBRZO" | "NISI_U_PARTIJI" | "VEC_U_REDU" | "EMAIL_NIJE_POTVRDEN" | "INTERNA";
+type KodGreske =
+  | "PREBRZO" | "NISI_U_PARTIJI" | "VEC_U_REDU" | "EMAIL_NIJE_POTVRDEN" | "INTERNA"
+  | "NISI_U_REDU" | "POPUNA_SAMO_UZ_JEDNOG" | "POPUNA_NEDOSTUPNA" | "POPUNA_U_TIJEKU";
 ```
 
 ## Pravila protokola

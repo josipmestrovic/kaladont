@@ -21,6 +21,7 @@ Folderi su numerirani redoslijedom čitanja. Novi suradnik kreće od `01-proizvo
 | Dokument                                                         | Sadržaj                                      |
 | ---------------------------------------------------------------- | -------------------------------------------- |
 | [pravila-igre.md](02-pravila-igre/pravila-igre.md)               | Službena pravila digitalne verzije           |
+| [botovi.md](02-pravila-igre/botovi.md)                           | Popuna javnog reda, ponašanje botova i Trening |
 | [digrafi-i-grafemi.md](02-pravila-igre/digrafi-i-grafemi.md)     | nj/lj/dž kao jedno slovo, iznimke, algoritam |
 | [bodovanje-i-rangovi.md](02-pravila-igre/bodovanje-i-rangovi.md) | Bodovi, rang-ljestvica, kalibracija          |
 | [rubni-slucajevi.md](02-pravila-igre/rubni-slucajevi.md)         | Katalog svih rubnih slučajeva s odlukama     |

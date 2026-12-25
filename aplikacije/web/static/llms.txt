@@ -69,7 +69,7 @@ Isti stol može igrati jedan od tri pravilnika. Format (2, 3 ili 4 igrača) i pr
 
 ### Brza igra
 
-Jedini javni red za uparivanje. Tri igrača, pravilnik Klasični, 30 sekundi po potezu. Putanja je `/red?mod=tri_igraca&pravila=klasicni`. Prazna mjesta mogu popuniti botovi: imaju ilustrirani avatar, na kraju su označeni kao bot, nemaju javni profil ni rang i ne ulaze na ljestvice.
+Jedini javni red za uparivanje. Tri igrača, pravilnik Klasični, 30 sekundi po potezu. Putanja je `/red?mod=tri_igraca&pravila=klasicni`. Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta (Troboj uobičajeno nakon 10 s i 20 s). Čekaonica to jasno kaže, prikazuje preostalo vrijeme do ulaska bota i broj online igrača. Igrač koji je sam u redu može odmah popuniti stol botovima. Botovi imaju ilustrirani avatar, na kraju su označeni kao bot, nemaju javni profil ni rang i ne ulaze na ljestvice.
 
 U kodu postoje i formati Dvoboj (2 igrača) i Četveroboj (4 igrača) te javni ključevi za sva tri pravilnika, ali trenutačno nisu otvoreni kao javni red. Bodovne formule za njih i dalje postoje.
 

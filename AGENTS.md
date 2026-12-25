@@ -161,6 +161,8 @@ Na kontrolnoj točki dodatno navesti CI i Bugbot status za točnu reviziju, nala
 
 Na kraju svakog PR-a, u opisu PR-a, agent mora dokumentirati: (a) donesene odluke i (b) konkretne korake kako testirati promjenu, uključujući kako napraviti `git revert` pojedinog dijela kad je relevantno (navesti SHA ili redoslijed commita i što revert vraća).
 
+**Knjigovodstvo dokumentacije:** Na kraju svakog PR-a agent mora provjeriti i uskladiti relevantnu dokumentaciju (`README.md`, `AGENTS.md`, `docs/**` te javne opise poput `llms.txt` / in-app pravila ako su zahvaćeni) da bude u skladu s implementiranim kodom. U opisu PR-a navesti koje su dokumentacijske datoteke ažurirane ili potvrditi da su provjerene i da ne zahtijevaju izmjene. Dokumentacija mora točno odražavati trenutno ponašanje koda.
+
 ## 6. Dokumentacija
 
 - [Kazalo](docs/README.md)

@@ -55,7 +55,7 @@ Izvještaji: `test-results/lokalni-ci/<runid>/`. Lock sprječava paralelne runov
 
 Obični `pnpm test` / `pnpm test:e2e` i dalje postoje za ručni razvoj; agent za automatizirane provjere koristi `ci:*`.
 
-Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web exec vitest run src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. E2E čekaonice ostaje uz izričito odobrenje.
+Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web test -- src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. E2E čekaonice ostaje uz izričito odobrenje.
 
 ## Trenutačno i ciljano stanje
 
@@ -309,8 +309,12 @@ Obvezni testovi i njihovi rizici:
 | `e2e/auth.spec.ts` | C05+C06: email/Google onboarding i login, explicitni link s lozinkom, Google-only postavke bez nepostojeće lozinke te stale HTTP/cross-tab zaštita. |
 | `web/src/lib/postavke-racuna.test.ts` | Čisti capability ugovor bira password ili recent Google proof samo za lokalni/Google-only/linked slučaj. |
 | `test/uvjeti-gate.test.ts` | Registracija bez 16+/Uvjeta odbijena; `POST /racuni/prihvati-uvjete` idempotentan; red/soba/trening vraćaju `UVJETI_NISU_PRIHVACENI` bez prihvata. |
-| `test/raspored-popune.test.ts` | Lani sat: granice 19 999/20 000, 29 999/30 000, 39 999/40 000 ms; drugi čovjek prije praga oslobađa bota; izlazak najstarijeg ponovno računa; iscrpljen fond čeka; neuspjeli start oslobađa; isključena zastavica; nikad partija bez čovjeka. |
+| `test/raspored-popune.test.ts` | Lani sat: granice 19 999/20 000, 29 999/30 000, 39 999/40 000 ms; drugi čovjek prije praga oslobađa bota; izlazak najstarijeg ponovno računa; iscrpljen fond čeka; neuspjeli start oslobađa; isključena zastavica; nikad partija bez čovjeka; `popuniOdmah` samo uz jednog čovjeka. |
+| `test/red-popuni-botove.test.ts` | Integracija `red:popuni-botove`: 1 čovjek pokreće stol s botovima; ≥2 čovjeka dobivaju `POPUNA_SAMO_UZ_JEDNOG`; dvostruki klik pokreće najviše jedan stol. |
+| `test/online-brojac.test.ts` | Online brojač broji jedinstvene `igracId` bez botova; RS-18 zamjena veze ostavlja broj 1. |
 | `test/popuna-reda.test.ts` | Integracija s kratkim pragovima (`popunaBotovima` opcija poslužitelja): bot ulazi nakon praga, `partije.broj_botova = 1`, čekanje bota 0, isti javni obračun ljudima, fond oslobođen nakon spremanja; troboj i četveroboj prikazuju rezervirane botove u čekaonici; dva čovjeka prije praga igraju bez bota. |
+| `web/src/lib/red-cekaonica-prikaz.test.ts` | Copy, countdown, online tekst, vidljivost gumba pri 1 vs ≥2 ljudi i Umami kante. |
+| `web/src/lib/umami.test.ts` | Umami eventi reda šalju se s kantama; tracker greške ne ruše UI. |
 | `test/admin-statistika.test.ts` | 401/403/400/200 i izračun čekanja samo ljudima, raspodjela po broju botova, pobjede po sastavu i načini ispadanja botova na fiksturi. |
 | `e2e/zagrijavanje.spec.ts` | Kartica → partija s Računalom → kraj treninga bez napretka → novi trening u stvarnom pregledniku. |
 
