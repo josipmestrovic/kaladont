@@ -15,6 +15,7 @@
     tekstMobilneLabeleLokalnogSjedala,
     timerJePojacanNaLokalnomAvataru,
   } from '$lib/indikator-poteza.js';
+  import { tekstMobilneLabeleBotSjedala } from '$lib/bot-razmislja.js';
 
   type HasFn = { has: (id: string) => boolean };
 
@@ -46,6 +47,7 @@
     /** Samo aktivna faza: lokalna labela i jači timer. */
     aktivnaFaza?: boolean;
     lokalniNaPotezu?: boolean;
+    botRazmislja?: boolean;
   }
 
   const {
@@ -68,6 +70,7 @@
     pobjednikId = null,
     aktivnaFaza = false,
     lokalniNaPotezu = false,
+    botRazmislja = false,
   }: Props = $props();
 
   const stupci = $derived(brojStupacaMobilnogStola(brojStupaca));
@@ -150,11 +153,17 @@
         istekIso: timerKontekst.istekIso,
       });
 
-      const statusTekst = tekstMobilneLabeleLokalnogSjedala({
-        aktivnaFaza,
-        aktivno: aktivan,
-        jeLokalni: sjedalo.igracId === mojIgracId,
-      });
+      const statusTekst =
+        tekstMobilneLabeleLokalnogSjedala({
+          aktivnaFaza,
+          aktivno: aktivan,
+          jeLokalni: sjedalo.igracId === mojIgracId,
+        }) ??
+        tekstMobilneLabeleBotSjedala({
+          botRazmislja,
+          aktivno: aktivan,
+          jeBot: sjedalo.jeBot,
+        });
       const statusVrsta: 'na-redu' | 'ispao' | 'pobjednik' | null = statusTekst ? 'na-redu' : null;
 
       const mozePrijaviti =

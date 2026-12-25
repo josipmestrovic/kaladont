@@ -22,6 +22,7 @@
     type ImeResidual,
   } from '$lib/mobilni-unos-vrijednost.js';
   import CekanjeReda from './CekanjeReda.svelte';
+  import { TEKST_BOT_RAZMISLJA } from '$lib/bot-razmislja.js';
   import IkonaPosalji from './IkonaPosalji.svelte';
   import KaladontTipkovnica from './KaladontTipkovnica.svelte';
   import {
@@ -60,6 +61,7 @@
     onGubitakFokusa = () => {},
     skrivena = false,
     zakljucanaRijec = null,
+    tekstCekanja = 'Čekaš svoj red',
   }: {
     inputEl?: HTMLInputElement | null;
     nastavak: string;
@@ -87,6 +89,8 @@
     skrivena?: boolean;
     /** Tutorial pauza: prikaži odigranu riječ iako unos nije za uređivanje. */
     zakljucanaRijec?: string | null;
+    /** Čekanje tuđeg poteza; bot na potezu šalje „Bot razmišlja…”. */
+    tekstCekanja?: string;
   } = $props();
 
   const prefiksUnosa = $derived(normalizirajNastavak(prefiks));
@@ -538,7 +542,11 @@
     <div class="mobilni-unos-polje">
       {#if status === 'cekas-red'}
         <span class="mobilni-unos-cekanje" inert={skrivena || undefined}>
-          <CekanjeReda tekst="Čekaš svoj red" animirajUvijek={true} />
+          <CekanjeReda
+            tekst={tekstCekanja}
+            animirajUvijek={true}
+            prikaziTocke={tekstCekanja !== TEKST_BOT_RAZMISLJA}
+          />
         </span>
       {:else if status === 'povezivanje'}
         <span class="mobilni-unos-cekanje" inert={skrivena || undefined}>Povezivanje…</span>

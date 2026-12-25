@@ -13,6 +13,13 @@
     tekstMobilnogOverlayReda,
     timerJePojacanNaLokalnomAvataru,
   } from '$lib/indikator-poteza.js';
+  import {
+    aktivniIgracJeBot,
+    botRazmislja as izracunajBotRazmislja,
+    TEKST_BOT_RAZMISLJA,
+    tekstCekanjaPoteza,
+    tekstLabeleBotSjedala,
+  } from '$lib/bot-razmislja.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, primijeniE2EDogadaj, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
@@ -2206,7 +2213,7 @@
       : mobilniSklop.status === 'ispao'
         ? 'Ispao si'
         : mobilniSklop.status === 'cekas-red'
-          ? 'Čekaš svoj red'
+          ? tekstCekanjaMobilni
           : mobilniSklop.status === 'neaktivan'
             ? 'Unos nije dostupan'
             : jaDokazujem
@@ -2976,6 +2983,27 @@
       lokalniNaPotezu: lokalniNaPotezuZaIndikator,
       sjedaloJeLokalno: true,
     }),
+  );
+  const aktivniIgracIdZaPotez = $derived(stanje.dokaz?.autorId ?? stanje.naPotezuId);
+  const botJeNaPotezu = $derived(
+    izracunajBotRazmislja({
+      aktivnaFaza:
+        aktivnaFazaGameplaya &&
+        Boolean(aktivniIgracIdZaPotez) &&
+        !stanje.sustavBiraRijec &&
+        !jePocetniPrijelaz &&
+        !stanje.ponistenaPoruka,
+      aktivniIgracJeBot: aktivniIgracJeBot({
+        aktivniIgracId: aktivniIgracIdZaPotez,
+        sjedala: stanje.sjedala,
+      }),
+    }),
+  );
+  const tekstCekanjaDesktop = $derived(
+    tekstCekanjaPoteza({ botRazmislja: botJeNaPotezu, zadaniTekst: 'Čekaš red' }),
+  );
+  const tekstCekanjaMobilni = $derived(
+    tekstCekanjaPoteza({ botRazmislja: botJeNaPotezu, zadaniTekst: 'Čekaš svoj red' }),
   );
 
   /** C07: reaktivni kriterij za markup / lokalne effecte (bez drugog gameplay storea). */
@@ -5399,6 +5427,7 @@
     {jeTrening}
     aktivnaFaza={aktivnaFazaGameplaya}
     lokalniNaPotezu={lokalniNaPotezuZaIndikator}
+    botRazmislja={botJeNaPotezu}
   />
   {:else if prikazanaSjedala.length > 0}
   <ul
@@ -5427,12 +5456,17 @@
           class:ispao={Boolean(eliminacija)}
           class:lokalni-red={aktivno && aktivnaFazaGameplaya && sjedalo.igracId === stanje.mojIgracId}
         >
-          {tekstDesktopLabeleSjedala({
-            aktivnaFaza: aktivnaFazaGameplaya,
+          {tekstLabeleBotSjedala({
+            botRazmislja: botJeNaPotezu,
             aktivno,
-            jeLokalni: sjedalo.igracId === stanje.mojIgracId,
-            eliminiran: Boolean(eliminacija),
-            pobjednik,
+            jeBot: sjedalo.jeBot === true,
+            zadaniTekst: tekstDesktopLabeleSjedala({
+              aktivnaFaza: aktivnaFazaGameplaya,
+              aktivno,
+              jeLokalni: sjedalo.igracId === stanje.mojIgracId,
+              eliminiran: Boolean(eliminacija),
+              pobjednik,
+            }),
           })}
         </span>
         {#if sjedalo.igracId === stanje.mojIgracId}
@@ -5804,7 +5838,10 @@
                   <span class="prefiks-unosa" aria-hidden="true">{prefiksRijeci}</span>
                 {:else}
                   <span class="desktop-cekanje-reda">
-                    <CekanjeReda />
+                    <CekanjeReda
+                      tekst={tekstCekanjaDesktop}
+                      prikaziTocke={tekstCekanjaDesktop !== TEKST_BOT_RAZMISLJA}
+                    />
                   </span>
                 {/if}
                 <input
@@ -5858,7 +5895,7 @@
                   aria-label={tutorialZadrzanaRijec
                     ? `Odigrana riječ ${tutorialZadrzanaRijec}`
                     : !jeNaPotezu
-                    ? 'Čekaš red'
+                    ? tekstCekanjaDesktop
                     : jaDokazujem
                       ? `Dokaži nastavak na ${prefiksRijeci.toUpperCase()}`
                       : `Dovrši riječ na ${prefiksRijeci.toUpperCase()}`}
@@ -6014,6 +6051,7 @@
         turnToken={stanje.turnToken}
         nizBezGreske={stanje.trenutniStreak}
         skrivena={odlukaMobilnogDocka === 'info'}
+        tekstCekanja={tekstCekanjaMobilni}
         onNastavak={(v) => {
           postaviNastavakRijeci(v);
         }}
