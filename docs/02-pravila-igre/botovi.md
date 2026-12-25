@@ -6,9 +6,11 @@ Dopuna [pravila igre](pravila-igre.md) prema [ADR-017](../03-arhitektura/odluke/
 
 Vrijeme se računa na poslužitelju od `usaoU` **najstarijeg prisutnog čovjeka** u nepotpunoj grupi. Bot nikada nije vremensko polazište; dolazak novog čovjeka ne resetira čekanje ostalih.
 
-U redovnom radu jedini aktivan javni red je **Brza igra** (Troboj + Klasični): pragovi **10 s / 20 s** bez jittera. Ostali formati ostaju u katalogu za Trening/privatno i kasnije uključivanje; njihovi pragovi (Dvoboj ~30 s, Četveroboj 20/30/40 s s odstupanjem) vrijede tek ako se ponovno aktiviraju.
+U redovnom radu aktivni su javni redovi **Brze igre**: Klasični Dvoboj (prag **30 s**) i Klasični Troboj (pragovi **10 s / 20 s** bez jittera). Četveroboj ostaje u katalogu za Trening/privatno; njegovi pragovi (20/30/40 s s odstupanjem) vrijede tek ako se ponovno aktivira.
 
-<!-- HINT: Brza igra = 10/20 s Troboj; katalog 8 redova ostaje. -->
+Na **stagingu i produkciji** popuna javnog Dvoboja radi samo ako je u `.env` postavljeno `BOTOVI_DVOBOJ=true` (isto kao `BOTOVI_TROBOJ=true` za Troboj). Kod default ostaje `false`; Compose zadano isključuje javne botove.
+
+<!-- HINT: Brza igra = Dvoboj 30 s i Troboj 10/20 s; javni Dvoboj je 2-klasicni. -->
 
 | Situacija | Ponašanje |
 | --- | --- |

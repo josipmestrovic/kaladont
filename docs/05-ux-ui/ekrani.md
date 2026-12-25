@@ -42,8 +42,8 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 - Uža glavna navigacija ima osnovne retke **Igraj**, **Pravila**, **Ljestvica** i **Moja statistika**. „Moja statistika” vodi na zadani statistički prikaz `/profil#statistika`. Sekundarne stavke imaju tamni standardni tekst i ikone, zelenu strelicu te tekst lijevo poravnat uz ikonu.
 - Glavna navigacija koristi vlastite SVG assete: `GiToothbrush` za Igraj, `GiSpellBook` za Pravila, `GiHoleLadder` za Ljestvicu, `GiGamepad` za Moju statistiku, `GiAutoRepair` za Postavke, `GiExitDoor` za Odjavu te `GiTwoShadows` za Prijavu i Registraciju. Modal igre koristi ikone formata (uključujući Troboj) i privatne sobe.
 - Svi korisnici vide **Postavke** (`/postavke`, uz preusmjeravanje na `/profil?tab=postavke#postavke`); promjena teme dostupna je isključivo ondje. Registrirani korisnik dodatno vidi blago narančastu akciju **Odjavi se**. Gost vidi **Prijavi se** i **Registriraj se**. Editor avatara (`/profil/avatar`) dostupan je i gostima.
-- <!-- HINT: Brza igra = instant ulaz u Troboj+Klasični; Trening = /trening (ADR-019). -->
-- Glavna navigacija: **Brza igra**, **Izazovi**, **Trening**, **Privatna soba**. **Brza igra** ide izravno na `/red?mod=tri_igraca&pravila=klasicni` (bez modala). **Trening** vodi na `/trening`: težina bota → broj botova (Klasični pravilnik fiksan; URL pokretanja `/zagrijavanje`). Ostali javni redovi nisu dostupni u UI-ju.
+- <!-- HINT: Brza igra = popup Dvoboj/Troboj; Trening = /trening (ADR-019). -->
+- Glavna navigacija: **Brza igra**, **Izazovi**, **Trening**, **Privatna soba**. **Brza igra** otvara popup s dva jednaka gumba: **2 igrača (Dvoboj)** i **3 igrača (Troboj)**, bez predodabira. U popupu je live brojač „Trenutno X igrača online”. `?igraj=1` otvara isti popup. **Trening** vodi na `/trening`: težina bota → broj botova (Klasični pravilnik fiksan; URL pokretanja `/zagrijavanje`). Četveroboj nije u popupu.
 - **Pravila** vode na `/pravila-kaladonta`, a **Ljestvice** na `/ljestvice`. Kratki SEO uvod ispod H1 vodi na hub pravila; na niskim ekranima ostaje u DOM-u (vizualno skriven) radi SEO-a. Vertikalni scroll na naslovnici je dopušten.
 - Tipografija na naslovnici: labele glavne navigacije **20px** (mobitel) / **24px** (desktop); prekidači **Font za disleksiju** i **Čitanje naglas** **16px** / **18px**. Ako labele prekidača ne stanu u jedan red, prelaze u drugi (bez truncatea).
 - Footer na dnu naslovnice sadrži **Povratne informacije** (`/povratne-informacije`), **Uvjeti** (`/uvjeti`) i **Privatnost** (`/privatnost`). CTA **pridruži zajednici** (forum) je u SEO uvodu, ne u footeru. Desktop: navigacija lijevo, copyright desno; mobitel: copyright ispod navigacije.
@@ -58,9 +58,9 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 
 ## 2. Red čekanja (`/red?mod=tri_igraca&pravila=klasicni`)
 
-- Javna čekaonica je **Brza igra · Troboj · Klasična pravila** (3 mjesta). Stari `/red` linkovi preusmjeravaju na kanonski ulaz.
+- Javna čekaonica je **Brza igra · Klasična pravila**: Dvoboj (2 mjesta) ili Troboj (3 mjesta). `/red?mod=dva_igraca` bez pravilnika ide na Klasični Dvoboj.
 - Čim se skupi pun stol, countdown (6 s u stagingu/produkciji) i partija kreće.
-- Popuna botovima za Troboj: fiksno **10 s / 20 s** bez jittera ([botovi.md](../02-pravila-igre/botovi.md)). Timer poteza ostaje **30 s**.
+- Popuna botovima: Dvoboj **30 s**, Troboj fiksno **10 s / 20 s** bez jittera ([botovi.md](../02-pravila-igre/botovi.md)). Timer poteza ostaje **30 s**.
 - Kad je `popunaBotovimaOmogucena`, čekaonica piše točno: „Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta.” Prikazuje live countdown `Botovi ulaze za {n} s` sa serverskog roka (ili „Čekamo slobodnog bota.”) i `Online igrača: N` (samo ovdje, ne na naslovnici). Nema teksta „Prosječno čekanje: 15–20 s”. Kad je popuna isključena, copy o botovima i gumb se ne prikazuju.
 - Gumb **Popuni odmah botovima** vidi se odmah samo kad je igrač sam u redu. Kad čekaju ≥2 čovjeka, gumb je skriven uz objašnjenje „Popuna odmah dostupna je samo kad si jedini igrač u redu.”; poslužitelj isti zahtjev odbija. Nakon uspješne popune gumb ostaje zaključan do početka partije.
 - Gosti idu ravno u čekaonicu bez prompta za ime. Nema izbora „ljudi vs botovi” prije ulaska u red.
@@ -190,8 +190,8 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 
 ## 8. Ljestvice (`/ljestvice?kategorija&metrika&razdoblje`)
 
-Jedna stranica s odabirima u URL-u. Pravila: [bodovanje-i-rangovi.md](../02-pravila-igre/bodovanje-i-rangovi.md#vremenske-ljestvice). Stara `/ljestvica` preusmjerava ovamo. Zadano: **Igrači → Prosjek bodova → Dnevna → Top 10**.
-- Redoslijed: kategorija **Igrači | Najopasnije riječi**, metrika (**Prosjek bodova | Niz pobjeda**), pet razdoblja. Poredak igrača je javni Troboj (Brza igra). Gosti i registrirani ulaze pod istim pravilima.
+Jedna stranica s odabirima u URL-u. Pravila: [bodovanje-i-rangovi.md](../02-pravila-igre/bodovanje-i-rangovi.md). Stara `/ljestvica` preusmjerava ovamo. Zadano: **Brza igra → Dvoboj → Mjesečna → Top 10**.
+- Redoslijed: kategorija **Brza igra | Ukupni napredak | Najopasnije riječi**, metrika, filter **Dvoboj | Troboj**, razdoblja **Mjesečna | Svih vremena**. Gosti i registrirani ulaze pod istim pravilima. Ukupni napredak i Najopasnije riječi ostaju globalni.
 - <!-- HINT PR15: ulaz 5 dnevno / 10 dulje (PR11). -->
 - Osobna kartica: mjesto i vrijednost, ili progress do poretka. Zaključano **Svih vremena**: „Ljestvica svih vremena stiže {godina}.”
 - Tablica: # · Igrač (avatar) · metrika · Igre; Top 10; vlastiti redak ispod ako je mjesto > 10. Proširivo **Kako funkcioniraju ljestvice?**. CTA registracije rangiranom gostu.

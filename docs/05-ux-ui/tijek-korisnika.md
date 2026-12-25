@@ -4,15 +4,16 @@
 
 ```mermaid
 flowchart TD
-    A[Landing kaladont.hr] -->|klik IGRAJ| B{Ima li gost ID?}
+    A[Landing kaladont.hr] -->|klik Brza igra| B{Ima li gost ID?}
     B -->|ne| C[Stvori gosta: UUID + generirano ime]
     B -->|da| D[Učitaj identitet]
     C --> Z{Prošao onboarding?}
     D --> Z
     Z -->|ne, gost prvi put| W[Dobrodošlica: ime → avatar]
-    W --> E[Red čekanja]
-    Z -->|da / registriran| E
-    E -->|3 igrača ili popuna botovima| F[Stol — partija]
+    W --> P[Popup: Dvoboj ili Troboj]
+    Z -->|da / registriran| P
+    P --> E[Red čekanja]
+    E -->|2 ili 3 igrača ili popuna botovima| F[Stol — partija]
     E -->|odustani| A
     F -->|eliminacija| G[Promatranje stola]
     F -->|pobjeda ili kraj| H[Ekran kraja partije]
@@ -25,7 +26,7 @@ flowchart TD
 
 Ključna svojstva:
 
-- **Jedan klik do reda:** bez lobbyja, bez odabira sobe, bez postavki i bez izbora „ljudi vs botovi”. Čekaonica javlja da botovi popunjavaju slobodna mjesta.
+- **Brza igra:** klik otvara popup s dva jednaka gumba (Dvoboj / Troboj), bez predodabira i bez biranja pravilnika. Čekaonica javlja da botovi popunjavaju slobodna mjesta.
 - Gost ID stvara se tiho — igrač ne ispunjava ništa za to. Avatar nije uvjet za ulazak u red; gost ga može urediti kad god želi u `/profil/avatar`, istom editoru koji koriste i registrirani igrači.
 - „Igraj opet" vraća u red čekanja s istim identitetom.
 

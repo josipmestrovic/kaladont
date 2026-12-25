@@ -88,9 +88,9 @@
     <p>
       U javnim igrama Kaladonta mogu sudjelovati <strong>botovi</strong>, odnosno računalni
       protivnici kojima upravlja igra. Ako u čekaonici nema dovoljno stvarnih igrača, sustav može
-      popuniti slobodna mjesta botovima. U Brzoj igri (Troboj) to se uobičajeno događa nakon
-      približno 10 i 20 sekundi. Igrač koji je sam u redu može zatražiti trenutačnu popunu
-      botovima. U katalogu formata Dvoboj ostaje oko 30 sekundi, a Četveroboj postupno oko 20, 30
+      popuniti slobodna mjesta botovima. U Brzoj igri Dvoboj to se uobičajeno događa nakon
+      približno 30 sekundi, a u Troboju nakon približno 10 i 20 sekundi. Igrač koji je sam u redu
+      može zatražiti trenutačnu popunu botovima. Četveroboj u katalogu ostaje postupno oko 20, 30
       i 40 sekundi. Vremena su okvirna i mogu se mijenjati.
     </p>
     <p>
