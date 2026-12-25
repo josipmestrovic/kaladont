@@ -40,6 +40,8 @@ export type PohranaEfemernihToastova = {
   naCekanju?: IdEfemernogToasta[];
   /** Toastovi koji još čekaju potpun profil; veteran-gate i dalje vrijedi. */
   cekaProfil?: IdEfemernogToasta[];
+  /** Ishod partije u kojoj su ti toastovi zarađeni; treba ako `kraj` ne stigne. */
+  cekaKontekst?: KontekstCekanjaProfila;
 };
 
 export type PohranaKlijenta = Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -58,6 +60,23 @@ export type KorekcijaAktualnePartije = {
   pobjeda: boolean;
   eliminacije: number;
   najduziNiz: number;
+  /** Niz prije ove partije, iz `mojDnk.prije`. */
+  nizPrije?: number;
+  /** Eliminacije prije ove partije, iz `mojDnk.prije`. */
+  eliminacijePrije?: number;
+};
+
+export type KontekstCekanjaProfila = {
+  partijaId: string;
+  javna: boolean;
+  zavrsena: boolean;
+  pobjeda: boolean;
+  eliminacije: number;
+  najduziNiz: number;
+  odigranePrije?: number;
+  odigranoNakon?: number;
+  nizPrije?: number;
+  eliminacijePrije?: number;
 };
 
 const PRAZNA_POHRANA: PohranaEfemernihToastova = { prikazani: {} };
@@ -76,6 +95,7 @@ function kopijaPohrane(pohrana: PohranaEfemernihToastova): PohranaEfemernihToast
     zadnjiDanIgre: pohrana.zadnjiDanIgre,
     naCekanju: pohrana.naCekanju ? [...pohrana.naCekanju] : undefined,
     cekaProfil: pohrana.cekaProfil ? [...pohrana.cekaProfil] : undefined,
+    cekaKontekst: pohrana.cekaKontekst ? { ...pohrana.cekaKontekst } : undefined,
   };
 }
 
@@ -125,6 +145,7 @@ export function procitajPohranuEfemernih(
       zadnjiDanIgre?: unknown;
       naCekanju?: unknown;
       cekaProfil?: unknown;
+      cekaKontekst?: unknown;
     };
     const prikazani: Partial<Record<IdEfemernogToasta, true>> = {};
     if (zapis.prikazani && typeof zapis.prikazani === 'object') {
@@ -141,6 +162,7 @@ export function procitajPohranuEfemernih(
       zadnjiDanIgre,
       naCekanju: procitajNaCekanju(zapis.naCekanju),
       cekaProfil: procitajNaCekanju(zapis.cekaProfil),
+      cekaKontekst: procitajKontekstCekanja(zapis.cekaKontekst),
     };
   } catch {
     return kopijaPohrane(memorijskaPohrana);
@@ -187,7 +209,88 @@ export function zapamtiCekajuceEfemerneToastove(
     ...pohrana,
     naCekanju: jedinstveni.length > 0 ? jedinstveni : undefined,
     cekaProfil: cekajuProfil.length > 0 ? cekajuProfil : undefined,
+    cekaKontekst: cekajuProfil.length > 0 ? pohrana.cekaKontekst : undefined,
   });
+}
+
+function procitajKontekstCekanja(vrijednost: unknown): KontekstCekanjaProfila | undefined {
+  if (!vrijednost || typeof vrijednost !== 'object') return undefined;
+  const zapis = vrijednost as Record<string, unknown>;
+  if (typeof zapis.partijaId !== 'string' || zapis.partijaId.length === 0) return undefined;
+  const broj = (kljuc: string): number | undefined =>
+    typeof zapis[kljuc] === 'number' && Number.isFinite(zapis[kljuc])
+      ? Math.max(0, Math.floor(zapis[kljuc] as number))
+      : undefined;
+  return {
+    partijaId: zapis.partijaId,
+    javna: zapis.javna === true,
+    zavrsena: zapis.zavrsena === true,
+    pobjeda: zapis.pobjeda === true,
+    eliminacije: broj('eliminacije') ?? 0,
+    najduziNiz: broj('najduziNiz') ?? 0,
+    odigranePrije: broj('odigranePrije'),
+    odigranoNakon: broj('odigranoNakon'),
+    nizPrije: broj('nizPrije'),
+    eliminacijePrije: broj('eliminacijePrije'),
+  };
+}
+
+export function zapamtiKontekstCekanjaProfila(
+  storage: PohranaKlijenta,
+  kontekst: KontekstCekanjaProfila,
+): void {
+  const pohrana = procitajPohranuEfemernih(storage);
+  zapisiPohranuEfemernih(storage, { ...pohrana, cekaKontekst: { ...kontekst } });
+}
+
+export function procitajKontekstCekanjaProfila(
+  storage: PohranaKlijenta,
+): KontekstCekanjaProfila | undefined {
+  return procitajPohranuEfemernih(storage).cekaKontekst;
+}
+
+function brojIzDetalja(detalj: unknown, prefiks: string): number | undefined {
+  if (typeof detalj !== 'string' || !detalj.startsWith(prefiks)) return undefined;
+  const n = Number(detalj.slice(prefiks.length).trim());
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
+}
+
+/** Prije-stanje iz rezultata; prazan `prije` znači da javne DNK statistike još nije bilo. */
+export function stanjePrijeIzDnkPrije(
+  prije: readonly { kljuc?: string; detalj?: string }[] | undefined,
+): { nizPrije: number; eliminacijePrije: number } | null {
+  if (!prije) return null;
+  if (prije.length === 0) return { nizPrije: 0, eliminacijePrije: 0 };
+  const fokus = prije.find((os) => os.kljuc === 'fokus');
+  const taktika = prije.find((os) => os.kljuc === 'taktika');
+  const nizPrije = brojIzDetalja(fokus?.detalj, 'Niz prihvaćenih riječi:');
+  const eliminacijePrije = brojIzDetalja(taktika?.detalj, 'Izazvane eliminacije:');
+  if (nizPrije === undefined && eliminacijePrije === undefined) return null;
+  return { nizPrije: nizPrije ?? 0, eliminacijePrije: eliminacijePrije ?? 0 };
+}
+
+export function profilUkljucujeKontekstCekanja(
+  kontekst: KontekstCekanjaProfila,
+  odigraneJavne: number | undefined,
+): boolean {
+  if (!kontekst.javna || !kontekst.zavrsena || typeof odigraneJavne !== 'number') return false;
+  if (typeof kontekst.odigranoNakon === 'number') return odigraneJavne === kontekst.odigranoNakon;
+  if (typeof kontekst.odigranePrije === 'number') return odigraneJavne === kontekst.odigranePrije + 1;
+  return false;
+}
+
+export function korekcijaIzKontekstaCekanja(
+  kontekst: KontekstCekanjaProfila,
+  odigraneJavne: number | undefined,
+): KorekcijaAktualnePartije {
+  return {
+    ukljucenaUProfil: profilUkljucujeKontekstCekanja(kontekst, odigraneJavne),
+    pobjeda: kontekst.pobjeda,
+    eliminacije: kontekst.eliminacije,
+    najduziNiz: kontekst.najduziNiz,
+    nizPrije: kontekst.nizPrije,
+    eliminacijePrije: kontekst.eliminacijePrije,
+  };
 }
 
 export function procitajCekajuceEfemerneToastove(
@@ -222,6 +325,8 @@ export function oznaciToastPrikazanim(
     prikazani: { ...pohrana.prikazani, [id]: true as const },
     naCekanju: (pohrana.naCekanju ?? []).filter((stavka) => stavka !== id),
     cekaProfil: (pohrana.cekaProfil ?? []).filter((stavka) => stavka !== id),
+    cekaKontekst:
+      (pohrana.cekaProfil ?? []).some((stavka) => stavka !== id) ? pohrana.cekaKontekst : undefined,
   };
   zapisiPohranuEfemernih(storage, sljedeca);
   return sljedeca;
@@ -261,18 +366,27 @@ export function veteranBezAktualnePartije(
   korekcija: KorekcijaAktualnePartije | null | undefined,
 ): VeteranSnimka {
   if (!veteran.spreman || !korekcija?.ukljucenaUProfil) return veteran;
-  const nizProfila = nenegativanBroj(veteran.nizPrihvacenihRijeci);
-  const nizPartije = nenegativanBroj(korekcija.najduziNiz);
+  const odigranePrije = Math.max(0, nenegativanBroj(veteran.odigraneJavne) - 1);
+  const nizPrije =
+    typeof korekcija.nizPrije === 'number'
+      ? nenegativanBroj(korekcija.nizPrije)
+      : odigranePrije === 0
+        ? 0
+        : nenegativanBroj(veteran.nizPrihvacenihRijeci);
+  const eliminacijePrije =
+    typeof korekcija.eliminacijePrije === 'number'
+      ? nenegativanBroj(korekcija.eliminacijePrije)
+      : Math.max(
+          0,
+          nenegativanBroj(veteran.eliminacijeJavne) - nenegativanBroj(korekcija.eliminacije),
+        );
   return {
     ...veteran,
-    odigraneJavne: Math.max(0, nenegativanBroj(veteran.odigraneJavne) - 1),
+    odigraneJavne: odigranePrije,
     pobjedeJavne: Math.max(0, nenegativanBroj(veteran.pobjedeJavne) - (korekcija.pobjeda ? 1 : 0)),
-    eliminacijeJavne: Math.max(
-      0,
-      nenegativanBroj(veteran.eliminacijeJavne) - nenegativanBroj(korekcija.eliminacije),
-    ),
-    // Ako profil nije strogo iznad niza ove partije, niz je mogao nastati baš sada.
-    nizPrihvacenihRijeci: nizProfila > nizPartije ? nizProfila : Math.min(nizProfila, 2),
+    eliminacijeJavne: eliminacijePrije,
+    // Bez `nizPrije` jednak ili veći niz ove partije ne dokazuje da je lanac nov.
+    nizPrihvacenihRijeci: nizPrije,
   };
 }
 
@@ -300,10 +414,6 @@ export function veteranVecOstvario(
     case 'prva_pobjeda':
       return (zaPrve.pobjedeJavne ?? 0) > 0;
     case 'tri_zaredom':
-      // Nakon reloada na rezultatima niz ove partije može biti nepoznat.
-      if (korekcija?.ukljucenaUProfil && nenegativanBroj(korekcija.najduziNiz) === 0) {
-        return false;
-      }
       return (zaPrve.nizPrihvacenihRijeci ?? 0) >= 3;
     case 'pet_partija':
       // Strogo više od 5: nakon 5. javne profil može već biti 5, a toast još nije prikazan.

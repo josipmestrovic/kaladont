@@ -13,7 +13,9 @@ import {
   procitajCekajuceProfilToastove,
   procitajPohranuEfemernih,
   resetirajMemorijuEfemernihZaTest,
+  korekcijaIzKontekstaCekanja,
   profilUkljucujeAktualnuJavnuPartiju,
+  stanjePrijeIzDnkPrije,
   veteranIzProfila,
   veteranSmijePreskociti,
   veteranVecOstvario,
@@ -211,6 +213,8 @@ describe('veteran-gate', () => {
       pobjeda: true,
       eliminacije: 1,
       najduziNiz: 3,
+      nizPrije: 0,
+      eliminacijePrije: 0,
     };
     expect(profilUkljucujeAktualnuJavnuPartiju({
       javna: true,
@@ -225,6 +229,44 @@ describe('veteran-gate', () => {
     expect(
       veteranVecOstvario('tri_zaredom', veteran, { ...korekcija, najduziNiz: 0 }),
     ).toBe(false);
+    expect(
+      veteranVecOstvario(
+        'tri_zaredom',
+        veteranIzProfila(
+          { odigraneJavne: 4, dnk: { metrike: { nizPrihvacenihRijeci: 3 } } },
+          true,
+        ),
+        {
+          ukljucenaUProfil: true,
+          pobjeda: false,
+          eliminacije: 0,
+          najduziNiz: 3,
+          nizPrije: 3,
+        },
+      ),
+    ).toBe(true);
+    expect(stanjePrijeIzDnkPrije([])).toEqual({ nizPrije: 0, eliminacijePrije: 0 });
+    expect(
+      stanjePrijeIzDnkPrije([
+        { kljuc: 'fokus', detalj: 'Niz prihvaćenih riječi: 4' },
+        { kljuc: 'taktika', detalj: 'Izazvane eliminacije: 2' },
+      ]),
+    ).toEqual({ nizPrije: 4, eliminacijePrije: 2 });
+    expect(
+      korekcijaIzKontekstaCekanja(
+        {
+          partijaId: 'p1',
+          javna: true,
+          zavrsena: true,
+          pobjeda: true,
+          eliminacije: 1,
+          najduziNiz: 3,
+          odigranePrije: 0,
+          nizPrije: 0,
+        },
+        1,
+      ).ukljucenaUProfil,
+    ).toBe(true);
     expect(
       veteranVecOstvario(
         'prvi_potez',

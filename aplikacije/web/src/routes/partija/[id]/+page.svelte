@@ -12,6 +12,7 @@
   import EfemerniToast from '$lib/komponente/EfemerniToast.svelte';
   import {
     postaviBlokaduEfemernogToasta,
+    postaviKontekstCekanjaProfila,
     postaviVeteranSnimku,
     resetirajEfemerneToastoveZaPartiju,
     zabiljeziEfemerniPrihvat,
@@ -20,7 +21,11 @@
   } from '$lib/efemerni-toastovi.svelte.js';
   import {
     kljucEliminacijeZaEfemerni,
+    procitajCekajuceProfilToastove,
+    procitajKontekstCekanjaProfila,
     profilUkljucujeAktualnuJavnuPartiju,
+    stanjePrijeIzDnkPrije,
+    storageEfemernihToastova,
     veteranIzProfila,
   } from '$lib/efemerni-toastovi.js';
   import {
@@ -3147,7 +3152,8 @@
   let efemerniVidjeniKreditiEliminacije = new Set<string>();
   let efemerniZavrsetakId: string | null = null;
   let veteranZakljucanZaPartiju: string | null = null;
-  let efemerniNajduziNiz = 0;
+  let efemerniNajduziNiz = $state(0);
+  let efemerniOdigranePrije = $state<number | null>(null);
 
   $effect(() => {
     const id = stanje.partijaId;
@@ -3159,12 +3165,51 @@
     efemerniZavrsetakId = null;
     veteranZakljucanZaPartiju = null;
     efemerniNajduziNiz = 0;
+    efemerniOdigranePrije = null;
     resetirajEfemerneToastoveZaPartiju();
   });
 
   $effect(() => {
     if (!stanje.partijaId || jeTutorial) return;
     void osigurajProfil();
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (!id) return;
+    if (
+      efemerniOdigranePrije === null &&
+      typeof stanjeProfila.profil?.odigraneJavne === 'number' &&
+      stanje.statusSpremanja === 'nije_zavrsena'
+    ) {
+      efemerniOdigranePrije = stanjeProfila.profil.odigraneJavne;
+    }
+    const storage = storageEfemernihToastova();
+    const spremljeni = procitajKontekstCekanjaProfila(storage);
+    if (
+      spremljeni &&
+      spremljeni.partijaId !== id &&
+      procitajCekajuceProfilToastove(storage).length > 0
+    ) {
+      return;
+    }
+    const javna = (stanje.kraj?.kontekst ?? stanje.kontekst) === 'javna';
+    const ja = (stanje.kraj?.plasmani ?? stanje.zavrsniPrijelaz?.plasmani)?.find(
+      (p) => p.igracId === stanje.mojIgracId,
+    );
+    const prije = stanjePrijeIzDnkPrije(stanje.kraj?.mojDnk?.prije);
+    postaviKontekstCekanjaProfila({
+      partijaId: id,
+      javna,
+      zavrsena: gameplayZavrsen || stanje.statusSpremanja !== 'nije_zavrsena' || Boolean(stanje.kraj),
+      pobjeda: ja?.plasman === 1,
+      eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
+      najduziNiz: efemerniNajduziNiz,
+      odigranePrije: efemerniOdigranePrije ?? undefined,
+      odigranoNakon: stanje.kraj?.mojDnk?.odigrano,
+      nizPrije: prije?.nizPrije,
+      eliminacijePrije: prije?.eliminacijePrije,
+    });
   });
 
   $effect(() => {
@@ -3178,16 +3223,24 @@
     }
     const veteran = veteranIzProfila(stanjeProfila.profil, true);
     const ja = stanje.kraj?.plasmani.find((p) => p.igracId === stanje.mojIgracId);
-    postaviVeteranSnimku(stanjeProfila.profil, true, {
-      ukljucenaUProfil: profilUkljucujeAktualnuJavnuPartiju({
-        javna,
-        odigraneJavne: veteran.odigraneJavne,
-        odigranoNakonPartije: stanje.kraj?.mojDnk?.odigrano,
-      }),
-      pobjeda: ja?.plasman === 1,
-      eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
-      najduziNiz: efemerniNajduziNiz,
-    });
+    const prije = stanjePrijeIzDnkPrije(stanje.kraj?.mojDnk?.prije);
+    postaviVeteranSnimku(
+      stanjeProfila.profil,
+      true,
+      {
+        ukljucenaUProfil: profilUkljucujeAktualnuJavnuPartiju({
+          javna,
+          odigraneJavne: veteran.odigraneJavne,
+          odigranoNakonPartije: stanje.kraj?.mojDnk?.odigrano,
+        }),
+        pobjeda: ja?.plasman === 1,
+        eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
+        najduziNiz: efemerniNajduziNiz,
+        nizPrije: prije?.nizPrije,
+        eliminacijePrije: prije?.eliminacijePrije,
+      },
+      id,
+    );
     veteranZakljucanZaPartiju = id;
   });
 

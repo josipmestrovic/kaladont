@@ -7,8 +7,10 @@ import {
   kandidatiNakonZavrsetka,
   kandidatPrveEliminacije,
   oznaciToastPrikazanim,
+  korekcijaIzKontekstaCekanja,
   procitajCekajuceEfemerneToastove,
   procitajCekajuceProfilToastove,
+  procitajKontekstCekanjaProfila,
   procitajPohranuEfemernih,
   storageEfemernihToastova,
   toastJeVecPrikazan,
@@ -16,8 +18,10 @@ import {
   veteranTrebaCekatiProfil,
   veteranSmijePreskociti,
   zapamtiCekajuceEfemerneToastove,
+  zapamtiKontekstCekanjaProfila,
   zapisiPohranuEfemernih,
   type IdEfemernogToasta,
+  type KontekstCekanjaProfila,
   type KorekcijaAktualnePartije,
   type VeteranSnimka,
 } from './efemerni-toastovi.js';
@@ -66,13 +70,27 @@ function prikaziSljedeciAkoSlobodno(): void {
   }, TRAJANJE_EFEMERNOG_TOASTA_MS);
 }
 
+export function postaviKontekstCekanjaProfila(kontekst: KontekstCekanjaProfila): void {
+  zapamtiKontekstCekanjaProfila(storageEfemernihToastova(), kontekst);
+}
+
 export function postaviVeteranSnimku(
   profil: unknown,
   potpun: boolean,
   korekcija: KorekcijaAktualnePartije | null = null,
+  partijaId: string | null = null,
 ): void {
   veteran = veteranIzProfila(profil, potpun);
-  korekcijaPartije = veteran.spreman ? korekcija : null;
+  const spremljeni = procitajKontekstCekanjaProfila(storageEfemernihToastova());
+  const korekcijaCekanja =
+    spremljeni && partijaId && spremljeni.partijaId !== partijaId
+      ? korekcijaIzKontekstaCekanja(spremljeni, veteran.odigraneJavne)
+      : null;
+  korekcijaPartije = veteran.spreman
+    ? korekcijaCekanja?.ukljucenaUProfil
+      ? korekcijaCekanja
+      : korekcija
+    : null;
   if (!veteran.spreman || cekajuciProfil.length === 0) return;
   const ponovno = cekajuciProfil;
   cekajuciProfil = [];
