@@ -28,6 +28,10 @@ Agent diže i održava lokalni razvojni server. Cilj: korisnik lokalno uvijek vi
 - **Ne dirati** PostgreSQL, sistemske servise, tuđe aplikacije ni izolirane testne servere radi ovoga.
 - **Nakon usklađivanja** kratko javiti: grana, apsolutna putanja worktreeja, HEAD SHA i URL (npr. `http://localhost:5173/`).
 
+### 1.0b. Cloud coding agenti
+
+- Cloud coding agenti se pokreću s modelom `grok-4.7` i najjačim postavkama (`context: 500k`, `reasoning_effort: xhigh`), bez `fast` načina (`fast: false`).
+
 ### 1.1. Kompleksnost zadatka i način rada
 
 Količina analize i planiranja mora biti proporcionalna kompleksnosti, neizvjesnosti i riziku zadatka. Korisnik i ChatGPT pri pripremi uputa određuju početni način rada; agent može predložiti promjenu razine.
@@ -120,6 +124,7 @@ Nakon mergea provjeriti jesu li pripadajući issueovi ispravno zatvoreni. Issueo
 ## 3. Sigurnost repozitorija i lokalne okoline
 
 - Prije rada pročitati `AGENTS.md`, relevantne Cursor rules, `README.md`, ADR-ove i potrebnu dokumentaciju iz `docs/README.md`. Stvarni kod ima prednost nad zastarjelom dokumentacijom.
+- Kad asistentu ili botu treba pomoć, dublja analiza codebasea ili slično, koristi Grok Heavy u pregledniku (`grok.com`) ako je dostupan.
 - Provjeriti aktivni PR, granu, worktree i lokalne promjene prema §1.0. Prije pusha pregledati diff, baznu granu i udaljene promjene (`git fetch`). Kod konflikta ili neočekivanih promjena stati. Ne prepisivati tuđi rad, resetirati granu, brisati nepoznate datoteke ili raditi force-push.
 - Koristiti verzije Node.js, pnpm i PostgreSQL koje propisuje projekt. Instalacija: `pnpm install --frozen-lockfile`. Windows je primarna lokalna okolina; Docker/WSL nisu preduvjet aplikacijskih provjera.
 - `pnpm dev` koristi razvojnu bazu i stvarni rječnik. Automatizirani lokalni CI koristi zasebnu privremenu testnu bazu i postojeći `ci-fixture`.
