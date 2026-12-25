@@ -6,19 +6,20 @@ import {
   jePoznatiPravilnik,
   type ModPartije,
   type PravilnikPartije,
-  ZADANI_PRAVILNIK,
 } from 'zajednicko';
-import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
+
+const PUTANJA_DVOBOJ_KLASICNI = '/red?mod=dva_igraca&pravila=klasicni';
 
 /**
- * Stari /red linkovi → kanonska Brza igra prije mounta, da onMount uvijek spoji red.
+ * Javni /red: aktivni Klasični Dvoboj ili Troboj.
+ * `/red?mod=dva_igraca` bez pravilnika ide na Klasični Dvoboj, ne na KA-ZNA.
  */
 export const load: PageLoad = ({ url }) => {
   const queryMod = url.searchParams.get('mod');
   const queryPravila = url.searchParams.get('pravila');
-  const kanonski = queryMod === BRZA_IGRA.mod && queryPravila === BRZA_IGRA.pravila;
-  if (kanonski) {
-    return { obavijestLegacy: url.searchParams.get('obavijest') === 'legacy' };
+
+  if (queryMod == null && queryPravila == null) {
+    throw redirect(302, BRZA_IGRA.putanja);
   }
 
   const trazeniMod: ModPartije =
@@ -27,10 +28,27 @@ export const load: PageLoad = ({ url }) => {
       : BRZA_IGRA.mod;
   const trazenaPravila: PravilnikPartije = jePoznatiPravilnik(queryPravila)
     ? queryPravila
-    : queryPravila == null && queryMod == null
-      ? BRZA_IGRA.pravila
-      : ZADANI_PRAVILNIK;
+    : 'klasicni';
 
-  const legacy = !jeJavnaKombinacijaAktivna(trazeniMod, trazenaPravila);
-  throw redirect(302, `${putanjaBrzeIgre()}${legacy ? '&obavijest=legacy' : ''}`);
+  if (
+    jeJavnaKombinacijaAktivna(trazeniMod, trazenaPravila)
+    && queryMod === trazeniMod
+    && (queryPravila === trazenaPravila || queryPravila == null)
+  ) {
+    if (queryPravila == null) {
+      throw redirect(302, putanjaZaMod(trazeniMod));
+    }
+    return {
+      mod: trazeniMod,
+      pravila: trazenaPravila,
+      obavijestLegacy: url.searchParams.get('obavijest') === 'legacy',
+    };
+  }
+
+  const cilj = trazeniMod === 'dva_igraca' ? PUTANJA_DVOBOJ_KLASICNI : BRZA_IGRA.putanja;
+  throw redirect(302, `${cilj}&obavijest=legacy`);
 };
+
+function putanjaZaMod(mod: ModPartije): string {
+  return mod === 'dva_igraca' ? PUTANJA_DVOBOJ_KLASICNI : BRZA_IGRA.putanja;
+}

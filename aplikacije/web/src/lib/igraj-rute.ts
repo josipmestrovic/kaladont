@@ -1,6 +1,6 @@
 /**
  * URL-ovi i oznake za Igraj (Brza igra / Trening / privatna).
- * Javni ulaz: samo Brza igra (Troboj · Klasični).
+ * Javni ulaz: Brza igra — Klasični Dvoboj ili Klasični Troboj.
  * Trening (ADR-019): isključivo Klasični + broj botova + profil težine.
  */
 import type { ModPartije, PravilnikPartije, ProfilBotaIzazova } from 'zajednicko';
@@ -52,7 +52,7 @@ export function nazivFormata(mod: ModPartije): string {
     case 'dva_igraca':
       return 'Dvoboj';
     case 'tri_igraca':
-      return 'Brza igra';
+      return 'Troboj';
     case 'cetiri_igraca':
       return 'Četveroboj';
     default: {
@@ -128,7 +128,7 @@ export function brojRacunalaIzTreningModa(mod: ModPartije | null | undefined): 1
   return 3;
 }
 
-/** Igraj opet / misije — javno uvijek Brza igra; Trening/privatna zadržavaju kontekst. */
+/** Igraj opet / misije — javno isti format Brze igre; Trening/privatna zadržavaju kontekst. */
 export function putanjaPonovneIgre(
   mod: ModPartije | null | undefined,
   pravila: PravilnikPartije | null | undefined,
@@ -147,6 +147,9 @@ export function putanjaPonovneIgre(
   }
   if (kontekst === 'privatna') {
     return putanjaPrivatneKreacije(p);
+  }
+  if (mod === 'dva_igraca' || mod === 'tri_igraca') {
+    return putanjaJavnogReda(mod, 'klasicni');
   }
   return putanjaBrzeIgre();
 }

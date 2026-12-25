@@ -14,8 +14,10 @@ import { dopustenoBotova, pragoviPopuneZaOkruzenje } from '../src/red/raspored-p
 import { jeValjanNadimak, KLJUCEVI_JAVNOG_REDA, kanonskaPravilaZaKljuc } from 'zajednicko';
 
 describe('botovi samo Klasični (assign)', () => {
-  it('katalog i dalje ima 8 ključeva; bot-popuna samo uz klasicni', () => {
-    expect(KLJUCEVI_JAVNOG_REDA).toHaveLength(8);
+  it('katalog ima 9 ključeva; bot-popuna samo uz klasicni', () => {
+    expect(KLJUCEVI_JAVNOG_REDA).toHaveLength(9);
+    expect(KLJUCEVI_JAVNOG_REDA).toContain('2-klasicni');
+    expect(kanonskaPravilaZaKljuc('2-klasicni').pravila).toBe('klasicni');
     const klasicni = KLJUCEVI_JAVNOG_REDA.filter((k) => kanonskaPravilaZaKljuc(k).pravila === 'klasicni');
     const neklasicni = KLJUCEVI_JAVNOG_REDA.filter((k) => kanonskaPravilaZaKljuc(k).pravila !== 'klasicni');
     expect(klasicni.length).toBeGreaterThan(0);

@@ -49,7 +49,7 @@
   import type { ModPartije, PayloadGreska, PocetakPartije, PravilnikPartije, RundaOtvorena, StanjeOnlineLjudi, StanjePartije, StanjeReda } from 'zajednicko';
   import { BRZA_IGRA, javnaSjedalaZaMod, ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
   import { PRIKAZ_BOTA } from '$lib/prikaz-imena.js';
-  import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
+  import { putanjaJavnogReda } from '$lib/igraj-rute.js';
   import {
     TEKST_BOTOVI_POPUNJAVAJU,
     TEKST_CEKAMO_SLOBODNOG_BOTA,
@@ -72,15 +72,15 @@
   let { data } = $props();
   const igra = dohvatiStanjeIgre();
 
-  /** Javni lobby je uvijek Brza igra (kanonski URL dolazi iz +page.ts). */
-  const trazeneMod = $derived(BRZA_IGRA.mod satisfies ModPartije);
-  const trazenaPravila = $derived(BRZA_IGRA.pravila satisfies PravilnikPartije);
+  /** Javni lobby prati aktivni URL (Klasični Dvoboj ili Troboj). */
+  const trazeneMod = $derived((data.mod ?? BRZA_IGRA.mod) satisfies ModPartije);
+  const trazenaPravila = $derived((data.pravila ?? BRZA_IGRA.pravila) satisfies PravilnikPartije);
   const ukupnoMjesta = $derived(javnaSjedalaZaMod(trazeneMod));
 
   let stanje = $state<StanjeReda>({
     mojIgracId: '',
-    mod: BRZA_IGRA.mod,
-    mjesta: [null, null, null],
+    mod: data.mod ?? BRZA_IGRA.mod,
+    mjesta: Array.from({ length: javnaSjedalaZaMod(data.mod ?? BRZA_IGRA.mod) }, () => null),
     prosjekCekanjaSek: 0,
   });
   let poruka = $state<string | null>(null);
@@ -376,7 +376,7 @@
         ulazakPoslan = false;
         poruka = greska.poruka;
         stanjeUcitano = true;
-        void goto(putanjaBrzeIgre());
+        void goto(putanjaJavnogReda(trazeneMod, trazenaPravila));
         return;
       }
       poruka = greska.poruka;

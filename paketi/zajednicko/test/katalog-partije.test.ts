@@ -39,18 +39,23 @@ describe('katalog-partije', () => {
     expect(jePodrzaniJavniRed('cetiri_igraca')).toBe(true);
   });
 
-  it('matrica 9 UI izbora → 8 ključeva reda', () => {
+  it('matrica 9 UI izbora → 9 ključeva reda; Klasični Dvoboj nije spojen s KA-ZNA', () => {
     const kljucevi = new Set<string>();
     for (const mod of MODOVI_PARTIJE) {
       for (const pravila of PRAVILNICI_PARTIJE) {
         kljucevi.add(kljucJavnogReda(mod, pravila));
       }
     }
-    expect(kljucevi.size).toBe(8);
+    expect(kljucevi.size).toBe(9);
     expect([...kljucevi].sort()).toEqual([...KLJUCEVI_JAVNOG_REDA].sort());
-    expect(kljucJavnogReda('dva_igraca', 'klasicni')).toBe('2-zajednicki');
+    expect(kljucJavnogReda('dva_igraca', 'klasicni')).toBe('2-klasicni');
     expect(kljucJavnogReda('dva_igraca', 'ka_zna')).toBe('2-zajednicki');
     expect(kljucJavnogReda('dva_igraca', 'dokazi_nastavak')).toBe('2-dokaz');
+    expect(kanonskaPravilaZaKljuc('2-klasicni')).toEqual({
+      mod: 'dva_igraca',
+      pravila: 'klasicni',
+      spojeniDvoboj: false,
+    });
     expect(kanonskaPravilaZaKljuc('2-zajednicki')).toEqual({
       mod: 'dva_igraca',
       pravila: 'ka_zna',

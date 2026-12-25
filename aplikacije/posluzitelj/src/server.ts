@@ -1069,7 +1069,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   const redServis = registrirajRedCekanja(
     io,
     async (stol, mod, meta) => {
-      // Kanonska pravila iz ključa reda (spojeni Dvoboj → ka_zna); odabranaPravila ostaje na sudioniku.
+      // Kanonska pravila iz ključa reda (javni Dvoboj = Klasični); odabranaPravila ostaje na sudioniku.
       // Javna Brza: forsira Početnik poluge (agresivnost/Shield/neznanje).
       const botRazrijeseno = razrijesiJavnuBrzu(postavkeBotova);
       const { ishod } = await upravitelj.zapocniPartiju(stol, mod, {

@@ -32,21 +32,19 @@ for (const sirina of [380, 1100] as const) {
   });
 }
 
-test('stari javni URL ide u Brzu igru i tri igrača dijele stol', async ({ browser }) => {
-  const igraci = await stvoriIgrace(browser, 3);
+test('Klasični Dvoboj ostaje na dva igrača; KA-ZNA Dvoboj ide na Klasični Dvoboj', async ({ browser }) => {
+  const igraci = await stvoriIgrace(browser, 2);
   try {
     await igraci[0]!.stranica.goto('/red?mod=dva_igraca&pravila=klasicni');
-    await expect(igraci[0]!.stranica).toHaveURL(/\/red\?mod=tri_igraca&pravila=klasicni/);
+    await expect(igraci[0]!.stranica).toHaveURL(/\/red\?mod=dva_igraca&pravila=klasicni/);
     await expect(igraci[0]!.stranica.getByRole('heading', { level: 1 })).toContainText(/Čekamo \d+ igrača|Čeka se još 1 igrač/);
     await expect(igraci[0]!.stranica).not.toHaveURL(/\/partija\//);
 
-    await Promise.all([
-      igraci[1]!.stranica.goto('/red?mod=tri_igraca&pravila=klasicni'),
-      igraci[2]!.stranica.goto('/red?mod=dva_igraca&pravila=ka_zna'),
-    ]);
+    await igraci[1]!.stranica.goto('/red?mod=dva_igraca&pravila=ka_zna');
+    await expect(igraci[1]!.stranica).toHaveURL(/\/red\?mod=dva_igraca&pravila=klasicni/);
     await cekajIstuPartiju(igraci);
     for (const { stranica } of igraci) {
-      await expect(stranica.locator('.igraci-red > li')).toHaveCount(3);
+      await expect(stranica.locator('.igraci-red > li')).toHaveCount(2);
     }
   } finally {
     await zatvoriIgrace(igraci);

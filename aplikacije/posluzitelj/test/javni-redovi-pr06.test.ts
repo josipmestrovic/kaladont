@@ -1,5 +1,5 @@
 /**
- * Javni redovi: Brza igra (3-klasicni) aktivna; ostali ključevi kataloga odbijeni.
+ * Javni redovi: Klasični Dvoboj (2-klasicni) i Troboj (3-klasicni); ostali ključevi odbijeni.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
@@ -50,9 +50,39 @@ function spojiSe(token = `gost.${randomUUID().replaceAll('-', '')}`): Promise<Cl
 const ULZAZ_BRZA = { mod: BRZA_IGRA.mod, pravila: BRZA_IGRA.pravila } as const;
 
 describe('javni redovi — Brza igra', () => {
-  it('katalog i dalje ima 8 ključeva; samo Brza igra je aktivna', () => {
-    expect(KLJUCEVI_JAVNOG_REDA).toHaveLength(8);
+  it('katalog ima 9 ključeva; aktivni su Klasični Dvoboj i Troboj', () => {
+    expect(KLJUCEVI_JAVNOG_REDA).toHaveLength(9);
     expect(BRZA_IGRA.kljucReda).toBe('3-klasicni');
+    expect(KLJUCEVI_JAVNOG_REDA).toContain('2-klasicni');
+  });
+
+  it('dva čovjeka u Klasičnom Dvoboju pokreću partiju bez bota', async () => {
+    const tokeni = Array.from({ length: 2 }, () => `gost.${randomUUID().replaceAll('-', '')}`);
+    const socke = await Promise.all(tokeni.map((t) => spojiSe(t)));
+    try {
+      const pocetci = socke.map((s) => new Promise<PocetakPartije>((resolve) => s.once('partija:pocetak', resolve)));
+      for (const s of socke) {
+        await new Promise<StanjeReda | null>((resolve) => {
+          s.emit('red:udji', { mod: 'dva_igraca', pravila: 'klasicni' }, resolve);
+        });
+      }
+      const [pa] = await Promise.all(pocetci);
+      expect(pa.mod).toBe('dva_igraca');
+      expect(pa.pravila).toBe('klasicni');
+      expect(pa.sjedala.every((s) => !s.jeBot)).toBe(true);
+      expect(pa.sjedala).toHaveLength(2);
+
+      const [partija] = await baza.select({
+        pravila: partije.pravila,
+        mod: partije.mod,
+      }).from(partije).where(eq(partije.id, pa.partijaId));
+      expect(partija).toEqual({ pravila: 'klasicni', mod: 'dva_igraca' });
+    } finally {
+      for (const s of socke) {
+        s.emit('partija:izadji');
+        s.disconnect();
+      }
+    }
   });
 
   it('tri čovjeka u Brzoj igri pokreću Troboj bez bota', async () => {
@@ -91,12 +121,12 @@ describe('javni redovi — Brza igra', () => {
   it('nedostupan javni red:udji i red:stanje se odbijaju bez premještanja', async () => {
     const socket = await spojiSe();
     try {
-      const greskaUdji = new Promise<PayloadGreska>((resolve) => socket.once('greska', resolve));
+      const greskaDvobojKaZna = new Promise<PayloadGreska>((resolve) => socket.once('greska', resolve));
       const potvrda = await new Promise<StanjeReda | null>((resolve) => {
-        socket.emit('red:udji', { mod: 'dva_igraca', pravila: 'klasicni' }, resolve);
+        socket.emit('red:udji', { mod: 'dva_igraca', pravila: 'ka_zna' }, resolve);
       });
       expect(potvrda).toBeNull();
-      const g = await greskaUdji;
+      const g = await greskaDvobojKaZna;
       expect(g.kod).toBe('JAVNI_RED_NEDOSTUPAN');
 
       const greskaStanje = new Promise<PayloadGreska>((resolve) => socket.once('greska', resolve));
@@ -135,9 +165,10 @@ describe('javni redovi — Brza igra', () => {
     }
   });
 
-  it('zadani Troboj pragovi su 10/20 s bez jittera', () => {
+  it('zadani Troboj pragovi su 10/20 s bez jittera; Dvoboj 30 s', () => {
     expect(ZADANA_KONFIGURACIJA_BOTA.pragoviPopuneMs.tri_igraca).toEqual([10_000, 20_000]);
     expect(ZADANA_KONFIGURACIJA_BOTA.odstupanjaPopuneMs.tri_igraca).toEqual([0, 0]);
+    expect(ZADANA_KONFIGURACIJA_BOTA.pragoviPopuneMs.dva_igraca).toEqual([30_000]);
   });
 
   it('stara bot konfiguracija bez tri_igraca se uspješno parsira', () => {

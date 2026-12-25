@@ -76,7 +76,7 @@ function razrijesiUlazReda(payload: { mod?: string; pravila?: PravilnikPartije }
         : payload?.mod === 'cetiri_igraca' ? 'cetiri_igraca'
           : BRZA_IGRA.mod;
   const pravila = payload?.pravila
-    ?? (mod === BRZA_IGRA.mod ? BRZA_IGRA.pravila : ZADANI_PRAVILNIK);
+    ?? (mod === 'dva_igraca' || mod === BRZA_IGRA.mod ? 'klasicni' : ZADANI_PRAVILNIK);
   return { ok: true, mod, pravila, kljuc: kljucJavnogReda(mod, pravila) };
 }
 
@@ -134,7 +134,7 @@ export function registrirajRedCekanja(
   function stvoriPopunu(kanal: Omit<KanalReda, 'popuna'>): PopunaReda | null {
     if (!popunaOpcije) return null;
     const { mod, kljuc, red } = kanal;
-    // Botovi V8: popuna samo za Klasični — katalog i dalje ima 8 ključeva (neaktivni bez botova).
+    // Botovi V8: popuna samo za Klasični — katalog ima i neaktivne ključeve bez botova.
     if (kanonskaPravilaZaKljuc(kljuc).pravila !== 'klasicni') return null;
     return new PopunaReda({
       red,
