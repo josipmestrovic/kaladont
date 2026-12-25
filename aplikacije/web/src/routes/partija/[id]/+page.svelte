@@ -80,6 +80,7 @@
   import { izvediLokalniRedSjedala } from '$lib/raspored-sjedala.js';
   import TutorialSpotlight from '$lib/komponente/TutorialSpotlight.svelte';
   import { odrediKorakTutoriala, tutorialRijecZakljucanaUUnosu } from '$lib/tutorial-vodic.js';
+  import { prviVidljiviElement } from '$lib/tutorial-spotlight.js';
   import { oznaciTutorialOdradenim } from '$lib/tutorial-stanje.js';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
@@ -627,17 +628,19 @@
   function tutorialCilj(): HTMLElement | null {
     if (typeof document === 'undefined') return null;
     if (tutorialKorak === 'avatar') {
-      return document.querySelector(`[data-igrac-id="${stanje.mojIgracId}"]`) as HTMLElement | null;
+      const id = stanje.mojIgracId;
+      if (!id) return null;
+      return prviVidljiviElement(document, `[data-igrac-id="${CSS.escape(id)}"]`);
     }
     if (tutorialKorak === 'unos') {
       const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1000px)').matches;
       if (desktop) {
-        return (document.querySelector('.zona-poteza')
-          ?? document.querySelector('.unos-rijeci')) as HTMLElement | null;
+        return prviVidljiviElement(document, '.zona-poteza')
+          ?? prviVidljiviElement(document, '.unos-rijeci');
       }
-      return (document.querySelector('.unos-rijeci')
-        ?? document.querySelector('.mobilni-unos')
-        ?? document.querySelector('[data-testid="tipka-enter"]')) as HTMLElement | null;
+      return prviVidljiviElement(document, '.mobilni-unos')
+        ?? prviVidljiviElement(document, '.unos-rijeci')
+        ?? prviVidljiviElement(document, '[data-testid="tipka-enter"]');
     }
     return null;
   }
@@ -8481,7 +8484,7 @@
 {#if jeTutorial && tutorialKorak && !stanje.treningNeaktivnost?.upozorenje}
   <TutorialSpotlight
     tekst={tutorialTekst}
-    cilj={tutorialCilj()}
+    dohvatiCilj={tutorialCilj}
     polozaj={tutorialKorak === 'unos' ? 'gore' : 'sredina'}
     gumbTekst={tutorialKorak === 'zavrsetak' ? PORUKE.tutorialVidiNacineIgranja : PORUKE.tutorialRazumijem}
     onRazumijem={tutorialRazumijem}

@@ -1,0 +1,104 @@
+/** Geometrija tutorial spotlighta: rupa oko cilja i kartica koja ga ne prekriva. */
+
+export type Pravokutnik = {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+};
+
+export type OkvirSpotlighta = Pravokutnik & { spreman: boolean };
+
+export type ViewportSpotlighta = {
+  width: number;
+  height: number;
+};
+
+const PRAZAN_OKVIR: OkvirSpotlighta = {
+  top: 0,
+  left: 0,
+  width: 0,
+  height: 0,
+  spreman: false,
+};
+
+export function okvirIzPravokutnika(
+  rect: Pravokutnik,
+  viewport: ViewportSpotlighta,
+  pad = 8,
+): OkvirSpotlighta {
+  if (rect.width <= 0 || rect.height <= 0 || viewport.width <= 0 || viewport.height <= 0) {
+    return PRAZAN_OKVIR;
+  }
+  const top = Math.max(pad, rect.top - pad);
+  const left = Math.max(pad, rect.left - pad);
+  const desno = Math.min(viewport.width - pad, rect.left + rect.width + pad);
+  const dno = Math.min(viewport.height - pad, rect.top + rect.height + pad);
+  const width = desno - left;
+  const height = dno - top;
+  if (width <= 0 || height <= 0) return PRAZAN_OKVIR;
+  return { top, left, width, height, spreman: true };
+}
+
+export function pravokutniciSePreklapaju(a: Pravokutnik, b: Pravokutnik, razmak = 0): boolean {
+  return !(
+    a.left + a.width + razmak <= b.left ||
+    b.left + b.width + razmak <= a.left ||
+    a.top + a.height + razmak <= b.top ||
+    b.top + b.height + razmak <= a.top
+  );
+}
+
+/**
+ * Ako centrirana kartica ne dira rupu, vrati null (ostaje CSS sredina).
+ * Inače stavi karticu ispod ili iznad rupe, bez preklapanja kad ima mjesta.
+ */
+export function odrediPolozajKarticeUzCilj(ulaz: {
+  kartica: { width: number; height: number };
+  okvir: OkvirSpotlighta;
+  viewport: ViewportSpotlighta;
+  margina?: number;
+  razmak?: number;
+}): { top: number; left: number } | null {
+  if (!ulaz.okvir.spreman) return null;
+  const margina = ulaz.margina ?? 16;
+  const razmak = ulaz.razmak ?? 12;
+  const sirina = ulaz.kartica.width;
+  const visina = ulaz.kartica.height;
+  const left = Math.max(margina, (ulaz.viewport.width - sirina) / 2);
+  const sredina: Pravokutnik = {
+    top: Math.max(margina, (ulaz.viewport.height - visina) / 2),
+    left,
+    width: sirina,
+    height: visina,
+  };
+  if (!pravokutniciSePreklapaju(sredina, ulaz.okvir, razmak)) return null;
+
+  const ispod = ulaz.okvir.top + ulaz.okvir.height + razmak;
+  if (ispod + visina <= ulaz.viewport.height - margina) {
+    return { top: ispod, left };
+  }
+  const iznad = ulaz.okvir.top - razmak - visina;
+  if (iznad >= margina) {
+    return { top: iznad, left };
+  }
+
+  const prostorGore = ulaz.okvir.top - margina;
+  const prostorDolje = ulaz.viewport.height - (ulaz.okvir.top + ulaz.okvir.height) - margina;
+  if (prostorDolje >= prostorGore) {
+    return { top: Math.max(margina, ulaz.viewport.height - margina - visina), left };
+  }
+  return { top: margina, left };
+}
+
+export function prviVidljiviElement(
+  korijen: ParentNode,
+  selektor: string,
+): HTMLElement | null {
+  for (const cvor of korijen.querySelectorAll(selektor)) {
+    if (!(cvor instanceof HTMLElement) || !cvor.isConnected) continue;
+    const rect = cvor.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) return cvor;
+  }
+  return null;
+}

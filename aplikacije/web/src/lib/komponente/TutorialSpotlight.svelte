@@ -1,54 +1,72 @@
 <script lang="ts">
   import { PORUKE } from 'zajednicko';
+  import {
+    odrediPolozajKarticeUzCilj,
+    okvirIzPravokutnika,
+    type OkvirSpotlighta,
+  } from '$lib/tutorial-spotlight.js';
 
   interface Props {
     tekst: string;
-    cilj: HTMLElement | null;
+    dohvatiCilj: () => HTMLElement | null;
     onRazumijem: () => void;
     gumbTekst?: string;
-    /** Desktop: kartica stoji gore, preko avatara, da unos ostane vidljiv. */
+    /** Desktop unos: kartica stoji gore da unos ostane vidljiv. */
     polozaj?: 'sredina' | 'gore';
   }
 
   let {
     tekst,
-    cilj,
+    dohvatiCilj,
     onRazumijem,
     gumbTekst = PORUKE.tutorialRazumijem,
     polozaj = 'sredina',
   }: Props = $props();
 
-  let okvir = $state({ top: 0, left: 0, width: 0, height: 0, spreman: false });
+  let okvir = $state<OkvirSpotlighta>({ top: 0, left: 0, width: 0, height: 0, spreman: false });
   let karticaEl = $state<HTMLElement | null>(null);
-  let pomakGore = $state<{ top: number; left: number } | null>(null);
+  let pomakKartice = $state<{ top: number; left: number } | null>(null);
+  let ciljEl: HTMLElement | null = null;
+
+  function viewport(): { width: number; height: number } {
+    return { width: window.innerWidth, height: window.innerHeight };
+  }
 
   function izmjeri() {
-    if (!cilj) {
+    const cilj = dohvatiCilj();
+    ciljEl = cilj?.isConnected ? cilj : null;
+    if (!ciljEl) {
       okvir = { top: 0, left: 0, width: 0, height: 0, spreman: false };
     } else {
-      const r = cilj.getBoundingClientRect();
-      const pad = 8;
-      okvir = {
-        top: Math.max(8, r.top - pad),
-        left: Math.max(8, r.left - pad),
-        width: Math.min(window.innerWidth - 16, r.width + pad * 2),
-        height: Math.min(window.innerHeight - 16, r.height + pad * 2),
-        spreman: r.width > 0 && r.height > 0,
-      };
+      okvir = okvirIzPravokutnika(ciljEl.getBoundingClientRect(), viewport());
     }
-    pozicionirajGore();
+    pozicionirajKarticu();
+  }
+
+  function pozicionirajKarticu() {
+    if (!karticaEl) {
+      pomakKartice = null;
+      return;
+    }
+    if (polozaj === 'gore' && window.innerWidth >= 1000) {
+      pozicionirajGore();
+      return;
+    }
+    karticaEl.style.maxHeight = '';
+    karticaEl.style.overflowY = '';
+    pomakKartice = odrediPolozajKarticeUzCilj({
+      kartica: { width: karticaEl.offsetWidth, height: karticaEl.offsetHeight },
+      okvir,
+      viewport: viewport(),
+    });
   }
 
   function pozicionirajGore() {
-    if (polozaj !== 'gore' || window.innerWidth < 1000 || !karticaEl) {
-      if (karticaEl) {
-        karticaEl.style.maxHeight = '';
-        karticaEl.style.overflowY = '';
-      }
-      pomakGore = null;
+    if (!karticaEl) {
+      pomakKartice = null;
       return;
     }
-    const unos = (cilj?.closest('.zona-poteza') as HTMLElement | null) ?? cilj;
+    const unos = (ciljEl?.closest('.zona-poteza') as HTMLElement | null) ?? ciljEl;
     const avatari = document.querySelector('.igraci-red');
     // Prirodnu visinu mjeri bez prethodnog ograničenja, inače se kartica naizmjence skraćuje i raste.
     const scrollPrije = karticaEl.scrollTop;
@@ -70,11 +88,11 @@
     // Donji rub ostaje iznad unosa i kad kartica mora krenuti od vrha ili iznad njega.
     const top = Math.min(Math.max(16, avatarVrh), maxVrh);
     const left = Math.max(16, (window.innerWidth - sirina) / 2);
-    pomakGore = { top, left };
+    pomakKartice = { top, left };
   }
 
   $effect(() => {
-    void cilj;
+    void dohvatiCilj;
     void polozaj;
     void tekst;
     izmjeri();
@@ -83,27 +101,49 @@
       izmjeri();
     };
     window.addEventListener('resize', naPromjenu);
+    window.addEventListener('orientationchange', naPromjenu);
     window.addEventListener('scroll', naPromjenu, true);
-    const id = window.setInterval(izmjeri, 250);
+    window.visualViewport?.addEventListener('resize', naPromjenu);
+    window.visualViewport?.addEventListener('scroll', naPromjenu);
+    const promatrac = new ResizeObserver(() => izmjeri());
+    if (ciljEl) promatrac.observe(ciljEl);
+    if (karticaEl) promatrac.observe(karticaEl);
+    const id = window.setInterval(() => {
+      const sljedeci = dohvatiCilj();
+      if (sljedeci !== ciljEl) {
+        promatrac.disconnect();
+        if (sljedeci) promatrac.observe(sljedeci);
+        if (karticaEl) promatrac.observe(karticaEl);
+      }
+      izmjeri();
+    }, 250);
     return () => {
       window.removeEventListener('resize', naPromjenu);
+      window.removeEventListener('orientationchange', naPromjenu);
       window.removeEventListener('scroll', naPromjenu, true);
+      window.visualViewport?.removeEventListener('resize', naPromjenu);
+      window.visualViewport?.removeEventListener('scroll', naPromjenu);
+      promatrac.disconnect();
       window.clearInterval(id);
     };
   });
 </script>
 
 <div
-  class={['tutorial-sloj', { gore: polozaj === 'gore' && pomakGore !== null }]}
+  class={['tutorial-sloj', { pomaknuta: pomakKartice !== null }]}
   role="dialog"
   aria-modal="true"
   aria-labelledby="tutorial-tekst"
   data-testid="tutorial-spotlight"
 >
-  <div class="tutorial-zatamnjenje" aria-hidden="true"></div>
+  <div
+    class={['tutorial-zatamnjenje', { rupa: okvir.spreman }]}
+    aria-hidden="true"
+  ></div>
   {#if okvir.spreman}
     <div
       class="tutorial-rupa"
+      data-testid="tutorial-rupa"
       style:top="{okvir.top}px"
       style:left="{okvir.left}px"
       style:width="{okvir.width}px"
@@ -113,8 +153,8 @@
   <div
     class="tutorial-kartica"
     bind:this={karticaEl}
-    style:top={pomakGore ? `${pomakGore.top}px` : undefined}
-    style:left={pomakGore ? `${pomakGore.left}px` : undefined}
+    style:top={pomakKartice ? `${pomakKartice.top}px` : undefined}
+    style:left={pomakKartice ? `${pomakKartice.left}px` : undefined}
   >
     <p id="tutorial-tekst">{tekst}</p>
     <button type="button" class="tutorial-razumijem" data-testid="tutorial-razumijem" onclick={onRazumijem}>
@@ -127,7 +167,8 @@
   .tutorial-sloj {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    /* Iznad mobilnog docka (1100), ispod dijaloga (2000). */
+    z-index: 1200;
     pointer-events: none;
     display: grid;
     place-items: center;
@@ -139,6 +180,10 @@
     background: rgb(8 10 18 / 0.78);
     pointer-events: auto;
   }
+  /* Kad rupa postoji, zatamnjenje samo hvata klikove; tamu crta sjena rupe. */
+  .tutorial-zatamnjenje.rupa {
+    background: transparent;
+  }
   .tutorial-rupa {
     position: absolute;
     border-radius: 16px;
@@ -146,6 +191,7 @@
     outline: 3px solid #f5c542;
     pointer-events: none;
     z-index: 1;
+    background: transparent;
   }
   .tutorial-kartica {
     position: relative;
@@ -161,7 +207,7 @@
     gap: 20px;
     box-shadow: 0 18px 48px rgb(0 0 0 / 0.45);
   }
-  .tutorial-sloj.gore .tutorial-kartica {
+  .tutorial-sloj.pomaknuta .tutorial-kartica {
     position: absolute;
     margin: 0;
   }
