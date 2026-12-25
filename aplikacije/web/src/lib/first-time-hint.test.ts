@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   odigraneJavneJeEksplicitnaNula,
+  profilSpremanZaFirstTimeHint,
   smijePrikazatiFirstTimeHint,
   tekstFirstTimeHinta,
 } from './first-time-hint.js';
@@ -31,6 +32,39 @@ describe('odigraneJavneJeEksplicitnaNula', () => {
     expect(odigraneJavneJeEksplicitnaNula(null)).toBe(false);
     expect(odigraneJavneJeEksplicitnaNula('0')).toBe(false);
     expect(odigraneJavneJeEksplicitnaNula(1)).toBe(false);
+  });
+});
+
+describe('profilSpremanZaFirstTimeHint', () => {
+  it('čeka osvježenje profila za aktualnu partiju', () => {
+    expect(
+      profilSpremanZaFirstTimeHint({
+        status: 'spreman',
+        osvjezenZaPartijaId: 'p1',
+        partijaId: 'p1',
+      }),
+    ).toBe(true);
+    expect(
+      profilSpremanZaFirstTimeHint({
+        status: 'spreman',
+        osvjezenZaPartijaId: null,
+        partijaId: 'p1',
+      }),
+    ).toBe(false);
+    expect(
+      profilSpremanZaFirstTimeHint({
+        status: 'spreman',
+        osvjezenZaPartijaId: 'p1',
+        partijaId: 'p2',
+      }),
+    ).toBe(false);
+    expect(
+      profilSpremanZaFirstTimeHint({
+        status: 'greska',
+        osvjezenZaPartijaId: 'p1',
+        partijaId: 'p1',
+      }),
+    ).toBe(false);
   });
 });
 

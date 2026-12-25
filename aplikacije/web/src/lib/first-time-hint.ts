@@ -9,6 +9,19 @@ export function odigraneJavneJeEksplicitnaNula(odigraneJavne: unknown): boolean 
   return odigraneJavne === 0;
 }
 
+/** Stari snapshot s 0 ne smije paliti hint dok osvježenje za ovu partiju nije gotovo. */
+export function profilSpremanZaFirstTimeHint(ulaz: {
+  status: string | null | undefined;
+  osvjezenZaPartijaId: string | null | undefined;
+  partijaId: string | null | undefined;
+}): boolean {
+  return (
+    ulaz.status === 'spreman' &&
+    Boolean(ulaz.partijaId) &&
+    ulaz.osvjezenZaPartijaId === ulaz.partijaId
+  );
+}
+
 export function smijePrikazatiFirstTimeHint(ulaz: {
   prikazRutePartije: string | null | undefined;
   gameplayZavrsen: boolean;

@@ -22,6 +22,7 @@
   } from '$lib/bot-razmislja.js';
   import {
     kljucGasenjaFirstTimeHinta,
+    profilSpremanZaFirstTimeHint,
     smijePrikazatiFirstTimeHint,
     tekstFirstTimeHinta,
   } from '$lib/first-time-hint.js';
@@ -3021,6 +3022,7 @@
   let lokalniPrihvatioRijecUPartiji = $state(false);
   let lokalniJeImaoPotezUPartiji = $state(false);
   let firstTimeHintUgasen = $state(false);
+  let profilOsvjezenZaHintPartijaId = $state<string | null>(null);
 
   function procitajGasenjeFirstTimeHinta(id: string | null | undefined): boolean {
     if (!id || typeof sessionStorage === 'undefined') return false;
@@ -3052,7 +3054,11 @@
       prikazRutePartije,
       gameplayZavrsen,
       kontekst: stanje.kontekst,
-      profilSpreman: stanjeProfila.status === 'spreman',
+      profilSpreman: profilSpremanZaFirstTimeHint({
+        status: stanjeProfila.status,
+        osvjezenZaPartijaId: profilOsvjezenZaHintPartijaId,
+        partijaId: stanje.partijaId,
+      }),
       odigraneJavne: stanjeProfila.profil?.odigraneJavne,
       lokalniPrihvatioRijec: lokalniPrihvatioRijecUPartiji || firstTimeHintUgasen,
       prviLokalniPotezZavrsenBezRijeci,
@@ -3070,12 +3076,24 @@
     lokalniPrihvatioRijecUPartiji = false;
     lokalniJeImaoPotezUPartiji = false;
     firstTimeHintUgasen = procitajGasenjeFirstTimeHinta(id);
+    profilOsvjezenZaHintPartijaId = null;
   });
 
   $effect(() => {
     if (!aktivnaFazaGameplaya) return;
     if (stanje.kontekst !== 'javna') return;
-    void osigurajProfil();
+    const id = stanje.partijaId;
+    if (!id) return;
+    let ziv = true;
+    void osigurajProfil({ forsaj: true }).then(() => {
+      if (!ziv || stanje.partijaId !== id) return;
+      if (stanjeProfila.status === 'spreman') {
+        profilOsvjezenZaHintPartijaId = id;
+      }
+    });
+    return () => {
+      ziv = false;
+    };
   });
 
   $effect(() => {
