@@ -40,6 +40,8 @@ describe('indeks sigurnosti početnika', () => {
     upravitelj.destroy('p1');
     expect(upravitelj.dohvati('p1')).toBeUndefined();
     expect(upravitelj.brojAktivnih()).toBe(0);
+    expect(upravitelj.update('p1', indeks, new Set(['imenica:mapa']))).toBeUndefined();
+    expect(upravitelj.brojAktivnih()).toBe(0);
     upravitelj.create('p2', indeks);
     upravitelj.unistiSve();
     expect(upravitelj.brojAktivnih()).toBe(0);

@@ -613,6 +613,9 @@ export class BotKontroler {
   private uskladiBrojaceSigurnosti(dogadaj: DogadajPoteza): void {
     const indeks = this.ovisnosti.rjecnik.indeksSigurnostiPocetnika?.();
     if (!indeks) return;
+    if (!this.brojaciSigurnosti.dohvati(dogadaj.partijaId)) {
+      this.brojaciSigurnosti.create(dogadaj.partijaId, indeks);
+    }
     this.brojaciSigurnosti.update(dogadaj.partijaId, indeks, dogadaj.iskoristeneGrupe);
   }
 
@@ -920,6 +923,10 @@ export class BotKontroler {
     const brojaci = indeks
       ? this.brojaciSigurnosti.update(dogadaj.partijaId, indeks, snimkaGrupa)
       : undefined;
+    if (indeks && !brojaci) {
+      // Partija je već završena; ne stvaraj nove brojače iz zakasnjelog izračuna.
+      return odluka;
+    }
     if (odluka && tutorial && (tutorialStediSve || tutorialStediCovjeka)) {
       const rjecnikStednje = {
         igriviKandidati: (prefiks: string, potrosene: ReadonlySet<string>, vrste?: typeof dopusteneVrste) =>

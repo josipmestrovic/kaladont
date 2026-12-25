@@ -202,9 +202,10 @@ export class UpraviteljBrojacaSigurnosti {
     partijaId: string,
     indeks: IndeksSigurnostiPocetnika,
     iskoristene: ReadonlySet<string>,
-  ): BrojaciSigurnostiPartije {
-    let brojaci = this.poPartiji.get(partijaId);
-    if (!brojaci) brojaci = this.create(partijaId, indeks);
+  ): BrojaciSigurnostiPartije | undefined {
+    const brojaci = this.poPartiji.get(partijaId);
+    // Nakon destroy zakasnjeli update ne smije ponovno stvoriti brojače završene partije.
+    if (!brojaci) return undefined;
     if (brojaci.verzijaRjecnika !== indeks.verzijaRjecnika) {
       uskladiSIndeksom(brojaci, indeks, iskoristene);
       return brojaci;
