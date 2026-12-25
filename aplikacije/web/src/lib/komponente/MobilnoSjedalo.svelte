@@ -119,9 +119,11 @@
       {/if}
     </span>
   </span>
-  {#if statusTekst}
-    <span class="mobilno-sjedalo__status" data-testid="mobilni-sjedalo-status">{statusTekst}</span>
-  {/if}
+  <span
+    class="mobilno-sjedalo__status"
+    data-testid={statusTekst ? 'mobilni-sjedalo-status' : undefined}
+    aria-hidden={statusTekst ? undefined : 'true'}
+  >{statusTekst ?? ''}</span>
   {#if sjedalo}
     <span
       class={['mobilno-sjedalo__ime', { aktivno: uloga.startsWith('aktivan-') }]}
@@ -206,6 +208,7 @@
     gap: 4px;
     min-width: 0;
     width: 100%;
+    container-type: inline-size;
   }
 
   .mobilno-sjedalo__gumb {
@@ -256,14 +259,15 @@
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
+    /* Jedna linija na svakom sjedalu: visina i imena ostaju poravnati kad se labela pojavi. */
+    min-height: 1.15em;
     color: var(--boja-isticanje-slova);
-    font-size: 10px;
+    font-size: clamp(7px, 12cqi, 10px);
     font-weight: 800;
     letter-spacing: 0.02em;
     line-height: 1.15;
     text-align: center;
-    overflow-wrap: normal;
-    word-break: normal;
+    white-space: nowrap;
   }
 
   .mobilno-sjedalo__ime {
