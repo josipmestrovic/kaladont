@@ -3,14 +3,34 @@
  * i odbija mrtvo slovo, premalo nastavaka i rijetke nastavke.
  * Kad je sljedeći drugi bot, Početnik igra kao Iskusni.
  */
-import { RIJECI_KALADONT, zadnjaDva, type VrstaRijeci } from 'zajednicko';
-import { sljedeciAktivniIza } from '../igra/odluke-pravila.js';
+import { RIJECI_KALADONT, zadnjaDva, type PravilnikPartije, type ProfilBotaIzazova, type VrstaRijeci } from 'zajednicko';
+import { odrediMetuPosebneRijeci, sljedeciAktivniIza } from '../igra/odluke-pravila.js';
 import type { KonfiguracijaBota } from './konfiguracija-bota.js';
 import { POLUGE_PROFILA_BOTA, razrijesiProfilBota } from './profili-bota.js';
-import type { OdlukaBota } from './odabir-rijeci.js';
+import { kategorijaRijeci, type OdlukaBota, type Rng } from './odabir-rijeci.js';
+import {
+  preostaloNakon,
+  type BrojaciSigurnostiPartije,
+  type IndeksSigurnostiPocetnika,
+  type PragSigurnosti,
+} from './indeks-sigurnosti-pocetnika.js';
 
 /** Najmanje ovoliko igrivih nastavaka da riječ nije „preuska” za početnika. */
 export const MIN_NASTAVAKA_STEDNJE = 3;
+
+/** Ljestvica 1–10: 5→3→1 po pragu 100/10/1, zatim bilo koji legalni nastavak. Korak 11 je predaja. */
+export const LJESTVICA_SIGURNOSTI_POCETNIKA: ReadonlyArray<{ min: number; prag: PragSigurnosti }> = [
+  { min: 5, prag: 'g100' },
+  { min: 3, prag: 'g100' },
+  { min: 1, prag: 'g100' },
+  { min: 5, prag: 'g10' },
+  { min: 3, prag: 'g10' },
+  { min: 1, prag: 'g10' },
+  { min: 5, prag: 'g1' },
+  { min: 3, prag: 'g1' },
+  { min: 1, prag: 'g1' },
+  { min: 1, prag: 'svi' },
+];
 
 export interface SudionikZaStednju {
   igracId: string;
@@ -26,6 +46,138 @@ export interface RjecnikZaStednju {
   ): Iterable<string>;
   grupeZa(rijec: string): readonly string[];
   frekvencijaZa(rijec: string): number | null;
+}
+
+export function jePocetnikPartije(
+  profileId: ProfilBotaIzazova | 'prilagodeno' | null | undefined,
+  konfig: KonfiguracijaBota,
+): boolean {
+  if (profileId === 'pocetnik') return true;
+  if (profileId === 'iskusni' || profileId === 'majstor' || profileId === 'velemajstor' || profileId === 'prilagodeno') {
+    return false;
+  }
+  return jeKonfiguracijaPocetnika(konfig);
+}
+
+export function autorZadnjeRijeciJeCovjek(ulaz: {
+  zadnjaRijecIgracId?: string | null;
+  zadnjaRijecVrsta?: 'rijec' | 'sustav_rijec' | null;
+  sudionici: readonly SudionikZaStednju[];
+}): boolean {
+  if (ulaz.zadnjaRijecVrsta === 'sustav_rijec') return false;
+  if (!ulaz.zadnjaRijecIgracId) return false;
+  return ulaz.sudionici.find((s) => s.igracId === ulaz.zadnjaRijecIgracId)?.upravljac === 'covjek';
+}
+
+export function kaLanacIzbacujeCovjeka(ulaz: {
+  pravilnik: PravilnikPartije;
+  trenutniId: string;
+  sudionici: readonly SudionikZaStednju[];
+}): boolean {
+  const poredak = ulaz.sudionici.map((s) => s.igracId);
+  const aktivni = new Set(ulaz.sudionici.filter((s) => s.aktivan).map((s) => s.igracId));
+  const sljedeciBot = sljedeciAktivniIza(poredak, aktivni, ulaz.trenutniId);
+  if (!sljedeciBot) return false;
+  const meta = odrediMetuPosebneRijeci({
+    pravilnik: ulaz.pravilnik,
+    autorPrethodneRijeci: ulaz.trenutniId,
+    sayerId: sljedeciBot,
+    poredak,
+    aktivni,
+  });
+  if (!meta.zrtvaId) return false;
+  return ulaz.sudionici.find((s) => s.igracId === meta.zrtvaId)?.upravljac === 'covjek';
+}
+
+function ponderKandidata(rijec: string, frekvencijaZa: (rijec: string) => number | null): number {
+  return 1 + Math.log1p(Math.max(0, frekvencijaZa(rijec) ?? 0));
+}
+
+function izaberiPonderiranogKandidata(
+  kandidati: readonly string[],
+  frekvencijaZa: (rijec: string) => number | null,
+  rng: Rng,
+): string {
+  const ponderi = kandidati.map((rijec) => ponderKandidata(rijec, frekvencijaZa));
+  let preostalo = rng() * ponderi.reduce((zbroj, p) => zbroj + p, 0);
+  for (let i = 0; i < kandidati.length; i += 1) {
+    preostalo -= ponderi[i]!;
+    if (preostalo < 0) return kandidati[i]!;
+  }
+  return kandidati[kandidati.length - 1]!;
+}
+
+export function rijecProlaziKorakSigurnosti(
+  rijec: string,
+  korak: { min: number; prag: PragSigurnosti },
+  indeks: IndeksSigurnostiPocetnika,
+  brojaci: BrojaciSigurnostiPartije,
+  iskoristene: ReadonlySet<string>,
+): boolean {
+  if (RIJECI_KALADONT.has(rijec)) return false;
+  return preostaloNakon(brojaci, indeks, rijec, iskoristene)[korak.prag] >= korak.min;
+}
+
+export function odaberiSigurnuRijecZaCovjeka(ulaz: {
+  odluka: OdlukaBota;
+  kandidati: readonly string[];
+  indeks: IndeksSigurnostiPocetnika;
+  brojaci: BrojaciSigurnostiPartije;
+  iskoristene: ReadonlySet<string>;
+  frekvencijaZa: (rijec: string) => number | null;
+  konfig: KonfiguracijaBota;
+  rng: Rng;
+}): OdlukaBota {
+  const trenutna = ulaz.odluka.vrsta === 'rijec' ? ulaz.odluka.rijec : null;
+  for (const korak of LJESTVICA_SIGURNOSTI_POCETNIKA) {
+    if (
+      trenutna
+      && !RIJECI_KALADONT.has(trenutna)
+      && rijecProlaziKorakSigurnosti(trenutna, korak, ulaz.indeks, ulaz.brojaci, ulaz.iskoristene)
+    ) {
+      return ulaz.odluka;
+    }
+    const sigurni = ulaz.kandidati.filter((rijec) =>
+      rijecProlaziKorakSigurnosti(rijec, korak, ulaz.indeks, ulaz.brojaci, ulaz.iskoristene),
+    );
+    if (sigurni.length === 0) continue;
+    const rijec = izaberiPonderiranogKandidata(sigurni, ulaz.frekvencijaZa, ulaz.rng);
+    return {
+      vrsta: 'rijec',
+      rijec,
+      kategorija: kategorijaRijeci(ulaz.frekvencijaZa(rijec), ulaz.konfig),
+    };
+  }
+  return { vrsta: 'odustani', razlog: 'nema_rijeci' };
+}
+
+export function filtrirajKaLanacZaBota(ulaz: {
+  odluka: OdlukaBota;
+  kandidati: readonly string[];
+  indeks: IndeksSigurnostiPocetnika;
+  pravilnik: PravilnikPartije;
+  trenutniId: string;
+  sudionici: readonly SudionikZaStednju[];
+  frekvencijaZa: (rijec: string) => number | null;
+  konfig: KonfiguracijaBota;
+  rng: Rng;
+}): OdlukaBota {
+  const lanacOpasan = kaLanacIzbacujeCovjeka({
+    pravilnik: ulaz.pravilnik,
+    trenutniId: ulaz.trenutniId,
+    sudionici: ulaz.sudionici,
+  });
+  if (!lanacOpasan) return ulaz.odluka;
+  const ostavljaKa = (rijec: string) => ulaz.indeks.zadnjaDvaZa(rijec) === 'ka' || zadnjaDva(rijec) === 'ka';
+  if (ulaz.odluka.vrsta === 'rijec' && !ostavljaKa(ulaz.odluka.rijec)) return ulaz.odluka;
+  const sigurni = ulaz.kandidati.filter((rijec) => !ostavljaKa(rijec) && !RIJECI_KALADONT.has(rijec));
+  if (sigurni.length === 0) return { vrsta: 'odustani', razlog: 'nema_rijeci' };
+  const rijec = izaberiPonderiranogKandidata(sigurni, ulaz.frekvencijaZa, ulaz.rng);
+  return {
+    vrsta: 'rijec',
+    rijec,
+    kategorija: kategorijaRijeci(ulaz.frekvencijaZa(rijec), ulaz.konfig),
+  };
 }
 
 export function jeKonfiguracijaPocetnika(konfig: KonfiguracijaBota): boolean {
