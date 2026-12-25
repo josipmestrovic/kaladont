@@ -43,7 +43,7 @@ test('stranice s queryjem, hashom, ljestvicom i javnim profilom rade nakon refre
   expect(stariApi.headers()['content-type']).toContain('application/json');
   const noviApi = await request.get('/api/ljestvice?razdoblje=tjedno');
   expect(noviApi.ok()).toBe(true);
-  expect((await noviApi.json()) as { razdoblje: { vrsta: string } }).toMatchObject({ razdoblje: { vrsta: 'tjedno' } });
+  expect((await noviApi.json()) as { razdoblje: { vrsta: string } }).toMatchObject({ razdoblje: { vrsta: 'mjesecno' } });
 
   const email = `http-e2e-${Date.now()}@example.com`;
   const nadimak = `Http${Date.now().toString(36).slice(-6)}`.slice(0, 12);

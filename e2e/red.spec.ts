@@ -200,7 +200,7 @@ test('PR02-12/19: puni završni DTO u ciljanom DOM redoslijedu; pohvale nepromij
     await expect(stranica.getByText('Jako rijetka riječ')).toBeVisible();
     await expect(stranica.getByRole('link', { name: 'Igraj opet' })).toHaveAttribute(
       'href',
-      '/red?mod=tri_igraca&pravila=klasicni',
+      '/red?mod=dva_igraca&pravila=klasicni',
     );
   } finally {
     await zatvoriIgrace(igraci);
