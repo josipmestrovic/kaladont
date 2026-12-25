@@ -42,6 +42,8 @@ export type IshodPopuneOdmah =
 export interface PrikazCekaonicePopune {
   brojLjudi: number;
   smijePopunitiBotovima: boolean;
+  /** true dok je popuna uključena i stol još nije pun / u pokretanju. */
+  popunaOmogucena: boolean;
   najstarijiUsaoUMs: number | null;
   sljedeciBotUlazMs: number | null;
   cekaSlobodnogBota: boolean;
@@ -106,6 +108,7 @@ export class PopunaReda {
       return {
         brojLjudi,
         smijePopunitiBotovima: false,
+        popunaOmogucena: false,
         najstarijiUsaoUMs: null,
         sljedeciBotUlazMs: null,
         cekaSlobodnogBota: false,
@@ -114,16 +117,16 @@ export class PopunaReda {
     const najstarijiUsaoUMs = Math.min(...ljudi.map((stavka) => stavka.usaoU));
     const nedostaje = Math.max(0, this.ovisnosti.velicinaStola - brojLjudi);
     const slobodni = this.ovisnosti.fond.stanje().slobodni;
+    const popunaOmogucena = this.ovisnosti.omogucena() && nedostaje > 0 && !this.pokretanjeUTijeku;
     const mozePopunitiOdmah =
       brojLjudi === 1
-      && !this.pokretanjeUTijeku
-      && this.ovisnosti.omogucena()
-      && nedostaje > 0
+      && popunaOmogucena
       && this.rezervacije.length + slobodni >= nedostaje;
-    if (!this.ovisnosti.omogucena() || nedostaje === 0 || this.pokretanjeUTijeku) {
+    if (!popunaOmogucena) {
       return {
         brojLjudi,
         smijePopunitiBotovima: mozePopunitiOdmah,
+        popunaOmogucena,
         najstarijiUsaoUMs,
         sljedeciBotUlazMs: null,
         cekaSlobodnogBota: false,
@@ -141,6 +144,7 @@ export class PopunaReda {
     return {
       brojLjudi,
       smijePopunitiBotovima: mozePopunitiOdmah,
+      popunaOmogucena,
       najstarijiUsaoUMs,
       sljedeciBotUlazMs: cekaSlobodnogBota || zaKoliko === null ? null : sada + zaKoliko,
       cekaSlobodnogBota,

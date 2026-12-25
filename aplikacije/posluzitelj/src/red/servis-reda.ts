@@ -237,6 +237,7 @@ export function registrirajRedCekanja(
       prosjekCekanjaSek: dohvatiProsjekCekanjaSek(),
       brojLjudiURedu: prikaz?.brojLjudi ?? ljudiURedu.length,
       smijePopunitiBotovima: prikaz?.smijePopunitiBotovima ?? false,
+      popunaBotovimaOmogucena: prikaz?.popunaOmogucena ?? false,
       najstarijiUsaoUIso: najstarijiUsaoUMs == null ? null : new Date(najstarijiUsaoUMs).toISOString(),
       sljedeciBotUlazIso: prikaz?.sljedeciBotUlazMs == null ? null : new Date(prikaz.sljedeciBotUlazMs).toISOString(),
       cekaSlobodnogBota: prikaz?.cekaSlobodnogBota ?? false,

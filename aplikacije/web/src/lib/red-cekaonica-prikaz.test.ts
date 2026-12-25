@@ -75,6 +75,22 @@ describe('red-cekaonica-prikaz', () => {
       mjesta: [covjek, null, null],
       smijePopunitiBotovima: true,
     }))).toBe(true);
+    expect(popunaBotovaAktivna(stanje({
+      mjesta: [covjek, { ...covjek, igracId: 'drugi' }, null],
+      brojLjudiURedu: 2,
+      popunaBotovimaOmogucena: true,
+      smijePopunitiBotovima: false,
+      sljedeciBotUlazIso: null,
+      cekaSlobodnogBota: false,
+    }))).toBe(true);
+    expect(trebaObjasnjenjePopune(stanje({
+      mjesta: [covjek, { ...covjek, igracId: 'drugi' }, null],
+      brojLjudiURedu: 2,
+      popunaBotovimaOmogucena: true,
+      smijePopunitiBotovima: false,
+      sljedeciBotUlazIso: null,
+      cekaSlobodnogBota: false,
+    }))).toBe(true);
   });
 
   it('broj ljudi zanemaruje botove na sjedalima', () => {

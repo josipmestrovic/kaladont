@@ -394,5 +394,19 @@ describe('popuna reda', () => {
     expect(nakonDrugog.smijePopunitiBotovima).toBe(false);
     expect(nakonDrugog.najstarijiUsaoUMs).toBe(pocetni.najstarijiUsaoUMs);
     expect(nakonDrugog.sljedeciBotUlazMs).toBe(pocetni.sljedeciBotUlazMs);
+    expect(pocetni.popunaOmogucena).toBe(true);
+    expect(nakonDrugog.popunaOmogucena).toBe(true);
+  });
+
+  it('prikaz čekaonice ostaje omogućen i nakon zadnjeg praga dok stol nije pun', () => {
+    const o = okolina('tri_igraca');
+    o.red.udji(covjek('h1', o.sada));
+    o.red.udji(covjek('h2', o.sada));
+    o.popuna.osvjezi();
+    o.sada += 20_000;
+    const nakonZadnjegPraga = o.popuna.prikazCekaonice();
+    expect(nakonZadnjegPraga.popunaOmogucena).toBe(true);
+    expect(nakonZadnjegPraga.smijePopunitiBotovima).toBe(false);
+    expect(nakonZadnjegPraga.sljedeciBotUlazMs).toBeNull();
   });
 });

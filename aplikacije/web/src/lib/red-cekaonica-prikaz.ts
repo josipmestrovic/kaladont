@@ -13,6 +13,8 @@ export function brojLjudiURedu(stanje: StanjeReda): number {
 }
 
 export function popunaBotovaAktivna(stanje: StanjeReda): boolean {
+  if (stanje.popunaBotovimaOmogucena === true) return true;
+  if (stanje.popunaBotovimaOmogucena === false) return false;
   return stanje.smijePopunitiBotovima === true
     || Boolean(stanje.sljedeciBotUlazIso)
     || stanje.cekaSlobodnogBota === true;

@@ -142,6 +142,8 @@ export interface StanjeReda {
   brojLjudiURedu?: number;
   /** true samo kad je u redu točno jedan čovjek i popuna odmah smije krenuti. */
   smijePopunitiBotovima?: boolean;
+  /** true dok je popuna botovima uključena i stol još čeka. */
+  popunaBotovimaOmogucena?: boolean;
   /** `usaoU` najstarijeg čovjeka; izostanak / null = nema aktivnog čekanja. */
   najstarijiUsaoUIso?: string | null;
   /** Apsolutni rok sljedećeg bota iz iste epizode pragova kao stvarna popuna. */

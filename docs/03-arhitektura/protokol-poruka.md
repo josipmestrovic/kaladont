@@ -42,7 +42,7 @@ type BrzaPoruka = "pozdrav" | "sorry" | "dobro-odigrano" | "najjaci" | "cao" | "
 
 | Događaj | Payload | Opis |
 |---|---|---|
-| `red:stanje` | `StanjeReda` | Real-time popunjenost mjesta; šalje se svima u redu pri svakoj promjeni. Aditivno nosi `brojLjudiURedu`, `smijePopunitiBotovima`, `najstarijiUsaoUIso`, `sljedeciBotUlazIso`, `cekaSlobodnogBota`, `serverVrijemeIso` i `onlineLjudi` |
+| `red:stanje` | `StanjeReda` | Real-time popunjenost mjesta; šalje se svima u redu pri svakoj promjeni. Aditivno nosi `brojLjudiURedu`, `smijePopunitiBotovima`, `popunaBotovimaOmogucena`, `najstarijiUsaoUIso`, `sljedeciBotUlazIso`, `cekaSlobodnogBota`, `serverVrijemeIso` i `onlineLjudi` |
 | `online:stanje` | `{ onlineLjudi: number }` | Jedinstveni spojeni ljudi (bez botova); samo socketima u javnom redu |
 | `partija:pocetak` | `PocetakPartije` | Stol popunjen, partija kreće |
 | `partija:stanje` | `StanjePartije` | Potpuno stanje — šalje se pri ulasku/za resinkronizaciju |
@@ -115,6 +115,8 @@ interface StanjeReda {
   brojLjudiURedu?: number;
   /** true samo kad je u redu točno jedan čovjek i popuna odmah smije krenuti. */
   smijePopunitiBotovima?: boolean;
+  /** true dok je popuna botovima uključena i stol još čeka. */
+  popunaBotovimaOmogucena?: boolean;
   najstarijiUsaoUIso?: string | null;
   /** Apsolutni rok sljedećeg bota iz iste epizode pragova kao stvarna popuna. */
   sljedeciBotUlazIso?: string | null;

@@ -57,7 +57,7 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 - Javna čekaonica je **Brza igra · Troboj · Klasična pravila** (3 mjesta). Stari `/red` linkovi preusmjeravaju na kanonski ulaz.
 - Čim se skupi pun stol, countdown (6 s u stagingu/produkciji) i partija kreće.
 - Popuna botovima za Troboj: fiksno **10 s / 20 s** bez jittera ([botovi.md](../02-pravila-igre/botovi.md)). Timer poteza ostaje **30 s**.
-- Kad je popuna botovima aktivna, čekaonica piše točno: „Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta.” Prikazuje live countdown `Botovi ulaze za {n} s` sa serverskog roka (ili „Čekamo slobodnog bota.”) i `Online igrača: N` (samo ovdje, ne na naslovnici). Nema teksta „Prosječno čekanje: 15–20 s”. Kad je popuna isključena, copy o botovima i gumb se ne prikazuju.
+- Kad je `popunaBotovimaOmogucena`, čekaonica piše točno: „Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta.” Prikazuje live countdown `Botovi ulaze za {n} s` sa serverskog roka (ili „Čekamo slobodnog bota.”) i `Online igrača: N` (samo ovdje, ne na naslovnici). Nema teksta „Prosječno čekanje: 15–20 s”. Kad je popuna isključena, copy o botovima i gumb se ne prikazuju.
 - Gumb **Popuni odmah botovima** vidi se odmah samo kad je igrač sam u redu. Kad čekaju ≥2 čovjeka, gumb je skriven uz objašnjenje „Popuna odmah dostupna je samo kad si jedini igrač u redu.”; poslužitelj isti zahtjev odbija. Nakon uspješne popune gumb ostaje zaključan do početka partije.
 - Gosti idu ravno u čekaonicu bez prompta za ime. Nema izbora „ljudi vs botovi” prije ulaska u red.
 
