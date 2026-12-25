@@ -2,19 +2,23 @@
   let {
     tekst = 'Čekaš red',
     animirajUvijek = false,
+    prikaziTocke = true,
   }: {
     tekst?: string;
     animirajUvijek?: boolean;
+    prikaziTocke?: boolean;
   } = $props();
 </script>
 
 <span class="cekanje-reda" class:animiraj-uvijek={animirajUvijek} aria-hidden="true">
   <span>{tekst}</span>
+  {#if prikaziTocke}
   <span class="cekanje-reda__tocke">
     <span class="cekanje-reda__tocka">.</span>
     <span class="cekanje-reda__tocka">.</span>
     <span class="cekanje-reda__tocka">.</span>
   </span>
+  {/if}
 </span>
 
 <style>

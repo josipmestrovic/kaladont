@@ -124,13 +124,16 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
 
     await injektiraj(stranica, { broj: 5, naPotezuId: 'bot', turnToken: 'tok-bot' });
     await expect(unos).toHaveAttribute('data-stalni', 'isti');
-    await expect(unosHost.getByText('Čekaš svoj red')).toBeVisible();
+    await expect(unosHost.getByText('Bot razmišlja…')).toBeVisible();
     await expect(unosHost.locator('.mobilni-unos-cekanje')).toHaveCSS('text-transform', 'none');
+    await expect(unosHost.locator('.cekanje-reda__tocka')).toHaveCount(0);
     await expect(unos).toHaveValue('');
     await expect(stranica.getByTestId('tipka-enter')).toBeDisabled();
     await expect(unosHost.getByRole('button', { name: 'Pošalji', exact: true })).toBeDisabled();
     await expect(stranica.getByTestId('kaladont-tipkovnica')).toBeVisible();
 
+    await injektiraj(stranica, { broj: 5, naPotezuId: 'protivnik-2', turnToken: 'tok-covjek' });
+    await expect(unosHost.getByText('Čekaš svoj red')).toBeVisible();
     await stranica.emulateMedia({ reducedMotion: 'reduce' });
     const animacijaCekanja = await unosHost.locator('.cekanje-reda__tocka').first().evaluate((el) => {
       return getComputedStyle(el).animationName;
@@ -174,7 +177,11 @@ test('mobilna tipkovnica: stalni sklop, 5–8, čekanje i desktop regresija', as
     await expect(stranica.locator('.igraci-red > li')).toHaveCount(5);
     const desktopUnos = stranica.locator('form.zona-poteza input');
     await expect(desktopUnos).toHaveAttribute('inputmode', 'text');
-    await injektiraj(stranica, { broj: 5, naPotezuId: 'bot', turnToken: 'tok-desktop' });
+    await injektiraj(stranica, { broj: 5, naPotezuId: 'bot', turnToken: 'tok-desktop-bot' });
+    await expect(stranica.locator('.desktop-cekanje-reda')).toContainText('Bot razmišlja…');
+    await expect(stranica.locator('.desktop-cekanje-reda')).not.toContainText('Čekaš svoj red');
+    await expect(stranica.locator('.desktop-cekanje-reda .cekanje-reda__tocka')).toHaveCount(0);
+    await injektiraj(stranica, { broj: 5, naPotezuId: 'protivnik-2', turnToken: 'tok-desktop' });
     await expect(stranica.locator('.desktop-cekanje-reda')).toContainText('Čekaš red');
     await expect(stranica.locator('.desktop-cekanje-reda')).not.toContainText('Čekaš svoj red');
     await expect(stranica.locator('.desktop-cekanje-reda')).toHaveCSS('text-transform', 'none');

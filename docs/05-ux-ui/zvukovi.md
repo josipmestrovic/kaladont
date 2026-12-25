@@ -68,7 +68,7 @@ Prva implementacija pokriva ulaz/izlaz, svaku sekundu odbrojavanja u čekaonici,
 
 ## Pristupačnost i privatnost
 
-Zvuk nikad nije jedini način razumijevanja stanja. Sve informacije moraju ostati dostupne kroz postojeći tekst, boju, animaciju ili stanje kontrole. Audio postavke su lokalne i ne šalju se analitici. Stanje „na potezu” dodatno je vidljivo kroz okvir cijelog aktivnog sjedala, label „Na redu!” i numerički prikaz preostalih sekundi; vizualni signal i pristupačna live poruka rade i kada je zvuk utišan ili blokiran.
+Zvuk nikad nije jedini način razumijevanja stanja. Sve informacije moraju ostati dostupne kroz postojeći tekst, boju, animaciju ili stanje kontrole. Audio postavke su lokalne i ne šalju se analitici. Stanje „na potezu” dodatno je vidljivo kroz okvir cijelog aktivnog sjedala, label „TI SI NA REDU” na lokalnom sjedalu (tuđe ljudsko sjedalo zadržava „Na redu!”), „Bot razmišlja…” dok je bot na potezu i numerički prikaz preostalih sekundi; vizualni signal i pristupačna live poruka rade i kada je zvuk utišan ili blokiran.
 
 ### Čitanje riječi naglas
 

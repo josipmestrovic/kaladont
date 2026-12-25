@@ -213,26 +213,45 @@
     window.visualViewport?.addEventListener('resize', naPromjenu);
     window.visualViewport?.addEventListener('scroll', naPromjenu);
     const promatrac = new ResizeObserver(() => izmjeri());
-    for (const el of ciljevi) promatrac.observe(el);
-    if (karticaEl) promatrac.observe(karticaEl);
+    const mutacije = new MutationObserver(() => izmjeri());
+    const pratiCiljeve = (elementi: HTMLElement[]) => {
+      promatrac.disconnect();
+      mutacije.disconnect();
+      for (const el of elementi) {
+        promatrac.observe(el);
+        mutacije.observe(el, { childList: true, subtree: true, characterData: true });
+      }
+      if (karticaEl) promatrac.observe(karticaEl);
+    };
+    pratiCiljeve(ciljevi);
+    let kadar = 0;
+    const zakaziIzmjeri = () => {
+      izmjeri();
+      cancelAnimationFrame(kadar);
+      kadar = requestAnimationFrame(() => izmjeri());
+    };
+    zakaziIzmjeri();
+    let ziv = true;
+    void document.fonts?.ready.then(() => {
+      if (ziv) izmjeri();
+    });
     const id = window.setInterval(() => {
       const sljedeci = dohvatiCiljeve().filter((el) => el.isConnected);
       const isti =
         sljedeci.length === ciljevi.length && sljedeci.every((el, i) => el === ciljevi[i]);
-      if (!isti) {
-        promatrac.disconnect();
-        for (const el of sljedeci) promatrac.observe(el);
-        if (karticaEl) promatrac.observe(karticaEl);
-      }
+      if (!isti) pratiCiljeve(sljedeci);
       izmjeri();
     }, 250);
     return () => {
+      ziv = false;
       window.removeEventListener('resize', naPromjenu);
       window.removeEventListener('orientationchange', naPromjenu);
       window.removeEventListener('scroll', naPromjenu, true);
       window.visualViewport?.removeEventListener('resize', naPromjenu);
       window.visualViewport?.removeEventListener('scroll', naPromjenu);
       promatrac.disconnect();
+      mutacije.disconnect();
+      cancelAnimationFrame(kadar);
       window.clearInterval(id);
     };
   });

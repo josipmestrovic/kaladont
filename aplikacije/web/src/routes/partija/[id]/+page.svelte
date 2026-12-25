@@ -7,6 +7,27 @@
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
+  import {
+    jeAktivnaFazaGameplaya,
+    tekstDesktopLabeleSjedala,
+    tekstMobilnogOverlayReda,
+    timerJePojacanNaLokalnomAvataru,
+  } from '$lib/indikator-poteza.js';
+  import {
+    aktivniIgracJeBot,
+    botRazmislja as izracunajBotRazmislja,
+    TEKST_BOT_RAZMISLJA,
+    tekstCekanjaPoteza,
+    tekstLabeleBotSjedala,
+  } from '$lib/bot-razmislja.js';
+  import {
+    kljucGasenjaFirstTimeHinta,
+    profilSpremanZaFirstTimeHint,
+    smijePrikazatiFirstTimeHint,
+    tekstFirstTimeHinta,
+    trebaPricekatiNaknadniProfilZaHint,
+  } from '$lib/first-time-hint.js';
+  import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, primijeniE2EDogadaj, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
@@ -2200,7 +2221,12 @@
       : mobilniSklop.status === 'ispao'
         ? 'Ispao si'
         : mobilniSklop.status === 'cekas-red'
-          ? 'Čekaš svoj red'
+          ? !gameplayZavrsen &&
+            stanje.sjedala.find(
+              (sjedalo) => sjedalo.igracId === (stanje.dokaz?.autorId ?? stanje.naPotezuId),
+            )?.jeBot === true
+            ? TEKST_BOT_RAZMISLJA
+            : 'Čekaš svoj red'
           : mobilniSklop.status === 'neaktivan'
             ? 'Unos nije dostupan'
             : jaDokazujem
@@ -2958,6 +2984,146 @@
       partijaNedostupna: stanjeVeze.partijaNedostupna || storeDrugaZivaPartija,
     }),
   );
+  const aktivnaFazaGameplaya = $derived(
+    jeAktivnaFazaGameplaya({ prikazRutePartije, gameplayZavrsen }),
+  );
+  const lokalniNaPotezuZaIndikator = $derived(
+    aktivnaFazaGameplaya && (jeNaPotezu || jaDokazujem),
+  );
+  const timerPojacanLokalnogAvatara = $derived(
+    timerJePojacanNaLokalnomAvataru({
+      aktivnaFaza: aktivnaFazaGameplaya,
+      lokalniNaPotezu: lokalniNaPotezuZaIndikator,
+      sjedaloJeLokalno: true,
+    }),
+  );
+  const aktivniIgracIdZaPotez = $derived(stanje.dokaz?.autorId ?? stanje.naPotezuId);
+  const botJeNaPotezu = $derived(
+    izracunajBotRazmislja({
+      aktivnaFaza:
+        aktivnaFazaGameplaya &&
+        Boolean(aktivniIgracIdZaPotez) &&
+        !stanje.sustavBiraRijec &&
+        !jePocetniPrijelaz &&
+        !stanje.ponistenaPoruka,
+      aktivniIgracJeBot: aktivniIgracJeBot({
+        aktivniIgracId: aktivniIgracIdZaPotez,
+        sjedala: stanje.sjedala,
+      }),
+    }),
+  );
+  const tekstCekanjaDesktop = $derived(
+    tekstCekanjaPoteza({ botRazmislja: botJeNaPotezu, zadaniTekst: 'Čekaš red' }),
+  );
+  const tekstCekanjaMobilni = $derived(
+    tekstCekanjaPoteza({ botRazmislja: botJeNaPotezu, zadaniTekst: 'Čekaš svoj red' }),
+  );
+
+  let firstTimeHintPartijaId = $state<string | null>(null);
+  let lokalniPrihvatioRijecUPartiji = $state(false);
+  let lokalniJeImaoPotezUPartiji = $state(false);
+  let firstTimeHintUgasen = $state(false);
+  let profilOsvjezenZaHintPartijaId = $state<string | null>(null);
+
+  function procitajGasenjeFirstTimeHinta(id: string | null | undefined): boolean {
+    if (!id || typeof sessionStorage === 'undefined') return false;
+    try {
+      return sessionStorage.getItem(kljucGasenjaFirstTimeHinta(id)) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function ugasiFirstTimeHint(id: string | null | undefined): void {
+    firstTimeHintUgasen = true;
+    if (!id || typeof sessionStorage === 'undefined') return;
+    try {
+      sessionStorage.setItem(kljucGasenjaFirstTimeHinta(id), '1');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const prviLokalniPotezZavrsenBezRijeci = $derived(
+    lokalniJeImaoPotezUPartiji &&
+      !jeNaPotezu &&
+      !jaDokazujem &&
+      !lokalniPrihvatioRijecUPartiji,
+  );
+  const prikaziFirstTimeHint = $derived(
+    smijePrikazatiFirstTimeHint({
+      prikazRutePartije,
+      gameplayZavrsen,
+      kontekst: stanje.kontekst,
+      profilSpreman: profilSpremanZaFirstTimeHint({
+        status: stanjeProfila.status,
+        potpun: stanjeProfila.potpun,
+        osvjezenZaPartijaId: profilOsvjezenZaHintPartijaId,
+        partijaId: stanje.partijaId,
+      }),
+      odigraneJavne: stanjeProfila.profil?.odigraneJavne,
+      lokalniPrihvatioRijec: lokalniPrihvatioRijecUPartiji || firstTimeHintUgasen,
+      prviLokalniPotezZavrsenBezRijeci,
+      trazenaSlova: stanje.trazenaSlova,
+    }),
+  );
+  const tekstHintaPrveBrzeIgre = $derived(
+    stanje.trazenaSlova ? tekstFirstTimeHinta(stanje.trazenaSlova) : '',
+  );
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (id === firstTimeHintPartijaId) return;
+    firstTimeHintPartijaId = id;
+    lokalniPrihvatioRijecUPartiji = false;
+    lokalniJeImaoPotezUPartiji = false;
+    firstTimeHintUgasen = procitajGasenjeFirstTimeHinta(id);
+    profilOsvjezenZaHintPartijaId = null;
+  });
+
+  $effect(() => {
+    if (!aktivnaFazaGameplaya) return;
+    if (stanje.kontekst !== 'javna') return;
+    const id = stanje.partijaId;
+    if (!id) return;
+    let ziv = true;
+    void (async () => {
+      await osigurajProfil({ forsaj: true });
+      if (!ziv || stanje.partijaId !== id) return;
+      if (
+        trebaPricekatiNaknadniProfilZaHint({
+          status: stanjeProfila.status,
+          potpun: stanjeProfila.potpun,
+        })
+      ) {
+        await osigurajProfil();
+      }
+      if (!ziv || stanje.partijaId !== id) return;
+      if (stanjeProfila.status === 'spreman' && stanjeProfila.potpun) {
+        profilOsvjezenZaHintPartijaId = id;
+      }
+    })();
+    return () => {
+      ziv = false;
+    };
+  });
+
+  $effect(() => {
+    if (!aktivnaFazaGameplaya) return;
+    if (jeNaPotezu || jaDokazujem) lokalniJeImaoPotezUPartiji = true;
+    if (
+      stanje.zadnjaRijecIgracId === stanje.mojIgracId &&
+      stanje.zadnjaRijecVrsta === 'rijec'
+    ) {
+      lokalniPrihvatioRijecUPartiji = true;
+    }
+  });
+
+  $effect(() => {
+    if (!firstTimeHintUgasen && (lokalniPrihvatioRijecUPartiji || prviLokalniPotezZavrsenBezRijeci)) {
+      ugasiFirstTimeHint(stanje.partijaId);
+    }
+  });
 
   /** C07: reaktivni kriterij za markup / lokalne effecte (bez drugog gameplay storea). */
   const potiskivanjeProlaznih = $derived(
@@ -4511,6 +4677,10 @@
           trazenaSlova: potez.trazenaSlova ?? null,
         });
       }
+      if (potez.igracId === stanje.mojIgracId) {
+        lokalniPrihvatioRijecUPartiji = true;
+        ugasiFirstTimeHint(stanje.partijaId);
+      }
     };
 
     const naSustavBira = () => {
@@ -5378,6 +5548,9 @@
     {slikaSjedala}
     {promijeniNemirAvatara}
     {jeTrening}
+    aktivnaFaza={aktivnaFazaGameplaya}
+    lokalniNaPotezu={lokalniNaPotezuZaIndikator}
+    botRazmislja={botJeNaPotezu}
   />
   {:else if prikazanaSjedala.length > 0}
   <ul
@@ -5400,8 +5573,24 @@
         class:izbornik-otvoren={(sjedalo.igracId === stanje.mojIgracId && jeOtvorenIzbornikReakcija) || izbornikPrijaveIgracaId === sjedalo.igracId}
         aria-current={aktivno ? 'true' : undefined}
       >
-        <span class="red-label" class:vidljiv={aktivno || Boolean(eliminacija) || pobjednik} class:ispao={Boolean(eliminacija)}>
-          {#if eliminacija}Ispao{:else if pobjednik}Pobjednik{:else}Na redu!{/if}
+        <span
+          class="red-label"
+          class:vidljiv={aktivno || Boolean(eliminacija) || pobjednik}
+          class:ispao={Boolean(eliminacija)}
+          class:lokalni-red={aktivno && aktivnaFazaGameplaya && sjedalo.igracId === stanje.mojIgracId}
+        >
+          {tekstLabeleBotSjedala({
+            botRazmislja: botJeNaPotezu,
+            aktivno,
+            jeBot: sjedalo.jeBot === true,
+            zadaniTekst: tekstDesktopLabeleSjedala({
+              aktivnaFaza: aktivnaFazaGameplaya,
+              aktivno,
+              jeLokalni: sjedalo.igracId === stanje.mojIgracId,
+              eliminiran: Boolean(eliminacija),
+              pobjednik,
+            }),
+          })}
         </span>
         {#if sjedalo.igracId === stanje.mojIgracId}
           {#if jeTrening}
@@ -5420,7 +5609,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} pojacan={timerPojacanLokalnogAvatara} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5439,7 +5628,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} pojacan={timerPojacanLokalnogAvatara} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5475,7 +5664,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} pojacan={timerPojacanLokalnogAvatara} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5637,6 +5826,9 @@
           trazenaSlova={stanje.trazenaSlova}
         />
       {/if}
+      {#if prikaziFirstTimeHint}
+        <p class="first-time-hint" role="status" data-testid="first-time-hint">{tekstHintaPrveBrzeIgre}</p>
+      {/if}
     </div>
   {/if}
   {#if (jeTrening || jeTutorial) && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
@@ -5695,6 +5887,9 @@
           {@render karticaTrazenaSlovaDesktop()}
         </div>
       {/if}
+      {#if prikaziFirstTimeHint && potvrdenMobilni !== true}
+        <p class="first-time-hint" role="status" data-testid="first-time-hint">{tekstHintaPrveBrzeIgre}</p>
+      {/if}
 
       {#if potvrdenMobilni !== true && !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran && !osobniRazlogMrtvihSlova}
         <p class="unos-status-ispao" role="status">Ispao si</p>
@@ -5732,7 +5927,7 @@
                 />
               </div>
             {/if}
-            <p class="mobilni-tvoj-red" aria-live="polite">TVOJ RED</p>
+            <p class="mobilni-tvoj-red" aria-live="polite">{tekstMobilnogOverlayReda(aktivnaFazaGameplaya)}</p>
           </div>
           <div class="mobilni-kontekst">
             {#if jaDokazujem && dokaz}
@@ -5772,7 +5967,10 @@
                   <span class="prefiks-unosa" aria-hidden="true">{prefiksRijeci}</span>
                 {:else}
                   <span class="desktop-cekanje-reda">
-                    <CekanjeReda />
+                    <CekanjeReda
+                      tekst={tekstCekanjaDesktop}
+                      prikaziTocke={tekstCekanjaDesktop !== TEKST_BOT_RAZMISLJA}
+                    />
                   </span>
                 {/if}
                 <input
@@ -5826,7 +6024,7 @@
                   aria-label={tutorialZadrzanaRijec
                     ? `Odigrana riječ ${tutorialZadrzanaRijec}`
                     : !jeNaPotezu
-                    ? 'Čekaš red'
+                    ? tekstCekanjaDesktop
                     : jaDokazujem
                       ? `Dokaži nastavak na ${prefiksRijeci.toUpperCase()}`
                       : `Dovrši riječ na ${prefiksRijeci.toUpperCase()}`}
@@ -5982,6 +6180,7 @@
         turnToken={stanje.turnToken}
         nizBezGreske={stanje.trenutniStreak}
         skrivena={odlukaMobilnogDocka === 'info'}
+        tekstCekanja={tekstCekanjaMobilni}
         onNastavak={(v) => {
           postaviNastavakRijeci(v);
         }}
@@ -6711,6 +6910,10 @@
   .red-label.vidljiv {
     color: var(--boja-isticanje-slova);
   }
+  .red-label.lokalni-red {
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
   .red-label.ispao {
     color: var(--boja-tekst-sekundarni);
     font-weight: 600;
@@ -6987,6 +7190,14 @@
   }
   .desktop-trazena {
     display: block;
+  }
+  .first-time-hint {
+    margin: 8px 0 0;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-mali);
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
   }
   .rijec-kartica {
     min-height: 0;

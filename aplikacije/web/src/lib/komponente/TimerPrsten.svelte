@@ -26,6 +26,8 @@
     promijeniNemirAvatara?: (nemiran: boolean) => void;
     /** standard = desktop; mobilni-prekrov = kompaktni prekrivajući prsten. */
     varijanta?: 'standard' | 'mobilni-prekrov';
+    /** Jači prsten dok je lokalni igrač na redu u aktivnoj fazi. */
+    pojacan?: boolean;
   }
 
   const {
@@ -38,6 +40,7 @@
     lokalniNaPotezu = false,
     promijeniNemirAvatara = () => undefined,
     varijanta = 'standard',
+    pojacan = false,
   }: Props = $props();
   const POLUMJER = 46;
   const OPSEG = 2 * Math.PI * POLUMJER;
@@ -109,7 +112,7 @@
 <svg
   class={[
     'timer-prsten ulazni-puls',
-    { pulsira, 'mobilni-prekrov': varijanta === 'mobilni-prekrov' },
+    { pulsira, pojacan, 'mobilni-prekrov': varijanta === 'mobilni-prekrov' },
   ]}
   viewBox="0 0 100 100"
   width={velicina}
@@ -169,6 +172,20 @@
   .timer-napredak {
     stroke: var(--boja-isticanje-slova);
     transition: stroke 180ms ease;
+  }
+
+  .timer-prsten.pojacan .timer-staza,
+  .timer-prsten.pojacan .timer-napredak {
+    stroke-width: 8;
+  }
+
+  .timer-prsten.pojacan.mobilni-prekrov .timer-staza,
+  .timer-prsten.pojacan.mobilni-prekrov .timer-napredak {
+    stroke-width: 9;
+  }
+
+  .timer-prsten.pojacan .timer-broj-podloga {
+    stroke-width: 3;
   }
 
   :global(html[data-tema='svijetla']) .timer-napredak {

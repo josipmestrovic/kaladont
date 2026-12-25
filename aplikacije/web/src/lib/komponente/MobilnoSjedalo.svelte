@@ -21,6 +21,8 @@
       partijaId: string;
       turnToken: string | null;
     };
+    statusTekst?: string | null;
+    timerPojacan?: boolean;
     /** Pred-istek SFX: lokalni je na potezu / autor dokaza — ne „ovo je moje sjedalo”. */
     lokalniNaPotezuZaPredIstek?: boolean;
     vanjskaSlika: string | null;
@@ -42,6 +44,8 @@
     velicinaAvatar,
     velicinaOmot,
     timer = null,
+    statusTekst = null,
+    timerPojacan = false,
     lokalniNaPotezuZaPredIstek = false,
     vanjskaSlika = null,
     prijavaOtvorena = false,
@@ -109,11 +113,17 @@
             lokalniNaPotezu={lokalniNaPotezuZaPredIstek}
             {promijeniNemirAvatara}
             varijanta="mobilni-prekrov"
+            pojacan={timerPojacan}
           />
         {/key}
       {/if}
     </span>
   </span>
+  <span
+    class="mobilno-sjedalo__status"
+    data-testid={statusTekst ? 'mobilni-sjedalo-status' : undefined}
+    aria-hidden={statusTekst ? undefined : 'true'}
+  >{statusTekst ?? ''}</span>
   {#if sjedalo}
     <span
       class={['mobilno-sjedalo__ime', { aktivno: uloga.startsWith('aktivan-') }]}
@@ -200,6 +210,10 @@
     width: 100%;
   }
 
+  .mobilno-sjedalo.izbornik-otvoren {
+    z-index: 20;
+  }
+
   .mobilno-sjedalo__gumb {
     display: flex;
     flex-direction: column;
@@ -242,6 +256,21 @@
   .mobilno-sjedalo__avatar-omot--prazno {
     border: 2px dashed color-mix(in srgb, var(--boja-obrub-jaci) 55%, transparent);
     background: color-mix(in srgb, var(--boja-povrsina) 40%, transparent);
+  }
+
+  .mobilno-sjedalo__status {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    /* Jedna linija na svakom sjedalu: visina i imena ostaju poravnati kad se labela pojavi. */
+    min-height: 1.15em;
+    color: var(--boja-isticanje-slova);
+    font-size: clamp(7px, 2.4vw, 10px);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
   }
 
   .mobilno-sjedalo__ime {

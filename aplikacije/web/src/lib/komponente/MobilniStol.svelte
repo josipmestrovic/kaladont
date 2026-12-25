@@ -11,6 +11,11 @@
     type MobilnoSjedaloPodaci,
     type UlogaSjedala,
   } from '$lib/mobilni-stol.js';
+  import {
+    tekstMobilneLabeleLokalnogSjedala,
+    timerJePojacanNaLokalnomAvataru,
+  } from '$lib/indikator-poteza.js';
+  import { tekstMobilneLabeleBotSjedala } from '$lib/bot-razmislja.js';
 
   type HasFn = { has: (id: string) => boolean };
 
@@ -39,6 +44,10 @@
     promijeniNemirAvatara?: (n: boolean) => void;
     jeTrening: boolean;
     pobjednikId?: string | null;
+    /** Samo aktivna faza: lokalna labela i jači timer. */
+    aktivnaFaza?: boolean;
+    lokalniNaPotezu?: boolean;
+    botRazmislja?: boolean;
   }
 
   const {
@@ -59,6 +68,9 @@
     promijeniNemirAvatara,
     jeTrening,
     pobjednikId = null,
+    aktivnaFaza = false,
+    lokalniNaPotezu = false,
+    botRazmislja = false,
   }: Props = $props();
 
   const stupci = $derived(brojStupacaMobilnogStola(brojStupaca));
@@ -106,6 +118,7 @@
       partijaId: string;
       turnToken: string | null;
     };
+    timerPojacan: boolean;
     vanjskaSlika: string | null;
   };
 
@@ -124,6 +137,7 @@
           prijavaDisabled: false,
           prijavaLabela: '',
           timer: null,
+          timerPojacan: false,
           vanjskaSlika: null,
         };
       }
@@ -139,10 +153,18 @@
         istekIso: timerKontekst.istekIso,
       });
 
-      // Mobilni stol više ne ispisuje statusnu labelu; dovoljni su prsten,
-      // žuto ime i prigušenost. Polja ostaju u tipu radi kompatibilnosti.
-      const statusTekst: string | null = null;
-      const statusVrsta: 'na-redu' | 'ispao' | 'pobjednik' | null = null;
+      const statusTekst =
+        tekstMobilneLabeleLokalnogSjedala({
+          aktivnaFaza,
+          aktivno: aktivan,
+          jeLokalni: sjedalo.igracId === mojIgracId,
+        }) ??
+        tekstMobilneLabeleBotSjedala({
+          botRazmislja,
+          aktivno: aktivan,
+          jeBot: sjedalo.jeBot,
+        });
+      const statusVrsta: 'na-redu' | 'ispao' | 'pobjednik' | null = statusTekst ? 'na-redu' : null;
 
       const mozePrijaviti =
         !jeTrening &&
@@ -186,6 +208,11 @@
         prijavaDisabled: prijavljen || uTijeku,
         prijavaLabela,
         timer,
+        timerPojacan: timerJePojacanNaLokalnomAvataru({
+          aktivnaFaza,
+          lokalniNaPotezu,
+          sjedaloJeLokalno: sjedalo.igracId === mojIgracId,
+        }),
         vanjskaSlika: slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot),
       };
     });
@@ -226,6 +253,8 @@
           velicinaAvatar={dimenzije.avatar}
           velicinaOmot={dimenzije.omot}
           timer={celija.timer}
+          statusTekst={celija.statusTekst}
+          timerPojacan={celija.timerPojacan}
           {lokalniNaPotezuZaPredIstek}
           vanjskaSlika={celija.vanjskaSlika}
           prijavaOtvorena={celija.prijavaOtvorena}
