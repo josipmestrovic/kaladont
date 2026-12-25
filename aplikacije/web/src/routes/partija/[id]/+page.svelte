@@ -20,6 +20,12 @@
     tekstCekanjaPoteza,
     tekstLabeleBotSjedala,
   } from '$lib/bot-razmislja.js';
+  import {
+    kljucGasenjaFirstTimeHinta,
+    smijePrikazatiFirstTimeHint,
+    tekstFirstTimeHinta,
+  } from '$lib/first-time-hint.js';
+  import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, primijeniE2EDogadaj, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
@@ -2213,7 +2219,12 @@
       : mobilniSklop.status === 'ispao'
         ? 'Ispao si'
         : mobilniSklop.status === 'cekas-red'
-          ? tekstCekanjaMobilni
+          ? !gameplayZavrsen &&
+            stanje.sjedala.find(
+              (sjedalo) => sjedalo.igracId === (stanje.dokaz?.autorId ?? stanje.naPotezuId),
+            )?.jeBot === true
+            ? TEKST_BOT_RAZMISLJA
+            : 'Čekaš svoj red'
           : mobilniSklop.status === 'neaktivan'
             ? 'Unos nije dostupan'
             : jaDokazujem
@@ -3005,6 +3016,84 @@
   const tekstCekanjaMobilni = $derived(
     tekstCekanjaPoteza({ botRazmislja: botJeNaPotezu, zadaniTekst: 'Čekaš svoj red' }),
   );
+
+  let firstTimeHintPartijaId = $state<string | null>(null);
+  let lokalniPrihvatioRijecUPartiji = $state(false);
+  let lokalniJeImaoPotezUPartiji = $state(false);
+  let firstTimeHintUgasen = $state(false);
+
+  function procitajGasenjeFirstTimeHinta(id: string | null | undefined): boolean {
+    if (!id || typeof sessionStorage === 'undefined') return false;
+    try {
+      return sessionStorage.getItem(kljucGasenjaFirstTimeHinta(id)) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function ugasiFirstTimeHint(id: string | null | undefined): void {
+    firstTimeHintUgasen = true;
+    if (!id || typeof sessionStorage === 'undefined') return;
+    try {
+      sessionStorage.setItem(kljucGasenjaFirstTimeHinta(id), '1');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const prviLokalniPotezZavrsenBezRijeci = $derived(
+    lokalniJeImaoPotezUPartiji &&
+      !jeNaPotezu &&
+      !jaDokazujem &&
+      !lokalniPrihvatioRijecUPartiji,
+  );
+  const prikaziFirstTimeHint = $derived(
+    smijePrikazatiFirstTimeHint({
+      prikazRutePartije,
+      gameplayZavrsen,
+      kontekst: stanje.kontekst,
+      profilSpreman: stanjeProfila.status === 'spreman',
+      odigraneJavne: stanjeProfila.profil?.odigraneJavne,
+      lokalniPrihvatioRijec: lokalniPrihvatioRijecUPartiji || firstTimeHintUgasen,
+      prviLokalniPotezZavrsenBezRijeci,
+      trazenaSlova: stanje.trazenaSlova,
+    }),
+  );
+  const tekstHintaPrveBrzeIgre = $derived(
+    stanje.trazenaSlova ? tekstFirstTimeHinta(stanje.trazenaSlova) : '',
+  );
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (id === firstTimeHintPartijaId) return;
+    firstTimeHintPartijaId = id;
+    lokalniPrihvatioRijecUPartiji = false;
+    lokalniJeImaoPotezUPartiji = false;
+    firstTimeHintUgasen = procitajGasenjeFirstTimeHinta(id);
+  });
+
+  $effect(() => {
+    if (!aktivnaFazaGameplaya) return;
+    if (stanje.kontekst !== 'javna') return;
+    void osigurajProfil();
+  });
+
+  $effect(() => {
+    if (!aktivnaFazaGameplaya) return;
+    if (jeNaPotezu || jaDokazujem) lokalniJeImaoPotezUPartiji = true;
+    if (
+      stanje.zadnjaRijecIgracId === stanje.mojIgracId &&
+      stanje.zadnjaRijecVrsta === 'rijec'
+    ) {
+      lokalniPrihvatioRijecUPartiji = true;
+    }
+  });
+
+  $effect(() => {
+    if (!firstTimeHintUgasen && (lokalniPrihvatioRijecUPartiji || prviLokalniPotezZavrsenBezRijeci)) {
+      ugasiFirstTimeHint(stanje.partijaId);
+    }
+  });
 
   /** C07: reaktivni kriterij za markup / lokalne effecte (bez drugog gameplay storea). */
   const potiskivanjeProlaznih = $derived(
@@ -4558,6 +4647,10 @@
           trazenaSlova: potez.trazenaSlova ?? null,
         });
       }
+      if (potez.igracId === stanje.mojIgracId) {
+        lokalniPrihvatioRijecUPartiji = true;
+        ugasiFirstTimeHint(stanje.partijaId);
+      }
     };
 
     const naSustavBira = () => {
@@ -5703,6 +5796,9 @@
           trazenaSlova={stanje.trazenaSlova}
         />
       {/if}
+      {#if prikaziFirstTimeHint}
+        <p class="first-time-hint" role="status" data-testid="first-time-hint">{tekstHintaPrveBrzeIgre}</p>
+      {/if}
     </div>
   {/if}
   {#if (jeTrening || jeTutorial) && stanje.treningNeaktivnost?.upozorenje && !gameplayZavrsen}
@@ -5760,6 +5856,9 @@
         <div class="desktop-trazena">
           {@render karticaTrazenaSlovaDesktop()}
         </div>
+      {/if}
+      {#if prikaziFirstTimeHint && potvrdenMobilni !== true}
+        <p class="first-time-hint" role="status" data-testid="first-time-hint">{tekstHintaPrveBrzeIgre}</p>
       {/if}
 
       {#if potvrdenMobilni !== true && !gameplayZavrsen && !stanje.sustavBiraRijec && jeEliminiran && !osobniRazlogMrtvihSlova}
@@ -7061,6 +7160,14 @@
   }
   .desktop-trazena {
     display: block;
+  }
+  .first-time-hint {
+    margin: 8px 0 0;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-mali);
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
   }
   .rijec-kartica {
     min-height: 0;
