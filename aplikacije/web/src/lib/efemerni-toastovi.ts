@@ -76,6 +76,8 @@ export type KontekstCekanjaProfila = {
   eliminacije: number;
   najduziNiz: number;
   odigranePrije?: number;
+  /** True kad je `odigranePrije` uzet s potpunog profila ili iz rezultata. */
+  odigranePrijePouzdano?: boolean;
   odigranoNakon?: number;
   nizPrije?: number;
   eliminacijePrije?: number;
@@ -231,6 +233,7 @@ function procitajKontekstCekanja(vrijednost: unknown): KontekstCekanjaProfila | 
     eliminacije: broj('eliminacije') ?? 0,
     najduziNiz: broj('najduziNiz') ?? 0,
     odigranePrije: broj('odigranePrije'),
+    odigranePrijePouzdano: zapis.odigranePrijePouzdano === true,
     odigranoNakon: broj('odigranoNakon'),
     nizPrije: broj('nizPrije'),
     eliminacijePrije: broj('eliminacijePrije'),
@@ -298,9 +301,11 @@ export function korekcijaIzKontekstaCekanja(
   odigraneJavne: number | undefined,
 ): KorekcijaAktualnePartije {
   const odigranePrije = pouzdanOdigranePrije(kontekst);
-  // Bez `kraj` prva javna partija je potvrđena kad je snimka 0, a osvježeni profil 1.
+  // Bez `kraj` nula vrijedi samo ako je snimka pouzdana i profil pokazuje točno 1.
   const potvrdjenaNula =
-    odigranePrije === 0 && (kontekst.odigranoNakon === 1 || odigraneJavne === 1);
+    odigranePrije === 0 &&
+    (kontekst.odigranoNakon === 1 ||
+      (kontekst.odigranePrijePouzdano === true && odigraneJavne === 1));
   return {
     ukljucenaUProfil: profilUkljucujeKontekstCekanja(kontekst, odigraneJavne),
     pobjeda: kontekst.pobjeda,

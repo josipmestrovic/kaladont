@@ -3154,6 +3154,7 @@
   let veteranZakljucanZaPartiju: string | null = null;
   let efemerniNajduziNiz = $state(0);
   let efemerniOdigranePrije = $state<number | null>(null);
+  let efemerniOdigranePrijePouzdano = $state(false);
 
   $effect(() => {
     const id = stanje.partijaId;
@@ -3166,6 +3167,7 @@
     veteranZakljucanZaPartiju = null;
     efemerniNajduziNiz = 0;
     efemerniOdigranePrije = null;
+    efemerniOdigranePrijePouzdano = false;
     resetirajEfemerneToastoveZaPartiju();
   });
 
@@ -3182,12 +3184,15 @@
       stanje.kraj.mojDnk.odigrano > 0
     ) {
       efemerniOdigranePrije = stanje.kraj.mojDnk.odigrano - 1;
+      efemerniOdigranePrijePouzdano = true;
     } else if (
-      efemerniOdigranePrije === null &&
+      stanjeProfila.potpun &&
       typeof stanjeProfila.profil?.odigraneJavne === 'number' &&
-      stanje.statusSpremanja === 'nije_zavrsena'
+      stanje.statusSpremanja === 'nije_zavrsena' &&
+      !gameplayZavrsen
     ) {
       efemerniOdigranePrije = stanjeProfila.profil.odigraneJavne;
+      efemerniOdigranePrijePouzdano = true;
     }
     const storage = storageEfemernihToastova();
     const spremljeni = procitajKontekstCekanjaProfila(storage);
@@ -3211,6 +3216,7 @@
       eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
       najduziNiz: efemerniNajduziNiz,
       odigranePrije: efemerniOdigranePrije ?? undefined,
+      odigranePrijePouzdano: efemerniOdigranePrijePouzdano,
       odigranoNakon: stanje.kraj?.mojDnk?.odigrano,
       nizPrije: prije?.nizPrije,
       eliminacijePrije: prije?.eliminacijePrije,
