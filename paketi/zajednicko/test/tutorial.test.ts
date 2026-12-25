@@ -7,6 +7,8 @@ import {
   odgodaPrikazaRezultataMs,
   TUTORIAL_KORACI,
   TUTORIAL_POCETNA_RIJEC,
+  TUTORIAL_PRVI_POTEZ_PRIJEDLOZI,
+  PORUKE,
 } from '../src/index.js';
 
 describe('tutorial konstante i kontekst', () => {
@@ -15,13 +17,20 @@ describe('tutorial konstante i kontekst', () => {
     expect(TUTORIAL_KORACI).toEqual([
       'avatar',
       'unos',
+      'predaja',
       'cestitka',
       'prilika',
       'ispadanje',
       'zavrsetak',
     ]);
     expect(jeTutorialKorak('avatar')).toBe(true);
+    expect(jeTutorialKorak('predaja')).toBe(true);
     expect(jeTutorialKorak('preskoci')).toBe(false);
+    expect(TUTORIAL_PRVI_POTEZ_PRIJEDLOZI.every((rijec) => rijec.startsWith('uh'))).toBe(true);
+    expect(PORUKE.tutorialAvatar).toBe('Ovo si ti. Uvijek sjediš prvi s lijeve strane.');
+    expect(PORUKE.tutorialPrilika('ranč', 'megabajt')).toBe(
+      'Igrač prije tebe je rekao ranč. Pošto je tutorial, pomoći ćemo ti — ako napišeš megabajt, izbacit ćeš ga!',
+    );
   });
 
   it('tutorial dijeli timer, Client Ready i raspored s treningom', () => {

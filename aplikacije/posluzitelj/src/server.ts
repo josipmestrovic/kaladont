@@ -80,6 +80,7 @@ import { pragoviPopuneZaOkruzenje } from './red/raspored-popune.js';
 import { FondBotova, ucitajIdentiteteBotova } from './bot/fond.js';
 import { registrirajTrening } from './trening/servis-treninga.js';
 import { registrirajTutorial } from './tutorial/servis-tutoriala.js';
+import { registrirajTutorialAnalitikaRute } from './analitika/tutorial-rute.js';
 import { registrirajIzazoviRute } from './izazovi/rute.js';
 import { registrirajIzazovSocket } from './izazovi/socket.js';
 import { ocistiStareGostIzazove, oznaciNedovrsenePokusajeTehnickimPrekidom } from './izazovi/pohrana.js';
@@ -353,6 +354,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       await registrirajSanducicRute(apiApp);
       await registrirajPrijaveRute(apiApp);
       await registrirajPovratneInformacijeRute(apiApp);
+      await registrirajTutorialAnalitikaRute(apiApp);
       await registrirajAdminRute(
         apiApp,
         rjecnik,

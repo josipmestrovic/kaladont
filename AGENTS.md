@@ -28,13 +28,23 @@ Agent diže i održava lokalni razvojni server. Cilj: korisnik lokalno uvijek vi
 - **Ne dirati** PostgreSQL, sistemske servise, tuđe aplikacije ni izolirane testne servere radi ovoga.
 - **Nakon usklađivanja** kratko javiti: grana, apsolutna putanja worktreeja, HEAD SHA i URL (npr. `http://localhost:5173/`).
 
+### 1.0b. Cloud coding agenti
+
+- Cloud coding agenti se pokreću s modelom `grok-4.7` i najjačim postavkama (`context: 500k`, `reasoning_effort: xhigh`), bez `fast` načina (`fast: false`).
+
+### 1.0c. Obavezni Plan mode i revizija plana
+
+Sav rad koji coding agent radi mora obavezno najprije ići u **Plan mode**: prvo plan, prije bilo kakvog koda. Asistent zatim revidira taj plan s **Grok Heavyjem** u pregledniku (`grok.com`) ako je Heavy pristupačan; ako nije, plan revidira sam. Implementacija u kodu kreće tek nakon odobrenja plana.
+
+**Iznimka:** jedino ako se stvarno radi o banalnoj promjeni teksta (copy) ili banalnog CSS-a, rad ne mora ići kroz Plan mode.
+
 ### 1.1. Kompleksnost zadatka i način rada
 
 Količina analize i planiranja mora biti proporcionalna kompleksnosti, neizvjesnosti i riziku zadatka. Korisnik i ChatGPT pri pripremi uputa određuju početni način rada; agent može predložiti promjenu razine.
 
 | Razina | Vrsta zadatka | Način rada |
 | --- | --- | --- |
-| L1 | Jasna, mala i niskorizična izmjena (tekst, CSS, ikona, poznati quick fix) | Agent |
+| L1 | Jasna, mala i niskorizična izmjena (tekst, CSS, ikona, poznati quick fix) | Plan → Agent; banalni copy ili banalni CSS smije izravno u Agent |
 | L2 | Poznat cilj, ali izvedbu treba razraditi (nova funkcionalnost, redizajn, složeniji fix) | Plan → Agent |
 | L3 | Kompleksna, rizična ili nedovoljno istražena izmjena (gameplay, timeri, botovi, baza, autentifikacija) | Ask → Plan → Agent |
 
@@ -46,7 +56,7 @@ Količina analize i planiranja mora biti proporcionalna kompleksnosti, neizvjesn
 
 **Pravila prijelaza:**
 
-- Korisnik odobrava prijelaz u sljedeću fazu. L1 može izravno u implementaciju bez zasebnog Ask ili Plan koraka ako je opseg jasan i odobren.
+- Korisnik odobrava prijelaz u sljedeću fazu. Izravno u implementaciju, bez Plan moda, smije samo banalna promjena teksta (copy) ili banalnog CSS-a (§1.0c).
 - Nalaze iz Ask faze vratiti korisniku za raspravu u izvornom ChatGPT razgovoru; odobrene odluke prenijeti u Plan, a odobreni plan u Agent. Ne ponavljati već završenu analizu ili planiranje.
 - Ako se pojavi neočekivana kompleksnost, rizik ili potreba za širenjem opsega, stati, obrazložiti i predložiti prelazak na višu razinu. Ne prelaziti samostalno.
 - Razina PR-a ne određuje automatski razinu svakog commita. Jednostavan commit unutar L3 PR-a može ići izravno u Agent ako su analiza, plan i opseg već odobreni.
@@ -57,14 +67,14 @@ Količina analize i planiranja mora biti proporcionalna kompleksnosti, neizvjesn
 
 - Rad započinje GitHub issueom ili brainstormom korisnika s ChatGPT-om. U ovoj fazi nema implementacije.
 - Definirati problem, postojeće i željeno ponašanje, rubne slučajeve, opseg i kriterije prihvaćanja. Provjeriti stvarni kod.
-- Za L2/L3 prije implementacije podijeliti PR na logičke commitove, navesti njihov redoslijed, rizike, ciljane provjere i predložene međukontrolne točke. Za L1 dovoljna je jasno odobrena izmjena, obično jedan commit. Završna kontrola uvijek je obvezna.
+- Za L2/L3 prije implementacije podijeliti PR na logičke commitove, navesti njihov redoslijed, rizike, ciljane provjere i predložene međukontrolne točke. Za L1 vrijedi §1.0c: Plan mode i revizija plana, osim banalnog copyja ili banalnog CSS-a. Završna kontrola uvijek je obvezna.
 - Korisnik odobrava opseg i, kada je potreban, plan. Ako je plan već dogovoren u issueu ili uputama iz ChatGPT-a, ne izrađivati novi paralelni plan niti širiti opseg.
 
 ### 1.3. Razvoj (Agent / Draft)
 
 - Jedan aktivni PR po smislenoj cjelini, bez paralelnog razvoja. Za novi PR krenuti iz svježeg `origin/main` tek nakon završetka prethodnog PR-a; za postojeći nastaviti isključivo u njegovoj grani i worktreeju prema §1.0.
 - Svaki novi PR otvoriti kao draft. Draft je zadano stanje tijekom razvoja.
-- Implementirati samo trenutačno odobreni commit ili jasno odobreni L1 zadatak. Pregledati diff, pokrenuti samo smislene kratke lokalne provjere prema §2 i commitati.
+- Implementirati samo trenutačno odobreni commit ili jasno odobreni zadatak nakon §1.0c. Pregledati diff, pokrenuti samo smislene kratke lokalne provjere prema §2 i commitati.
 - Push prema dogovoru, bez obveznog čekanja punog CI-ja ili Bugbota tijekom draft razvoja. Ne pushati svaku sitnu izmjenu.
 - Nakon cjeline dati kratak izvještaj prema §5 i stati. Korisnik nastavlja planiranje i pregled u istom ChatGPT razgovoru. Ne prelaziti samostalno na sljedeći commit, osim ako je korisnik izričito odobrio više cjelina zajedno.
 - Ne dodavati nove funkcionalnosti, refaktore, ovisnosti ili testove izvan odobrenog opsega. Predložiti ih odvojeno uz razlog, prednosti, nedostatke, trošak održavanja i preporuku.
@@ -120,6 +130,7 @@ Nakon mergea provjeriti jesu li pripadajući issueovi ispravno zatvoreni. Issueo
 ## 3. Sigurnost repozitorija i lokalne okoline
 
 - Prije rada pročitati `AGENTS.md`, relevantne Cursor rules, `README.md`, ADR-ove i potrebnu dokumentaciju iz `docs/README.md`. Stvarni kod ima prednost nad zastarjelom dokumentacijom.
+- Kad asistentu ili botu treba pomoć, dublja analiza codebasea ili slično, koristi Grok Heavy u pregledniku (`grok.com`) ako je dostupan.
 - Provjeriti aktivni PR, granu, worktree i lokalne promjene prema §1.0. Prije pusha pregledati diff, baznu granu i udaljene promjene (`git fetch`). Kod konflikta ili neočekivanih promjena stati. Ne prepisivati tuđi rad, resetirati granu, brisati nepoznate datoteke ili raditi force-push.
 - Koristiti verzije Node.js, pnpm i PostgreSQL koje propisuje projekt. Instalacija: `pnpm install --frozen-lockfile`. Windows je primarna lokalna okolina; Docker/WSL nisu preduvjet aplikacijskih provjera.
 - `pnpm dev` koristi razvojnu bazu i stvarni rječnik. Automatizirani lokalni CI koristi zasebnu privremenu testnu bazu i postojeći `ci-fixture`.

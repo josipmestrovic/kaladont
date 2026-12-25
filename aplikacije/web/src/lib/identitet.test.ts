@@ -36,6 +36,13 @@ function kontrolnaVrata() {
 }
 
 describe('kontinuitet tokena identiteta', () => {
+  it('nova registracija ne označava tutorial, prijava postojećeg računa označava', () => {
+    spremiSesijskiToken('sesija.nova');
+    expect(pohrana.get('kaladont_tutorial_odraden')).toBeUndefined();
+    spremiSesijskiToken('sesija.postojeca', { postojeciRacun: true });
+    expect(pohrana.get('kaladont_tutorial_odraden')).toBe('1');
+  });
+
   it('ne briše noviji token ako je očekivani token već promijenjen', async () => {
     pohrana.set(KLJUC_GOST_TOKEN, 'gost.stari');
     spremiSesijskiToken('sesija.nova');

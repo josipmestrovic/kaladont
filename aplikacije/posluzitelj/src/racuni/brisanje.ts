@@ -12,6 +12,7 @@ import { objaviOpozivSesijaIgraca } from './sesija-opozivi.js';
 import {
   aktivnostIgracaDani,
   analitikaSudjelovanja,
+  analitikaTutoriala,
   autentikacijskiHandoff,
   autentikacijskiIdentiteti,
   ciklusiTjednihMisija,
@@ -141,6 +142,9 @@ async function obrisiRacunUTransakciji(
   await transakcija
     .delete(analitikaSudjelovanja)
     .where(eq(analitikaSudjelovanja.igracId, igrac.id));
+  await transakcija
+    .delete(analitikaTutoriala)
+    .where(eq(analitikaTutoriala.igracId, igrac.id));
   await transakcija
     .delete(dokaziDostignucaTrecaSreca)
     .where(eq(dokaziDostignucaTrecaSreca.igracId, igrac.id));

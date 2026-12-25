@@ -184,10 +184,13 @@ export async function inicijalizirajGostSesiju(ocekivaniToken?: string): Promise
 }
 
 /** Sprema nečitljivi sesijski token nakon prijave/registracije (racuni/sesije.ts na serveru). */
-export function spremiSesijskiToken(token: string): void {
+export function spremiSesijskiToken(
+  token: string,
+  opcije: { postojeciRacun?: boolean } = {},
+): void {
   localStorage.setItem(KLJUC_SESIJSKI_TOKEN, token);
   localStorage.removeItem(KLJUC_GOST_TOKEN);
-  oznaciTutorialOdradenim(localStorage);
+  if (opcije.postojeciRacun) oznaciTutorialOdradenim(localStorage);
 }
 
 /** Samo sesijski token. Za odjavu + novi gost koristi `prijediNaGostujucuSesiju`. */

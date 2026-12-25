@@ -1491,3 +1491,42 @@ export const zavrseciIzazova = pgTable('zavrseci_izazova', {
   ),
   check('chk_zavrseci_izazova_reward_epoch', sql`${tablica.rewardEpoch} >= 1`),
 ]);
+
+export type KoraciAnalitikeTutoriala = Record<string, { pregledan?: boolean; dovrsen?: boolean; trajanjeSec?: number }>;
+
+/**
+ * Jedan red po tutorial partiji. Odvojeno od javnih ljestvica i eliminacije_po_rijeci.
+ * Nema e-maila, nadimka ni sadržaja riječi.
+ */
+export const analitikaTutoriala = pgTable('analitika_tutoriala', {
+  partijaId: uuid('partija_id').primaryKey(),
+  igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),
+  uredjaj: text('uredjaj').notNull().default('nepoznato'),
+  gost: boolean('gost').notNull(),
+  verzija: text('verzija').notNull(),
+  zapocetoU: timestamp('zapoceto_u', { withTimezone: true }).notNull(),
+  zavrsenoU: timestamp('zavrseno_u', { withTimezone: true }),
+  ishod: text('ishod'),
+  zadnjiKorak: text('zadnji_korak'),
+  trajanjeSec: integer('trajanje_sec'),
+  poteziIgraca: integer('potezi_igraca').notNull().default(0),
+  ukupnoPoteza: integer('ukupno_poteza').notNull().default(0),
+  botoviIspali: integer('botovi_ispali').notNull().default(0),
+  nevaljaniPokusaji: integer('nevaljani_pokusaji').notNull().default(0),
+  prvaRijecSec: integer('prva_rijec_sec'),
+  predajeBlokirane: integer('predaje_blokirane').notNull().default(0),
+  predajeDopustene: integer('predaje_dopustene').notNull().default(0),
+  pomocKoristena: boolean('pomoc_koristena').notNull().default(false),
+  pomocIzbacilaBota: boolean('pomoc_izbacila_bota'),
+  koraci: jsonb('koraci').$type<KoraciAnalitikeTutoriala>().notNull().default({}),
+  prvaStvarnaIgraU: timestamp('prva_stvarna_igra_u', { withTimezone: true }),
+  prvaStvarnaIgraKontekst: text('prva_stvarna_igra_kontekst'),
+  racunNakonU: timestamp('racun_nakon_u', { withTimezone: true }),
+}, (tablica) => [
+  index('idx_analitika_tutoriala_zapoceto').on(tablica.zapocetoU),
+  index('idx_analitika_tutoriala_igrac').on(tablica.igracId, tablica.zapocetoU),
+  index('idx_analitika_tutoriala_ishod').on(tablica.ishod, tablica.zapocetoU),
+  check('chk_analitika_tutoriala_uredjaj', sql`${tablica.uredjaj} in ('desktop', 'mobile', 'nepoznato')`),
+  check('chk_analitika_tutoriala_ishod', sql`${tablica.ishod} is null or ${tablica.ishod} in ('win', 'loss', 'surrender', 'abandoned')`),
+  check('chk_analitika_tutoriala_prva_igra', sql`${tablica.prvaStvarnaIgraKontekst} is null or ${tablica.prvaStvarnaIgraKontekst} in ('javna', 'privatna', 'trening', 'izazov')`),
+]);

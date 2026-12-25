@@ -60,6 +60,7 @@
       const primijenjeno = await primijeniAutentificiranuSesiju(
         odgovor.tijelo.sesijskiToken,
         odgovor.authToken,
+        { postojeciRacun: true },
       );
       if (!primijenjeno) {
         poruka =

@@ -1,6 +1,7 @@
 /**
  * Lokalni gate onboarding tutoriala (#317).
- * Pamti se na uređaju; odjava i postojeći identitet ne smiju ponovno forsirati tutorial.
+ * Pamti se na uređaju. Prijava postojećeg računa i odjava ne forsiraju tutorial.
+ * Nova registracija ostavlja tutorial dok ga igrač ne završi.
  */
 import { KLJUC_TUTORIAL_ODRADEN } from 'zajednicko';
 
@@ -10,9 +11,10 @@ const KLJUC_SESIJSKI_TOKEN = 'kaladont_sesijski_token';
 const KLJUC_GOST_TOKEN = 'kaladont_gost_token';
 /** Jednokratno: uređaj koji je već imao gosta prije ovog gatea. */
 export const KLJUC_TUTORIAL_MIGRACIJA = 'kaladont_tutorial_migracija_v1';
+/** Jednokratno: sesija koja je već postojala prije razdvajanja registracije i prijave. */
+export const KLJUC_TUTORIAL_SESIJA_MIGRACIJA = 'kaladont_tutorial_sesija_migracija_v1';
 /** Čitljiv kolačić da SSR odmah zna je li tutorial odrađen. */
 export const KOLACIC_TUTORIAL_ODRADEN = 'kaladont_tutorial_odraden';
-export const NAZIV_KOLACICA_SESIJE = 'kaladont_sesija';
 
 const UZORAK_CRAWLERA =
   /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex(?:bot|images)|facebookexternalhit|twitterbot|linkedinbot|applebot|semrushbot|ahrefsbot|petalbot|bytespider|gptbot|claudebot|ia_archiver/i;
@@ -24,12 +26,10 @@ export function jeCrawlerKorisnickiAgent(userAgent: string | null | undefined): 
 export function trebaSsrTutorialGate(ulaz: {
   putanja: string;
   userAgent: string | null | undefined;
-  imaSesijskiKolacic: boolean;
   tutorialOdradenKolacic: boolean;
 }): boolean {
   if (ulaz.putanja !== '/' && ulaz.putanja !== '') return false;
   if (jeCrawlerKorisnickiAgent(ulaz.userAgent)) return false;
-  if (ulaz.imaSesijskiKolacic) return false;
   if (ulaz.tutorialOdradenKolacic) return false;
   return true;
 }
@@ -43,7 +43,6 @@ export function zapisiTutorialKolacic(): void {
 export type UlazTutorialGatea = {
   putanja: string;
   tutorialOdraden: boolean;
-  imaSesijskiToken: boolean;
   imaPostojeciGostToken: boolean;
 };
 
@@ -55,7 +54,6 @@ export function jePutanjaPrivatneSobe(putanja: string): boolean {
 
 export function trebaPrikazatiTutorialGate(ulaz: UlazTutorialGatea): boolean {
   if (ulaz.tutorialOdraden) return false;
-  if (ulaz.imaSesijskiToken) return false;
   if (ulaz.imaPostojeciGostToken) return false;
   if (jePutanjaPrivatneSobe(ulaz.putanja)) return false;
   return ulaz.putanja === '/' || ulaz.putanja === '';
@@ -77,22 +75,26 @@ export function sinkronizirajTutorialKolacicIzPohrane(
 ): void {
   if (!pohrana) return;
   uskladiTutorialSaPostojecimIgracem(pohrana);
-  if (tutorialOdradenIzPohrane(pohrana) || pohrana.getItem(KLJUC_SESIJSKI_TOKEN)) {
+  if (tutorialOdradenIzPohrane(pohrana)) {
     oznaciTutorialOdradenim(pohrana);
   }
 }
 
 /**
- * Registrirana sesija znači da uređaj već igra.
  * Gost token nastaje na prvom posjetu, pa sam po sebi ne skriva tutorial.
  * Postojeći gost s uređaja prije ovog gatea migrira se samo jednom.
+ * Sesija koja je već bila na uređaju prije ovog pravila također se migrira jednom.
+ * Kasnija nova registracija ne označava tutorial odrađenim.
  */
 export function uskladiTutorialSaPostojecimIgracem(
   pohrana: Pick<Storage, 'getItem' | 'setItem'> | null | undefined,
 ): void {
   if (!pohrana) return;
-  if (pohrana.getItem(KLJUC_SESIJSKI_TOKEN)) {
-    oznaciTutorialOdradenim(pohrana);
+  if (!pohrana.getItem(KLJUC_TUTORIAL_SESIJA_MIGRACIJA)) {
+    pohrana.setItem(KLJUC_TUTORIAL_SESIJA_MIGRACIJA, '1');
+    if (pohrana.getItem(KLJUC_SESIJSKI_TOKEN) && !tutorialOdradenIzPohrane(pohrana)) {
+      oznaciTutorialOdradenim(pohrana);
+    }
   }
   if (pohrana.getItem(KLJUC_TUTORIAL_MIGRACIJA)) return;
   const postojeciGost = Boolean(pohrana.getItem(KLJUC_GOST_TOKEN));

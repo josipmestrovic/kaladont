@@ -57,10 +57,33 @@ export type UmamiPayloadi = {
   'avatar-spremljen': undefined;
   'povratne-informacije-poslane': undefined;
   'klijentska-greska': { status: string; putanja: string };
-  'tutorial-pokrenut': undefined;
-  'tutorial-korak': { korak: string };
-  'tutorial-odustao': { korak: string };
-  'tutorial-zavrsen': undefined;
+  'tutorial-pokrenut': { uredjaj: 'desktop' | 'mobile'; gost: 'da' | 'ne'; verzija: string };
+  'tutorial-korak': { korak: string; akcija: 'viewed' | 'completed'; vrijeme_sec: string };
+  'tutorial-odustao': { korak: string; vrijeme_sec: string; potezi: string; uredjaj: 'desktop' | 'mobile' };
+  'tutorial-zavrsen': {
+    ishod: 'win' | 'loss' | 'surrender';
+    potezi: string;
+    ukupno_poteza: string;
+    trajanje_sec: string;
+    botovi: string;
+    nevaljani: string;
+    prva_rijec_sec: string;
+    uredjaj: 'desktop' | 'mobile';
+  };
+  'tutorial-rijec': {
+    valjana: 'da' | 'ne';
+    prva: 'da' | 'ne';
+    opasna: 'da' | 'ne';
+    vrijeme_ms: string;
+    pokusaj: string;
+    greska?: string;
+  };
+  'tutorial-predaja': { blokirano: 'da' | 'ne' };
+  'tutorial-pomoc': { izbacio_bota: 'da' | 'ne' };
+  'tutorial-auth': { vrsta: 'login' | 'signup'; mjesto: 'pre_tutorial' | 'post_tutorial' };
+  'tutorial-nakon': { akcija: 'see_modes' | 'continue_play' | 'close' };
+  'tutorial-prva-igra': { kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' };
+  'tutorial-racun': undefined;
 };
 
 export type UmamiDogadjaj = keyof UmamiPayloadi;

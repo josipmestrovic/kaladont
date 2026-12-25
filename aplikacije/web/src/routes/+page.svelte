@@ -125,7 +125,6 @@
     const lokalnoTrebaGate = trebaPrikazatiTutorialGate({
       putanja: '/',
       tutorialOdraden: tutorialOdradenIzPohrane(localStorage),
-      imaSesijskiToken: Boolean(localStorage.getItem('kaladont_sesijski_token')),
       imaPostojeciGostToken: false,
     });
     // SSR odluka ostaje za crawlere i kolačić; localStorage samo sakrije gate starom gostu.
@@ -249,30 +248,55 @@
 
 {#if prikaziTutorialGate}
 <main class="landing tutorial-gate" data-testid="tutorial-gate">
-  <h1 id="tutorial-gate-naslov" class="tutorial-gate-naslov">KALADONT</h1>
-  <button
-    type="button"
-    class="navigacijska-stavka primarna tutorial-gate-kartica"
-    data-testid="tutorial-nauci"
-    aria-labelledby="tutorial-gate-kartica-naslov"
-    aria-describedby="tutorial-gate-kartica-opis"
-    onclick={kreniUTutorial}
-  >
-    <span class="stavka-sadrzaj">
-      <span class="stavka-tekst">
-        <strong id="tutorial-gate-kartica-naslov">{PORUKE.tutorialKarticaNaslov}</strong>
-        <small id="tutorial-gate-kartica-opis">{PORUKE.tutorialKarticaOpis}</small>
+  <h1 id="tutorial-gate-naslov" class="tutorial-gate-naslov">{PORUKE.tutorialGateNaslov}</h1>
+  <div class="tutorial-gate-sredina">
+    <button
+      type="button"
+      class="navigacijska-stavka primarna tutorial-gate-kartica"
+      data-testid="tutorial-nauci"
+      aria-labelledby="tutorial-gate-kartica-naslov"
+      aria-describedby="tutorial-gate-kartica-opis"
+      onclick={kreniUTutorial}
+    >
+      <span class="stavka-sadrzaj">
+        <span class="stavka-tekst">
+          <strong id="tutorial-gate-kartica-naslov">{PORUKE.tutorialKarticaNaslov}</strong>
+          <small id="tutorial-gate-kartica-opis">{PORUKE.tutorialKarticaOpis}</small>
+        </span>
       </span>
-    </span>
-    <span class="primarna-akcija">
-      <span class="cta" aria-hidden="true">
-        <svg class="cta-play" viewBox="0 0 12 14" width="16" height="18" aria-hidden="true">
-          <path fill="currentColor" d="M1 1.2v11.6L11 7 1 1.2Z" />
-        </svg>
-        {PORUKE.tutorialIgrajOdmah}
+      <span class="primarna-akcija">
+        <span class="cta" aria-hidden="true">
+          <svg class="cta-play" viewBox="0 0 12 14" width="16" height="18" aria-hidden="true">
+            <path fill="currentColor" d="M1 1.2v11.6L11 7 1 1.2Z" />
+          </svg>
+          {PORUKE.tutorialIgrajOdmah}
+        </span>
       </span>
-    </span>
-  </button>
+    </button>
+    <nav class="tutorial-gate-racun" aria-label="Račun">
+      <p>
+        {`${PORUKE.tutorialGatePrijavaPrije} `}
+        <a
+          href="/prijava"
+          data-testid="tutorial-gate-prijava"
+          onclick={() => {
+            zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'naslovnica' });
+            zabiljeziUmamiDogadjaj('tutorial-auth', { vrsta: 'login', mjesto: 'pre_tutorial' });
+          }}
+        >{PORUKE.tutorialGatePrijavaLink}</a>
+      </p>
+      <p>
+        <a
+          href="/registracija"
+          data-testid="tutorial-gate-registracija"
+          onclick={() => {
+            zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' });
+            zabiljeziUmamiDogadjaj('tutorial-auth', { vrsta: 'signup', mjesto: 'pre_tutorial' });
+          }}
+        >{PORUKE.tutorialGateRegistracija}</a>
+      </p>
+    </nav>
+  </div>
 </main>
 {:else}
 <main class="landing">
@@ -567,21 +591,48 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 28px;
+    justify-content: flex-start;
+    gap: 0;
     min-height: 100vh;
     min-height: 100dvh;
-    padding: 24px 16px;
+    padding: max(20px, env(safe-area-inset-top)) 16px 24px;
   }
   .tutorial-gate-naslov {
     margin: 0;
     color: var(--boja-tekst-osnovni);
     font-family: var(--font-naslov);
-    font-size: clamp(40px, 8vw, 72px);
+    font-size: clamp(32px, 7vw, 56px);
     font-weight: 800;
     line-height: 1;
     letter-spacing: 0.02em;
     text-align: center;
+  }
+  .tutorial-gate-sredina {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    width: 100%;
+  }
+  .tutorial-gate-racun {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+  }
+  .tutorial-gate-racun p {
+    margin: 0;
+    color: var(--boja-tekst-sekundarni);
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+  .tutorial-gate-racun a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   .landing.tutorial-gate .tutorial-gate-kartica {
     width: min(100%, var(--sirina-grida));

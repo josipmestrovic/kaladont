@@ -26,20 +26,19 @@ describe('tutorial gate', () => {
     expect(trebaPrikazatiTutorialGate({
       putanja: '/',
       tutorialOdraden: false,
-      imaSesijskiToken: false,
       imaPostojeciGostToken: false,
     })).toBe(true);
   });
 
-  it('odrađeni tutorial, sesija i postojeći gost skrivaju gate', () => {
+  it('odrađeni tutorial i postojeći gost skrivaju gate, nova sesija ga ne skriva', () => {
     expect(trebaPrikazatiTutorialGate({
-      putanja: '/', tutorialOdraden: true, imaSesijskiToken: false, imaPostojeciGostToken: false,
+      putanja: '/', tutorialOdraden: true, imaPostojeciGostToken: false,
     })).toBe(false);
     expect(trebaPrikazatiTutorialGate({
-      putanja: '/', tutorialOdraden: false, imaSesijskiToken: true, imaPostojeciGostToken: false,
-    })).toBe(false);
+      putanja: '/', tutorialOdraden: false, imaPostojeciGostToken: false,
+    })).toBe(true);
     expect(trebaPrikazatiTutorialGate({
-      putanja: '/', tutorialOdraden: false, imaSesijskiToken: false, imaPostojeciGostToken: true,
+      putanja: '/', tutorialOdraden: false, imaPostojeciGostToken: true,
     })).toBe(false);
   });
 
@@ -49,7 +48,6 @@ describe('tutorial gate', () => {
     expect(trebaPrikazatiTutorialGate({
       putanja: '/soba/ABC234',
       tutorialOdraden: false,
-      imaSesijskiToken: false,
       imaPostojeciGostToken: false,
     })).toBe(false);
   });
@@ -68,40 +66,49 @@ describe('tutorial gate', () => {
     expect(tutorialOdradenIzPohrane(p)).toBe(false);
   });
 
-  it('registrirana sesija i odjava ostavljaju tutorial odrađenim', () => {
-    const p = pohrana({ kaladont_sesijski_token: 'sesija.abc' });
-    uskladiTutorialSaPostojecimIgracem(p);
-    expect(tutorialOdradenIzPohrane(p)).toBe(true);
+  it('postojeća sesija prije pravila migrira se jednom, nova registracija ostavlja tutorial', () => {
+    const postojeca = pohrana({ kaladont_sesijski_token: 'sesija.abc' });
+    uskladiTutorialSaPostojecimIgracem(postojeca);
+    expect(tutorialOdradenIzPohrane(postojeca)).toBe(true);
+
+    const nova = pohrana({
+      kaladont_tutorial_migracija_v1: '1',
+      kaladont_tutorial_sesija_migracija_v1: '1',
+    });
+    uskladiTutorialSaPostojecimIgracem(nova);
+    nova.setItem('kaladont_sesijski_token', 'sesija.nova');
+    uskladiTutorialSaPostojecimIgracem(nova);
+    expect(tutorialOdradenIzPohrane(nova)).toBe(false);
+  });
+
+  it('odjava ostavlja tutorial odrađenim', () => {
     const nakonOdjave = pohrana({ kaladont_tutorial_odraden: '1' });
     uskladiTutorialSaPostojecimIgracem(nakonOdjave);
     expect(tutorialOdradenIzPohrane(nakonOdjave)).toBe(true);
   });
 
-  it('SSR gate vrijedi samo za novog gosta, ne za crawlera, sesiju ni kolačić', () => {
+  it('SSR gate vrijedi za novog igrača, ne za crawlere ni kolačić odrađenog tutoriala', () => {
     expect(jeCrawlerKorisnickiAgent('Mozilla/5.0 (compatible; Googlebot/2.1)')).toBe(true);
+    expect(jeCrawlerKorisnickiAgent('Mozilla/5.0 (compatible; bingbot/2.0)')).toBe(true);
     expect(jeCrawlerKorisnickiAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0')).toBe(false);
     expect(trebaSsrTutorialGate({
       putanja: '/',
       userAgent: 'Mozilla/5.0',
-      imaSesijskiKolacic: false,
       tutorialOdradenKolacic: false,
     })).toBe(true);
     expect(trebaSsrTutorialGate({
       putanja: '/',
       userAgent: 'Googlebot/2.1',
-      imaSesijskiKolacic: false,
+      tutorialOdradenKolacic: false,
+    })).toBe(false);
+    expect(trebaSsrTutorialGate({
+      putanja: '/',
+      userAgent: 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
       tutorialOdradenKolacic: false,
     })).toBe(false);
     expect(trebaSsrTutorialGate({
       putanja: '/',
       userAgent: 'Mozilla/5.0',
-      imaSesijskiKolacic: true,
-      tutorialOdradenKolacic: false,
-    })).toBe(false);
-    expect(trebaSsrTutorialGate({
-      putanja: '/',
-      userAgent: 'Mozilla/5.0',
-      imaSesijskiKolacic: false,
       tutorialOdradenKolacic: true,
     })).toBe(false);
   });

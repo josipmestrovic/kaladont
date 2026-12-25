@@ -22,3 +22,21 @@ export function uRedAnalitike(posao: () => Promise<void>, oznaka: string): void 
       console.error(`[analitika.red] ${oznaka}: ${poruka}`);
     });
 }
+
+/** Pričekaj da se trenutačni red analitike isprazni, najdulje `timeoutMs`. */
+export async function isprazniRedAnalitike(timeoutMs: number): Promise<void> {
+  const rok = Date.now() + Math.max(0, timeoutMs);
+  while (Date.now() < rok) {
+    const trenutni = lanac;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const istekao = await Promise.race([
+      trenutni.then(() => false),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), Math.max(0, rok - Date.now()));
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    if (istekao) return;
+    if (lanac === trenutni) return;
+  }
+}

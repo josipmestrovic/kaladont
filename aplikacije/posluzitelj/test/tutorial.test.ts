@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { randomUUID } from 'node:crypto';
 import type { Eliminacija, PocetakPartije, RundaOtvorena, StanjePartije } from 'zajednicko';
+import { TUTORIAL_PRVI_POTEZ_PRIJEDLOZI } from 'zajednicko';
 import { inArray } from 'drizzle-orm';
 import { izgradiPosluzitelj, type Posluzitelj } from '../src/server.js';
 import { stvoriGostSesiju } from '../src/racuni/sesije.js';
@@ -74,6 +75,80 @@ describe('tutorial partija', () => {
       socket.disconnect();
     }
   });
+
+  it('ne dopušta predaju prije prve riječi, a nakon nje predaja prolazi', async () => {
+    const uBazi = await baza
+      .select({ rijec: rijeci.rijec })
+      .from(rijeci)
+      .where(inArray(rijeci.rijec, [...TUTORIAL_PRVI_POTEZ_PRIJEDLOZI]));
+    expect(uBazi.map((redak) => redak.rijec).sort()).toEqual([...TUTORIAL_PRVI_POTEZ_PRIJEDLOZI].sort());
+
+    const sesija = await stvoriGostSesiju(`gost.${randomUUID().replaceAll('-', '')}`);
+    const socket = await spoji(sesija.token);
+    let stanje: StanjePartije | null = null;
+    socket.on('partija:stanje', (poruka: StanjePartije) => { stanje = poruka; });
+    try {
+      const pocetakPromise = cekaj<PocetakPartije>(socket, 'partija:pocetak');
+      const potvrda = await new Promise<{ pokrenut: boolean }>((resolve) => {
+        socket.emit('tutorial:zapocni', resolve);
+      });
+      expect(potvrda.pokrenut).toBe(true);
+      const pocetak = await pocetakPromise;
+      const rundaPromise = cekaj<RundaOtvorena>(socket, 'partija:runda-otvorena');
+      socket.emit('partija:spreman', { partijaId: pocetak.partijaId });
+      await rundaPromise;
+      socket.emit('tutorial:nastavi', {});
+      const pauzaRok = Date.now() + 5_000;
+      while (Date.now() < pauzaRok && (stanje?.tutorialPauza || !stanje?.turnToken)) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(stanje?.tutorialPauza).toBeFalsy();
+      const odbijena = await new Promise<{ ishod?: string; kod?: string }>((resolve) => {
+        socket.timeout(4000).emit(
+          'potez:ne-znam',
+          { turnToken: stanje?.turnToken, partijaId: pocetak.partijaId, requestId: randomUUID() },
+          (_greska: unknown, odgovor: { ishod?: string; kod?: string }) => resolve(odgovor ?? {}),
+        );
+      });
+      expect(odbijena.ishod).toBe('odbijen');
+      expect(odbijena.kod).toBe('TUTORIAL_PRVI_POTEZ');
+      expect(stanje?.naPotezuId).toBe(pocetak.mojIgracId);
+
+      const prihvacena = await new Promise<{ ishod?: string }>((resolve) => {
+        socket.timeout(4000).emit(
+          'potez:rijec',
+          { rijec: 'uho', turnToken: stanje?.turnToken, partijaId: pocetak.partijaId, requestId: randomUUID() },
+          (_greska: unknown, odgovor: { ishod?: string }) => resolve(odgovor ?? {}),
+        );
+      });
+      expect(prihvacena.ishod).toBe('prihvacen');
+      const cestitkaRok = Date.now() + 5_000;
+      while (Date.now() < cestitkaRok && stanje?.tutorialPauza !== 'cestitka') {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(stanje?.tutorialPauza).toBe('cestitka');
+      socket.emit('tutorial:nastavi', {});
+      const drugiRok = Date.now() + 20_000;
+      while (
+        Date.now() < drugiRok
+        && (stanje?.tutorialPauza || stanje?.naPotezuId !== pocetak.mojIgracId || !stanje?.turnToken)
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(stanje?.naPotezuId).toBe(pocetak.mojIgracId);
+      const predaja = await new Promise<{ ishod?: string }>((resolve) => {
+        socket.timeout(4000).emit(
+          'potez:ne-znam',
+          { turnToken: stanje?.turnToken, partijaId: pocetak.partijaId, requestId: randomUUID() },
+          (_greska: unknown, odgovor: { ishod?: string }) => resolve(odgovor ?? {}),
+        );
+      });
+      expect(predaja.ishod).toBe('prihvacen');
+    } finally {
+      socket.emit('partija:izadji');
+      socket.disconnect();
+    }
+  }, 40_000);
 
   it('drži ispadanje do Razumijem i ne mijenja zadnju riječ dok traje pauza', async () => {
     const zive = ['uho', 'uha', 'hoda', 'hobi', 'haba', 'hala', 'dama', 'dana', 'nada', 'nala', 'bila', 'bilo', 'lova', 'loda', 'vaza', 'vala', 'zala', 'zada', 'baba', 'bala', 'baka', 'kapa', 'kara', 'raka', 'rasa', 'pala', 'papa', 'lala', 'lama', 'laka', 'mama', 'masa', 'sala', 'sapa'];
