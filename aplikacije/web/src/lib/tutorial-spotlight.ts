@@ -129,6 +129,44 @@ export function unijaPravokutnika(pravokutnici: Pravokutnik[]): Pravokutnik | nu
   return { top, left, width: desno - left, height: dno - top };
 }
 
+export type StrelicaSpotlighta = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+};
+
+/** Strelica od ruba kartice do središta ciljne tipke. */
+export function odrediStrelicuDoCilja(ulaz: {
+  kartica: Pravokutnik;
+  cilj: Pravokutnik;
+}): StrelicaSpotlighta | null {
+  if (ulaz.kartica.width <= 0 || ulaz.kartica.height <= 0) return null;
+  if (ulaz.cilj.width <= 0 || ulaz.cilj.height <= 0) return null;
+  const ciljX = ulaz.cilj.left + ulaz.cilj.width / 2;
+  const ciljY = ulaz.cilj.top + ulaz.cilj.height / 2;
+  const karticaSredinaX = ulaz.kartica.left + ulaz.kartica.width / 2;
+  const karticaSredinaY = ulaz.kartica.top + ulaz.kartica.height / 2;
+  const dx = ciljX - karticaSredinaX;
+  const dy = ciljY - karticaSredinaY;
+  if (dx === 0 && dy === 0) return null;
+  const polaSirine = ulaz.kartica.width / 2;
+  const polaVisine = ulaz.kartica.height / 2;
+  const skalaX = dx === 0 ? Number.POSITIVE_INFINITY : polaSirine / Math.abs(dx);
+  const skalaY = dy === 0 ? Number.POSITIVE_INFINITY : polaVisine / Math.abs(dy);
+  const skala = Math.min(skalaX, skalaY);
+  const x1 = karticaSredinaX + dx * skala;
+  const y1 = karticaSredinaY + dy * skala;
+  const duljina = Math.hypot(ciljX - x1, ciljY - y1) || 1;
+  const odmak = Math.min(18, Math.max(10, Math.min(ulaz.cilj.width, ulaz.cilj.height) / 2));
+  return {
+    x1,
+    y1,
+    x2: ciljX - ((ciljX - x1) / duljina) * odmak,
+    y2: ciljY - ((ciljY - y1) / duljina) * odmak,
+  };
+}
+
 export function prviVidljiviElement(
   korijen: ParentNode,
   selektor: string,

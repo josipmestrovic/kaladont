@@ -755,10 +755,26 @@ export function stvoriUpraviteljPartija(
     mozdaPokreniTutorialPriliku(stanje);
   }
 
-  function tutorialZakljucajPotez(stanje: StanjeStola, rijec: string | null): RezultatNaredbe | null {
+  function tutorialZakljucajPotez(
+    stanje: StanjeStola,
+    rijec: string | null,
+    igracId?: string,
+  ): RezultatNaredbe | null {
     if (stanje.kontekst !== 'tutorial') return null;
     if (stanje.tutorialPauza) {
       return { ishod: 'odbijen', kod: 'TUTORIAL_PAUZA', poruka: PORUKE.tutorialPauza };
+    }
+    if (
+      rijec === null
+      && igracId
+      && igracId === covjekTutoriala(stanje)
+      && (stanje.statistikeRijeci.get(igracId)?.prihvaceniPotezi ?? 0) === 0
+    ) {
+      return {
+        ishod: 'odbijen',
+        kod: 'TUTORIAL_PRVI_POTEZ',
+        poruka: PORUKE.tutorialPredajaPrviPotez,
+      };
     }
     if (stanje.tutorialPrilikaRijec && !stanje.tutorialPrilikaOdradena) {
       const ponudjena = stanje.tutorialPrilikaRijec;
@@ -4166,7 +4182,7 @@ export function stvoriUpraviteljPartija(
     }
     if (stanje.izborUToku) return { ishod: 'ignoriran', razlog: 'sustav_bira' };
     if (stanje.naPotezuId !== igracId) return { ishod: 'ignoriran', razlog: 'nije_na_potezu' };
-    const tutorialBlokada = tutorialZakljucajPotez(stanje, null);
+    const tutorialBlokada = tutorialZakljucajPotez(stanje, null, igracId);
     if (tutorialBlokada) return tutorialBlokada;
     oznaciZavrsenRedovniPotez(stanje, igracId);
 

@@ -454,7 +454,8 @@ export interface OdbijenPotez {
     | 'NIJE_OSNOVNI_OBLIK'
     | 'PREKRATKA_RIJEC'
     | 'TUTORIAL_PRILIKA'
-    | 'TUTORIAL_PAUZA';
+    | 'TUTORIAL_PAUZA'
+    | 'TUTORIAL_PRVI_POTEZ';
   poruka: string;
 }
 

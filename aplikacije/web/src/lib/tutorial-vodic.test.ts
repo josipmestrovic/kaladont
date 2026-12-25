@@ -8,13 +8,15 @@ const baza: UlazKorakaTutoriala = {
   partijaZavrsena: false,
   razumioAvatar: false,
   razumioUnos: false,
+  razumioPredaju: false,
   razumioIspadanje: false,
 };
 
 describe('koraci tutorial vodilje', () => {
-  it('kreće od avatara pa unosa dok traje uvodna pauza', () => {
+  it('kreće od avatara pa unosa i crvene tipke dok traje uvodna pauza', () => {
     expect(odrediKorakTutoriala(baza)).toBe('avatar');
     expect(odrediKorakTutoriala({ ...baza, razumioAvatar: true })).toBe('unos');
+    expect(odrediKorakTutoriala({ ...baza, razumioAvatar: true, razumioUnos: true })).toBe('predaja');
   });
 
   it('nakon prve riječi prikazuje čestitku', () => {
@@ -23,6 +25,7 @@ describe('koraci tutorial vodilje', () => {
       pauza: 'cestitka',
       razumioAvatar: true,
       razumioUnos: true,
+      razumioPredaju: true,
     })).toBe('cestitka');
   });
 
@@ -32,6 +35,7 @@ describe('koraci tutorial vodilje', () => {
       pauza: 'prilika',
       razumioAvatar: true,
       razumioUnos: true,
+      razumioPredaju: true,
     })).toBe('prilika');
   });
 
@@ -44,13 +48,15 @@ describe('koraci tutorial vodilje', () => {
       razumioIspadanje: true,
       razumioAvatar: true,
       razumioUnos: true,
+      razumioPredaju: true,
     })).toBe('ispadanje');
     expect(odrediKorakTutoriala({
       ...baza,
       pauza: 'uvod',
       razumioAvatar: true,
       razumioUnos: true,
-    })).toBe('unos');
+      razumioPredaju: true,
+    })).toBe('predaja');
     expect(odrediKorakTutoriala({
       ...baza,
       pauza: null,
@@ -58,6 +64,7 @@ describe('koraci tutorial vodilje', () => {
       razumioIspadanje: false,
       razumioAvatar: true,
       razumioUnos: true,
+      razumioPredaju: true,
       partijaZavrsena: true,
     })).toBe('ispadanje');
     expect(odrediKorakTutoriala({
@@ -67,6 +74,7 @@ describe('koraci tutorial vodilje', () => {
       razumioIspadanje: true,
       razumioAvatar: true,
       razumioUnos: true,
+      razumioPredaju: true,
       partijaZavrsena: true,
     })).toBe('zavrsetak');
     expect(odrediKorakTutoriala({ ...baza, kontekst: 'trening' })).toBe(null);

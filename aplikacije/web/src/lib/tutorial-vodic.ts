@@ -7,6 +7,7 @@ export type UlazKorakaTutoriala = {
   partijaZavrsena: boolean;
   razumioAvatar: boolean;
   razumioUnos: boolean;
+  razumioPredaju: boolean;
   razumioIspadanje: boolean;
 };
 
@@ -34,11 +35,13 @@ export function odrediKorakTutoriala(ulaz: UlazKorakaTutoriala): TutorialKorak |
   if (ulaz.pauza === 'prilika') return 'prilika';
   if (ulaz.pauza === 'uvod') {
     if (!ulaz.razumioAvatar) return 'avatar';
-    return 'unos';
+    if (!ulaz.razumioUnos) return 'unos';
+    return 'predaja';
   }
-  if (!ulaz.razumioAvatar || !ulaz.razumioUnos) {
+  if (!ulaz.razumioAvatar || !ulaz.razumioUnos || !ulaz.razumioPredaju) {
     if (!ulaz.razumioAvatar) return 'avatar';
     if (!ulaz.razumioUnos) return 'unos';
+    if (!ulaz.razumioPredaju) return 'predaja';
   }
   return null;
 }

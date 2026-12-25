@@ -7,11 +7,15 @@ export const TUTORIAL_POCETNA_RIJEC = 'suh';
 export const TUTORIAL_KORACI = [
   'avatar',
   'unos',
+  'predaja',
   'cestitka',
   'prilika',
   'ispadanje',
   'zavrsetak',
 ] as const;
+
+/** Prijedlozi za prvi tutorial potez na uh; postoje i u CI fixtureu. */
+export const TUTORIAL_PRVI_POTEZ_PRIJEDLOZI = ['uho', 'uha'] as const;
 
 export type TutorialKorak = (typeof TUTORIAL_KORACI)[number];
 

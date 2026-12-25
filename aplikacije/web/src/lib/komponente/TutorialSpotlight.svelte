@@ -3,11 +3,13 @@
   import { PORUKE } from 'zajednicko';
   import {
     odrediPolozajKarticeUzCilj,
+    odrediStrelicuDoCilja,
     okvirIzPravokutnika,
     spojiBliskeOkvire,
     unijaPravokutnika,
     type OkvirSpotlighta,
     type Pravokutnik,
+    type StrelicaSpotlighta,
   } from '$lib/tutorial-spotlight.js';
 
   interface Props {
@@ -16,7 +18,10 @@
     onRazumijem: () => void;
     gumbTekst?: string;
     /** Unos: kartica stoji iznad riječi i polja. */
-    polozaj?: 'sredina' | 'gore';
+    polozaj?: 'sredina' | 'gore' | 'predaja';
+    dohvatiStrelicuCilj?: () => HTMLElement | null;
+    prethodnaRijec?: string;
+    predlozenaRijec?: string;
   }
 
   let {
@@ -25,12 +30,16 @@
     onRazumijem,
     gumbTekst = PORUKE.tutorialRazumijem,
     polozaj = 'sredina',
+    dohvatiStrelicuCilj,
+    prethodnaRijec = '',
+    predlozenaRijec = '',
   }: Props = $props();
 
   let okvir = $state<OkvirSpotlighta>({ top: 0, left: 0, width: 0, height: 0, spreman: false });
   let okviri = $state<OkvirSpotlighta[]>([]);
   let karticaEl = $state<HTMLElement | null>(null);
   let pomakKartice = $state<{ top: number; left: number } | null>(null);
+  let strelica = $state<StrelicaSpotlighta | null>(null);
   let ciljevi: HTMLElement[] = [];
 
   function viewport(): { width: number; height: number } {
@@ -82,10 +91,15 @@
   function pozicionirajKarticu() {
     if (!karticaEl) {
       if (pomakKartice !== null) pomakKartice = null;
+      if (strelica !== null) strelica = null;
       return;
     }
-    if (polozaj === 'gore' && window.innerWidth >= 1000) {
+    if ((polozaj === 'gore' || polozaj === 'predaja') && window.innerWidth >= 1000) {
       pozicionirajGore();
+      return;
+    }
+    if (polozaj === 'predaja') {
+      pozicionirajIspodCilja();
       return;
     }
     karticaEl.style.maxHeight = '';
@@ -105,6 +119,48 @@
       preferirajIznad: polozaj === 'gore',
     });
     if (!istiPomak(pomakKartice, sljedeci)) pomakKartice = sljedeci;
+    pozicionirajStrelicu();
+  }
+
+  function istaStrelica(a: StrelicaSpotlighta | null, b: StrelicaSpotlighta | null): boolean {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    return a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
+  }
+
+  function pozicionirajStrelicu() {
+    const cilj = dohvatiStrelicuCilj?.() ?? null;
+    if (!karticaEl || !cilj || !cilj.isConnected) {
+      if (strelica !== null) strelica = null;
+      return;
+    }
+    const kartica = karticaEl.getBoundingClientRect();
+    const meta = cilj.getBoundingClientRect();
+    const sljedeca = odrediStrelicuDoCilja({
+      kartica: { top: kartica.top, left: kartica.left, width: kartica.width, height: kartica.height },
+      cilj: { top: meta.top, left: meta.left, width: meta.width, height: meta.height },
+    });
+    if (!istaStrelica(strelica, sljedeca)) strelica = sljedeca;
+  }
+
+  function pozicionirajIspodCilja() {
+    if (!karticaEl) {
+      if (pomakKartice !== null) pomakKartice = null;
+      if (strelica !== null) strelica = null;
+      return;
+    }
+    karticaEl.style.maxHeight = '';
+    karticaEl.style.overflowY = '';
+    const cilj = okviri[0] ?? okvir;
+    const visina = karticaEl.offsetHeight;
+    const sirina = karticaEl.offsetWidth;
+    const top = cilj.spreman
+      ? Math.min(cilj.top + cilj.height + 16, window.innerHeight - visina - 16)
+      : Math.max(16, (window.innerHeight - visina) / 2);
+    const left = Math.max(16, (window.innerWidth - sirina) / 2);
+    const sljedeci = { top: Math.max(16, top), left };
+    if (!istiPomak(pomakKartice, sljedeci)) pomakKartice = sljedeci;
+    pozicionirajStrelicu();
   }
 
   function pozicionirajGore() {
@@ -136,12 +192,16 @@
     const left = Math.max(16, (window.innerWidth - sirina) / 2);
     const sljedeci = { top, left };
     if (!istiPomak(pomakKartice, sljedeci)) pomakKartice = sljedeci;
+    pozicionirajStrelicu();
   }
 
   $effect(() => {
     void dohvatiCiljeve;
+    void dohvatiStrelicuCilj;
     void polozaj;
     void tekst;
+    void prethodnaRijec;
+    void predlozenaRijec;
     untrack(() => izmjeri());
     const naPromjenu = (event?: Event) => {
       if (event?.target instanceof Node && karticaEl?.contains(event.target)) return;
@@ -226,13 +286,41 @@
       ></div>
     {/each}
   {/if}
+  {#if strelica}
+    <svg class="tutorial-strelica" data-testid="tutorial-strelica" aria-hidden="true">
+      <defs>
+        <marker id="tutorial-strelica-vrh" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+          <path d="M0 0 L10 5 L0 10 Z" fill="#f5c542"></path>
+        </marker>
+      </defs>
+      <line
+        x1={strelica.x1}
+        y1={strelica.y1}
+        x2={strelica.x2}
+        y2={strelica.y2}
+        stroke="#f5c542"
+        stroke-width="4"
+        marker-end="url(#tutorial-strelica-vrh)"
+      ></line>
+    </svg>
+  {/if}
   <div
     class="tutorial-kartica"
     bind:this={karticaEl}
     style:top={pomakKartice ? `${pomakKartice.top}px` : undefined}
     style:left={pomakKartice ? `${pomakKartice.left}px` : undefined}
   >
-    <p id="tutorial-tekst">{tekst}</p>
+    {#if prethodnaRijec && predlozenaRijec}
+      <p id="tutorial-tekst">
+        Igrač prije tebe je rekao
+        <strong class="tutorial-rijec" data-testid="tutorial-prethodna-rijec">{prethodnaRijec}</strong>.
+        Pošto je tutorial, pomoći ćemo ti — ako napišeš
+        <strong class="tutorial-rijec" data-testid="tutorial-predlozena-rijec">{predlozenaRijec}</strong>,
+        izbacit ćeš ga!
+      </p>
+    {:else}
+      <p id="tutorial-tekst">{tekst}</p>
+    {/if}
     <button type="button" class="tutorial-razumijem" data-testid="tutorial-razumijem" onclick={onRazumijem}>
       {gumbTekst}
     </button>
@@ -294,12 +382,25 @@
     position: absolute;
     margin: 0;
   }
+  .tutorial-strelica {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 3;
+    overflow: visible;
+  }
   .tutorial-kartica p {
     margin: 0;
     font-size: clamp(1.15rem, 2.6vw, 1.45rem);
     line-height: 1.45;
     font-weight: 650;
     text-align: center;
+  }
+  .tutorial-rijec {
+    color: #f5c542;
+    font-weight: 800;
   }
   .tutorial-razumijem {
     justify-self: center;

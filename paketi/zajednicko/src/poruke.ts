@@ -29,13 +29,16 @@ export const PORUKE = {
   tutorialGatePrijavaLink: 'Prijavi se ovdje',
   tutorialGateRegistracija: 'Napravi račun',
   tutorialRazumijem: 'Razumijem',
-  tutorialAvatar: 'Ovo je tvoj avatar. Uvijek sjediš prvi s lijeve strane.',
+  tutorialAvatar: 'Ovo si ti. Uvijek sjediš prvi s lijeve strane.',
   tutorialUnosMobitel: 'Upiši riječ koja počinje na zadnja dva slova prethodne riječi, zatim pošalji tipkom za slanje.',
   tutorialUnosDesktop: 'Upiši riječ koja počinje na zadnja dva slova prethodne riječi. Pošalji tipkom za slanje ili pritisni Enter.',
+  tutorialPredaja: 'Ako ne znaš riječ, pritisni crvenu tipku X i predaj potez.',
+  tutorialPredajaPrviPotez:
+    'U ovom tutorialu moraš upisati barem jednu riječ. Na prvom potezu ne možeš predati. Probaj neku od ovih riječi na uh:',
   tutorialCestitka:
     'Čestitamo, naučio si sve što treba! Ispada onaj tko ne zna nastavak. Cilj je ostati zadnji. Sada odigraj samostalno do kraja i pokušaj pobijediti!',
-  tutorialPrilika: (rijec: string) =>
-    `Ovo je tutorial, pa ti pomažemo: ako pošalješ riječ „${rijec}”, sljedeći igrač odmah ispada. To je i cilj igre.`,
+  tutorialPrilika: (prethodna: string, predlozena: string) =>
+    `Igrač prije tebe je rekao ${prethodna}. Pošto je tutorial, pomoći ćemo ti — ako napišeš ${predlozena}, izbacit ćeš ga!`,
   tutorialPrilikaDrugaRijec: (rijec: string) =>
     `Upravo imaš priliku izbaciti sljedećeg igrača. Pošalji ponuđenu riječ „${rijec}”.`,
   tutorialPauza: 'Pričekaj i klikni Razumijem.',

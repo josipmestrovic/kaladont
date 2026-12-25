@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   odrediPolozajKarticeUzCilj,
+  odrediStrelicuDoCilja,
   okvirIzPravokutnika,
   pravokutniciSePreklapaju,
   spojiBliskeOkvire,
@@ -83,6 +84,18 @@ describe('tutorial spotlight geometrija', () => {
     });
     expect(polozaj).not.toBeNull();
     expect(polozaj!.top + 180).toBeLessThanOrEqual(560 - 12);
+  });
+
+  it('vodi strelicu od kartice do središta ciljne tipke', () => {
+    const strelica = odrediStrelicuDoCilja({
+      kartica: { top: 80, left: 40, width: 300, height: 160 },
+      cilj: { top: 520, left: 300, width: 56, height: 56 },
+    });
+    expect(strelica).not.toBeNull();
+    expect(strelica!.y1).toBeGreaterThan(80 + 160 - 1);
+    expect(strelica!.y2).toBeGreaterThan(strelica!.y1);
+    expect(Math.abs(strelica!.x2 - 328)).toBeLessThan(20);
+    expect(Math.abs(strelica!.y2 - 548)).toBeLessThan(20);
   });
 
   it('pomiče karticu ispod avatara kad bi je sredina prekrila', () => {

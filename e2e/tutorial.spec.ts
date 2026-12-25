@@ -179,7 +179,7 @@ async function otvoriTutorialAvatar(page: import('@playwright/test').Page) {
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 30_000 });
   await expect(page.getByTestId('tutorial-spotlight')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('tutorial-rupa').first()).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText('Ovo je tvoj avatar. Uvijek sjediš prvi s lijeve strane.')).toBeVisible();
+  await expect(page.getByText('Ovo si ti. Uvijek sjediš prvi s lijeve strane.')).toBeVisible();
 }
 
 async function provjeriAvatarCutout(page: import('@playwright/test').Page) {
@@ -320,4 +320,128 @@ test('mobilni tutorial unos drži karticu iznad riječi i polja', async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await otvoriTutorialUnos(page);
   await provjeriUnosCutout(page, true);
+});
+
+async function provjeriStrelicuDoTipke(
+  page: import('@playwright/test').Page,
+  selektorTipke: string,
+) {
+  await expect(page.getByTestId('tutorial-strelica')).toBeVisible();
+  const mjera = await page.evaluate((selektor) => {
+    const linija = document.querySelector('[data-testid="tutorial-strelica"] line');
+    const tipka = [...document.querySelectorAll<HTMLElement>(selektor)].find((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    if (!(linija instanceof SVGLineElement) || !tipka) return null;
+    const tipkaRect = tipka.getBoundingClientRect();
+    return {
+      x2: Number(linija.getAttribute('x2')),
+      y2: Number(linija.getAttribute('y2')),
+      cx: tipkaRect.left + tipkaRect.width / 2,
+      cy: tipkaRect.top + tipkaRect.height / 2,
+    };
+  }, selektorTipke);
+  expect(mjera).not.toBeNull();
+  expect(Math.hypot(mjera!.x2 - mjera!.cx, mjera!.y2 - mjera!.cy)).toBeLessThan(28);
+}
+
+test('desktop tutorial unos pokazuje strelicu na tipku za slanje', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await otvoriTutorialUnos(page);
+  await provjeriStrelicuDoTipke(page, '.posalji-gumb');
+});
+
+test('mobilni tutorial unos pokazuje strelicu na tipku za slanje', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await otvoriTutorialUnos(page);
+  await provjeriStrelicuDoTipke(page, '[data-testid="tipka-enter"]');
+});
+
+async function otvoriTutorialPredaju(page: import('@playwright/test').Page) {
+  await otvoriTutorialUnos(page);
+  await page.getByTestId('tutorial-razumijem').click();
+  await expect(page.getByText('Ako ne znaš riječ, pritisni crvenu tipku X i predaj potez.')).toBeVisible();
+}
+
+test('mobilni tutorial crvena tipka ostaje vidljiva uz karticu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await otvoriTutorialPredaju(page);
+  await provjeriStrelicuDoTipke(page, '.napusti-igru');
+  const mjera = await page.evaluate(() => {
+    const kartica = document.querySelector('.tutorial-kartica');
+    const gumb = document.querySelector('.napusti-igru');
+    const razumijem = document.querySelector('[data-testid="tutorial-razumijem"]');
+    if (!(kartica instanceof HTMLElement) || !(gumb instanceof HTMLElement) || !(razumijem instanceof HTMLElement)) {
+      return null;
+    }
+    const k = kartica.getBoundingClientRect();
+    const g = gumb.getBoundingClientRect();
+    const r = razumijem.getBoundingClientRect();
+    return {
+      karticaGore: k.top,
+      gumbDolje: g.bottom,
+      razumijemVidljiv: r.top >= k.top - 1 && r.bottom <= k.bottom + 1 && r.height > 0,
+    };
+  });
+  expect(mjera).not.toBeNull();
+  expect(mjera!.karticaGore).toBeGreaterThanOrEqual(mjera!.gumbDolje - 1);
+  expect(mjera!.razumijemVidljiv).toBe(true);
+});
+
+test('desktop tutorial objašnjava crvenu tipku i blokira predaju prije prve riječi', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await otvoriTutorialPredaju(page);
+  await provjeriStrelicuDoTipke(page, '.ne-znam-gumb');
+  await page.getByTestId('tutorial-razumijem').click();
+  await expect(page.getByTestId('tutorial-spotlight')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ne znam' }).click();
+  const blokada = page.getByTestId('tutorial-predaja-blokada');
+  await expect(blokada).toBeVisible();
+  await expect(blokada).toContainText('U ovom tutorialu moraš upisati barem jednu riječ.');
+  await expect(blokada).toContainText('uho');
+  await expect(blokada).toContainText('uha');
+  await blokada.getByRole('button', { name: 'Razumijem' }).click();
+  await expect(page.getByRole('button', { name: 'Ne znam' })).toBeVisible();
+});
+
+test('nakon prve riječi predaja u tutorialu radi normalno', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await otvoriTutorialPredaju(page);
+  await page.getByTestId('tutorial-razumijem').click();
+  await expect(page.getByTestId('tutorial-spotlight')).toHaveCount(0);
+  const unos = page.locator('.unos-rijeci input');
+  await unos.click();
+  await unos.pressSequentially('o');
+  await page.locator('.posalji-gumb').click();
+  await expect(page.getByText(/Čestitamo, naučio si sve što treba/)).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('tutorial-razumijem').click();
+  await expect(page.getByRole('button', { name: 'Ne znam' })).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Ne znam' }).click();
+  await expect(page.getByTestId('tutorial-predaja-blokada')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Predati potez?' })).toBeVisible();
+});
+
+test('pomoćni popup navodi prethodnu i predloženu riječ', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await otvoriTutorialPredaju(page);
+  await page.getByTestId('tutorial-razumijem').click();
+  await expect(page.getByTestId('tutorial-spotlight')).toHaveCount(0);
+  await page.evaluate(() => {
+    const prozor = window as unknown as {
+      __KALADONT_E2E_STANJE__?: Record<string, unknown>;
+      __KALADONT_E2E_EMIT__?: (event: string, data: unknown) => void;
+    };
+    const stanje = JSON.parse(JSON.stringify(prozor.__KALADONT_E2E_STANJE__ ?? {})) as Record<string, unknown>;
+    stanje.verzijaStanja = Number(stanje.verzijaStanja ?? 0) + 1;
+    stanje.tutorialPauza = 'prilika';
+    stanje.tutorialPrilikaRijec = 'uho';
+    stanje.zadnjaRijec = 'suh';
+    prozor.__KALADONT_E2E_EMIT__?.('partija:stanje', stanje);
+  });
+  await expect(page.getByTestId('tutorial-prethodna-rijec')).toHaveText('suh');
+  await expect(page.getByTestId('tutorial-predlozena-rijec')).toHaveText('uho');
+  await expect(page.getByText('Igrač prije tebe je rekao suh.')).toBeVisible();
+  await expect(page.getByText('ako napišeš uho, izbacit ćeš ga!')).toBeVisible();
 });
