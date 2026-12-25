@@ -7,6 +7,29 @@
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
+  import { prikaziNapredakTituleNaZavrsetku } from '$lib/napredak-titule.js';
+  import NapredakTituleZavrsetak from '$lib/komponente/NapredakTituleZavrsetak.svelte';
+  import EfemerniToast from '$lib/komponente/EfemerniToast.svelte';
+  import {
+    postaviBlokaduEfemernogToasta,
+    postaviKontekstCekanjaProfila,
+    postaviVeteranSnimku,
+    resetirajEfemerneToastoveZaPartiju,
+    zabiljeziEfemerniPrihvat,
+    zabiljeziEfemerniZavrsetak,
+    zabiljeziEfemernuEliminaciju,
+  } from '$lib/efemerni-toastovi.svelte.js';
+  import {
+    kljucEliminacijeZaEfemerni,
+    procitajCekajuceProfilToastove,
+    procitajKontekstCekanjaProfila,
+    profilSpremanZaEfemernuSnimku,
+    profilUkljucujeAktualnuJavnuPartiju,
+    spojiKontekstCekanjaProfila,
+    stanjePrijeIzDnkPrije,
+    storageEfemernihToastova,
+    veteranIzProfila,
+  } from '$lib/efemerni-toastovi.js';
   import {
     jeAktivnaFazaGameplaya,
     tekstDesktopLabeleSjedala,
@@ -3125,6 +3148,220 @@
     }
   });
 
+  let efemerniPartijaId: string | null = null;
+  let efemerniOznakaPoteza = 0;
+  let efemerniEliminacijeBazirane = false;
+  let efemerniVidjeniKreditiEliminacije = new Set<string>();
+  let efemerniZavrsetakId: string | null = null;
+  let veteranZakljucanZaPartiju: string | null = null;
+  let efemerniNajduziNiz = $state(0);
+  let efemerniOdigranePrije = $state<number | null>(null);
+  let efemerniOdigranePrijePouzdano = $state(false);
+  let efemerniProfilOsvjezenZaPartijaId = $state<string | null>(null);
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (id === efemerniPartijaId) return;
+    efemerniPartijaId = id;
+    efemerniOznakaPoteza = stanje.oznakaPrihvacenogPoteza;
+    efemerniEliminacijeBazirane = false;
+    efemerniVidjeniKreditiEliminacije = new Set<string>();
+    efemerniZavrsetakId = null;
+    veteranZakljucanZaPartiju = null;
+    efemerniNajduziNiz = 0;
+    efemerniOdigranePrije = null;
+    efemerniOdigranePrijePouzdano = false;
+    efemerniProfilOsvjezenZaPartijaId = null;
+    resetirajEfemerneToastoveZaPartiju();
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (!id || jeTutorial) return;
+    if ((stanje.kraj?.kontekst ?? stanje.kontekst) !== 'javna') return;
+    let ziv = true;
+    void (async () => {
+      const spreman = await profilSpremanZaEfemernuSnimku(osigurajProfil, () => ({
+        status: stanjeProfila.status,
+        potpun: stanjeProfila.potpun,
+      }));
+      if (!ziv || stanje.partijaId !== id) return;
+      if (spreman) {
+        efemerniProfilOsvjezenZaPartijaId = id;
+      }
+    })();
+    return () => {
+      ziv = false;
+    };
+  });
+
+  $effect(() => {
+    if (!stanje.partijaId || jeTutorial) return;
+    void osigurajProfil();
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (!id) return;
+    const storage = storageEfemernihToastova();
+    const spremljeni = procitajKontekstCekanjaProfila(storage);
+    const isti = spremljeni?.partijaId === id ? spremljeni : undefined;
+    if (
+      typeof stanje.kraj?.mojDnk?.odigrano === 'number' &&
+      stanje.kraj.mojDnk.odigrano > 0
+    ) {
+      efemerniOdigranePrije = stanje.kraj.mojDnk.odigrano - 1;
+      efemerniOdigranePrijePouzdano = true;
+    } else if (
+      efemerniProfilOsvjezenZaPartijaId === id &&
+      stanjeProfila.potpun &&
+      typeof stanjeProfila.profil?.odigraneJavne === 'number' &&
+      stanje.statusSpremanja === 'nije_zavrsena' &&
+      !gameplayZavrsen
+    ) {
+      efemerniOdigranePrije = stanjeProfila.profil.odigraneJavne;
+      efemerniOdigranePrijePouzdano = true;
+    } else if (efemerniOdigranePrije === null && typeof isti?.odigranePrije === 'number') {
+      efemerniOdigranePrije = isti.odigranePrije;
+      efemerniOdigranePrijePouzdano = isti.odigranePrijePouzdano === true;
+    }
+    if (
+      spremljeni &&
+      spremljeni.partijaId !== id &&
+      procitajCekajuceProfilToastove(storage).length > 0
+    ) {
+      return;
+    }
+    const javna = (stanje.kraj?.kontekst ?? stanje.kontekst) === 'javna';
+    const ja = (stanje.kraj?.plasmani ?? stanje.zavrsniPrijelaz?.plasmani)?.find(
+      (p) => p.igracId === stanje.mojIgracId,
+    );
+    const prije = stanjePrijeIzDnkPrije(stanje.kraj?.mojDnk?.prije);
+    postaviKontekstCekanjaProfila(
+      spojiKontekstCekanjaProfila(isti, {
+        partijaId: id,
+        javna,
+        zavrsena: gameplayZavrsen || stanje.statusSpremanja !== 'nije_zavrsena' || Boolean(stanje.kraj),
+        pobjeda: ja?.plasman === 1,
+        eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
+        najduziNiz: efemerniNajduziNiz,
+        odigranePrije: efemerniOdigranePrije ?? undefined,
+        odigranePrijePouzdano: efemerniOdigranePrijePouzdano,
+        odigranoNakon: stanje.kraj?.mojDnk?.odigrano,
+        nizPrije: prije?.nizPrije,
+        eliminacijePrije: prije?.eliminacijePrije,
+      }),
+    );
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (!id || veteranZakljucanZaPartiju === id) return;
+    if (stanjeProfila.status !== 'spreman' || !stanjeProfila.potpun) return;
+    const javna = (stanje.kraj?.kontekst ?? stanje.kontekst) === 'javna';
+    // Nakon kraja javne partije pričekaj mojDnk da kasni profil ne uračuna baš ovu partiju.
+    if (javna && (gameplayZavrsen || stanje.statusSpremanja !== 'nije_zavrsena') && !stanje.kraj) {
+      return;
+    }
+    const veteran = veteranIzProfila(stanjeProfila.profil, true);
+    const ja = stanje.kraj?.plasmani.find((p) => p.igracId === stanje.mojIgracId);
+    const prije = stanjePrijeIzDnkPrije(stanje.kraj?.mojDnk?.prije);
+    postaviVeteranSnimku(
+      stanjeProfila.profil,
+      true,
+      {
+        ukljucenaUProfil: profilUkljucujeAktualnuJavnuPartiju({
+          javna,
+          odigraneJavne: veteran.odigraneJavne,
+          odigranoNakonPartije: stanje.kraj?.mojDnk?.odigrano,
+        }),
+        pobjeda: ja?.plasman === 1,
+        eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
+        najduziNiz: efemerniNajduziNiz,
+        nizPrije: prije?.nizPrije,
+        eliminacijePrije: prije?.eliminacijePrije,
+      },
+      id,
+    );
+    veteranZakljucanZaPartiju = id;
+  });
+
+  $effect(() => {
+    postaviBlokaduEfemernogToasta({
+      firstTimeHint: prikaziFirstTimeHint,
+      toastNagradeVidljiv: toastNagradeJeVidljiv(toastNagrade),
+      uMobilnomFokusu,
+      greskaVidljiva: mobilnaGreska != null,
+      dostignuceVidljivo: stanje.novaDostignucaTijekomPartije.length > 0,
+    });
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    const oznaka = stanje.oznakaPrihvacenogPoteza;
+    if (!id || id !== efemerniPartijaId) return;
+    if (oznaka <= efemerniOznakaPoteza) return;
+    efemerniOznakaPoteza = oznaka;
+    untrack(() => {
+      const mojPotez =
+        stanje.zadnjaRijecIgracId === stanje.mojIgracId && stanje.zadnjaRijecVrsta === 'rijec';
+      if (mojPotez) {
+        efemerniNajduziNiz = Math.max(efemerniNajduziNiz, stanje.trenutniStreak);
+      }
+      zabiljeziEfemerniPrihvat({
+        kontekst: stanje.kontekst,
+        mojPotez,
+        streak: stanje.trenutniStreak,
+      });
+    });
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    const eliminacije = stanje.eliminacije;
+    const broj = eliminacije.length;
+    const verzija = stanje.verzijaStanja;
+    const krediti = eliminacije.map((elim) => `${kljucEliminacijeZaEfemerni(elim)}:${elim.bodZa ?? ''}`).join('|');
+    void krediti;
+    if (!id || id !== efemerniPartijaId) return;
+    if (!efemerniEliminacijeBazirane) {
+      if (verzija <= 0 && broj === 0) return;
+      efemerniEliminacijeBazirane = true;
+      for (const elim of eliminacije) {
+        if (elim.bodZa) efemerniVidjeniKreditiEliminacije.add(kljucEliminacijeZaEfemerni(elim));
+      }
+      return;
+    }
+    untrack(() => {
+      for (const elim of eliminacije) {
+        if (elim.bodZa !== stanje.mojIgracId) continue;
+        const kljuc = kljucEliminacijeZaEfemerni(elim);
+        if (efemerniVidjeniKreditiEliminacije.has(kljuc)) continue;
+        efemerniVidjeniKreditiEliminacije.add(kljuc);
+        zabiljeziEfemernuEliminaciju({
+          kontekst: stanje.kontekst,
+          bodZa: elim.bodZa,
+          mojIgracId: stanje.mojIgracId,
+        });
+      }
+    });
+  });
+
+  $effect(() => {
+    if (prikazRutePartije !== 'rezultati' || !stanje.kraj || !stanje.partijaId) return;
+    if (efemerniZavrsetakId === stanje.partijaId) return;
+    efemerniZavrsetakId = stanje.partijaId;
+    untrack(() => {
+      const ja = stanje.kraj?.plasmani.find((p) => p.igracId === stanje.mojIgracId);
+      zabiljeziEfemerniZavrsetak({
+        kontekst: stanje.kraj?.kontekst ?? stanje.kontekst,
+        uzivo: pobjedaToastDozvoljen,
+        pobjeda: ja?.plasman === 1,
+        odigranoJavno: stanje.kraj?.mojDnk?.odigrano,
+      });
+    });
+  });
+
   /** C07: reaktivni kriterij za markup / lokalne effecte (bez drugog gameplay storea). */
   const potiskivanjeProlaznih = $derived(
     trebaPotiskivanjeProlaznihEfekata({
@@ -5013,6 +5250,7 @@
   </p>
 {/snippet}
 
+<EfemerniToast />
 {#if toastNagradeJeVidljiv(toastNagrade) && toastNagrade.sadrzaj}
   <div
     class="toast-nagrade-poteza"
@@ -5324,6 +5562,16 @@
       preostaloDoOtkljucavanja={stanje.kraj.mojDnk.preostaloDoOtkljucavanja}
       mod={stanje.kraj.mod ?? stanje.mod ?? 'cetiri_igraca'}
     />
+  {/if}
+  {#if prikaziNapredakTituleNaZavrsetku({
+    fazaRezultati: prikazRutePartije === 'rezultati',
+    jeTutorial,
+    jeTrening,
+    jePrivatna: Boolean(stanje.kraj.jePrivatna || stanje.jePrivatna),
+    jeIzazov,
+    odigrano: stanje.kraj.mojDnk?.odigrano,
+  })}
+    <NapredakTituleZavrsetak odigraneJavne={stanje.kraj.mojDnk?.odigrano} />
   {/if}
   {#if stanje.kraj.kolekcija && (stanje.kraj.kolekcija.dodaneKategorije.length > 0 || (!jeTrening && !jeIzazov))}
     {@const kolekcija = stanje.kraj.kolekcija}

@@ -91,7 +91,7 @@ Rang je **prikazni status** izračunat iz rezultata javnih partija. Ne utječe n
 
 **Od paketa Troboj (PR09) postoji jedan univerzalni rang** za sve javne formate (Dvoboj, Troboj, Četveroboj) i sva tri pravilnika. Privatne, trening i poništene partije ne ulaze. Rang ne utječe na matchmaking.
 
-Dok igrač ne završi **10 javnih partija ukupno**, status je **Piskaralo**. Nakon desete partije rang odgovara **univerzalnom učinku**.
+Dok igrač ne završi **10 javnih partija ukupno**, status je **Piskaralo**. Nakon desete partije rang odgovara **univerzalnom učinku**. Na vlastitom profilu i na završnom ekranu javne partije, dok je odigrano manje od 10, prikazuje se „Sada si Piskaralo, fali ti još N igara da otključaš titulu” (1 igra, 2–4 igre, 5–10 igara). Broj je isti N2+N3+N4 kao za rang i DNK; trening, privatne sobe, izazovi i tutorial ne ulaze.
 
 ### Doprinos jedne partije
 
