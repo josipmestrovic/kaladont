@@ -24,6 +24,7 @@
     procitajCekajuceProfilToastove,
     procitajKontekstCekanjaProfila,
     profilUkljucujeAktualnuJavnuPartiju,
+    spojiKontekstCekanjaProfila,
     stanjePrijeIzDnkPrije,
     storageEfemernihToastova,
     veteranIzProfila,
@@ -3155,6 +3156,7 @@
   let efemerniNajduziNiz = $state(0);
   let efemerniOdigranePrije = $state<number | null>(null);
   let efemerniOdigranePrijePouzdano = $state(false);
+  let efemerniProfilOsvjezenZaPartijaId = $state<string | null>(null);
 
   $effect(() => {
     const id = stanje.partijaId;
@@ -3168,7 +3170,25 @@
     efemerniNajduziNiz = 0;
     efemerniOdigranePrije = null;
     efemerniOdigranePrijePouzdano = false;
+    efemerniProfilOsvjezenZaPartijaId = null;
     resetirajEfemerneToastoveZaPartiju();
+  });
+
+  $effect(() => {
+    const id = stanje.partijaId;
+    if (!id || jeTutorial) return;
+    if ((stanje.kraj?.kontekst ?? stanje.kontekst) !== 'javna') return;
+    let ziv = true;
+    void (async () => {
+      await osigurajProfil({ forsaj: true });
+      if (!ziv || stanje.partijaId !== id) return;
+      if (stanjeProfila.status === 'spreman' && stanjeProfila.potpun) {
+        efemerniProfilOsvjezenZaPartijaId = id;
+      }
+    })();
+    return () => {
+      ziv = false;
+    };
   });
 
   $effect(() => {
@@ -3179,6 +3199,9 @@
   $effect(() => {
     const id = stanje.partijaId;
     if (!id) return;
+    const storage = storageEfemernihToastova();
+    const spremljeni = procitajKontekstCekanjaProfila(storage);
+    const isti = spremljeni?.partijaId === id ? spremljeni : undefined;
     if (
       typeof stanje.kraj?.mojDnk?.odigrano === 'number' &&
       stanje.kraj.mojDnk.odigrano > 0
@@ -3186,6 +3209,7 @@
       efemerniOdigranePrije = stanje.kraj.mojDnk.odigrano - 1;
       efemerniOdigranePrijePouzdano = true;
     } else if (
+      efemerniProfilOsvjezenZaPartijaId === id &&
       stanjeProfila.potpun &&
       typeof stanjeProfila.profil?.odigraneJavne === 'number' &&
       stanje.statusSpremanja === 'nije_zavrsena' &&
@@ -3193,9 +3217,10 @@
     ) {
       efemerniOdigranePrije = stanjeProfila.profil.odigraneJavne;
       efemerniOdigranePrijePouzdano = true;
+    } else if (efemerniOdigranePrije === null && typeof isti?.odigranePrije === 'number') {
+      efemerniOdigranePrije = isti.odigranePrije;
+      efemerniOdigranePrijePouzdano = isti.odigranePrijePouzdano === true;
     }
-    const storage = storageEfemernihToastova();
-    const spremljeni = procitajKontekstCekanjaProfila(storage);
     if (
       spremljeni &&
       spremljeni.partijaId !== id &&
@@ -3208,19 +3233,21 @@
       (p) => p.igracId === stanje.mojIgracId,
     );
     const prije = stanjePrijeIzDnkPrije(stanje.kraj?.mojDnk?.prije);
-    postaviKontekstCekanjaProfila({
-      partijaId: id,
-      javna,
-      zavrsena: gameplayZavrsen || stanje.statusSpremanja !== 'nije_zavrsena' || Boolean(stanje.kraj),
-      pobjeda: ja?.plasman === 1,
-      eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
-      najduziNiz: efemerniNajduziNiz,
-      odigranePrije: efemerniOdigranePrije ?? undefined,
-      odigranePrijePouzdano: efemerniOdigranePrijePouzdano,
-      odigranoNakon: stanje.kraj?.mojDnk?.odigrano,
-      nizPrije: prije?.nizPrije,
-      eliminacijePrije: prije?.eliminacijePrije,
-    });
+    postaviKontekstCekanjaProfila(
+      spojiKontekstCekanjaProfila(isti, {
+        partijaId: id,
+        javna,
+        zavrsena: gameplayZavrsen || stanje.statusSpremanja !== 'nije_zavrsena' || Boolean(stanje.kraj),
+        pobjeda: ja?.plasman === 1,
+        eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
+        najduziNiz: efemerniNajduziNiz,
+        odigranePrije: efemerniOdigranePrije ?? undefined,
+        odigranePrijePouzdano: efemerniOdigranePrijePouzdano,
+        odigranoNakon: stanje.kraj?.mojDnk?.odigrano,
+        nizPrije: prije?.nizPrije,
+        eliminacijePrije: prije?.eliminacijePrije,
+      }),
+    );
   });
 
   $effect(() => {

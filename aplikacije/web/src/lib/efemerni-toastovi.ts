@@ -76,7 +76,7 @@ export type KontekstCekanjaProfila = {
   eliminacije: number;
   najduziNiz: number;
   odigranePrije?: number;
-  /** True kad je `odigranePrije` uzet s potpunog profila ili iz rezultata. */
+  /** True kad je `odigranePrije` uzet nakon osvježenog potpunog profila ili iz rezultata. */
   odigranePrijePouzdano?: boolean;
   odigranoNakon?: number;
   nizPrije?: number;
@@ -240,6 +240,31 @@ function procitajKontekstCekanja(vrijednost: unknown): KontekstCekanjaProfila | 
   };
 }
 
+/** Remount bez `kraj` ne smije obrisati ranije spremljenu snimku iste partije. */
+export function spojiKontekstCekanjaProfila(
+  spremljeni: KontekstCekanjaProfila | undefined,
+  novi: KontekstCekanjaProfila,
+): KontekstCekanjaProfila {
+  if (!spremljeni || spremljeni.partijaId !== novi.partijaId) return novi;
+  const odigranePrije = novi.odigranePrije ?? spremljeni.odigranePrije;
+  return {
+    ...novi,
+    javna: novi.javna || spremljeni.javna,
+    zavrsena: novi.zavrsena || spremljeni.zavrsena,
+    pobjeda: novi.pobjeda || spremljeni.pobjeda,
+    eliminacije: Math.max(novi.eliminacije, spremljeni.eliminacije),
+    najduziNiz: Math.max(novi.najduziNiz, spremljeni.najduziNiz),
+    odigranePrije,
+    odigranePrijePouzdano:
+      typeof novi.odigranePrije === 'number'
+        ? novi.odigranePrijePouzdano === true
+        : spremljeni.odigranePrijePouzdano === true,
+    odigranoNakon: novi.odigranoNakon ?? spremljeni.odigranoNakon,
+    nizPrije: novi.nizPrije ?? spremljeni.nizPrije,
+    eliminacijePrije: novi.eliminacijePrije ?? spremljeni.eliminacijePrije,
+  };
+}
+
 export function zapamtiKontekstCekanjaProfila(
   storage: PohranaKlijenta,
   kontekst: KontekstCekanjaProfila,
@@ -301,7 +326,7 @@ export function korekcijaIzKontekstaCekanja(
   odigraneJavne: number | undefined,
 ): KorekcijaAktualnePartije {
   const odigranePrije = pouzdanOdigranePrije(kontekst);
-  // Bez `kraj` nula vrijedi samo ako je snimka pouzdana i profil pokazuje točno 1.
+  // Bez `kraj` nula vrijedi samo ako je snimka uzeta nakon osvježenog profila i profil pokazuje točno 1.
   const potvrdjenaNula =
     odigranePrije === 0 &&
     (kontekst.odigranoNakon === 1 ||

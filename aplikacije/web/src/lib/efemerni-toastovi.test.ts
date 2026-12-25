@@ -16,6 +16,7 @@ import {
   korekcijaIzKontekstaCekanja,
   pouzdanOdigranePrije,
   profilUkljucujeAktualnuJavnuPartiju,
+  spojiKontekstCekanjaProfila,
   stanjePrijeIzDnkPrije,
   veteranIzProfila,
   veteranSmijePreskociti,
@@ -340,6 +341,34 @@ describe('veteran-gate', () => {
         4,
       ),
     ).toMatchObject({ odigranePrije: 3, nizPrije: undefined, eliminacijePrije: undefined });
+    expect(
+      spojiKontekstCekanjaProfila(
+        {
+          partijaId: 'p1',
+          javna: true,
+          zavrsena: true,
+          pobjeda: true,
+          eliminacije: 1,
+          najduziNiz: 3,
+          odigranePrije: 0,
+          odigranePrijePouzdano: true,
+        },
+        {
+          partijaId: 'p1',
+          javna: true,
+          zavrsena: true,
+          pobjeda: false,
+          eliminacije: 0,
+          najduziNiz: 0,
+        },
+      ),
+    ).toMatchObject({
+      pobjeda: true,
+      eliminacije: 1,
+      najduziNiz: 3,
+      odigranePrije: 0,
+      odigranePrijePouzdano: true,
+    });
     expect(
       veteranVecOstvario(
         'prvi_potez',
