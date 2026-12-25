@@ -19,6 +19,7 @@
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
   import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { zabiljeziUspjesnuRegistraciju } from '$lib/umami-registracija.js';
 
   let authKonfiguracija = $state<AuthKonfiguracija | null>(null);
   let ucitavanje = $state(true);
@@ -119,6 +120,7 @@
           prihvacamUvjete: true,
         }),
       });
+      zabiljeziUspjesnuRegistraciju();
       const primijenjeno = await primijeniAutentificiranuSesiju(
         odgovor.tijelo.sesijskiToken,
         odgovor.authToken,

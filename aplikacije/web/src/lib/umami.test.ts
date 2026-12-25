@@ -14,6 +14,14 @@ describe('zabiljeziUmamiDogadjaj', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it('šalje registracija-uspjesna bez parametara', () => {
+    const track = vi.fn();
+    vi.stubGlobal('window', { umami: { track } });
+    zabiljeziUmamiDogadjaj('registracija-uspjesna');
+    expect(track).toHaveBeenCalledWith('registracija-uspjesna');
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+
   it('šalje tutorial događaje lijevka', () => {
     const track = vi.fn();
     vi.stubGlobal('window', { umami: { track } });

@@ -14,6 +14,7 @@
   import UnosLozinke from '$lib/komponente/UnosLozinke.svelte';
   import UnosNadimka from '$lib/komponente/UnosNadimka.svelte';
   import type { StatusNadimka } from '$lib/nadimak-dostupnost.js';
+  import { zabiljeziUspjesnuRegistraciju } from '$lib/umami-registracija.js';
 
   let ucitavanje = $state(true);
   let pendingSpreman = $state(false);
@@ -92,6 +93,7 @@
           ? { potvrdaDob16: true as const, prihvacamUvjete: true as const }
           : {}),
       });
+      zabiljeziUspjesnuRegistraciju();
       const primijenjeno = await primijeniAutentificiranuSesiju(
         odgovor.tijelo.sesijskiToken,
         odgovor.authToken,
