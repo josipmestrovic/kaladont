@@ -27,10 +27,13 @@ export async function registrirajTutorialAnalitikaRute(app: FastifyInstance): Pr
     }
     const igrac = (zahtjev as ZahtjevSIgracem).igrac;
     if (!igrac) return odgovor.code(401).send({ ok: false, greska: 'Potrebna je identifikacija.' });
-    await primijeniKlijentskiDogadjajTutoriala({
+    const primijenjeno = await primijeniKlijentskiDogadjajTutoriala({
       ...parsed.data,
       igracId: igrac.id,
     });
+    if (!primijenjeno) {
+      return odgovor.code(403).send({ ok: false, greska: 'Analitika tutoriala nije dostupna.' });
+    }
     return { ok: true };
   });
 }

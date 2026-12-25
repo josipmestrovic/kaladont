@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { greskaTutorialaIzKoda, korakZaAnalitiku } from './tutorial-analitika.js';
+import {
+  brojIspalihBotova,
+  greskaTutorialaIzKoda,
+  ishodPomociTutoriala,
+  jePrivremenoSkrivanjeStranice,
+  korakZaAnalitiku,
+} from './tutorial-analitika.js';
 
 describe('tutorial analitika mapiranje', () => {
   it('prevodi interne korake u lijevak', () => {
@@ -16,5 +22,44 @@ describe('tutorial analitika mapiranje', () => {
     expect(greskaTutorialaIzKoda('KRIVA_SLOVA')).toBe('wrong_prefix');
     expect(greskaTutorialaIzKoda('PREKRATKA_RIJEC')).toBe('too_short');
     expect(greskaTutorialaIzKoda('RIJEC_ISKORISTENA')).toBe('repeated');
+  });
+
+  it('pagehide tretira persisted i hidden kao privremeno skrivanje', () => {
+    expect(jePrivremenoSkrivanjeStranice({ persisted: true, visibilityState: 'visible' })).toBe(true);
+    expect(jePrivremenoSkrivanjeStranice({ persisted: false, visibilityState: 'hidden' })).toBe(true);
+    expect(jePrivremenoSkrivanjeStranice({ persisted: false, visibilityState: 'visible' })).toBe(false);
+  });
+
+  it('pomoć broji samo novo ispadanje bota nakon prihvata', () => {
+    const sjedala = [
+      { igracId: 'ja', jeBot: false },
+      { igracId: 'bot-1', jeBot: true },
+      { igracId: 'bot-2', jeBot: true },
+    ];
+    expect(brojIspalihBotova([{ igracId: 'bot-1' }], sjedala)).toBe(1);
+    expect(ishodPomociTutoriala({
+      botoviPrije: 1,
+      botoviSada: 1,
+      rijecOdigrana: true,
+      brojIskoristenihPrijeRijeci: 4,
+      brojIskoristenihSada: 5,
+      tutorialZavrsen: false,
+    })).toBeNull();
+    expect(ishodPomociTutoriala({
+      botoviPrije: 1,
+      botoviSada: 2,
+      rijecOdigrana: true,
+      brojIskoristenihPrijeRijeci: 4,
+      brojIskoristenihSada: 5,
+      tutorialZavrsen: false,
+    })).toBe('da');
+    expect(ishodPomociTutoriala({
+      botoviPrije: 1,
+      botoviSada: 1,
+      rijecOdigrana: true,
+      brojIskoristenihPrijeRijeci: 4,
+      brojIskoristenihSada: 6,
+      tutorialZavrsen: false,
+    })).toBe('ne');
   });
 });

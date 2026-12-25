@@ -77,7 +77,10 @@
   } from '$lib/odbrojavanje-prikaz.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import {
+    brojIspalihBotova,
     greskaTutorialaIzKoda,
+    ishodPomociTutoriala,
+    jePrivremenoSkrivanjeStranice,
     korakZaAnalitiku,
     posaljiTutorialAnalitiku,
     uredjajTutoriala,
@@ -444,6 +447,10 @@
         vrijeme_ms: String(tutorialSlanjeMs ? Date.now() - tutorialSlanjeMs : 0),
         pokusaj: String(tutorialPokusajRijeci),
       });
+      if (tutorialPomocCekaIshod) {
+        tutorialPomocRijecOdigrana = true;
+        posaljiIshodPomociTutorialaAkoTreba();
+      }
     }
     if (odluka.evidentirajOdbijenu && odluka.rijecZaEvidenciju) {
       dodajOdbijenuRijec(odluka.rijecZaEvidenciju);
@@ -632,6 +639,9 @@
   let tutorialNevaljani = 0;
   let tutorialOdustajanjePoslano = false;
   let tutorialPomocCekaIshod = false;
+  let tutorialPomocBotoviPrije = 0;
+  let tutorialPomocRijecOdigrana = false;
+  let tutorialPomocBrojPrijeRijeci: number | null = null;
   let tutorialZadnjiAnalitickiKorak: string | null = null;
   const tutorialKorak = $derived(odrediKorakTutoriala({
     kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
@@ -752,7 +762,9 @@
     const prilika = tutorialKorak === 'prilika';
     if (prilika) {
       tutorialPomocCekaIshod = true;
-      zabiljeziUmamiDogadjaj('tutorial-pomoc', { izbacio_bota: 'ne' });
+      tutorialPomocBotoviPrije = brojIspalihBotova(stanje.eliminacije, stanje.sjedala);
+      tutorialPomocRijecOdigrana = false;
+      tutorialPomocBrojPrijeRijeci = stanje.brojIskoristenih;
       if (partijaId) posaljiTutorialAnalitiku({ partijaId, pomocKoristena: true, uredjaj: uredjajTutoriala() });
     }
     dohvatiSocket()?.emit('tutorial:nastavi', {});
@@ -762,10 +774,30 @@
     if (!tutorialPocetakMs) return 0;
     return Math.max(0, Math.round((Date.now() - tutorialPocetakMs) / 1000));
   }
-  function posaljiOdustajanjeTutoriala(): void {
+  function posaljiIshodPomociTutorialaAkoTreba(tutorialZavrsen = false): void {
+    if (!tutorialPomocCekaIshod) return;
+    const ishod = ishodPomociTutoriala({
+      botoviPrije: tutorialPomocBotoviPrije,
+      botoviSada: brojIspalihBotova(stanje.eliminacije, stanje.sjedala),
+      rijecOdigrana: tutorialPomocRijecOdigrana,
+      brojIskoristenihPrijeRijeci: tutorialPomocBrojPrijeRijeci,
+      brojIskoristenihSada: stanje.brojIskoristenih,
+      tutorialZavrsen,
+    });
+    if (!ishod) return;
+    zabiljeziUmamiDogadjaj('tutorial-pomoc', { izbacio_bota: ishod });
+    tutorialPomocCekaIshod = false;
+  }
+  function posaljiOdustajanjeTutoriala(pagehide?: PageTransitionEvent): void {
+    if (pagehide && jePrivremenoSkrivanjeStranice({
+      persisted: pagehide.persisted,
+      visibilityState: typeof document !== 'undefined' ? document.visibilityState : undefined,
+    })) return;
     if (!jeTutorial || stanje.kraj || tutorialOdustajanjePoslano) return;
+    if (tutorialKorak === 'zavrsetak') return;
     const korak = tutorialZadnjiAnalitickiKorak ?? korakZaAnalitiku(tutorialZadnjiKorak);
     if (!korak || korak === 'game_end' || korak === 'see_modes') return;
+    posaljiIshodPomociTutorialaAkoTreba(true);
     tutorialOdustajanjePoslano = true;
     zabiljeziUmamiDogadjaj('tutorial-odustao', {
       korak,
@@ -822,11 +854,7 @@
           : '',
         uredjaj: uredjajTutoriala(),
       });
-      if (tutorialPomocCekaIshod) {
-        const izbacio = stanje.eliminacije.some((e) => e.igracId !== stanje.mojIgracId);
-        zabiljeziUmamiDogadjaj('tutorial-pomoc', { izbacio_bota: izbacio ? 'da' : 'ne' });
-        tutorialPomocCekaIshod = false;
-      }
+      posaljiIshodPomociTutorialaAkoTreba(true);
       if (tutorialIgracPobijedio && partijaId) {
         pokusajPljesakPobjede(partijaId, stanje.mojIgracId, stanje.mojIgracId);
         if (trebaKonfetiRezultata(partijaId)) prikaziKonfetiRezultata = true;
@@ -4326,7 +4354,7 @@
   const REAKCIJE_TEKST_PROSIRENE: Record<VrstaReakcije, string> = { ...REAKCIJE_TEKST, tuzan: 'Ne znam' };
 
   onMount(() => {
-    const naPageHide = () => posaljiOdustajanjeTutoriala();
+    const naPageHide = (event: PageTransitionEvent) => posaljiOdustajanjeTutoriala(event);
     window.addEventListener('pagehide', naPageHide);
     // Kuka mora pokazivati na proxy koji ova stranica crta, ne na drugi Vite chunk.
     const e2eProzor = window as Window & {
@@ -4577,6 +4605,13 @@
     kontrolerSlanja.ocisti();
     zaustaviGovor();
     posaljiOdustajanjeTutoriala();
+  });
+
+  $effect(() => {
+    if (!jeTutorial || !tutorialPomocCekaIshod) return;
+    stanje.eliminacije.length;
+    stanje.brojIskoristenih;
+    posaljiIshodPomociTutorialaAkoTreba(tutorialKorak === 'zavrsetak');
   });
 </script>
 

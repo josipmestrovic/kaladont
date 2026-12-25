@@ -2,12 +2,17 @@
  * Trajna analitika onboarding tutoriala.
  * Odvojena od javnih ljestvica i eliminacije_po_rijeci; bez PII.
  */
-import { and, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { TUTORIAL_VERZIJA } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
-import { analitikaTutoriala, igraci, type KoraciAnalitikeTutoriala } from '../baza/shema.js';
+import { analitikaTutoriala, type KoraciAnalitikeTutoriala } from '../baza/shema.js';
 import { pocetakDanaZagrebUtc } from './otvaranja.js';
 import { uRedAnalitike } from './red-upisa.js';
+import {
+  nastavakUProzoru,
+  odlukaUpisaKrajaTutoriala,
+  trajanjeSecOdPocetka,
+} from './tutorial-sazetak.js';
 
 export type UredjajTutoriala = 'desktop' | 'mobile' | 'nepoznato';
 export type IshodTutoriala = 'win' | 'loss' | 'surrender' | 'abandoned';
@@ -58,7 +63,7 @@ function ograniceniUredjaj(vrijednost: string | undefined): UredjajTutoriala | u
 }
 
 export async function upsertPocetakTutoriala(zapis: PocetakTutoriala): Promise<void> {
-  await baza
+  const upis = baza
     .insert(analitikaTutoriala)
     .values({
       partijaId: zapis.partijaId,
@@ -67,24 +72,46 @@ export async function upsertPocetakTutoriala(zapis: PocetakTutoriala): Promise<v
       verzija: TUTORIAL_VERZIJA,
       zapocetoU: zapis.zapocetoU,
       uredjaj: zapis.uredjaj ?? 'nepoznato',
-    })
-    .onConflictDoUpdate({
-      target: analitikaTutoriala.partijaId,
-      set: {
-        igracId: zapis.igracId,
-        gost: zapis.gost,
-        ...(zapis.uredjaj ? { uredjaj: zapis.uredjaj } : {}),
-      },
     });
+  if (zapis.uredjaj) {
+    await upis.onConflictDoUpdate({
+      target: analitikaTutoriala.partijaId,
+      set: { uredjaj: zapis.uredjaj },
+    });
+    return;
+  }
+  await upis.onConflictDoNothing();
 }
 
 export async function upsertKrajTutoriala(zapis: KrajTutoriala): Promise<void> {
+  const [postojeci] = await baza
+    .select({
+      ishod: analitikaTutoriala.ishod,
+      zavrsenoU: analitikaTutoriala.zavrsenoU,
+      zapocetoU: analitikaTutoriala.zapocetoU,
+    })
+    .from(analitikaTutoriala)
+    .where(eq(analitikaTutoriala.partijaId, zapis.partijaId))
+    .limit(1);
+  if (!postojeci) return;
+
+  const odluka = odlukaUpisaKrajaTutoriala({
+    postojeciIshod: postojeci.ishod,
+    postojeciZavrsenoU: postojeci.zavrsenoU,
+    noviIshod: zapis.ishod,
+  });
+  if (odluka === 'odbij') return;
+
+  const trajanjeSec = odluka === 'prepisi-abandoned'
+    ? trajanjeSecOdPocetka(postojeci.zapocetoU, zapis.zavrsenoU)
+    : Math.max(0, Math.round(zapis.trajanjeSec));
+
   await baza
     .update(analitikaTutoriala)
     .set({
       zavrsenoU: zapis.zavrsenoU,
       ishod: zapis.ishod,
-      trajanjeSec: Math.max(0, Math.round(zapis.trajanjeSec)),
+      trajanjeSec,
       poteziIgraca: Math.max(0, zapis.poteziIgraca),
       ukupnoPoteza: Math.max(0, zapis.ukupnoPoteza),
       botoviIspali: Math.max(0, zapis.botoviIspali),
@@ -96,11 +123,13 @@ export async function upsertKrajTutoriala(zapis: KrajTutoriala): Promise<void> {
     })
     .where(and(
       eq(analitikaTutoriala.partijaId, zapis.partijaId),
-      isNull(analitikaTutoriala.zavrsenoU),
+      zapis.ishod === 'abandoned'
+        ? isNull(analitikaTutoriala.zavrsenoU)
+        : sql`(${analitikaTutoriala.zavrsenoU} is null or ${analitikaTutoriala.ishod} = 'abandoned')`,
     ));
 }
 
-export async function primijeniKlijentskiDogadjajTutoriala(dogadaj: KlijentskiDogadjajTutoriala): Promise<void> {
+export async function primijeniKlijentskiDogadjajTutoriala(dogadaj: KlijentskiDogadjajTutoriala): Promise<boolean> {
   const [postojeci] = await baza
     .select()
     .from(analitikaTutoriala)
@@ -109,22 +138,7 @@ export async function primijeniKlijentskiDogadjajTutoriala(dogadaj: KlijentskiDo
       eq(analitikaTutoriala.igracId, dogadaj.igracId),
     ))
     .limit(1);
-  if (!postojeci) {
-    const [igrac] = await baza
-      .select({ vrsta: igraci.vrsta })
-      .from(igraci)
-      .where(eq(igraci.id, dogadaj.igracId))
-      .limit(1);
-    if (!igrac) return;
-    await upsertPocetakTutoriala({
-      partijaId: dogadaj.partijaId,
-      igracId: dogadaj.igracId,
-      gost: igrac.vrsta === 'gost',
-      zapocetoU: new Date(),
-      uredjaj: ograniceniUredjaj(dogadaj.uredjaj),
-    });
-    return primijeniKlijentskiDogadjajTutoriala(dogadaj);
-  }
+  if (!postojeci) return false;
 
   const koraci: KoraciAnalitikeTutoriala = { ...(postojeci.koraci ?? {}) };
   if (dogadaj.korak) {
@@ -151,9 +165,11 @@ export async function primijeniKlijentskiDogadjajTutoriala(dogadaj: KlijentskiDo
         ? { predajeDopustene: sql`${analitikaTutoriala.predajeDopustene} + 1` }
         : {}),
       ...(dogadaj.pomocKoristena ? { pomocKoristena: true } : {}),
-      ...(dogadaj.pomocIzbacilaBota != null ? { pomocIzbacilaBota: dogadaj.pomocIzbacilaBota } : {}),
     })
-    .where(eq(analitikaTutoriala.partijaId, dogadaj.partijaId));
+    .where(and(
+      eq(analitikaTutoriala.partijaId, dogadaj.partijaId),
+      eq(analitikaTutoriala.igracId, dogadaj.igracId),
+    ));
 
   if (dogadaj.odustao && !postojeci.zavrsenoU) {
     const sada = new Date();
@@ -172,6 +188,7 @@ export async function primijeniKlijentskiDogadjajTutoriala(dogadaj: KlijentskiDo
       zadnjiKorak: dogadaj.zadnjiKorak ?? postojeci.zadnjiKorak,
     });
   }
+  return true;
 }
 
 export async function zabiljeziPrvuStvarnuIgru(ulaz: {
@@ -179,6 +196,23 @@ export async function zabiljeziPrvuStvarnuIgru(ulaz: {
   kontekst: KontekstPrveIgre;
   pocetakU: Date;
 }): Promise<void> {
+  const [najnoviji] = await baza
+    .select({
+      partijaId: analitikaTutoriala.partijaId,
+      zavrsenoU: analitikaTutoriala.zavrsenoU,
+      prvaStvarnaIgraU: analitikaTutoriala.prvaStvarnaIgraU,
+    })
+    .from(analitikaTutoriala)
+    .where(and(
+      eq(analitikaTutoriala.igracId, ulaz.igracId),
+      inArray(analitikaTutoriala.ishod, ['win', 'loss', 'surrender']),
+      isNotNull(analitikaTutoriala.zavrsenoU),
+    ))
+    .orderBy(desc(analitikaTutoriala.zavrsenoU))
+    .limit(1);
+  if (!najnoviji?.zavrsenoU || najnoviji.prvaStvarnaIgraU) return;
+  if (najnoviji.zavrsenoU.getTime() > ulaz.pocetakU.getTime()) return;
+
   await baza
     .update(analitikaTutoriala)
     .set({
@@ -186,7 +220,7 @@ export async function zabiljeziPrvuStvarnuIgru(ulaz: {
       prvaStvarnaIgraKontekst: ulaz.kontekst,
     })
     .where(and(
-      eq(analitikaTutoriala.igracId, ulaz.igracId),
+      eq(analitikaTutoriala.partijaId, najnoviji.partijaId),
       isNull(analitikaTutoriala.prvaStvarnaIgraU),
     ));
 }
@@ -212,7 +246,9 @@ export function zabiljeziKrajTutoriala(zapis: KrajTutoriala): void {
 }
 
 export function zabiljeziKlijentskiDogadjajTutoriala(dogadaj: KlijentskiDogadjajTutoriala): void {
-  uRedAnalitike(() => primijeniKlijentskiDogadjajTutoriala(dogadaj), 'tutorial-klijent');
+  uRedAnalitike(async () => {
+    await primijeniKlijentskiDogadjajTutoriala(dogadaj);
+  }, 'tutorial-klijent');
 }
 
 export function zabiljeziPrvuStvarnuIgruAnalitike(ulaz: {
@@ -261,11 +297,12 @@ export async function agregirajStatistikuTutoriala(opcije: { odDan: string; doDa
     dropoff[korak] = (dropoff[korak] ?? 0) + 1;
   }
 
-  const nastavak = (granicaMs: number) => redovi.filter((red) => {
-    if (!red.prvaStvarnaIgraU) return false;
-    const sidro = red.zavrsenoU ?? red.zapocetoU;
-    return red.prvaStvarnaIgraU.getTime() - sidro.getTime() <= granicaMs;
-  }).length;
+  const nastavak = (granicaMs: number) => redovi.filter((red) => nastavakUProzoru({
+    ishod: red.ishod,
+    zavrsenoU: red.zavrsenoU,
+    prvaStvarnaIgraU: red.prvaStvarnaIgraU,
+    granicaMs,
+  })).length;
 
   const zbrojTrajanja = zavrseni.reduce((zbroj, red) => zbroj + (red.trajanjeSec ?? 0), 0);
   const zbrojPoteza = zavrseni.reduce((zbroj, red) => zbroj + red.poteziIgraca, 0);

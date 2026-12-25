@@ -21,6 +21,42 @@ export function korakZaAnalitiku(korak: string | null): string {
   return korak;
 }
 
+export function jePrivremenoSkrivanjeStranice(ulaz: {
+  persisted?: boolean;
+  visibilityState?: string;
+}): boolean {
+  return ulaz.persisted === true || ulaz.visibilityState === 'hidden';
+}
+
+export function brojIspalihBotova(
+  eliminacije: { igracId: string }[],
+  sjedala: { igracId: string; jeBot: boolean }[],
+): number {
+  const botovi = new Set(sjedala.filter((sjedalo) => sjedalo.jeBot).map((sjedalo) => sjedalo.igracId));
+  return eliminacije.filter((eliminacija) => botovi.has(eliminacija.igracId)).length;
+}
+
+export function ishodPomociTutoriala(ulaz: {
+  botoviPrije: number;
+  botoviSada: number;
+  rijecOdigrana: boolean;
+  brojIskoristenihPrijeRijeci: number | null;
+  brojIskoristenihSada: number;
+  tutorialZavrsen: boolean;
+}): 'da' | 'ne' | null {
+  if (!ulaz.rijecOdigrana) return ulaz.tutorialZavrsen ? 'ne' : null;
+  if (ulaz.botoviSada > ulaz.botoviPrije) return 'da';
+  if (ulaz.tutorialZavrsen) return 'ne';
+  // Pomoćna riječ sama poveća brojač za 1; tek sljedeći potez znači da bot nije ispao.
+  if (
+    ulaz.brojIskoristenihPrijeRijeci != null
+    && ulaz.brojIskoristenihSada > ulaz.brojIskoristenihPrijeRijeci + 1
+  ) {
+    return 'ne';
+  }
+  return null;
+}
+
 export function greskaTutorialaIzKoda(kod: string | undefined): string {
   if (kod === 'RIJEC_NE_POSTOJI' || kod === 'VLASTITO_IME') return 'not_in_dict';
   if (kod === 'KRIVA_SLOVA') return 'wrong_prefix';
