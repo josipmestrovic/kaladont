@@ -55,6 +55,8 @@ Izvještaji: `test-results/lokalni-ci/<runid>/`. Lock sprječava paralelne runov
 
 Obični `pnpm test` / `pnpm test:e2e` i dalje postoje za ručni razvoj; agent za automatizirane provjere koristi `ci:*`.
 
+Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web exec vitest run src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. E2E čekaonice ostaje uz izričito odobrenje.
+
 ## Trenutačno i ciljano stanje
 
 Playwright E2E testovi žive u `e2e/` i pokreću se odvojeno od brzog Vitest ciklusa:

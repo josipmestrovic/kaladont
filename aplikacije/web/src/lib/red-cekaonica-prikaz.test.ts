@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { StanjeReda } from 'zajednicko';
 import {
   brojLjudiURedu,
+  kantaCekanjaSek,
+  kantaLjudiURedu,
+  kantaOnlineLjudi,
   preostaloDoUlaskaBotaMs,
   sekundeDoUlaskaBota,
   smijePrikazatiGumbPopune,
@@ -92,6 +95,15 @@ describe('red-cekaonica-prikaz', () => {
 
   it('online tekst koristi točan copy', () => {
     expect(tekstOnlineIgraca(3)).toBe('Online igrača: 3');
+  });
+
+  it('Umami kante ne šalju sirove identifikatore', () => {
+    expect(kantaOnlineLjudi(1)).toBe('1');
+    expect(kantaOnlineLjudi(4)).toBe('2-5');
+    expect(kantaOnlineLjudi(21)).toBe('21plus');
+    expect(kantaLjudiURedu(2)).toBe('2');
+    expect(kantaCekanjaSek(0)).toBe('0-5');
+    expect(kantaCekanjaSek(12)).toBe('11-20');
   });
 });
 

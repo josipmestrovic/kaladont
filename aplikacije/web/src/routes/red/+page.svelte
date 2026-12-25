@@ -55,6 +55,10 @@
     TEKST_CEKAMO_SLOBODNOG_BOTA,
     TEKST_POPUNI_ODMAH,
     TEKST_POPUNA_SAMO_SAM,
+    brojLjudiURedu,
+    kantaCekanjaSek,
+    kantaLjudiURedu,
+    kantaOnlineLjudi,
     preostaloDoUlaskaBotaMs,
     sekundeDoUlaskaBota,
     smijePrikazatiGumbPopune,
@@ -62,6 +66,7 @@
     tekstOnlineIgraca,
     trebaObjasnjenjePopune,
   } from '$lib/red-cekaonica-prikaz.js';
+  import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let { data } = $props();
   const igra = dohvatiStanjeIgre();
@@ -85,6 +90,9 @@
   let popunaOdmahUTijeku = $state(false);
   let rokBotaPrimljenUMs = 0;
   let odbrojavanjeBota: ReturnType<typeof setInterval> | null = null;
+  let umamiUlazakPoslan = false;
+  let umamiOnlinePoslan = false;
+  let usaoUCekaonicuMs = 0;
   /** Odvojeno od countdowna: uspješan prijelaz ne smije vratiti „Čekamo još…”. */
   let prijelazNaPartiju = $state(false);
   /** Dodijeljena partija dok goto traje ili nakon neuspjelog goto. */
@@ -329,7 +337,10 @@
     };
     const naOnlineStanje = (payload: StanjeOnlineLjudi) => {
       if (!aktivna() || !dopustenUlazakURed) return;
-      if (typeof payload?.onlineLjudi === 'number') onlineLjudi = payload.onlineLjudi;
+      if (typeof payload?.onlineLjudi === 'number') {
+        onlineLjudi = payload.onlineLjudi;
+        zabiljeziUmamiOnlineAkoTreba();
+      }
     };
     const naGresku = (greska: PayloadGreska) => {
       if (!aktivna() || !dopustenUlazakURed) return;
@@ -514,6 +525,21 @@
     rokBotaPrimljenUMs = Date.now();
     if (typeof novoStanje.onlineLjudi === 'number') onlineLjudi = novoStanje.onlineLjudi;
     azurirajOdbrojavanjeBota();
+    if (!umamiUlazakPoslan) {
+      umamiUlazakPoslan = true;
+      usaoUCekaonicuMs = Date.now();
+      zabiljeziUmamiDogadjaj('red-ulazak', {
+        ljudi_u_redu: kantaLjudiURedu(brojLjudiURedu(novoStanje)),
+        online_ljudi: kantaOnlineLjudi(novoStanje.onlineLjudi ?? onlineLjudi ?? 1),
+      });
+    }
+    zabiljeziUmamiOnlineAkoTreba();
+  }
+
+  function zabiljeziUmamiOnlineAkoTreba() {
+    if (umamiOnlinePoslan || onlineLjudi == null) return;
+    umamiOnlinePoslan = true;
+    zabiljeziUmamiDogadjaj('red-online', { online_ljudi: kantaOnlineLjudi(onlineLjudi) });
   }
 
   function popuniOdmahBotovima() {
@@ -521,8 +547,15 @@
     popunaOdmahUTijeku = true;
     dohvatiSocket().emit('red:popuni-botove', {}, (ishod) => {
       popunaOdmahUTijeku = false;
-      if (!ishod || ishod.ok) return;
-      poruka = ishod.poruka;
+      if (!ishod || !ishod.ok) {
+        if (ishod && !ishod.ok) poruka = ishod.poruka;
+        return;
+      }
+      const cekanjeSek = usaoUCekaonicuMs > 0 ? Math.max(0, Math.round((Date.now() - usaoUCekaonicuMs) / 1000)) : 0;
+      zabiljeziUmamiDogadjaj('red-popuni-botove', {
+        ljudi_u_redu: '1',
+        cekanje_s: kantaCekanjaSek(cekanjeSek),
+      });
     });
   }
 
@@ -547,6 +580,10 @@
     // Emitiraj izlaz odmah; dopusten ostaje true dok destroy ne pošalje (idempotentno).
     if (dopustenUlazakURed) {
       dohvatiSocket().emit('red:izadji');
+      zabiljeziUmamiDogadjaj('red-odustani', {
+        ljudi_u_redu: kantaLjudiURedu(brojLjudiURedu(stanje)),
+        online_ljudi: kantaOnlineLjudi(onlineLjudi ?? 1),
+      });
     }
     dopustenUlazakURed = false;
     zaustaviSveZvukove();
