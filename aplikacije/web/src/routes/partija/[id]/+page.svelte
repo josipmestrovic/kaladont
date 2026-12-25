@@ -789,10 +789,7 @@
     tutorialPomocCekaIshod = false;
   }
   function posaljiOdustajanjeTutoriala(pagehide?: PageTransitionEvent): void {
-    if (pagehide && jePrivremenoSkrivanjeStranice({
-      persisted: pagehide.persisted,
-      visibilityState: typeof document !== 'undefined' ? document.visibilityState : undefined,
-    })) return;
+    if (pagehide && jePrivremenoSkrivanjeStranice({ persisted: pagehide.persisted })) return;
     if (!jeTutorial || stanje.kraj || tutorialOdustajanjePoslano) return;
     if (tutorialKorak === 'zavrsetak') return;
     const korak = tutorialZadnjiAnalitickiKorak ?? korakZaAnalitiku(tutorialZadnjiKorak);

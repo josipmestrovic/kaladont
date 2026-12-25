@@ -24,10 +24,9 @@ describe('tutorial analitika mapiranje', () => {
     expect(greskaTutorialaIzKoda('RIJEC_ISKORISTENA')).toBe('repeated');
   });
 
-  it('pagehide tretira persisted i hidden kao privremeno skrivanje', () => {
-    expect(jePrivremenoSkrivanjeStranice({ persisted: true, visibilityState: 'visible' })).toBe(true);
-    expect(jePrivremenoSkrivanjeStranice({ persisted: false, visibilityState: 'hidden' })).toBe(true);
-    expect(jePrivremenoSkrivanjeStranice({ persisted: false, visibilityState: 'visible' })).toBe(false);
+  it('pagehide preskače samo persisted bfcache', () => {
+    expect(jePrivremenoSkrivanjeStranice({ persisted: true })).toBe(true);
+    expect(jePrivremenoSkrivanjeStranice({ persisted: false })).toBe(false);
   });
 
   it('pomoć broji samo novo ispadanje bota nakon prihvata', () => {
@@ -61,5 +60,21 @@ describe('tutorial analitika mapiranje', () => {
       brojIskoristenihSada: 6,
       tutorialZavrsen: false,
     })).toBe('ne');
+    expect(ishodPomociTutoriala({
+      botoviPrije: 1,
+      botoviSada: 2,
+      rijecOdigrana: true,
+      brojIskoristenihPrijeRijeci: 4,
+      brojIskoristenihSada: 6,
+      tutorialZavrsen: false,
+    })).toBe('ne');
+    expect(ishodPomociTutoriala({
+      botoviPrije: 1,
+      botoviSada: 2,
+      rijecOdigrana: true,
+      brojIskoristenihPrijeRijeci: 4,
+      brojIskoristenihSada: 4,
+      tutorialZavrsen: false,
+    })).toBe('da');
   });
 });

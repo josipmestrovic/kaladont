@@ -23,9 +23,8 @@ export function korakZaAnalitiku(korak: string | null): string {
 
 export function jePrivremenoSkrivanjeStranice(ulaz: {
   persisted?: boolean;
-  visibilityState?: string;
 }): boolean {
-  return ulaz.persisted === true || ulaz.visibilityState === 'hidden';
+  return ulaz.persisted === true;
 }
 
 export function brojIspalihBotova(
@@ -45,15 +44,13 @@ export function ishodPomociTutoriala(ulaz: {
   tutorialZavrsen: boolean;
 }): 'da' | 'ne' | null {
   if (!ulaz.rijecOdigrana) return ulaz.tutorialZavrsen ? 'ne' : null;
-  if (ulaz.botoviSada > ulaz.botoviPrije) return 'da';
+  const uProzoruPomoci = ulaz.brojIskoristenihPrijeRijeci == null
+    || ulaz.brojIskoristenihSada <= ulaz.brojIskoristenihPrijeRijeci + 1;
+  // Poslužitelj prvo šalje potez:prihvacen (brojač +1), zatim eliminaciju.
+  // Kasniji potez diže brojač iznad tog prozora, pa kasnije ispadanje bota nije uspjeh pomoći.
+  if (ulaz.botoviSada > ulaz.botoviPrije && uProzoruPomoci) return 'da';
+  if (!uProzoruPomoci) return 'ne';
   if (ulaz.tutorialZavrsen) return 'ne';
-  // Pomoćna riječ sama poveća brojač za 1; tek sljedeći potez znači da bot nije ispao.
-  if (
-    ulaz.brojIskoristenihPrijeRijeci != null
-    && ulaz.brojIskoristenihSada > ulaz.brojIskoristenihPrijeRijeci + 1
-  ) {
-    return 'ne';
-  }
   return null;
 }
 

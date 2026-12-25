@@ -1,7 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { zahtijevajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
+import { isprazniRedAnalitike } from './red-upisa.js';
 import { primijeniKlijentskiDogadjajTutoriala } from './tutorial.js';
+
+const CEKANJE_POCETKA_TUTORIALA_MS = 300;
 
 const ShemaDogadjaja = z.object({
   partijaId: z.string().uuid(),
@@ -27,10 +30,21 @@ export async function registrirajTutorialAnalitikaRute(app: FastifyInstance): Pr
     }
     const igrac = (zahtjev as ZahtjevSIgracem).igrac;
     if (!igrac) return odgovor.code(401).send({ ok: false, greska: 'Potrebna je identifikacija.' });
-    const primijenjeno = await primijeniKlijentskiDogadjajTutoriala({
+    const dogadaj = {
       ...parsed.data,
       igracId: igrac.id,
-    });
+    };
+    let primijenjeno = await primijeniKlijentskiDogadjajTutoriala(dogadaj);
+    if (!primijenjeno) {
+      const rok = Date.now() + CEKANJE_POCETKA_TUTORIALA_MS;
+      while (!primijenjeno && Date.now() < rok) {
+        await isprazniRedAnalitike(rok - Date.now());
+        primijenjeno = await primijeniKlijentskiDogadjajTutoriala(dogadaj);
+        if (!primijenjeno && Date.now() < rok) {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+      }
+    }
     if (!primijenjeno) {
       return odgovor.code(403).send({ ok: false, greska: 'Analitika tutoriala nije dostupna.' });
     }
