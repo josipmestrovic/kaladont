@@ -81,6 +81,21 @@ describe('zabiljeziUmamiDogadjaj', () => {
     });
   });
 
+  it('šalje brza-igra-format za Dvoboj i Troboj', () => {
+    const track = vi.fn();
+    vi.stubGlobal('window', { umami: { track } });
+    zabiljeziUmamiDogadjaj('brza-igra-format', { format: 'dvoboj', izvor: 'naslovnica' });
+    zabiljeziUmamiDogadjaj('brza-igra-format', { format: 'troboj', izvor: 'ljestvice' });
+    expect(track).toHaveBeenNthCalledWith(1, 'brza-igra-format', {
+      format: 'dvoboj',
+      izvor: 'naslovnica',
+    });
+    expect(track).toHaveBeenNthCalledWith(2, 'brza-igra-format', {
+      format: 'troboj',
+      izvor: 'ljestvice',
+    });
+  });
+
   it('šalje navigacija-klik s točnim argumentima', () => {
     const track = vi.fn();
     vi.stubGlobal('window', { umami: { track } });

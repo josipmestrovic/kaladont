@@ -48,6 +48,7 @@ export type UmamiOdrediste =
 
 export type UmamiPayloadi = {
   'mod-klik': { mod: UmamiMod; izvor: UmamiIzvor };
+  'brza-igra-format': { format: 'dvoboj' | 'troboj'; izvor: UmamiIzvor };
   'navigacija-klik': { odrediste: UmamiOdrediste; izvor: UmamiIzvor };
   'registracija-klik': { izvor: UmamiIzvor; metoda?: 'google' | 'email' };
   'prijava-klik': { izvor: UmamiIzvor };

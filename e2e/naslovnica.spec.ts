@@ -83,7 +83,7 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
   await expect(navigacija.getByTestId('naslovnica-brza-igra')).toBeVisible();
   await expect(navigacija.getByTestId('naslovnica-brza-igra')).toContainText('Brza igra');
   await expect(navigacija.getByTestId('naslovnica-brza-igra')).toContainText(
-    'Igraj online u troje.',
+    'Igraj online u dvoje ili troje.',
   );
   await expect(navigacija.getByTestId('naslovnica-brza-igra')).toContainText(
     'Ako nema igrača, pridružit će se botovi.',
@@ -146,6 +146,10 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
   await page.keyboard.press('Escape');
 
   await navigacija.getByTestId('naslovnica-brza-igra').click();
+  await expect(page.getByTestId('popup-brza-igra')).toBeVisible();
+  await expect(page.getByTestId('popup-brza-igra-dvoboj')).toBeVisible();
+  await expect(page.getByTestId('popup-brza-igra-troboj')).toBeVisible();
+  await page.getByTestId('popup-brza-igra-troboj').click();
   await expect(page).toHaveURL(/\/red\?mod=tri_igraca&pravila=klasicni/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Čekamo 2 igrača');
 });

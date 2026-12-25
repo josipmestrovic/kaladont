@@ -85,6 +85,8 @@ test('#208: refresh tijekom ulaska u red ostaje u lobbyju', async ({ page }) => 
   await page.goto('/');
   await expect(page.getByRole('banner').locator('.avatar')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('naslovnica-brza-igra').click();
+  await expect(page.getByTestId('popup-brza-igra')).toBeVisible();
+  await page.getByTestId('popup-brza-igra-troboj').click();
   await expect(page).toHaveURL(/\/red\?/, { timeout: 15_000 });
   await page.reload();
   await expect(page).toHaveURL(/\/red\?/, { timeout: 15_000 });
@@ -135,11 +137,13 @@ test('#208: ?igraj=1 potroši deep-link; Back ne vraća matchmaking', async ({ p
   await page.goto('/');
   await expect(page.getByRole('banner').locator('.avatar')).toBeVisible({ timeout: 20_000 });
   await page.goto('/?igraj=1');
+  await expect(page.getByTestId('popup-brza-igra')).toBeVisible({ timeout: 20_000 });
+  await expect(page).not.toHaveURL(/\?igraj=1/);
+  await page.getByTestId('popup-brza-igra-troboj').click();
   await expect(page).toHaveURL(/\/red\?/, { timeout: 20_000 });
   await expect(page.locator('ul.mjesta > li.moje-sjedalo .oznaka-ti')).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page).not.toHaveURL(/\?igraj=1/);
   await page.getByRole('button', { name: 'Odustani' }).click();
   await expect(page).toHaveURL(/\/(?:$|\?)/, { timeout: 10_000 });
   // History ne smije držati aktivni ?igraj=1 koji ponovno pali Brzu igru.

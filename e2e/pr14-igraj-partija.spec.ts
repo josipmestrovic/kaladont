@@ -26,8 +26,10 @@ for (const sirina of [380, 1100] as const) {
     const cta = page.getByTestId('naslovnica-brza-igra');
     await expect(cta).toBeVisible();
     await expect(cta.getByText('Brza igra', { exact: true })).toBeVisible();
-    await expect(page.getByText(/Igraj online u troje/)).toBeVisible();
+    await expect(page.getByText(/Igraj online u dvoje ili troje/)).toBeVisible();
     await cta.click();
+    await expect(page.getByTestId('popup-brza-igra')).toBeVisible();
+    await page.getByTestId('popup-brza-igra-troboj').click();
     await expect(page).toHaveURL(/\/red\?mod=tri_igraca&pravila=klasicni/);
   });
 }

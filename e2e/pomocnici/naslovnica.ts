@@ -10,10 +10,12 @@ export async function otvoriProfilIzbornik(page: Page): Promise<Locator> {
   return izbornik;
 }
 
-/** Brza igra: jedan klik → kanonski red. */
+/** Brza igra: popup → Troboj (većina E2E tokova i dalje treba 3 sjedala). */
 export async function idiUBrzuIgru(page: Page) {
   await page.goto('/');
   await page.getByTestId('naslovnica-brza-igra').click();
+  await expect(page.getByTestId('popup-brza-igra')).toBeVisible();
+  await page.getByTestId('popup-brza-igra-troboj').click();
   await expect(page).toHaveURL(/\/red\?mod=tri_igraca&pravila=klasicni/);
 }
 

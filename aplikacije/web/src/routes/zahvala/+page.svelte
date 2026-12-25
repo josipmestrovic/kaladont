@@ -22,13 +22,13 @@
       <div class="akcije">
         <a
           class="glavna-akcija"
-          href="/red?mod=dva_igraca"
+          href="/red?mod=dva_igraca&pravila=klasicni"
           onclick={() =>
             zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'zahvala' })}
         >Igrati Dvoboj</a>
         <a
           class="glavna-akcija"
-          href="/red?mod=cetiri_igraca"
+          href="/?igraj=1"
           onclick={() =>
             zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'zahvala' })}
         >Igrati Četveroboj</a>

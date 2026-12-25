@@ -11,6 +11,7 @@ import {
   smijePrikazatiGumbPopune,
   tekstOdbrojavanjaBota,
   tekstOnlineIgraca,
+  tekstOnlineIgracaPopup,
   trebaObjasnjenjePopune,
 } from './red-cekaonica-prikaz.js';
 
@@ -129,6 +130,7 @@ describe('red-cekaonica-prikaz', () => {
 
   it('online tekst koristi točan copy', () => {
     expect(tekstOnlineIgraca(3)).toBe('Online igrača: 3');
+    expect(tekstOnlineIgracaPopup(3)).toBe('Trenutno 3 igrača online');
   });
 
   it('Umami kante ne šalju sirove identifikatore', () => {

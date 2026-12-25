@@ -1028,6 +1028,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       staraVeza?.disconnect(true);
     }
     osvjeziOnlineReda();
+    socket.emit('online:stanje', { onlineLjudi: registarVeza.brojJedinstvenih() });
 
     app.log.info(`Spojen igrač ${nadimak} (${igracId})`);
 

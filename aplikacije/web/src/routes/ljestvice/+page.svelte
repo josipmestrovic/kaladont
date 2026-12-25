@@ -24,8 +24,6 @@
   } from 'zajednicko';
   import { apiUrl } from '$lib/api-url.js';
   import { dohvatiAuthToken } from '$lib/identitet.js';
-  import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
-  import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
   import { oblikEliminacija, oblikTroboja } from '$lib/naslovnica-ljestvice.js';
   import { opisLjestvice, type OpisLjestvice } from '$lib/opis-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
@@ -827,8 +825,10 @@
               <p>Još nitko nije ušao u {OBUHVAT_RAZDOBLJA[razdoblje]} poredak.</p>
               <a
                 class="akcija-gumb istaknut"
-                href={putanjaBrzeIgre()}
-                onclick={() => postaviNamjeruUlaskaURed()}
+                href="/?igraj=1"
+                onclick={() => {
+                  zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'ljestvice' });
+                }}
               >Odigraj brzu igru</a>
             {/if}
           </div>

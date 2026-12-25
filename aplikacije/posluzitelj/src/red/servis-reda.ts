@@ -264,9 +264,7 @@ export function registrirajRedCekanja(
 
   function posaljiOnlineStanje(): void {
     const payload = { onlineLjudi: brojOnlineLjudi() };
-    for (const kljuc of KLJUCEVI_JAVNOG_REDA) {
-      io.to(sobaZaKljuc(kljuc)).emit('online:stanje', payload);
-    }
+    io.emit('online:stanje', payload);
   }
 
   function odbijPopunu(
@@ -579,6 +577,14 @@ export function registrirajRedCekanja(
         return;
       }
       odbijPopunu(socket, potvrda, 'POPUNA_NEDOSTUPNA', PORUKE.popunaNedostupna);
+    }));
+
+    socket.on('online:dohvati', omotajSocketHandler(socket, 'online:dohvati', zapisSocketHandlerGreske, (...argumenti: unknown[]) => {
+      if (argumenti.length > 0) {
+        socket.emit('greska', { kod: 'NEVALJAN_PAYLOAD', poruka: PORUKA_NEVALJANOG_PAYLOADA });
+        return;
+      }
+      socket.emit('online:stanje', { onlineLjudi: brojOnlineLjudi() });
     }));
 
     socket.on('red:izadji', omotajSocketHandler(socket, 'red:izadji', zapisSocketHandlerGreske, (...argumenti: unknown[]) => {

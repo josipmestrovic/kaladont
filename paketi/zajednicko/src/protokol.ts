@@ -853,6 +853,8 @@ export interface DogadajiKlijentPoslužitelj {
   'red:izadji': () => void;
   /** Popuni javni red botovima odmah; dopušteno samo kad je u redu točno jedan čovjek. */
   'red:popuni-botove': (payload?: Record<string, never>, potvrda?: PotvrdaPopuneBotovima) => void;
+  /** Trenutni broj jedinstvenih online ljudi (isti izvor kao čekaonica). */
+  'online:dohvati': () => void;
   'partija:izadji': () => void;
   /** Client Ready: ljudski klijent spreman za početno odbrojavanje (Trening/Izazov). */
   'partija:spreman': (payload: PayloadPartijaSpreman) => void;
