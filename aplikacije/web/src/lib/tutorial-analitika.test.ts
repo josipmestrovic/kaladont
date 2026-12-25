@@ -5,6 +5,7 @@ import {
   ishodPomociTutoriala,
   jePrivremenoSkrivanjeStranice,
   korakZaAnalitiku,
+  pomocUspjelaUProzoru,
 } from './tutorial-analitika.js';
 
 describe('tutorial analitika mapiranje', () => {
@@ -75,6 +76,22 @@ describe('tutorial analitika mapiranje', () => {
       brojIskoristenihPrijeRijeci: 4,
       brojIskoristenihSada: 4,
       tutorialZavrsen: false,
+    })).toBe('da');
+    expect(pomocUspjelaUProzoru({
+      botoviPrije: 1,
+      botoviSada: 2,
+      rijecOdigrana: true,
+      brojIskoristenihPrijeRijeci: 4,
+      brojIskoristenihSada: 5,
+    })).toBe(true);
+    expect(ishodPomociTutoriala({
+      botoviPrije: 1,
+      botoviSada: 2,
+      rijecOdigrana: true,
+      brojIskoristenihPrijeRijeci: 4,
+      brojIskoristenihSada: 6,
+      tutorialZavrsen: true,
+      uspjehZapamcen: true,
     })).toBe('da');
   });
 });

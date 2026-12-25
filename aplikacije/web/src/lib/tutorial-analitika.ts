@@ -35,6 +35,18 @@ export function brojIspalihBotova(
   return eliminacije.filter((eliminacija) => botovi.has(eliminacija.igracId)).length;
 }
 
+export function pomocUspjelaUProzoru(ulaz: {
+  botoviPrije: number;
+  botoviSada: number;
+  rijecOdigrana: boolean;
+  brojIskoristenihPrijeRijeci: number | null;
+  brojIskoristenihSada: number;
+}): boolean {
+  if (!ulaz.rijecOdigrana || ulaz.botoviSada <= ulaz.botoviPrije) return false;
+  return ulaz.brojIskoristenihPrijeRijeci == null
+    || ulaz.brojIskoristenihSada <= ulaz.brojIskoristenihPrijeRijeci + 1;
+}
+
 export function ishodPomociTutoriala(ulaz: {
   botoviPrije: number;
   botoviSada: number;
@@ -42,13 +54,15 @@ export function ishodPomociTutoriala(ulaz: {
   brojIskoristenihPrijeRijeci: number | null;
   brojIskoristenihSada: number;
   tutorialZavrsen: boolean;
+  uspjehZapamcen?: boolean;
 }): 'da' | 'ne' | null {
+  if (ulaz.uspjehZapamcen) return 'da';
   if (!ulaz.rijecOdigrana) return ulaz.tutorialZavrsen ? 'ne' : null;
   const uProzoruPomoci = ulaz.brojIskoristenihPrijeRijeci == null
     || ulaz.brojIskoristenihSada <= ulaz.brojIskoristenihPrijeRijeci + 1;
-  // Poslužitelj prvo šalje potez:prihvacen (brojač +1), zatim eliminaciju.
-  // Kasniji potez diže brojač iznad tog prozora, pa kasnije ispadanje bota nije uspjeh pomoći.
-  if (ulaz.botoviSada > ulaz.botoviPrije && uProzoruPomoci) return 'da';
+  // Poslužitelj prvo šalje potez:prihvacen (brojač +1), zatim eliminaciju, a ACK tek nakon toga.
+  // Kasniji potez smije dati ne samo ako uspjeh pomoći nije već zapamćen.
+  if (pomocUspjelaUProzoru(ulaz)) return 'da';
   if (!uProzoruPomoci) return 'ne';
   if (ulaz.tutorialZavrsen) return 'ne';
   return null;

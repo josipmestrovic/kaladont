@@ -80,6 +80,7 @@
     brojIspalihBotova,
     greskaTutorialaIzKoda,
     ishodPomociTutoriala,
+    pomocUspjelaUProzoru,
     jePrivremenoSkrivanjeStranice,
     korakZaAnalitiku,
     posaljiTutorialAnalitiku,
@@ -447,10 +448,7 @@
         vrijeme_ms: String(tutorialSlanjeMs ? Date.now() - tutorialSlanjeMs : 0),
         pokusaj: String(tutorialPokusajRijeci),
       });
-      if (tutorialPomocCekaIshod) {
-        tutorialPomocRijecOdigrana = true;
-        posaljiIshodPomociTutorialaAkoTreba();
-      }
+      if (tutorialPomocCekaIshod) oznaciPomocnuRijecOdigranom();
     }
     if (odluka.evidentirajOdbijenu && odluka.rijecZaEvidenciju) {
       dodajOdbijenuRijec(odluka.rijecZaEvidenciju);
@@ -642,6 +640,7 @@
   let tutorialPomocBotoviPrije = 0;
   let tutorialPomocRijecOdigrana = false;
   let tutorialPomocBrojPrijeRijeci: number | null = null;
+  let tutorialPomocUspjehZapamcen = false;
   let tutorialZadnjiAnalitickiKorak: string | null = null;
   const tutorialKorak = $derived(odrediKorakTutoriala({
     kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
@@ -764,6 +763,7 @@
       tutorialPomocCekaIshod = true;
       tutorialPomocBotoviPrije = brojIspalihBotova(stanje.eliminacije, stanje.sjedala);
       tutorialPomocRijecOdigrana = false;
+      tutorialPomocUspjehZapamcen = false;
       tutorialPomocBrojPrijeRijeci = stanje.brojIskoristenih;
       if (partijaId) posaljiTutorialAnalitiku({ partijaId, pomocKoristena: true, uredjaj: uredjajTutoriala() });
     }
@@ -774,15 +774,31 @@
     if (!tutorialPocetakMs) return 0;
     return Math.max(0, Math.round((Date.now() - tutorialPocetakMs) / 1000));
   }
+  function oznaciPomocnuRijecOdigranom(): void {
+    if (!tutorialPomocCekaIshod) return;
+    tutorialPomocRijecOdigrana = true;
+    posaljiIshodPomociTutorialaAkoTreba();
+  }
   function posaljiIshodPomociTutorialaAkoTreba(tutorialZavrsen = false): void {
     if (!tutorialPomocCekaIshod) return;
+    const botoviSada = brojIspalihBotova(stanje.eliminacije, stanje.sjedala);
+    if (pomocUspjelaUProzoru({
+      botoviPrije: tutorialPomocBotoviPrije,
+      botoviSada,
+      rijecOdigrana: tutorialPomocRijecOdigrana,
+      brojIskoristenihPrijeRijeci: tutorialPomocBrojPrijeRijeci,
+      brojIskoristenihSada: stanje.brojIskoristenih,
+    })) {
+      tutorialPomocUspjehZapamcen = true;
+    }
     const ishod = ishodPomociTutoriala({
       botoviPrije: tutorialPomocBotoviPrije,
-      botoviSada: brojIspalihBotova(stanje.eliminacije, stanje.sjedala),
+      botoviSada,
       rijecOdigrana: tutorialPomocRijecOdigrana,
       brojIskoristenihPrijeRijeci: tutorialPomocBrojPrijeRijeci,
       brojIskoristenihSada: stanje.brojIskoristenih,
       tutorialZavrsen,
+      uspjehZapamcen: tutorialPomocUspjehZapamcen,
     });
     if (!ishod) return;
     zabiljeziUmamiDogadjaj('tutorial-pomoc', { izbacio_bota: ishod });
@@ -4459,6 +4475,9 @@
       if (!jeAktualnaPartija()) return;
       if (potez.partijaId && partijaId && potez.partijaId !== partijaId) return;
       if (dogadajJeZastario(potez.verzijaStanja)) return;
+      if (jeTutorial && tutorialPomocCekaIshod && potez.igracId === stanje.mojIgracId) {
+        oznaciPomocnuRijecOdigranom();
+      }
       // #142 C / #222 C04 FIX: domena stola; draft clear isključivo korelirani ACK.
       neZnamDijalog = false;
       // #189: toast iz payloada poteza (ne iz globalnog stanja / rijec:otkljucana).
