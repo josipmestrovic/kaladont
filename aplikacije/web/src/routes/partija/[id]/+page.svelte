@@ -3102,14 +3102,16 @@
     stanje.trazenaSlova ? tekstFirstTimeHinta(stanje.trazenaSlova) : '',
   );
   let softFeedbackPanelOtvoren = $state(false);
+  let softFeedbackPanelMontiran = $state(false);
+  let profilOsvjezenZaSoftFeedbackPartijaId = $state<string | null>(null);
   const prikaziSoftFeedbackMrtvihSlova = $derived(
     smijePrikazatiSoftFeedbackMrtvihSlova({
       prikazRutePartije,
-      kontekst: stanje.kontekst,
+      kontekst: stanje.kontekst ?? stanje.kraj?.kontekst,
       profilSpreman: profilSpremanZaFirstTimeHint({
         status: stanjeProfila.status,
         potpun: stanjeProfila.potpun,
-        osvjezenZaPartijaId: profilOsvjezenZaHintPartijaId,
+        osvjezenZaPartijaId: profilOsvjezenZaSoftFeedbackPartijaId,
         partijaId: stanje.partijaId,
       }),
       odigraneJavne: stanjeProfila.profil?.odigraneJavne,
@@ -3118,11 +3120,14 @@
   );
 
   async function otvoriPrijavuIzSoftFeedbacka(): Promise<void> {
+    softFeedbackPanelMontiran = true;
     softFeedbackPanelOtvoren = true;
-    if (PanelPrijavaRijeciKomponenta || !partijaId) return;
+    if (!partijaId) return;
+    void ucitajPotezeZaPrijavu(false);
+    if (PanelPrijavaRijeciKomponenta) return;
+    zavrsniChunkGreske = { ...zavrsniChunkGreske, panelRijeci: false };
     try {
       PanelPrijavaRijeciKomponenta = (await ucitajPanelPrijavaRijeci()) as DinamicnaKomponenta;
-      zavrsniChunkGreske = { ...zavrsniChunkGreske, panelRijeci: false };
     } catch {
       zavrsniChunkGreske = { ...zavrsniChunkGreske, panelRijeci: true };
     }
@@ -3136,7 +3141,36 @@
     lokalniJeImaoPotezUPartiji = false;
     firstTimeHintUgasen = procitajGasenjeFirstTimeHinta(id);
     profilOsvjezenZaHintPartijaId = null;
+    profilOsvjezenZaSoftFeedbackPartijaId = null;
     softFeedbackPanelOtvoren = false;
+    softFeedbackPanelMontiran = false;
+  });
+
+  $effect(() => {
+    if (prikazRutePartije !== 'aktivna' && prikazRutePartije !== 'zavrsni_tijek') return;
+    if (stanje.kontekst !== 'javna' && stanje.kraj?.kontekst !== 'javna') return;
+    const id = stanje.partijaId;
+    if (!id) return;
+    let ziv = true;
+    void (async () => {
+      await osigurajProfil({ forsaj: true });
+      if (!ziv || stanje.partijaId !== id) return;
+      if (
+        trebaPricekatiNaknadniProfilZaHint({
+          status: stanjeProfila.status,
+          potpun: stanjeProfila.potpun,
+        })
+      ) {
+        await osigurajProfil();
+      }
+      if (!ziv || stanje.partijaId !== id) return;
+      if (stanjeProfila.status === 'spreman' && stanjeProfila.potpun) {
+        profilOsvjezenZaSoftFeedbackPartijaId = id;
+      }
+    })();
+    return () => {
+      ziv = false;
+    };
   });
 
   $effect(() => {
@@ -5103,7 +5137,7 @@
       rijecUzrok={uzrocnaRijecSoftFeedbacka}
       onPrijavi={() => void otvoriPrijavuIzSoftFeedbacka()}
     />
-    {#if softFeedbackPanelOtvoren && partijaId}
+    {#if softFeedbackPanelMontiran && partijaId}
       {#if PanelPrijavaRijeciKomponenta}
         <div class="prijava-rijeci-igra" data-testid="soft-feedback-panel-prijave">
           <PanelPrijavaRijeciKomponenta
@@ -5120,9 +5154,15 @@
             imaJos={imaJosPotezaPrijava}
             naUcitajJos={() => void ucitajPotezeZaPrijavu(true)}
             naOtvori={() => void ucitajPotezeZaPrijavu(false)}
+            bind:otvoreno={softFeedbackPanelOtvoren}
             otvorenoPocetno={true}
           />
         </div>
+      {:else if zavrsniChunkGreske.panelRijeci}
+        <p class="soft-feedback-ucitavanje" role="alert">Panel prijave riječi nije učitan.</p>
+        <button type="button" class="soft-feedback-ponovi" onclick={() => void otvoriPrijavuIzSoftFeedbacka()}>
+          Pokušaj ponovo
+        </button>
       {:else}
         <p class="soft-feedback-ucitavanje" aria-live="polite">Učitavanje prijave riječi…</p>
       {/if}
@@ -6213,7 +6253,6 @@
       {/if}
       {#if potvrdenMobilni !== true}
         {@render osobniRazlogBlok()}
-        {@render softFeedbackMrtvihSlovaBlok()}
       {/if}
 
       {#if prikaziUnosPoteza && potvrdenMobilni !== true}
@@ -6433,6 +6472,9 @@
           {/if}
         {/if}
       {/if}
+    {/if}
+    {#if potvrdenMobilni !== true}
+      {@render softFeedbackMrtvihSlovaBlok()}
     {/if}
     {#if cekamDokaz && !stanje.ponistenaPoruka}
       <aside class="promatranje-traka dokaz-cekam" aria-live="polite" data-testid="dokaz-cekam">
@@ -8346,6 +8388,19 @@
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-sitni);
     text-align: center;
+  }
+
+  .soft-feedback-ponovi {
+    display: block;
+    margin: 0 auto 12px;
+    padding: 8px 14px;
+    border: 1px solid var(--boja-obrub-jaci);
+    border-radius: 6px;
+    background: var(--boja-povrsina);
+    color: var(--boja-tekst-osnovni);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
   }
 
   .poruka-poteza {
