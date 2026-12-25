@@ -13,6 +13,7 @@ import {
   procitajCekajuceProfilToastove,
   procitajPohranuEfemernih,
   resetirajMemorijuEfemernihZaTest,
+  profilUkljucujeAktualnuJavnuPartiju,
   veteranIzProfila,
   veteranSmijePreskociti,
   veteranVecOstvario,
@@ -193,6 +194,52 @@ describe('veteran-gate', () => {
     const veteran = veteranIzProfila({ odigraneJavne: 8 }, false);
     expect(veteran.spreman).toBe(false);
     expect(veteranVecOstvario('prvi_potez', veteran)).toBe(false);
+  });
+
+  it('kasni profil nakon spremanja ne gasi toastove zarađene u toj partiji', () => {
+    const veteran = veteranIzProfila(
+      {
+        odigraneJavne: 1,
+        pobjedeJavne: 1,
+        eliminacijeJavne: 1,
+        dnk: { metrike: { nizPrihvacenihRijeci: 3 } },
+      },
+      true,
+    );
+    const korekcija = {
+      ukljucenaUProfil: true,
+      pobjeda: true,
+      eliminacije: 1,
+      najduziNiz: 3,
+    };
+    expect(profilUkljucujeAktualnuJavnuPartiju({
+      javna: true,
+      odigraneJavne: 1,
+      odigranoNakonPartije: 1,
+    })).toBe(true);
+    expect(veteranVecOstvario('prvi_potez', veteran)).toBe(true);
+    expect(veteranVecOstvario('prvi_potez', veteran, korekcija)).toBe(false);
+    expect(veteranVecOstvario('prva_pobjeda', veteran, korekcija)).toBe(false);
+    expect(veteranVecOstvario('prva_eliminacija', veteran, korekcija)).toBe(false);
+    expect(veteranVecOstvario('tri_zaredom', veteran, korekcija)).toBe(false);
+    expect(
+      veteranVecOstvario('tri_zaredom', veteran, { ...korekcija, najduziNiz: 0 }),
+    ).toBe(false);
+    expect(
+      veteranVecOstvario(
+        'prvi_potez',
+        veteranIzProfila({ odigraneJavne: 9 }, true),
+        { ukljucenaUProfil: true, pobjeda: false, eliminacije: 0, najduziNiz: 1 },
+      ),
+    ).toBe(true);
+    expect(
+      veteranVecOstvario('pet_partija', veteranIzProfila({ odigraneJavne: 6 }, true), {
+        ukljucenaUProfil: true,
+        pobjeda: false,
+        eliminacije: 0,
+        najduziNiz: 1,
+      }),
+    ).toBe(true);
   });
 });
 

@@ -18,7 +18,11 @@
     zabiljeziEfemerniZavrsetak,
     zabiljeziEfemernuEliminaciju,
   } from '$lib/efemerni-toastovi.svelte.js';
-  import { kljucEliminacijeZaEfemerni } from '$lib/efemerni-toastovi.js';
+  import {
+    kljucEliminacijeZaEfemerni,
+    profilUkljucujeAktualnuJavnuPartiju,
+    veteranIzProfila,
+  } from '$lib/efemerni-toastovi.js';
   import {
     jeAktivnaFazaGameplaya,
     tekstDesktopLabeleSjedala,
@@ -3143,6 +3147,7 @@
   let efemerniVidjeniKreditiEliminacije = new Set<string>();
   let efemerniZavrsetakId: string | null = null;
   let veteranZakljucanZaPartiju: string | null = null;
+  let efemerniNajduziNiz = 0;
 
   $effect(() => {
     const id = stanje.partijaId;
@@ -3153,6 +3158,7 @@
     efemerniVidjeniKreditiEliminacije = new Set<string>();
     efemerniZavrsetakId = null;
     veteranZakljucanZaPartiju = null;
+    efemerniNajduziNiz = 0;
     resetirajEfemerneToastoveZaPartiju();
   });
 
@@ -3164,10 +3170,25 @@
   $effect(() => {
     const id = stanje.partijaId;
     if (!id || veteranZakljucanZaPartiju === id) return;
-    if (stanjeProfila.status === 'spreman' && stanjeProfila.potpun) {
-      postaviVeteranSnimku(stanjeProfila.profil, true);
-      veteranZakljucanZaPartiju = id;
+    if (stanjeProfila.status !== 'spreman' || !stanjeProfila.potpun) return;
+    const javna = (stanje.kraj?.kontekst ?? stanje.kontekst) === 'javna';
+    // Nakon kraja javne partije pričekaj mojDnk da kasni profil ne uračuna baš ovu partiju.
+    if (javna && (gameplayZavrsen || stanje.statusSpremanja !== 'nije_zavrsena') && !stanje.kraj) {
+      return;
     }
+    const veteran = veteranIzProfila(stanjeProfila.profil, true);
+    const ja = stanje.kraj?.plasmani.find((p) => p.igracId === stanje.mojIgracId);
+    postaviVeteranSnimku(stanjeProfila.profil, true, {
+      ukljucenaUProfil: profilUkljucujeAktualnuJavnuPartiju({
+        javna,
+        odigraneJavne: veteran.odigraneJavne,
+        odigranoNakonPartije: stanje.kraj?.mojDnk?.odigrano,
+      }),
+      pobjeda: ja?.plasman === 1,
+      eliminacije: stanje.eliminacije.filter((elim) => elim.bodZa === stanje.mojIgracId).length,
+      najduziNiz: efemerniNajduziNiz,
+    });
+    veteranZakljucanZaPartiju = id;
   });
 
   $effect(() => {
@@ -3187,10 +3208,14 @@
     if (oznaka <= efemerniOznakaPoteza) return;
     efemerniOznakaPoteza = oznaka;
     untrack(() => {
+      const mojPotez =
+        stanje.zadnjaRijecIgracId === stanje.mojIgracId && stanje.zadnjaRijecVrsta === 'rijec';
+      if (mojPotez) {
+        efemerniNajduziNiz = Math.max(efemerniNajduziNiz, stanje.trenutniStreak);
+      }
       zabiljeziEfemerniPrihvat({
         kontekst: stanje.kontekst,
-        mojPotez:
-          stanje.zadnjaRijecIgracId === stanje.mojIgracId && stanje.zadnjaRijecVrsta === 'rijec',
+        mojPotez,
         streak: stanje.trenutniStreak,
       });
     });

@@ -52,6 +52,14 @@ export type VeteranSnimka = {
   nizPrihvacenihRijeci?: number;
 };
 
+/** Ishod aktualne javne partije; treba kad profil stigne tek nakon spremanja. */
+export type KorekcijaAktualnePartije = {
+  ukljucenaUProfil: boolean;
+  pobjeda: boolean;
+  eliminacije: number;
+  najduziNiz: number;
+};
+
 const PRAZNA_POHRANA: PohranaEfemernihToastova = { prikazani: {} };
 
 let memorijskaPohrana: PohranaEfemernihToastova = { prikazani: {} };
@@ -223,30 +231,85 @@ export function veteranTrebaCekatiProfil(id: IdEfemernogToasta): boolean {
   return id !== 'drugi_dan';
 }
 
+export function profilUkljucujeAktualnuJavnuPartiju(ulaz: {
+  javna: boolean;
+  odigraneJavne: number | undefined;
+  odigranoNakonPartije: unknown;
+}): boolean {
+  return (
+    ulaz.javna &&
+    typeof ulaz.odigraneJavne === 'number' &&
+    typeof ulaz.odigranoNakonPartije === 'number' &&
+    Number.isFinite(ulaz.odigranoNakonPartije) &&
+    ulaz.odigraneJavne === ulaz.odigranoNakonPartije
+  );
+}
+
+function nenegativanBroj(vrijednost: number | undefined): number {
+  return typeof vrijednost === 'number' && Number.isFinite(vrijednost) && vrijednost > 0
+    ? vrijednost
+    : 0;
+}
+
+/**
+ * Ako je profil već uračunao aktualnu javnu partiju, veteran-gate za prve
+ * toastove mora gledati stanje prije te partije. `pet_partija` ostaje na
+ * sirovom broju jer prag već dopušta točno 5.
+ */
+export function veteranBezAktualnePartije(
+  veteran: VeteranSnimka,
+  korekcija: KorekcijaAktualnePartije | null | undefined,
+): VeteranSnimka {
+  if (!veteran.spreman || !korekcija?.ukljucenaUProfil) return veteran;
+  const nizProfila = nenegativanBroj(veteran.nizPrihvacenihRijeci);
+  const nizPartije = nenegativanBroj(korekcija.najduziNiz);
+  return {
+    ...veteran,
+    odigraneJavne: Math.max(0, nenegativanBroj(veteran.odigraneJavne) - 1),
+    pobjedeJavne: Math.max(0, nenegativanBroj(veteran.pobjedeJavne) - (korekcija.pobjeda ? 1 : 0)),
+    eliminacijeJavne: Math.max(
+      0,
+      nenegativanBroj(veteran.eliminacijeJavne) - nenegativanBroj(korekcija.eliminacije),
+    ),
+    // Ako profil nije strogo iznad niza ove partije, niz je mogao nastati baš sada.
+    nizPrihvacenihRijeci: nizProfila > nizPartije ? nizProfila : Math.min(nizProfila, 2),
+  };
+}
+
 /** Već prihvaćen red na čekanju ne smije veteran-gate ugasiti bez prikaza. */
 export function veteranSmijePreskociti(
   id: IdEfemernogToasta,
   veteran: VeteranSnimka,
   naCekanju: readonly IdEfemernogToasta[] | undefined,
+  korekcija?: KorekcijaAktualnePartije | null,
 ): boolean {
   if (naCekanju?.includes(id)) return false;
-  return veteranVecOstvario(id, veteran);
+  return veteranVecOstvario(id, veteran, korekcija);
 }
 
-export function veteranVecOstvario(id: IdEfemernogToasta, veteran: VeteranSnimka): boolean {
+export function veteranVecOstvario(
+  id: IdEfemernogToasta,
+  veteran: VeteranSnimka,
+  korekcija?: KorekcijaAktualnePartije | null,
+): boolean {
   if (!veteran.spreman) return false;
+  const zaPrve = veteranBezAktualnePartije(veteran, korekcija);
   switch (id) {
     case 'prvi_potez':
-      return (veteran.odigraneJavne ?? 0) > 0;
+      return (zaPrve.odigraneJavne ?? 0) > 0;
     case 'prva_pobjeda':
-      return (veteran.pobjedeJavne ?? 0) > 0;
+      return (zaPrve.pobjedeJavne ?? 0) > 0;
     case 'tri_zaredom':
-      return (veteran.nizPrihvacenihRijeci ?? 0) >= 3;
+      // Nakon reloada na rezultatima niz ove partije može biti nepoznat.
+      if (korekcija?.ukljucenaUProfil && nenegativanBroj(korekcija.najduziNiz) === 0) {
+        return false;
+      }
+      return (zaPrve.nizPrihvacenihRijeci ?? 0) >= 3;
     case 'pet_partija':
       // Strogo više od 5: nakon 5. javne profil može već biti 5, a toast još nije prikazan.
       return (veteran.odigraneJavne ?? 0) > 5;
     case 'prva_eliminacija':
-      return (veteran.eliminacijeJavne ?? 0) > 0;
+      return (zaPrve.eliminacijeJavne ?? 0) > 0;
     case 'drugi_dan':
       return false;
   }

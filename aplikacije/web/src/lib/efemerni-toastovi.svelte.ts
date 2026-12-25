@@ -18,6 +18,7 @@ import {
   zapamtiCekajuceEfemerneToastove,
   zapisiPohranuEfemernih,
   type IdEfemernogToasta,
+  type KorekcijaAktualnePartije,
   type VeteranSnimka,
 } from './efemerni-toastovi.js';
 
@@ -26,6 +27,7 @@ let red = $state<IdEfemernogToasta[]>([]);
 let cekajuciProfil = $state<IdEfemernogToasta[]>([]);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let veteran: VeteranSnimka = { spreman: false };
+let korekcijaPartije: KorekcijaAktualnePartije | null = null;
 /** Dok stranica ne javi aktualne blokade, toast se ne prikazuje. */
 let blokiran = true;
 
@@ -64,8 +66,13 @@ function prikaziSljedeciAkoSlobodno(): void {
   }, TRAJANJE_EFEMERNOG_TOASTA_MS);
 }
 
-export function postaviVeteranSnimku(profil: unknown, potpun: boolean): void {
+export function postaviVeteranSnimku(
+  profil: unknown,
+  potpun: boolean,
+  korekcija: KorekcijaAktualnePartije | null = null,
+): void {
   veteran = veteranIzProfila(profil, potpun);
+  korekcijaPartije = veteran.spreman ? korekcija : null;
   if (!veteran.spreman || cekajuciProfil.length === 0) return;
   const ponovno = cekajuciProfil;
   cekajuciProfil = [];
@@ -95,7 +102,7 @@ export function predloziEfemerneToastove(kandidati: readonly IdEfemernogToasta[]
       if (!cekajuciProfil.includes(id) && !josCeka.includes(id)) josCeka.push(id);
       continue;
     }
-    if (veteranSmijePreskociti(id, veteran, pohrana.naCekanju)) {
+    if (veteranSmijePreskociti(id, veteran, pohrana.naCekanju, korekcijaPartije)) {
       oznaciToastPrikazanim(storage, id);
       continue;
     }
@@ -165,6 +172,7 @@ export function resetirajEfemerneToastoveZaPartiju(): void {
   // Nova partija još nije javila blokade; ne prikazuj dok ih stranica ne postavi.
   blokiran = true;
   veteran = { spreman: false };
+  korekcijaPartije = null;
   if (aktivniId) {
     oznaciToastPrikazanim(storageEfemernihToastova(), aktivniId);
   }
