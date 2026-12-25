@@ -22,6 +22,11 @@ export function profilSpremanZaFirstTimeHint(ulaz: {
   );
 }
 
+/** Nakon prekinutog forsa treba pričekati naknadni dohvat, npr. nakon promjene identiteta. */
+export function trebaPricekatiNaknadniProfilZaHint(status: string | null | undefined): boolean {
+  return status !== 'spreman';
+}
+
 export function smijePrikazatiFirstTimeHint(ulaz: {
   prikazRutePartije: string | null | undefined;
   gameplayZavrsen: boolean;

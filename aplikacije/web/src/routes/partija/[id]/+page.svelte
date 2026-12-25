@@ -25,6 +25,7 @@
     profilSpremanZaFirstTimeHint,
     smijePrikazatiFirstTimeHint,
     tekstFirstTimeHinta,
+    trebaPricekatiNaknadniProfilZaHint,
   } from '$lib/first-time-hint.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, primijeniE2EDogadaj, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
@@ -3023,6 +3024,8 @@
   let lokalniJeImaoPotezUPartiji = $state(false);
   let firstTimeHintUgasen = $state(false);
   let profilOsvjezenZaHintPartijaId = $state<string | null>(null);
+  let hintProfilOsvjezavanjeZatrazenoZaId = $state<string | null>(null);
+  let hintProfilOsvjezavanjeUTijeku = $state(false);
 
   function procitajGasenjeFirstTimeHinta(id: string | null | undefined): boolean {
     if (!id || typeof sessionStorage === 'undefined') return false;
@@ -3077,6 +3080,8 @@
     lokalniJeImaoPotezUPartiji = false;
     firstTimeHintUgasen = procitajGasenjeFirstTimeHinta(id);
     profilOsvjezenZaHintPartijaId = null;
+    hintProfilOsvjezavanjeZatrazenoZaId = null;
+    hintProfilOsvjezavanjeUTijeku = false;
   });
 
   $effect(() => {
@@ -3085,15 +3090,30 @@
     const id = stanje.partijaId;
     if (!id) return;
     let ziv = true;
-    void osigurajProfil({ forsaj: true }).then(() => {
+    hintProfilOsvjezavanjeZatrazenoZaId = id;
+    hintProfilOsvjezavanjeUTijeku = true;
+    void (async () => {
+      await osigurajProfil({ forsaj: true });
       if (!ziv || stanje.partijaId !== id) return;
+      if (trebaPricekatiNaknadniProfilZaHint(stanjeProfila.status)) {
+        await osigurajProfil();
+      }
+      if (!ziv || stanje.partijaId !== id) return;
+      hintProfilOsvjezavanjeUTijeku = false;
       if (stanjeProfila.status === 'spreman') {
         profilOsvjezenZaHintPartijaId = id;
       }
-    });
+    })();
     return () => {
       ziv = false;
     };
+  });
+
+  $effect(() => {
+    if (hintProfilOsvjezavanjeUTijeku) return;
+    if (!stanje.partijaId || hintProfilOsvjezavanjeZatrazenoZaId !== stanje.partijaId) return;
+    if (stanjeProfila.status !== 'spreman') return;
+    profilOsvjezenZaHintPartijaId = stanje.partijaId;
   });
 
   $effect(() => {

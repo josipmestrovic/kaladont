@@ -4,6 +4,7 @@ import {
   profilSpremanZaFirstTimeHint,
   smijePrikazatiFirstTimeHint,
   tekstFirstTimeHinta,
+  trebaPricekatiNaknadniProfilZaHint,
 } from './first-time-hint.js';
 
 const osnovni = {
@@ -65,6 +66,15 @@ describe('profilSpremanZaFirstTimeHint', () => {
         partijaId: 'p1',
       }),
     ).toBe(false);
+  });
+});
+
+describe('trebaPricekatiNaknadniProfilZaHint', () => {
+  it('nakon prekinutog osvježenja čeka dok profil ponovno nije spreman', () => {
+    expect(trebaPricekatiNaknadniProfilZaHint('spreman')).toBe(false);
+    expect(trebaPricekatiNaknadniProfilZaHint('prazno')).toBe(true);
+    expect(trebaPricekatiNaknadniProfilZaHint('ucitavanje')).toBe(true);
+    expect(trebaPricekatiNaknadniProfilZaHint('greska')).toBe(true);
   });
 });
 
