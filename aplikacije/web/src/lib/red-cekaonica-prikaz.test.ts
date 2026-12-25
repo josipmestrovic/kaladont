@@ -7,6 +7,7 @@ import {
   kantaOnlineLjudi,
   preostaloDoUlaskaBotaMs,
   sekundeDoUlaskaBota,
+  popunaBotovaAktivna,
   smijePrikazatiGumbPopune,
   tekstOdbrojavanjaBota,
   tekstOnlineIgraca,
@@ -52,11 +53,28 @@ describe('red-cekaonica-prikaz', () => {
       mjesta: [covjek, { ...covjek, igracId: 'drugi' }, null],
       brojLjudiURedu: 2,
       smijePopunitiBotovima: false,
+      sljedeciBotUlazIso: '2026-12-25T10:00:10.000Z',
     });
     expect(smijePrikazatiGumbPopune(sam)).toBe(true);
     expect(smijePrikazatiGumbPopune(dvojica)).toBe(false);
     expect(trebaObjasnjenjePopune(dvojica)).toBe(true);
     expect(trebaObjasnjenjePopune(sam)).toBe(false);
+  });
+
+  it('copy i objašnjenje popune skrivaju se kad popuna botovima nije aktivna', () => {
+    const bezPopune = stanje({
+      mjesta: [covjek, { ...covjek, igracId: 'drugi' }, null],
+      brojLjudiURedu: 2,
+      smijePopunitiBotovima: false,
+      sljedeciBotUlazIso: null,
+      cekaSlobodnogBota: false,
+    });
+    expect(popunaBotovaAktivna(bezPopune)).toBe(false);
+    expect(trebaObjasnjenjePopune(bezPopune)).toBe(false);
+    expect(popunaBotovaAktivna(stanje({
+      mjesta: [covjek, null, null],
+      smijePopunitiBotovima: true,
+    }))).toBe(true);
   });
 
   it('broj ljudi zanemaruje botove na sjedalima', () => {

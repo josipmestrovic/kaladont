@@ -12,12 +12,18 @@ export function brojLjudiURedu(stanje: StanjeReda): number {
   return stanje.mjesta.filter((mjesto) => mjesto !== null && !mjesto.jeBot).length;
 }
 
+export function popunaBotovaAktivna(stanje: StanjeReda): boolean {
+  return stanje.smijePopunitiBotovima === true
+    || Boolean(stanje.sljedeciBotUlazIso)
+    || stanje.cekaSlobodnogBota === true;
+}
+
 export function smijePrikazatiGumbPopune(stanje: StanjeReda): boolean {
   return stanje.smijePopunitiBotovima === true && brojLjudiURedu(stanje) === 1;
 }
 
 export function trebaObjasnjenjePopune(stanje: StanjeReda): boolean {
-  return brojLjudiURedu(stanje) >= 2;
+  return popunaBotovaAktivna(stanje) && brojLjudiURedu(stanje) >= 2;
 }
 
 export function tekstOdbrojavanjaBota(sekunde: number): string {

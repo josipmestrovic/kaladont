@@ -59,6 +59,7 @@
     kantaCekanjaSek,
     kantaLjudiURedu,
     kantaOnlineLjudi,
+    popunaBotovaAktivna,
     preostaloDoUlaskaBotaMs,
     sekundeDoUlaskaBota,
     smijePrikazatiGumbPopune,
@@ -88,6 +89,7 @@
   let botCountdownSek = $state<number | null>(null);
   let onlineLjudi = $state<number | null>(null);
   let popunaOdmahUTijeku = $state(false);
+  let popunaOdmahUspjela = false;
   let rokBotaPrimljenUMs = 0;
   let odbrojavanjeBota: ReturnType<typeof setInterval> | null = null;
   let umamiUlazakPoslan = false;
@@ -113,6 +115,7 @@
   const preostaloIgraca = $derived(Math.max(0, ukupnoMjesta - brojIgraca));
   const prikaziGumbPopune = $derived(smijePrikazatiGumbPopune(stanje));
   const prikaziObjasnjenjePopune = $derived(trebaObjasnjenjePopune(stanje));
+  const prikaziCopyBotova = $derived(popunaBotovaAktivna(stanje));
   const tekstCekanja = $derived(
     preostaloIgraca === 1 ? 'Čeka se još 1 igrač' : `Čekamo ${preostaloIgraca} igrača`,
   );
@@ -334,6 +337,11 @@
       prethodniIgraci = noviIgraci;
       stanje = novoStanje;
       uskladiPrikazCekaonice(novoStanje);
+      // Neuspjeli start vraća igrača u red; tada ponovno dopusti popunu.
+      if (popunaOdmahUspjela && countdown === null && !prijelazNaPartiju && !dodijeljenaPartijaId) {
+        popunaOdmahUspjela = false;
+        popunaOdmahUTijeku = false;
+      }
     };
     const naOnlineStanje = (payload: StanjeOnlineLjudi) => {
       if (!aktivna() || !dopustenUlazakURed) return;
@@ -377,12 +385,21 @@
     const naGreskuVeze = () => {
       if (!aktivna() || !dopustenUlazakURed) return;
       ulazakPoslan = false;
+      if (countdown === null && !prijelazNaPartiju && !dodijeljenaPartijaId) {
+        popunaOdmahUspjela = false;
+        popunaOdmahUTijeku = false;
+      }
       poruka = 'Dogodila se pogreška prilikom stavljanja u red čekanja. Pokušaj osvježiti stranicu.';
       stanjeUcitano = true;
     };
     const naPrekidVeze = () => {
       if (!aktivna()) return;
       ulazakPoslan = false;
+      // Izgubljeni ack ne smije ostaviti gumb popune trajno onemogućen nakon reconnecta.
+      if (countdown === null && !prijelazNaPartiju && !dodijeljenaPartijaId) {
+        popunaOdmahUspjela = false;
+        popunaOdmahUTijeku = false;
+      }
     };
     const naStanjePartije = (stanjePartije: StanjePartije) => {
       if (!aktivna() || !dopustenUlazakURed) return;
@@ -545,12 +562,18 @@
   function popuniOdmahBotovima() {
     if (!prikaziGumbPopune || popunaOdmahUTijeku || countdown !== null || prijelazNaPartiju) return;
     popunaOdmahUTijeku = true;
+    popunaOdmahUspjela = false;
+    const montaza = generacijaMontaze;
     dohvatiSocket().emit('red:popuni-botove', {}, (ishod) => {
-      popunaOdmahUTijeku = false;
+      if (montaza !== generacijaMontaze) return;
       if (!ishod || !ishod.ok) {
+        popunaOdmahUTijeku = false;
+        popunaOdmahUspjela = false;
         if (ishod && !ishod.ok) poruka = ishod.poruka;
         return;
       }
+      // Uspjeh: gumb ostaje zaključan dok ne stigne partija:pocetak / countdown.
+      popunaOdmahUspjela = true;
       const cekanjeSek = usaoUCekaonicuMs > 0 ? Math.max(0, Math.round((Date.now() - usaoUCekaonicuMs) / 1000)) : 0;
       zabiljeziUmamiDogadjaj('red-popuni-botove', {
         ljudi_u_redu: '1',
@@ -624,7 +647,9 @@
   <p role="alert">{poruka}</p>
 {/if}
 
-<p class="objasnjenje-botova">{TEKST_BOTOVI_POPUNJAVAJU}</p>
+{#if prikaziCopyBotova}
+  <p class="objasnjenje-botova">{TEKST_BOTOVI_POPUNJAVAJU}</p>
+{/if}
 {#if stanje.cekaSlobodnogBota}
   <p class="bot-countdown" data-testid="red-bot-countdown" aria-live="polite">{TEKST_CEKAMO_SLOBODNOG_BOTA}</p>
 {:else if botCountdownSek !== null}

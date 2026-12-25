@@ -32,7 +32,7 @@ Pragovi daju kumulativno najviše 1/2/3 bota u Četveroboju, 1/2 u Troboju i 1 u
 
 Rezervirani bot prikazuje se u čekaonici kao sudionik koji čeka od trenutka rezervacije. Pri početku partije čekaonica preuzima puna sjedala iz serverske poruke početka, tako da tijekom odbrojavanja prikazuje i konačne botove. Prikaz ne mijenja autoritativne rokove.
 
-Čekaonica javne Brze igre piše „Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta.”, prikazuje live countdown `Botovi ulaze za {n} s` sa serverskog roka (`sljedeciBotUlazIso` / `serverVrijemeIso`) ili „Čekamo slobodnog bota.” te `Online igrača: N` (jedinstveni spojeni ljudi, bez botova; samo u čekaonici, ne na naslovnici).
+Kad je popuna botovima uključena, čekaonica javne Brze igre piše „Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta.”, prikazuje live countdown `Botovi ulaze za {n} s` sa serverskog roka (`sljedeciBotUlazIso` / `serverVrijemeIso`) ili „Čekamo slobodnog bota.” te `Online igrača: N` (jedinstveni spojeni ljudi, bez botova; samo u čekaonici, ne na naslovnici). Kad je popuna isključena, taj copy i gumb se ne prikazuju.
 
 Namjera čovjeka da čeka prati se odvojeno od članstva u socket sobi. Neuspješan početak vraća samo još povezane ljude s istom generacijom ulaska, bez promjene izvornog vremena čekanja. Izlazak ili promjena konteksta poništava namjeru; ponavljanje neuspjelog početka ima ograničen odmak, ne trenutačnu petlju.
 
