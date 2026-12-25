@@ -1,7 +1,6 @@
 import { env } from '$env/dynamic/private';
 import {
   KOLACIC_TUTORIAL_ODRADEN,
-  NAZIV_KOLACICA_SESIJE,
   trebaSsrTutorialGate,
 } from '$lib/tutorial-stanje.js';
 import type { LayoutServerLoad } from './$types.js';
@@ -25,11 +24,10 @@ export const load: LayoutServerLoad = ({ cookies, request, url }) => {
     umami: ukljucen ? { url: umamiUrl, websiteId } : null,
     /** Autoritativni runtime okoliš (isti digest staging/prod) — ADR-012; ne hostname. */
     okruzenje: env.NODE_ENV ?? 'development',
-    /** Novi gost na `/` dobiva tutorial ekran već u SSR-u; crawler i postojeći igrač vide naslovnicu. */
+    /** Novi igrač na `/` dobiva tutorial ekran već u SSR-u; crawler i odrađeni tutorial vide naslovnicu. */
     tutorialGateNaNaslovnici: trebaSsrTutorialGate({
       putanja: url.pathname,
       userAgent: request.headers.get('user-agent'),
-      imaSesijskiKolacic: Boolean(cookies.get(NAZIV_KOLACICA_SESIJE)),
       tutorialOdradenKolacic: cookies.get(KOLACIC_TUTORIAL_ODRADEN) === '1',
     }),
   };

@@ -1,19 +1,170 @@
 import { expect, test } from '@playwright/test';
+import { jedinstveniNadimak } from './pomocnici/nadimak.js';
+import { stvoriE2ERegistriraniRacun } from './pomocnici/registrirani-racun.js';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+async function tokenPosljednjePotvrde(
+  page: import('@playwright/test').Page,
+  email: string,
+): Promise<string> {
+  const odgovor = await page.request.get(`/api/__e2e/emaili?email=${encodeURIComponent(email)}`);
+  expect(odgovor.ok()).toBe(true);
+  const tijelo = (await odgovor.json()) as {
+    emaili: Array<{ tekst: string }>;
+  };
+  const zadnji = tijelo.emaili.at(-1);
+  expect(zadnji).toBeTruthy();
+  const token = zadnji?.tekst.match(/[?&]token=([^\s&#]+)/)?.[1];
+  expect(token).toBeTruthy();
+  return decodeURIComponent(token!);
+}
+
+async function presretniGooglePovratak(
+  page: import('@playwright/test').Page,
+  claims: Record<string, unknown>,
+): Promise<void> {
+  await page.route('**/authorize**', async (ruta) => {
+    const autorizacija = new URL(ruta.request().url());
+    const callback = new URL('/api/racuni/google/callback', 'http://127.0.0.1:5174');
+    callback.searchParams.set('state', autorizacija.searchParams.get('state') ?? '');
+    const odgovor = await page.request.post('/api/__e2e/google-kod', {
+      data: {
+        autorizacijskiUrl: autorizacija.toString(),
+        claims,
+      },
+    });
+    expect(odgovor.ok()).toBe(true);
+    const tijelo = (await odgovor.json()) as { code: string };
+    callback.searchParams.set('code', tijelo.code);
+    await ruta.fulfill({
+      status: 302,
+      headers: { location: callback.toString() },
+      body: '',
+    });
+  });
+}
 
 test('novi gost vidi samo gumb za tutorial', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: 'KALADONT' })).toHaveCount(1);
+  const naslov = page.getByRole('heading', { name: 'KALADONT.HR' });
+  await expect(naslov).toHaveCount(1);
+  const okvirNaslova = await naslov.boundingBox();
+  expect(okvirNaslova?.y ?? 999).toBeLessThan(80);
   await expect(page.locator('header')).toHaveCount(0);
   await expect(page.getByTestId('tutorial-nauci')).toContainText('Tutorial');
   await expect(page.getByTestId('tutorial-nauci')).toContainText(
     'Otključaj ostatak igre tako što odigraš ovaj kratki tutorial!',
   );
   await expect(page.getByTestId('tutorial-nauci')).toContainText('Nauči igrati');
+  await expect(page.getByTestId('tutorial-gate-prijava')).toHaveAttribute('href', '/prijava');
+  await expect(page.getByTestId('tutorial-gate-prijava')).toHaveText('Prijavi se ovdje');
+  await expect(page.getByText('Već imaš račun?')).toBeVisible();
+  await expect(page.getByTestId('tutorial-gate-registracija')).toHaveAttribute('href', '/registracija');
+  await expect(page.getByTestId('tutorial-gate-registracija')).toHaveText('Napravi račun');
   await expect(page.getByTestId('naslovnica-brza-igra')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Trening' })).toHaveCount(0);
+});
+
+test('crawler na naslovnici dobiva punu naslovnicu bez tutorial gatea', async ({ request }) => {
+  const gost = await request.get('/');
+  expect(gost.ok()).toBe(true);
+  const gostHtml = await gost.text();
+  expect(gostHtml).toContain('data-testid="tutorial-gate"');
+  expect(gostHtml).toContain('KALADONT.HR');
+
+  for (const userAgent of [
+    'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+  ]) {
+    const odgovor = await request.get('/', { headers: { 'user-agent': userAgent } });
+    expect(odgovor.ok()).toBe(true);
+    const html = await odgovor.text();
+    expect(html).not.toContain('data-testid="tutorial-gate"');
+    expect(html).toContain('Brza igra');
+    expect(html).toContain('KALADONT');
+  }
+});
+
+test('prijava i registracija s onboardinga ostaju dostupne', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-gate-prijava').click();
+  await expect(page).toHaveURL('/prijava');
+  await expect(page.getByRole('heading', { name: 'Prijava' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Prijavi se' })).toBeVisible();
+
+  await page.goto('/');
+  await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-gate-registracija').click();
+  await expect(page).toHaveURL('/registracija');
+  await expect(page.getByRole('button', { name: 'Registriraj se' })).toBeVisible();
+});
+
+test('postojeći igrač nakon prijave vidi naslovnicu bez tutoriala', async ({ page }) => {
+  const racun = await stvoriE2ERegistriraniRacun(page, {
+    email: `e2e-login-tutorial-${Date.now()}@example.com`,
+    lozinka: 'lozinka123',
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-gate-prijava').click();
+  await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill(racun.email);
+  await page.getByLabel('Lozinka').fill('lozinka123');
+  await page.getByRole('button', { name: 'Prijavi se' }).click();
+  await expect(page).toHaveURL('/', { timeout: 20_000 });
+  await expect(page.getByTestId('tutorial-gate')).toHaveCount(0);
+  await expect(page.getByTestId('naslovnica-brza-igra')).toBeVisible({ timeout: 20_000 });
+});
+
+test('nova email registracija i dalje nudi tutorial', async ({ page }) => {
+  test.setTimeout(90_000);
+  const email = `e2e-reg-tutorial-${Date.now()}@example.com`;
+  await page.goto('/');
+  await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-gate-registracija').click();
+  await expect(page).toHaveURL('/registracija');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Registriraj se' }).click();
+  await expect(page).toHaveURL('/potvrdi-email');
+  const token = await tokenPosljednjePotvrde(page, email);
+  await page.goto(`/potvrda-registracije?token=${encodeURIComponent(token)}`);
+  await page.getByRole('button', { name: 'Potvrdi email i nastavi' }).click();
+  await expect(page).toHaveURL('/dovrsi-registraciju');
+  await page.getByLabel('Tvoj nadimak').fill(jedinstveniNadimak('Tut'));
+  await expect(page.getByText('Nadimak je dostupan.')).toBeVisible({ timeout: 10_000 });
+  await page.getByLabel('Lozinka (min. 8 znakova)').fill('lozinka123');
+  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
+  await page.getByRole('checkbox', { name: /Uvjete korištenja/i }).check();
+  await page.getByRole('button', { name: 'Završi registraciju' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'KALADONT.HR' })).toBeVisible();
+});
+
+test('nova Google registracija i dalje nudi tutorial', async ({ page }) => {
+  test.setTimeout(90_000);
+  const email = `google-tutorial-${Date.now()}@gmail.com`;
+  await presretniGooglePovratak(page, {
+    sub: `google-tutorial-${Date.now()}`,
+    email,
+    email_verified: true,
+    auth_time: Math.floor(Date.now() / 1000),
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-gate-registracija').click();
+  await page.getByRole('button', { name: 'Nastavi s Googleom' }).click();
+  await expect(page).toHaveURL('/dovrsi-registraciju');
+  await page.getByLabel('Tvoj nadimak').fill(jedinstveniNadimak('Gtu'));
+  await expect(page.getByText('Nadimak je dostupan.')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('checkbox', { name: /najmanje 16 godina/i }).check();
+  await page.getByRole('checkbox', { name: /Uvjete korištenja/i }).check();
+  await page.getByRole('button', { name: 'Završi registraciju' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByTestId('tutorial-gate')).toBeVisible({ timeout: 20_000 });
 });
 
 test('direktan link privatne sobe preskače tutorial gate', async ({ page }) => {

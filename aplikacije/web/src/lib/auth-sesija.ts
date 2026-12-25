@@ -1,6 +1,7 @@
 import { apiUrl } from './api-url.js';
 import { dohvatiAuthToken, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
 import { osvjeziSocketIdentitet } from './socket.js';
+import { oznaciTutorialOdradenim } from './tutorial-stanje.js';
 
 async function opozoviZakasnjeniSesijskiToken(
   sesijskiToken: string,
@@ -34,15 +35,22 @@ async function opozoviZakasnjeniSesijskiToken(
 export async function primijeniAutentificiranuSesiju(
   sesijskiToken: string,
   ocekivaniToken: string,
+  opcije: { postojeciRacun?: boolean } = {},
 ): Promise<boolean> {
-  if (dohvatiAuthToken() === sesijskiToken) return true;
+  const postojeciRacun = Boolean(opcije.postojeciRacun);
+  if (dohvatiAuthToken() === sesijskiToken) {
+    if (postojeciRacun && typeof localStorage !== 'undefined') {
+      oznaciTutorialOdradenim(localStorage);
+    }
+    return true;
+  }
   if (dohvatiAuthToken() !== ocekivaniToken) {
     await opozoviZakasnjeniSesijskiToken(sesijskiToken);
     return false;
   }
   const zavrsiPrijelaz = zapocniAuthPrijelaz();
   try {
-    spremiSesijskiToken(sesijskiToken);
+    spremiSesijskiToken(sesijskiToken, { postojeciRacun });
     const osvjezavanjeSocketa = osvjeziSocketIdentitet().catch(() => {});
     if (dohvatiAuthToken() !== sesijskiToken) {
       await opozoviZakasnjeniSesijskiToken(sesijskiToken);

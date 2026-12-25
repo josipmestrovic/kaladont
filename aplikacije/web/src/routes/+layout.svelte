@@ -305,13 +305,10 @@
     if (typeof localStorage !== 'undefined') {
       sinkronizirajTutorialKolacicIzPohrane(localStorage);
       trebaPreskocitiTutorialZbogPutanje($page.url.pathname, localStorage);
-      const lokalnoOdraden =
-        tutorialOdradenIzPohrane(localStorage)
-        || Boolean(localStorage.getItem('kaladont_sesijski_token'));
       postaviTutorialGateAktivan(
         $page.url.pathname === '/'
         && Boolean(data.tutorialGateNaNaslovnici)
-        && !lokalnoOdraden,
+        && !tutorialOdradenIzPohrane(localStorage),
       );
       tutorialGateKlijentSpreman = true;
     } else {

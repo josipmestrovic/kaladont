@@ -47,6 +47,7 @@
           ? await primijeniAutentificiranuSesiju(
               izdanaSesija,
               odgovor.authToken,
+              { postojeciRacun: odgovor.tijelo.tip === 'prijavljen' },
             )
           : null;
       if (!aktivno) return;
