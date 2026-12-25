@@ -159,6 +159,8 @@ Nakon svakog commita sažeto navesti:
 
 Na kontrolnoj točki dodatno navesti CI i Bugbot status za točnu reviziju, nalaze i njihove popravke, neriješene rizike te je li kontrola prošla. Razlikovati `PROŠLO`, `PALO`, `BLOKIRANO`, `NIJE POKRENUTO` i `NIJE PRIMJENJIVO`. Izvještaj neka bude dovoljno jasan da ga korisnik može prenijeti u isti ChatGPT razgovor bez ponovne analize cijelog projekta.
 
+Na kraju svakog PR-a, u opisu PR-a, agent mora dokumentirati: (a) donesene odluke i (b) konkretne korake kako testirati promjenu, uključujući kako napraviti `git revert` pojedinog dijela kad je relevantno (navesti SHA ili redoslijed commita i što revert vraća).
+
 ## 6. Dokumentacija
 
 - [Kazalo](docs/README.md)
