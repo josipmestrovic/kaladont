@@ -67,6 +67,12 @@ export interface DogadajPoteza {
   turnToken: string;
   trazenaSlova: string | null;
   zadnjaRijec: string | null;
+  /** Autor zadnje riječi; `null` za sustavsku početnu. */
+  zadnjaRijecIgracId?: string | null;
+  /** `rijec` = ljudski/bot potez; `sustav_rijec` = otvaranje runde. */
+  zadnjaRijecVrsta?: 'rijec' | 'sustav_rijec' | null;
+  /** Snimljeni profil botova partije (`pocetnik` / `iskusni` / … / `prilagodeno`). */
+  profileIdBota?: import('zajednicko').ProfilBotaIzazova | 'prilagodeno' | null;
   istekPotezaMs: number | null;
   pocetakPotezaMs: number;
   trajanjePotezaMs: number;

@@ -18,6 +18,11 @@ import { ucitajSigurnePocetneRijeciIzBaze } from './sigurni-skup.js';
 import { CHECKPOINT_ZAPISA, BUDZET_SLICE_MS } from '../bot/raspored-odziva.js';
 import { izgradiRepertoarBotova, type SnimkaRepertoara, UpraviteljRepertoara } from '../bot/repertoar.js';
 import {
+  izgradiIndeksSigurnostiPocetnika,
+  type IndeksSigurnostiPocetnika,
+  type OblikZaIndeksSigurnosti,
+} from '../bot/indeks-sigurnosti-pocetnika.js';
+import {
   izgradiSnimkuPoolova,
   UpraviteljPoolova,
   type SnimkaPoolova,
@@ -107,6 +112,8 @@ export interface RjecnikUMemoriji extends RjecnikSucelje {
   /** Zajednički botov repertoar (256+256 po prefiksu). */
   repertoarBotova(): SnimkaRepertoara;
   verzijaRepertoara(): number;
+  /** Predračunati nastavci za početnik bota; gradi se uz repertoar. */
+  indeksSigurnostiPocetnika(): IndeksSigurnostiPocetnika;
   /** Zajednička snimka taktičkih poolova (C09). */
   pooloviBotova(): SnimkaPoolova;
   verzijaPoolova(): number;
@@ -162,6 +169,7 @@ export async function ucitajRjecnik(opcije?: OpcijeUcitavanjaRjecnika): Promise<
   let ciljevi: CiljeviRijeci = { rijetke: { ukupno: 0, niska: 0, srednja: 0, jaka: 0 }, duge: { ukupno: 0, duga: 0, srednja: 0, jaka: 0 } };
   let verzija = 0;
   const upraviteljRepertoara = new UpraviteljRepertoara();
+  let indeksSigurnosti = izgradiIndeksSigurnostiPocetnika([], 0);
   const upraviteljPoolova = new UpraviteljPoolova();
   let generacijaPoolova = 0;
   let rebuildRepertoaraZakazan = false;
@@ -178,11 +186,36 @@ export async function ucitajRjecnik(opcije?: OpcijeUcitavanjaRjecnika): Promise<
     };
   }
 
+  function obliciZaIndeksSigurnosti(): OblikZaIndeksSigurnosti[] {
+    const oblici: OblikZaIndeksSigurnosti[] = [];
+    for (const rijec of rijecGrupe.keys()) {
+      if (!jePostojecaRijec(rijec)) continue;
+      oblici.push({
+        rijec,
+        prvaDva: prvaDva(rijec),
+        zadnjaDva: zadnjaDva(rijec),
+        grupe: grupeZa(rijec),
+        frekvencija: rijecFrekvencija.get(rijec) ?? 0,
+      });
+    }
+    return oblici;
+  }
+
+  function obnoviIndeksSigurnostiPocetnika(): void {
+    const pocetak = performance.now();
+    indeksSigurnosti = izgradiIndeksSigurnostiPocetnika(obliciZaIndeksSigurnosti(), verzija);
+    const ms = Math.round(performance.now() - pocetak);
+    console.info(
+      `Indeks sigurnosti početnika: ${indeksSigurnosti.pocetnoPoPrefiksu.size} prefiksa, verzija ${indeksSigurnosti.verzijaRjecnika}, ${ms} ms`,
+    );
+  }
+
   /** Sinkroni rebuild (npr. nakon punog učitavanja). */
   function obnoviRepertoarBotova(): void {
     const pocetak = performance.now();
     const snimka = izgradiRepertoarBotova(izvorZaRepertoar(), verzija);
     upraviteljRepertoara.objavi(snimka);
+    obnoviIndeksSigurnostiPocetnika();
     const ms = Math.round(performance.now() - pocetak);
     console.info(
       `Repertoar botova: ${snimka.poPrefiksu.size} prefiksa, generacija ${snimka.generacija}, ${ms} ms`,
@@ -876,6 +909,7 @@ export async function ucitajRjecnik(opcije?: OpcijeUcitavanjaRjecnika): Promise<
     },
     repertoarBotova: () => upraviteljRepertoara.dohvati(),
     verzijaRepertoara: () => upraviteljRepertoara.verzija(),
+    indeksSigurnostiPocetnika: () => indeksSigurnosti,
     pooloviBotova: () => upraviteljPoolova.dohvati(),
     verzijaPoolova: () => upraviteljPoolova.verzija(),
     obnoviPoolove: obnoviPooloveIzBaze,

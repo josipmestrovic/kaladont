@@ -32,6 +32,7 @@ import {
   sljedeciAktivniSudionik,
   sprijeciIzbacivanjeCovjeka,
 } from './stednja-pocetnika.js';
+import { UpraviteljBrojacaSigurnosti } from './indeks-sigurnosti-pocetnika.js';
 import {
   igriviKandidatiIzRepertoara,
   poznatiNastavciIzRepertoara,
@@ -84,6 +85,7 @@ export interface OvisnostiBotKontrolera {
     | 'jeIgrivaRijec'
   > & {
     frekvencijaZa(rijec: string): number | null;
+    indeksSigurnostiPocetnika?: () => import('./indeks-sigurnosti-pocetnika.js').IndeksSigurnostiPocetnika;
   };
   rasporedOdziva?: RasporedjivacOdziva;
   izvrsiNaredbu: (partijaId: string, igracId: string, naredba: NaredbaBota) => RezultatNaredbe;
@@ -167,6 +169,7 @@ export class BotKontroler {
    * od ulaska u bot-duel. Na 11. potezu forsira se „Ne znam” da se partija zatvori.
    */
   private readonly poteziBotDuela = new Map<string, { brojac: number; zadnjiToken: string }>();
+  private readonly brojaciSigurnosti = new UpraviteljBrojacaSigurnosti();
   private readonly rng: Rng;
   private readonly rngPrezentacije: Rng;
   private readonly sada: () => number;
@@ -362,11 +365,13 @@ export class BotKontroler {
       this.poteziBotDuela.delete(dogadaj.partijaId);
       this.poslaniPozdravi.delete(dogadaj.partijaId);
       this.cekajuciPozdraviJavne.delete(dogadaj.partijaId);
+      this.brojaciSigurnosti.destroy(dogadaj.partijaId);
       this.ocistiEliminacijskeKljuceve(dogadaj.partijaId);
       this.ocistiDebugTragovePartije(dogadaj.partijaId);
       // Zakazane reakcije smiju se još izvršiti nakon kraja; ne otkazujemo ih ovdje.
       return;
     }
+    this.uskladiBrojaceSigurnosti(dogadaj);
     // Novi token (i kad je na redu čovjek) oslobađa cache prethodnog poteza.
     this.predmemorijaZa(dogadaj.partijaId).uskladiKontekst(dogadaj.turnToken, this.ovisnosti.rjecnik.verzijaRjecnika());
     if (dogadaj.izborUToku || !dogadaj.naPotezuId || !dogadaj.trazenaSlova) return;
@@ -594,6 +599,18 @@ export class BotKontroler {
     this.sljedecaReakcijaMs.clear();
     this.poteziBotDuela.clear();
     this.debugTragovi.clear();
+    this.brojaciSigurnosti.unistiSve();
+  }
+
+  /** Test / dijagnostika: broj partija s aktivnim brojačima sigurnosti. */
+  brojBrojacaSigurnosti(): number {
+    return this.brojaciSigurnosti.brojAktivnih();
+  }
+
+  private uskladiBrojaceSigurnosti(dogadaj: DogadajPoteza): void {
+    const indeks = this.ovisnosti.rjecnik.indeksSigurnostiPocetnika?.();
+    if (!indeks) return;
+    this.brojaciSigurnosti.update(dogadaj.partijaId, indeks, dogadaj.iskoristeneGrupe);
   }
 
   /** Javna Brza igra: točno 2 aktivna bota, bez aktivnog čovjeka. */
