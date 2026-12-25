@@ -13,6 +13,7 @@ import {
   procitajPohranuEfemernih,
   resetirajMemorijuEfemernihZaTest,
   veteranIzProfila,
+  veteranSmijePreskociti,
   veteranVecOstvario,
   zapamtiCekajuceEfemerneToastove,
   zapisiPohranuEfemernih,
@@ -153,6 +154,20 @@ describe('veteran-gate', () => {
         veteranIzProfila({ odigraneJavne: 5 }, true),
       ),
     ).toBe(false);
+    expect(
+      veteranSmijePreskociti(
+        'pet_partija',
+        veteranIzProfila({ odigraneJavne: 7 }, true),
+        ['pet_partija'],
+      ),
+    ).toBe(false);
+    expect(
+      veteranSmijePreskociti(
+        'pet_partija',
+        veteranIzProfila({ odigraneJavne: 7 }, true),
+        [],
+      ),
+    ).toBe(true);
   });
 
   it('nepotpun profil ne tretira igrača kao veterana', () => {

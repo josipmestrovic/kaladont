@@ -190,6 +190,16 @@ export function veteranTrebaCekatiProfil(id: IdEfemernogToasta): boolean {
   return id !== 'drugi_dan';
 }
 
+/** Već spremljen red na čekanju ne smije veteran-gate ugasiti bez prikaza. */
+export function veteranSmijePreskociti(
+  id: IdEfemernogToasta,
+  veteran: VeteranSnimka,
+  naCekanju: readonly IdEfemernogToasta[] | undefined,
+): boolean {
+  if (naCekanju?.includes(id)) return false;
+  return veteranVecOstvario(id, veteran);
+}
+
 export function veteranVecOstvario(id: IdEfemernogToasta, veteran: VeteranSnimka): boolean {
   if (!veteran.spreman) return false;
   switch (id) {

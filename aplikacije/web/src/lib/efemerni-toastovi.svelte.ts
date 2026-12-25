@@ -13,7 +13,7 @@ import {
   toastJeVecPrikazan,
   veteranIzProfila,
   veteranTrebaCekatiProfil,
-  veteranVecOstvario,
+  veteranSmijePreskociti,
   zapamtiCekajuceEfemerneToastove,
   zapisiPohranuEfemernih,
   type IdEfemernogToasta,
@@ -25,7 +25,8 @@ let red = $state<IdEfemernogToasta[]>([]);
 let cekajuciProfil = $state<IdEfemernogToasta[]>([]);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let veteran: VeteranSnimka = { spreman: false };
-let blokiran = false;
+/** Dok stranica ne javi aktualne blokade, toast se ne prikazuje. */
+let blokiran = true;
 
 export function dohvatiEfemerniToast() {
   return {
@@ -94,7 +95,7 @@ export function predloziEfemerneToastove(kandidati: readonly IdEfemernogToasta[]
       if (!cekajuciProfil.includes(id) && !josCeka.includes(id)) josCeka.push(id);
       continue;
     }
-    if (veteranVecOstvario(id, veteran)) {
+    if (veteranSmijePreskociti(id, veteran, pohrana.naCekanju)) {
       oznaciToastPrikazanim(storage, id);
       continue;
     }
@@ -151,6 +152,9 @@ export function obnoviCekajuceEfemerneToastove(): void {
 
 export function resetirajEfemerneToastoveZaPartiju(): void {
   ocistiTimer();
+  // Nova partija još nije javila blokade; ne prikazuj dok ih stranica ne postavi.
+  blokiran = true;
+  veteran = { spreman: false };
   if (aktivniId) {
     oznaciToastPrikazanim(storageEfemernihToastova(), aktivniId);
   }
