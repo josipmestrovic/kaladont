@@ -7,6 +7,8 @@
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
+  import { prikaziNapredakTituleNaZavrsetku } from '$lib/napredak-titule.js';
+  import NapredakTituleZavrsetak from '$lib/komponente/NapredakTituleZavrsetak.svelte';
   import {
     jeAktivnaFazaGameplaya,
     tekstDesktopLabeleSjedala,
@@ -5324,6 +5326,16 @@
       preostaloDoOtkljucavanja={stanje.kraj.mojDnk.preostaloDoOtkljucavanja}
       mod={stanje.kraj.mod ?? stanje.mod ?? 'cetiri_igraca'}
     />
+  {/if}
+  {#if prikaziNapredakTituleNaZavrsetku({
+    fazaRezultati: prikazRutePartije === 'rezultati',
+    jeTutorial,
+    jeTrening,
+    jePrivatna: Boolean(stanje.kraj.jePrivatna || stanje.jePrivatna),
+    jeIzazov,
+    odigrano: stanje.kraj.mojDnk?.odigrano,
+  })}
+    <NapredakTituleZavrsetak odigraneJavne={stanje.kraj.mojDnk?.odigrano} />
   {/if}
   {#if stanje.kraj.kolekcija && (stanje.kraj.kolekcija.dodaneKategorije.length > 0 || (!jeTrening && !jeIzazov))}
     {@const kolekcija = stanje.kraj.kolekcija}
