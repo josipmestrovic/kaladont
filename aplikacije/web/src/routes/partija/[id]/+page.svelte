@@ -23,6 +23,7 @@
     kljucEliminacijeZaEfemerni,
     procitajCekajuceProfilToastove,
     procitajKontekstCekanjaProfila,
+    profilSpremanZaEfemernuSnimku,
     profilUkljucujeAktualnuJavnuPartiju,
     spojiKontekstCekanjaProfila,
     stanjePrijeIzDnkPrije,
@@ -3180,9 +3181,12 @@
     if ((stanje.kraj?.kontekst ?? stanje.kontekst) !== 'javna') return;
     let ziv = true;
     void (async () => {
-      await osigurajProfil({ forsaj: true });
+      const spreman = await profilSpremanZaEfemernuSnimku(osigurajProfil, () => ({
+        status: stanjeProfila.status,
+        potpun: stanjeProfila.potpun,
+      }));
       if (!ziv || stanje.partijaId !== id) return;
-      if (stanjeProfila.status === 'spreman' && stanjeProfila.potpun) {
+      if (spreman) {
         efemerniProfilOsvjezenZaPartijaId = id;
       }
     })();

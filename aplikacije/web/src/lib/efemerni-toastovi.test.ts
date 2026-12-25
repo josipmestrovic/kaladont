@@ -15,6 +15,7 @@ import {
   resetirajMemorijuEfemernihZaTest,
   korekcijaIzKontekstaCekanja,
   pouzdanOdigranePrije,
+  profilSpremanZaEfemernuSnimku,
   profilUkljucujeAktualnuJavnuPartiju,
   spojiKontekstCekanjaProfila,
   stanjePrijeIzDnkPrije,
@@ -192,6 +193,26 @@ describe('veteran-gate', () => {
         [],
       ),
     ).toBe(true);
+  });
+
+  it('pouzdana snimka čeka naknadni dohvat nakon prekinutog forsa', async () => {
+    let status = 'spreman';
+    let potpun = true;
+    let odigraneJavne = 0;
+    const pozivi: Array<{ forsaj?: boolean } | undefined> = [];
+    const spreman = await profilSpremanZaEfemernuSnimku(
+      async (opcije) => {
+        pozivi.push(opcije);
+        if (opcije?.forsaj) return;
+        odigraneJavne = 1;
+        status = 'spreman';
+        potpun = true;
+      },
+      () => ({ status, potpun }),
+    );
+    expect(pozivi).toEqual([{ forsaj: true }, undefined]);
+    expect(spreman).toBe(true);
+    expect(odigraneJavne).toBe(1);
   });
 
   it('nepotpun profil ne tretira igrača kao veterana', () => {
