@@ -298,7 +298,9 @@ export function korekcijaIzKontekstaCekanja(
   odigraneJavne: number | undefined,
 ): KorekcijaAktualnePartije {
   const odigranePrije = pouzdanOdigranePrije(kontekst);
-  const potvrdjenaNula = odigranePrije === 0 && kontekst.odigranoNakon === 1;
+  // Bez `kraj` prva javna partija je potvrđena kad je snimka 0, a osvježeni profil 1.
+  const potvrdjenaNula =
+    odigranePrije === 0 && (kontekst.odigranoNakon === 1 || odigraneJavne === 1);
   return {
     ukljucenaUProfil: profilUkljucujeKontekstCekanja(kontekst, odigraneJavne),
     pobjeda: kontekst.pobjeda,

@@ -301,6 +301,20 @@ describe('veteran-gate', () => {
         {
           partijaId: 'p1',
           javna: true,
+          zavrsena: false,
+          pobjeda: false,
+          eliminacije: 1,
+          najduziNiz: 3,
+          odigranePrije: 0,
+        },
+        1,
+      ),
+    ).toMatchObject({ odigranePrije: 0, nizPrije: 0, eliminacijePrije: 0 });
+    expect(
+      korekcijaIzKontekstaCekanja(
+        {
+          partijaId: 'p1',
+          javna: true,
           zavrsena: true,
           pobjeda: false,
           eliminacije: 0,
