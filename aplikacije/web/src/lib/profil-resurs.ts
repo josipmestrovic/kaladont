@@ -20,6 +20,8 @@ export type ProfilSnapshot = {
   avatarConfig: AvatarConfigV1 | null;
   avatarSlikaHash?: string | null;
   iskustvo?: ProfilIskustvo;
+  /** Završene javne partije (N2+N3+N4); nedostaje dok sažetak nije stigao. */
+  odigraneJavne?: number;
 };
 
 export type StatusProfila = 'prazno' | 'ucitavanje' | 'spreman' | 'greska';

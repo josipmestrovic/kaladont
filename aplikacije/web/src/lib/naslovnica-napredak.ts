@@ -88,6 +88,29 @@ export function gostImaXp(iskustvo: ProfilIskustvo | undefined): boolean {
   );
 }
 
+export type RazinaRegistracijeGosta = 'nema' | 'blagi' | 'jaki';
+
+/** Nepoznat ili nevaljan broj tretira se kao 0 javnih partija. */
+export function normalizirajOdigraneJavne(odigraneJavne: number | undefined): number {
+  if (typeof odigraneJavne !== 'number' || !Number.isFinite(odigraneJavne) || odigraneJavne < 0) {
+    return 0;
+  }
+  return Math.floor(odigraneJavne);
+}
+
+/**
+ * Registracijski CTA gosta prema završenim javnim partijama.
+ * 0–3: nema; 4–5: blagi; 6+: jaki („nakon 5. partije” = 6+, bez preklapanja na 5).
+ */
+export function razinaRegistracijeGosta(
+  odigraneJavne: number | undefined,
+): RazinaRegistracijeGosta {
+  const n = normalizirajOdigraneJavne(odigraneJavne);
+  if (n <= 3) return 'nema';
+  if (n <= 5) return 'blagi';
+  return 'jaki';
+}
+
 export function postotakXpTrake(iskustvo: ProfilIskustvo): number | null {
   if (iskustvo.doIduce === null) return 100;
   if (!(iskustvo.doIduce > 0)) return null;

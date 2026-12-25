@@ -3,6 +3,8 @@ import {
   dijeloviPravilaGostaZaPrikaz,
   dijeloviUvodaGostaBezXp,
   gostImaXp,
+  normalizirajOdigraneJavne,
+  razinaRegistracijeGosta,
   istaknutoPraviloGostaBezXp,
   izracunajPrikazXp,
   postotakXpTrake,
@@ -106,5 +108,35 @@ describe('gostImaXp', () => {
   it('vraća false bez iskustva', () => {
     expect(gostImaXp(undefined)).toBe(false);
     expect(gostImaXp({ razina: 1, ukupno: 0, uRazini: 0, doIduce: 100 })).toBe(false);
+  });
+});
+
+describe('normalizirajOdigraneJavne', () => {
+  it('nepoznat ili nevaljan broj tretira kao 0', () => {
+    expect(normalizirajOdigraneJavne(undefined)).toBe(0);
+    expect(normalizirajOdigraneJavne(Number.NaN)).toBe(0);
+    expect(normalizirajOdigraneJavne(-2)).toBe(0);
+  });
+
+  it('reže decimalni dio', () => {
+    expect(normalizirajOdigraneJavne(4.9)).toBe(4);
+  });
+});
+
+describe('razinaRegistracijeGosta', () => {
+  it('za 0–3 javne partije nema registracijskog CTA-a', () => {
+    expect(razinaRegistracijeGosta(undefined)).toBe('nema');
+    expect(razinaRegistracijeGosta(0)).toBe('nema');
+    expect(razinaRegistracijeGosta(3)).toBe('nema');
+  });
+
+  it('za 4–5 javnih partija daje blagi CTA', () => {
+    expect(razinaRegistracijeGosta(4)).toBe('blagi');
+    expect(razinaRegistracijeGosta(5)).toBe('blagi');
+  });
+
+  it('za 6+ javnih partija daje jaki CTA', () => {
+    expect(razinaRegistracijeGosta(6)).toBe('jaki');
+    expect(razinaRegistracijeGosta(12)).toBe('jaki');
   });
 });
