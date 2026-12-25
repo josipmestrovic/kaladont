@@ -54,6 +54,7 @@ describe('GET /api/naslovnica/sazetak', () => {
     expect(tijelo.profil.iskustvo).toEqual(
       expect.objectContaining({ razina: expect.any(Number), ukupno: expect.any(Number) }),
     );
+    expect(tijelo.profil.odigraneJavne).toBe(0);
     expect(tijelo.misije).toBeNull();
     expect(tijelo.kolekcija?.ukupnoOtkljucano).toBeGreaterThanOrEqual(0);
     expect(tijelo.dostignuca?.ukupnoZvjezdica).toBeGreaterThanOrEqual(0);

@@ -51,6 +51,10 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 - Font za disleksiju i čitanje naglas nalaze se u **Postavkama** za goste i registrirane korisnike. Font mijenja tipografiju cijelog sučelja; čitanje naglas izgovara novu riječ na stolu Web Speech API-jem uz `hr-HR`. Postavke se spremaju lokalno u pregledniku. Uključeno čitanje naglas prikazuje globalnu obavijest koju korisnik može potvrditi.
 - Pravila (`/pravila-kaladonta/pristupacnost`) objašnjavaju govornu mogućnost i vode na upute za Android, iPhone/iPad, Windows, Mac i Linux. Ista tema opisuje disleksiju i moguću vrijednost jezične igre bez terapijskih tvrdnji.
 - Zaseban red poveznica Prijavi se / Registriraj se ispod navigacije ne prikazuje se; te su akcije dio jedinstvene navigacije gosta.
+- Gost s **0–3** završene javne partije (Dvoboj + Troboj + Četveroboj; bez tutoriala, treninga, privatnih soba i izazova) na punoj naslovnici **nema** glavni registracijski CTA ni uvod s linkom **registrirati**. Diskretni **Prijavi se** / **Registriraj se** u header izborniku i **Prijavi se ovdje** / **Napravi račun** na tutorial gateu ostaju. Gost s 0 XP i dalje može otvoriti accordion **Pravila**.
+- Gost s **4–5** javnih partija vidi blagi CTA: naslov **Sačuvaj napredak**, tekst „Već imaš nekoliko partija. Registracijom napredak ostaje i na drugim uređajima.” i gumb **Registriraj se**.
+- Gost s **6+** javnih partija vidi jaki CTA **Sačuvaj svoj napredak** s **Nastavi s Googleom** i **Registriraj se e-mailom**. „Nakon 5. partije” znači 6+, bez preklapanja na 5.
+- Prečaci **Misije**, **Kolekcija** i **Dostignuća** za gosta, dok bi inače pisala suha nula, pokazuju teaser: „Odigraj prvu partiju”, „Odigraj prvu partiju i započni kolekciju”, „Odigraj prvu partiju i skupljaj zvjezdice”.
 
 ## 2. Red čekanja (`/red?mod=tri_igraca&pravila=klasicni`)
 
@@ -128,14 +132,14 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 ## 4. Kraj partije (`/partija/:id/kraj`)
 
 - Redoslijed 1.– 4. s bodovima razloženim na plasman + eliminacije + bonus (npr. „3 + 2 + 1 = 6").
-- Za mene: „Novi prosjek: 2,8 → **Lektor**" (registrirani) ili poruka za goste: „Ova statistika je spremljena lokalno u ovom pregledniku. Registriraj se da je zadržiš zauvijek!" (namjerno pojednostavljeno — tehnički je vezano uz gost-identitet ovog uređaja, ne doslovno preglednik, ali ovako je poruka jasnija igraču).
+- Za mene: „Novi prosjek: 2,8 → **Lektor**" (registrirani). Gost na javnoj partiji vidi poruku „Ova statistika je spremljena lokalno u ovom pregledniku. Registriraj se da je zadržiš zauvijek!" tek od **4.** završene javne partije. Tutorial, trening i privatna soba taj poziv ne prikazuju. Za 0–3 javne partije gost CTA na završnom ekranu je skriven.
 - Iznad plasmana je osobni XP obračun: `LVL`, dodijeljeni XP, grupirane stavke, streak bonus i traka do sljedeće razine. Sve stavke prikazuju se odmah, bez animacije. Eliminirani promatrač dobiva samo svoj obračun i može napustiti partiju dok se trajni upis dovršava pri kraju.
 - Ocjena igre (1–5) u javnoj partiji računa se iz učinka te partije (riječi, bodovi, eliminacije, XP); pobjeda ili jak učinak daje 5. Privatne sobe i trening nemaju ocjenu.
 - Tijekom partije gornji status ostaje vidljiv i pri izboru nove riječi, eliminaciji te završnom odbrojavanju: prikazuju se autoritativne XP stavke i privatna narančasta obavijest o upravo otključanom dostignuću. Obavijest o dostignuću traje 5 sekundi i nastavlja se prikazivati pri prijelazu na završni ekran. Privatne sobe daju XP za riječi, eliminacije i kaladont i mogu prikazati dostignuća koja su dopuštena u privatnom modu; ne ulaze u ljestvice Brze igre.
 - Završni redoslijed je: **Završni poredak**, osobna ocjena igre, XP obračun, partijske pohvale (ako postoje), nova dostignuća, forma/niz pobjeda, Kaladont DNK, kolekcija riječi (modal s 0–2 oznake duljine/rijetkosti uz odigrani oblik), akcije (Igraj opet / povratak), gost CTA, zatim **Prijavi riječ** i na dnu **Prijavi igrača**.
 - Desetsekundni sažetak prije završnog poretka prikazuje se samo prvi put. Ako igrač nakon prikazanih rezultata ode na drugu stranicu i vrati se browser poviješću, ista partija odmah prikazuje završni poredak bez ponovnog odbrojavanja i zvuka završetka.
 - Prijava riječi je zatvoreni accordion; nakon otvaranja prikazuju se odigrane riječi i gumb „Prijavi riječ”.
-- Tipke: **Igraj opet** (u red), **Povratak**, a gostu i registracija za trajno čuvanje statistike.
+- Tipke: **Igraj opet** (u red), **Povratak**, a gostu od 4. javne partije i registracija za trajno čuvanje statistike.
 - **Kraj treninga** (kontekst `trening`): naslov „Kraj treninga”, obavijest da trening nije natjecateljska partija (bez bodova, ranga, forme, DNK-a). Registrirani vide XP obračun (riječi + pobjeda protiv botova po matrici težina×format) i nova dostignuća (Zagrijan / Utrenirani). Poredak ima oznaku Pobjeda/Poraz bez bodova; nema ocjene igre ni forme. Tipke: **Igraj novi trening** (`/zagrijavanje`) i **Povratak na odabir igre**.
 
 ## 5. Prijava riječi (`/partija/:id/povijest`)
