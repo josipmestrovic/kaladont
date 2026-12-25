@@ -40,6 +40,8 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 |---|---|
 | Header | jedna komponenta: na naslovnici samo desni blok (sandučic + avatar, overlay); ne prikazuje se u čekaonici ni na ruti partije (globalni layout); drugdje „Nazad”, uvjetno „Početna”/„Naprijed” i isti desni profilni blok. Admin (ne na naslovnici) vidi zasebnu navigaciju Nadzor, Analitika, Prijave, Rječnik i Mišljenja korisnika. Gost u izborniku i dalje vidi **Prijavi se** i **Registriraj se**. |
 | NaslovnicaNapredak | blok napretka na naslovnici. Gost: 0–3 javne partije bez glavnog registracijskog CTA-a; 4–5 blagi CTA; 6+ jaki CTA. Gost s 0 XP zadržava accordion **Pravila**. |
+| NapredakTituleZavrsetak | mali blok na završnom ekranu javne partije, odmah iza Kaladont DNK-a, dok je odigrano manje od 10 javnih partija. Ista rečenica kao na vlastitom profilu. |
+| EfemerniToast | jednokratni klijentski mikro-toast; šest poruka, `localStorage`, bez baze. Čeka hint, toast nagrade, mobilni fokus, grešku i najavu dostignuća. |
 | Stol | ovalni vektorski stol + 4 SjedaloKartica u luku + WordChip u sredini + CountdownRing na aktivnom; klijent vlastito sjedalo prikazuje prvo, a sjedalo igrača na potezu neposredno desno od njega |
 | RedCekanjaPrikaz | Javna čekaonica Brze igre: 3 mjesta, copy o botovima, countdown do ulaska bota, online brojač, gumb popune samo kad je igrač sam |
 | PovijestLista | redak po potezu: runda, igrač, riječ/razlog, trajanje, gumb Prijavi |

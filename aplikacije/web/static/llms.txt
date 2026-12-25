@@ -119,6 +119,8 @@ Javni bodovi (samo javna igra):
 
 Rang je prikazni status, ne utječe na uparivanje. Prije 10 javnih igara ukupno (Dvoboj, Brza igra i Četveroboj zajedno) piše **Piskaralo**. Poslije toga jedan univerzalni učinak: doprinos partije je `100 × broj sudionika × tvoji bodovi / zbroj bodova stola`, a rang je prosjek tih doprinosa.
 
+Dok si Piskaralo, vlastiti profil i završni ekran javne partije kažu koliko javnih igara još fali do titule: „Sada si Piskaralo, fali ti još N igara da otključaš titulu”. Šest ranih mikro-toastova (prvi potez, prva pobjeda, tri riječi zaredom, pet partija, prva eliminacija, drugi dan zaredom) prikazuje se jednom po pregledniku i ne sprema se u bazu.
+
 Pragovi, od nižeg: Prvopisac (0), Riječarac (60), Jezičar (80), Lektor (94), Književnik (108), Jezikoslovac (122), Doktor riječi (136), Jezični maestro (150), Gospodar rječnika (164), Kaladont (178).
 
 Forma gleda do 10 zadnjih javnih igara. Ispod 5 igara još se prikupljaju podaci. Niz pobjeda pali vatru na profilu; pragovi ovise o formatu (u Brzoj igri razine su na 3, 6 i 10 pobjeda zaredom).
