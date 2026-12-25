@@ -283,6 +283,19 @@ describe('veteran-gate', () => {
     ).toBe(true);
     expect(
       veteranVecOstvario(
+        'prva_pobjeda',
+        veteranIzProfila({ odigraneJavne: 1, pobjedeJavne: 1 }, true),
+        {
+          ukljucenaUProfil: true,
+          pobjeda: true,
+          eliminacije: 0,
+          najduziNiz: 1,
+          odigranePrije: 0,
+        },
+      ),
+    ).toBe(false);
+    expect(
+      veteranVecOstvario(
         'prvi_potez',
         veteranIzProfila({ odigraneJavne: 9 }, true),
         { ukljucenaUProfil: true, pobjeda: false, eliminacije: 0, najduziNiz: 1 },

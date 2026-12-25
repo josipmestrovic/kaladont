@@ -64,6 +64,8 @@ export type KorekcijaAktualnePartije = {
   nizPrije?: number;
   /** Eliminacije prije ove partije, iz `mojDnk.prije`. */
   eliminacijePrije?: number;
+  /** Javne partije prije partije u kojoj je toast zarađen. */
+  odigranePrije?: number;
 };
 
 export type KontekstCekanjaProfila = {
@@ -289,8 +291,9 @@ export function korekcijaIzKontekstaCekanja(
     pobjeda: kontekst.pobjeda,
     eliminacije: kontekst.eliminacije,
     najduziNiz: kontekst.najduziNiz,
-    nizPrije: kontekst.nizPrije,
-    eliminacijePrije: kontekst.eliminacijePrije,
+    nizPrije: kontekst.nizPrije ?? (kontekst.odigranePrije === 0 ? 0 : undefined),
+    eliminacijePrije: kontekst.eliminacijePrije ?? (kontekst.odigranePrije === 0 ? 0 : undefined),
+    odigranePrije: kontekst.odigranePrije,
   };
 }
 
@@ -367,7 +370,10 @@ export function veteranBezAktualnePartije(
   korekcija: KorekcijaAktualnePartije | null | undefined,
 ): VeteranSnimka {
   if (!veteran.spreman || !korekcija?.ukljucenaUProfil) return veteran;
-  const odigranePrije = Math.max(0, nenegativanBroj(veteran.odigraneJavne) - 1);
+  const odigranePrije =
+    typeof korekcija.odigranePrije === 'number'
+      ? nenegativanBroj(korekcija.odigranePrije)
+      : Math.max(0, nenegativanBroj(veteran.odigraneJavne) - 1);
   const nizPrije =
     typeof korekcija.nizPrije === 'number'
       ? nenegativanBroj(korekcija.nizPrije)

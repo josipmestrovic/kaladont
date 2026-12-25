@@ -86,11 +86,11 @@ export function postaviVeteranSnimku(
     spremljeni && partijaId && spremljeni.partijaId !== partijaId
       ? korekcijaIzKontekstaCekanja(spremljeni, veteran.odigraneJavne)
       : null;
-  korekcijaPartije = veteran.spreman
-    ? korekcijaCekanja?.ukljucenaUProfil
-      ? korekcijaCekanja
-      : korekcija
-    : null;
+  // Nedovršeni stari kontekst ne smije preuzeti korekciju kasnije javne partije.
+  const stariKontekstSmije =
+    Boolean(korekcijaCekanja?.ukljucenaUProfil) &&
+    !(spremljeni && !spremljeni.zavrsena && korekcija?.ukljucenaUProfil);
+  korekcijaPartije = veteran.spreman ? (stariKontekstSmije ? korekcijaCekanja : korekcija) : null;
   if (!veteran.spreman || cekajuciProfil.length === 0) return;
   const ponovno = cekajuciProfil;
   cekajuciProfil = [];
