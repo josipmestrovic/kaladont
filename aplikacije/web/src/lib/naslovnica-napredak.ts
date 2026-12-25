@@ -111,6 +111,18 @@ export function razinaRegistracijeGosta(
   return 'jaki';
 }
 
+export function tekstBlagogCtaGosta(): { naslov: string; tekst: string; gumb: string } {
+  return {
+    naslov: 'Sačuvaj napredak',
+    tekst: 'Već imaš nekoliko partija. Registracijom napredak ostaje i na drugim uređajima.',
+    gumb: 'Registriraj se',
+  };
+}
+
+export function tekstJakogCtaGosta(): string {
+  return 'Sačuvaj svoj napredak';
+}
+
 export function postotakXpTrake(iskustvo: ProfilIskustvo): number | null {
   if (iskustvo.doIduce === null) return 100;
   if (!(iskustvo.doIduce > 0)) return null;

@@ -5,6 +5,8 @@ import {
   gostImaXp,
   normalizirajOdigraneJavne,
   razinaRegistracijeGosta,
+  tekstBlagogCtaGosta,
+  tekstJakogCtaGosta,
   istaknutoPraviloGostaBezXp,
   izracunajPrikazXp,
   postotakXpTrake,
@@ -138,5 +140,19 @@ describe('razinaRegistracijeGosta', () => {
   it('za 6+ javnih partija daje jaki CTA', () => {
     expect(razinaRegistracijeGosta(6)).toBe('jaki');
     expect(razinaRegistracijeGosta(12)).toBe('jaki');
+  });
+});
+
+describe('copy registracijskog CTA-a gosta', () => {
+  it('blagi CTA koristi kraći naslov i jedan gumb', () => {
+    expect(tekstBlagogCtaGosta()).toEqual({
+      naslov: 'Sačuvaj napredak',
+      tekst: 'Već imaš nekoliko partija. Registracijom napredak ostaje i na drugim uređajima.',
+      gumb: 'Registriraj se',
+    });
+  });
+
+  it('jaki CTA zadržava današnji naslov', () => {
+    expect(tekstJakogCtaGosta()).toBe('Sačuvaj svoj napredak');
   });
 });
