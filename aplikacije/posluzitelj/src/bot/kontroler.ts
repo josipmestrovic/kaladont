@@ -920,12 +920,18 @@ export class BotKontroler {
     }, stanjeBota, konfigPoteza, this.rng, predaj, aktivan);
     let odluka = odlukaSirova;
     const indeks = rjecnik.indeksSigurnostiPocetnika?.();
-    const brojaci = indeks
+    let brojaci = indeks
       ? this.brojaciSigurnosti.update(dogadaj.partijaId, indeks, snimkaGrupa)
       : undefined;
     if (indeks && !brojaci) {
-      // Partija je već završena; ne stvaraj nove brojače iz zakasnjelog izračuna.
-      return odluka;
+      const aktualni = this.aktualniPotezi.get(dogadaj.partijaId);
+      if (!aktualni || aktualni.zavrsena) {
+        // Zakasnjeli izračun nakon kraja partije ne smije ponovno stvoriti brojače.
+        return odluka;
+      }
+      // Oporavak može doći bez prethodnog usklađivanja; živa partija i dalje treba filtere.
+      this.uskladiBrojaceSigurnosti(dogadaj);
+      brojaci = this.brojaciSigurnosti.dohvati(dogadaj.partijaId);
     }
     if (odluka && tutorial && (tutorialStediSve || tutorialStediCovjeka)) {
       const rjecnikStednje = {

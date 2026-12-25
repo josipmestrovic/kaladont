@@ -123,4 +123,53 @@ describe('kontroler početnik bota', () => {
     kontroler.naPromjenuPoteza(dogadaj({ zavrsena: true, turnToken: 't-kraj' }));
     expect(kontroler.brojBrojacaSigurnosti()).toBe(0);
   });
+
+  it('oporavak na živoj partiji i dalje filtrira početnika prema čovjeku', async () => {
+    let pokusaji = 0;
+    const izvrsi = vi.fn(() => {
+      pokusaji += 1;
+      if (pokusaji === 1) throw new Error('privremeni kvar');
+      return { ishod: 'prihvacen' } as RezultatNaredbe;
+    });
+    const timeri: { posao: () => void; ms: number }[] = [];
+    let satRasporeda = 0;
+    const raspored = new RasporedjivacOdziva({
+      predaj: async () => undefined,
+      sada: () => { satRasporeda += 1; return satRasporeda; },
+    });
+    const kontroler = new BotKontroler({
+      rjecnik: rjecnikPocetnika(),
+      predajKontrolu: async () => undefined,
+      rasporedOdziva: raspored,
+      izvrsiNaredbu: izvrsi as never,
+      konfiguracija: razrijesiProfilBota('pocetnik').konfiguracija,
+      rng: () => 0,
+      rngPrezentacije: () => 0.5,
+      sada: () => 0,
+      zakazi: (posao, ms) => {
+        timeri.push({ posao, ms });
+        return timeri.length as unknown as NodeJS.Timeout;
+      },
+      otkazi: () => undefined,
+      dohvatiPotez: () => dogadaj({
+        trazenaSlova: 'ba',
+        zadnjaRijec: 'soba',
+        turnToken: 't-oporavak',
+      }),
+    });
+    kontroler.postaviKonfiguracijuPartije('p-pocetnik', razrijesiProfilBota('pocetnik').konfiguracija);
+    kontroler.naPromjenuPoteza(dogadaj({
+      trazenaSlova: 'ba',
+      zadnjaRijec: 'soba',
+      turnToken: 't-oporavak',
+    }));
+    timeri[0]!.posao();
+    for (let i = 0; i < 60 && (raspored.brojAktivnih() > 0 || pokusaji < 2); i += 1) {
+      timeri.forEach((t) => { if (t.ms >= 0) t.posao(); });
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(kontroler.brojBrojacaSigurnosti()).toBe(1);
+    const odigrano = izvrsi.mock.calls.map((poziv) => poziv[2] as { vrsta: string; rijec?: string });
+    expect(odigrano.some((naredba) => naredba.vrsta === 'rijec' && naredba.rijec === 'baka')).toBe(true);
+  });
 });
