@@ -119,11 +119,9 @@
       {/if}
     </span>
   </span>
-  <span
-    class="mobilno-sjedalo__status"
-    data-testid={statusTekst ? 'mobilni-sjedalo-status' : undefined}
-    aria-hidden={statusTekst ? undefined : 'true'}
-  >{statusTekst ?? ''}</span>
+  {#if statusTekst}
+    <span class="mobilno-sjedalo__status" data-testid="mobilni-sjedalo-status">{statusTekst}</span>
+  {/if}
   {#if sjedalo}
     <span
       class={['mobilno-sjedalo__ime', { aktivno: uloga.startsWith('aktivan-') }]}
@@ -258,15 +256,14 @@
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    /* Dvije linije: „TI SI NA REDU” smije se prelomiti, a visina sjedala ostaje ista. */
-    min-height: calc(2 * 1.15em);
     color: var(--boja-isticanje-slova);
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     line-height: 1.15;
     text-align: center;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
+    word-break: normal;
   }
 
   .mobilno-sjedalo__ime {

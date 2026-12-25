@@ -219,10 +219,52 @@ async function provjeriAvatarCutout(page: import('@playwright/test').Page) {
     };
   });
   expect(mjera).not.toBeNull();
-  expect(mjera!.avatar.left).toBeGreaterThanOrEqual(mjera!.rupa.left - 1);
-  expect(mjera!.avatar.top).toBeGreaterThanOrEqual(mjera!.rupa.top - 1);
-  expect(mjera!.avatar.right).toBeLessThanOrEqual(mjera!.rupa.right + 1);
-  expect(mjera!.avatar.bottom).toBeLessThanOrEqual(mjera!.rupa.bottom + 1);
+  await expect
+    .poll(async () => {
+      return page.evaluate(() => {
+        const rupaEl = document.querySelector('[data-testid="tutorial-rupa"]');
+        const kandidati = [...document.querySelectorAll<HTMLElement>('[data-igrac-id]')];
+        const avatarEl = kandidati.find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && Boolean(el.querySelector('.oznaka-ti, .mobilno-sjedalo__ti'));
+        });
+        if (!(rupaEl instanceof HTMLElement) || !avatarEl) return false;
+        const rupaRect = rupaEl.getBoundingClientRect();
+        const avatarRect = avatarEl.getBoundingClientRect();
+        return (
+          avatarRect.left >= rupaRect.left - 1 &&
+          avatarRect.top >= rupaRect.top - 1 &&
+          avatarRect.right <= rupaRect.right + 1 &&
+          avatarRect.bottom <= rupaRect.bottom + 1
+        );
+      });
+    })
+    .toBe(true);
+  const mjeraNakon = await page.evaluate(() => {
+    const rupaEl = document.querySelector('[data-testid="tutorial-rupa"]');
+    const kandidati = [...document.querySelectorAll<HTMLElement>('[data-igrac-id]')];
+    const avatarEl = kandidati.find((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && Boolean(el.querySelector('.oznaka-ti, .mobilno-sjedalo__ti'));
+    });
+    if (!(rupaEl instanceof HTMLElement) || !avatarEl) return null;
+    const rupaRect = rupaEl.getBoundingClientRect();
+    const avatarRect = avatarEl.getBoundingClientRect();
+    return {
+      rupa: { top: rupaRect.top, left: rupaRect.left, right: rupaRect.right, bottom: rupaRect.bottom },
+      avatar: {
+        top: avatarRect.top,
+        left: avatarRect.left,
+        right: avatarRect.right,
+        bottom: avatarRect.bottom,
+      },
+    };
+  });
+  expect(mjeraNakon).not.toBeNull();
+  expect(mjeraNakon!.avatar.left).toBeGreaterThanOrEqual(mjeraNakon!.rupa.left - 1);
+  expect(mjeraNakon!.avatar.top).toBeGreaterThanOrEqual(mjeraNakon!.rupa.top - 1);
+  expect(mjeraNakon!.avatar.right).toBeLessThanOrEqual(mjeraNakon!.rupa.right + 1);
+  expect(mjeraNakon!.avatar.bottom).toBeLessThanOrEqual(mjeraNakon!.rupa.bottom + 1);
   expect(mjera!.rupaPozadina === 'rgba(0, 0, 0, 0)' || mjera!.rupaPozadina === 'transparent').toBe(true);
   expect(mjera!.zatamnjenjePozadina === 'rgba(0, 0, 0, 0)' || mjera!.zatamnjenjePozadina === 'transparent').toBe(
     true,
