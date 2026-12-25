@@ -26,12 +26,16 @@ import { stvoriBotDebugTrag, type BotDebugTrag } from './bot-debug-trag.js';
 import type { BotDebugPretplate } from './bot-debug-pretplata.js';
 import { POLUGE_PROFILA_BOTA } from './profili-bota.js';
 import {
-  jeKonfiguracijaPocetnika,
+  autorZadnjeRijeciJeCovjek,
+  filtrirajKaLanacZaBota,
+  jePocetnikPartije,
   konfiguracijaZaPotezPocetnika,
+  odaberiSigurnuRijecZaCovjeka,
   primijeniStednjuPocetnika,
   sljedeciAktivniSudionik,
   sprijeciIzbacivanjeCovjeka,
 } from './stednja-pocetnika.js';
+import { UpraviteljBrojacaSigurnosti } from './indeks-sigurnosti-pocetnika.js';
 import {
   igriviKandidatiIzRepertoara,
   poznatiNastavciIzRepertoara,
@@ -84,6 +88,7 @@ export interface OvisnostiBotKontrolera {
     | 'jeIgrivaRijec'
   > & {
     frekvencijaZa(rijec: string): number | null;
+    indeksSigurnostiPocetnika?: () => import('./indeks-sigurnosti-pocetnika.js').IndeksSigurnostiPocetnika;
   };
   rasporedOdziva?: RasporedjivacOdziva;
   izvrsiNaredbu: (partijaId: string, igracId: string, naredba: NaredbaBota) => RezultatNaredbe;
@@ -167,6 +172,7 @@ export class BotKontroler {
    * od ulaska u bot-duel. Na 11. potezu forsira se „Ne znam” da se partija zatvori.
    */
   private readonly poteziBotDuela = new Map<string, { brojac: number; zadnjiToken: string }>();
+  private readonly brojaciSigurnosti = new UpraviteljBrojacaSigurnosti();
   private readonly rng: Rng;
   private readonly rngPrezentacije: Rng;
   private readonly sada: () => number;
@@ -362,11 +368,13 @@ export class BotKontroler {
       this.poteziBotDuela.delete(dogadaj.partijaId);
       this.poslaniPozdravi.delete(dogadaj.partijaId);
       this.cekajuciPozdraviJavne.delete(dogadaj.partijaId);
+      this.brojaciSigurnosti.destroy(dogadaj.partijaId);
       this.ocistiEliminacijskeKljuceve(dogadaj.partijaId);
       this.ocistiDebugTragovePartije(dogadaj.partijaId);
       // Zakazane reakcije smiju se još izvršiti nakon kraja; ne otkazujemo ih ovdje.
       return;
     }
+    this.uskladiBrojaceSigurnosti(dogadaj);
     // Novi token (i kad je na redu čovjek) oslobađa cache prethodnog poteza.
     this.predmemorijaZa(dogadaj.partijaId).uskladiKontekst(dogadaj.turnToken, this.ovisnosti.rjecnik.verzijaRjecnika());
     if (dogadaj.izborUToku || !dogadaj.naPotezuId || !dogadaj.trazenaSlova) return;
@@ -594,6 +602,21 @@ export class BotKontroler {
     this.sljedecaReakcijaMs.clear();
     this.poteziBotDuela.clear();
     this.debugTragovi.clear();
+    this.brojaciSigurnosti.unistiSve();
+  }
+
+  /** Test / dijagnostika: broj partija s aktivnim brojačima sigurnosti. */
+  brojBrojacaSigurnosti(): number {
+    return this.brojaciSigurnosti.brojAktivnih();
+  }
+
+  private uskladiBrojaceSigurnosti(dogadaj: DogadajPoteza): void {
+    const indeks = this.ovisnosti.rjecnik.indeksSigurnostiPocetnika?.();
+    if (!indeks) return;
+    if (!this.brojaciSigurnosti.dohvati(dogadaj.partijaId)) {
+      this.brojaciSigurnosti.create(dogadaj.partijaId, indeks);
+    }
+    this.brojaciSigurnosti.update(dogadaj.partijaId, indeks, dogadaj.iskoristeneGrupe);
   }
 
   /** Javna Brza igra: točno 2 aktivna bota, bez aktivnog čovjeka. */
@@ -805,11 +828,30 @@ export class BotKontroler {
     }
     const sljedeci = sljedeciAktivniSudionik(dogadaj.sudionici, dogadaj.naPotezuId);
     const sljedeciJeCovjek = sljedeci?.upravljac === 'covjek';
-    const pocetnik = jeKonfiguracijaPocetnika(stanjeBota.konfiguracija);
-    const tutorialStediSve = dogadaj.kontekst === 'tutorial' && Boolean(dogadaj.tutorialPrviKrug);
-    const tutorialStediCovjeka = dogadaj.kontekst === 'tutorial' && sljedeciJeCovjek;
-    const stednjaAktivna = (pocetnik && sljedeciJeCovjek) || tutorialStediSve || tutorialStediCovjeka;
-    const zabraniKaladont = stednjaAktivna;
+    const pocetnik = jePocetnikPartije(dogadaj.profileIdBota, stanjeBota.konfiguracija);
+    const tutorial = dogadaj.kontekst === 'tutorial';
+    const kaOdCovjeka = dogadaj.trazenaSlova === 'ka' && autorZadnjeRijeciJeCovjek(dogadaj);
+    const tutorialStediSve = tutorial && Boolean(dogadaj.tutorialPrviKrug);
+    const tutorialStediCovjeka = tutorial && sljedeciJeCovjek;
+    const pocetnikCuvaCovjeka = pocetnik && !tutorial && sljedeciJeCovjek;
+    const zabraniKaladont = tutorialStediSve || tutorialStediCovjeka || (pocetnikCuvaCovjeka && !kaOdCovjeka);
+
+    if (pocetnik && !tutorial && kaOdCovjeka && !odbijene.has('kaladont')) {
+      stanjeBota.brojKandidata = 1;
+      const kaladont: OdlukaBota = { vrsta: 'rijec', rijec: 'kaladont', kategorija: 'kaladont' };
+      trag.zapisiPosebno('primljeni_ka');
+      trag.zapisiIzvor('kaladont', 'kaladont');
+      trag.zapisiTrajanjeIzracuna(this.sada() - t0);
+      this.zabiljeziOdluku(kaladont, stanjeBota, dogadaj.turnToken, verzijaRjecnika, dogadaj.partijaId);
+      return kaladont;
+    }
+    if (pocetnik && !tutorial && kaOdCovjeka && odbijene.has('kaladont')) {
+      const odustani: OdlukaBota = { vrsta: 'odustani', razlog: 'nema_rijeci' };
+      trag.zapisiPosebno('nema_rijeci');
+      trag.zapisiTrajanjeIzracuna(this.sada() - t0);
+      this.zabiljeziOdluku(odustani, stanjeBota, dogadaj.turnToken, verzijaRjecnika, dogadaj.partijaId);
+      return odustani;
+    }
 
     if (dogadaj.trazenaSlova === 'ka' && !odbijene.has('kaladont') && !zabraniKaladont) {
       stanjeBota.brojKandidata = 1;
@@ -877,33 +919,73 @@ export class BotKontroler {
         && (dogadaj.zavrseniRedovniPoteziBota ?? 0) < 2,
     }, stanjeBota, konfigPoteza, this.rng, predaj, aktivan);
     let odluka = odlukaSirova;
-    if (odluka && stednjaAktivna) {
+    const indeks = rjecnik.indeksSigurnostiPocetnika?.();
+    let brojaci = indeks
+      ? this.brojaciSigurnosti.update(dogadaj.partijaId, indeks, snimkaGrupa)
+      : undefined;
+    if (indeks && !brojaci) {
+      const aktualni = this.aktualniPotezi.get(dogadaj.partijaId);
+      if (!aktualni || aktualni.zavrsena) {
+        // Zakasnjeli izračun nakon kraja partije ne smije ponovno stvoriti brojače.
+        return odluka;
+      }
+      // Oporavak može doći bez prethodnog usklađivanja; živa partija i dalje treba filtere.
+      this.uskladiBrojaceSigurnosti(dogadaj);
+      brojaci = this.brojaciSigurnosti.dohvati(dogadaj.partijaId);
+    }
+    if (odluka && tutorial && (tutorialStediSve || tutorialStediCovjeka)) {
       const rjecnikStednje = {
         igriviKandidati: (prefiks: string, potrosene: ReadonlySet<string>, vrste?: typeof dopusteneVrste) =>
           rjecnik.igriviKandidati(prefiks, potrosene, vrste),
         grupeZa: (rijec: string) => rjecnik.grupeZa(rijec),
         frekvencijaZa: (rijec: string) => rjecnik.frekvencijaZa(rijec),
       };
-      if (pocetnik && sljedeciJeCovjek) {
+      odluka = sprijeciIzbacivanjeCovjeka({
+        odluka,
+        kandidati,
+        rjecnik: rjecnikStednje,
+        iskoristene: snimkaGrupa,
+        dopusteneVrste,
+      });
+    } else if (odluka && pocetnikCuvaCovjeka) {
+      if (indeks && brojaci) {
+        odluka = odaberiSigurnuRijecZaCovjeka({
+          odluka,
+          kandidati,
+          indeks,
+          brojaci,
+          iskoristene: snimkaGrupa,
+          frekvencijaZa: (rijec) => rjecnik.frekvencijaZa(rijec),
+          konfig: stanjeBota.konfiguracija,
+          rng: this.rng,
+        });
+      } else {
         odluka = primijeniStednjuPocetnika({
           odluka,
           kandidati,
-          rjecnik: rjecnikStednje,
+          rjecnik: {
+            igriviKandidati: (prefiks, potrosene, vrste) => rjecnik.igriviKandidati(prefiks, potrosene, vrste),
+            grupeZa: (rijec) => rjecnik.grupeZa(rijec),
+            frekvencijaZa: (rijec) => rjecnik.frekvencijaZa(rijec),
+          },
           iskoristene: snimkaGrupa,
           konfig: stanjeBota.konfiguracija,
           dopusteneVrste,
           zabraniKaladont: true,
         });
       }
-      if (tutorialStediSve || tutorialStediCovjeka) {
-        odluka = sprijeciIzbacivanjeCovjeka({
-          odluka,
-          kandidati,
-          rjecnik: rjecnikStednje,
-          iskoristene: snimkaGrupa,
-          dopusteneVrste,
-        });
-      }
+    } else if (odluka && pocetnik && !tutorial && !sljedeciJeCovjek && indeks && dogadaj.naPotezuId) {
+      odluka = filtrirajKaLanacZaBota({
+        odluka,
+        kandidati,
+        indeks,
+        pravilnik: dogadaj.pravila ?? 'klasicni',
+        trenutniId: dogadaj.naPotezuId,
+        sudionici: dogadaj.sudionici,
+        frekvencijaZa: (rijec) => rjecnik.frekvencijaZa(rijec),
+        konfig: konfigPoteza,
+        rng: this.rng,
+      });
     }
     trag.zapisiTrajanjeIzracuna(this.sada() - t0);
     if (!odluka || !aktivan()) {
@@ -1075,7 +1157,14 @@ export class BotKontroler {
     const id = this.raspored.prijavi(async ({ predaj }: KontekstPosla) => {
       if (!aktivan()) return 'odustani';
       try {
-        if (dogadaj.trazenaSlova === 'ka' && odbijene.has('kaladont')) {
+        const sljedeciOporavak = sljedeciAktivniSudionik(dogadaj.sudionici, dogadaj.naPotezuId);
+        const pocetnikOporavak = jePocetnikPartije(dogadaj.profileIdBota, stanjeBota.konfiguracija);
+        const kaOdCovjekaOporavak = dogadaj.trazenaSlova === 'ka' && autorZadnjeRijeciJeCovjek(dogadaj);
+        const pocetnikTraziDruguKaRijec = pocetnikOporavak
+          && dogadaj.kontekst !== 'tutorial'
+          && sljedeciOporavak?.upravljac === 'covjek'
+          && !kaOdCovjekaOporavak;
+        if (dogadaj.trazenaSlova === 'ka' && odbijene.has('kaladont') && !pocetnikTraziDruguKaRijec) {
           if (!aktivan()) return 'odustani';
           this.izvrsi(
             dogadaj,
@@ -1087,7 +1176,9 @@ export class BotKontroler {
           );
           return 'gotovo';
         }
-        const preskociSkupljanje = dogadaj.trazenaSlova === 'ka' && !odbijene.has('kaladont');
+        const preskociSkupljanje = dogadaj.trazenaSlova === 'ka'
+          && !odbijene.has('kaladont')
+          && !pocetnikTraziDruguKaRijec;
         let odluka: OdlukaBota | null;
         if (preskociSkupljanje) {
           odluka = await this.odluciNastavivo(
