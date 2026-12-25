@@ -6,6 +6,7 @@
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
+  import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, primijeniE2EDogadaj, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
@@ -599,6 +600,15 @@
   let pobjedaToastDozvoljen = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
   const jeTutorial = $derived(stanje.kontekst === 'tutorial' || stanje.kraj?.kontekst === 'tutorial');
+  const prikaziGostRegistracijuNaZavrsetku = $derived(
+    prikaziRegistracijuNaZavrsetku({
+      jeGost: !jeRegistriranKorisnik(),
+      jePrivatna: Boolean(stanje.kraj?.jePrivatna || stanje.jePrivatna),
+      jeTrening,
+      jeTutorial,
+      odigraneJavne: stanje.kraj?.mojDnk?.odigrano,
+    }),
+  );
   const jeIzazov = $derived(stanje.kontekst === 'izazov' || stanje.kraj?.kontekst === 'izazov');
   let tutorialRazumioAvatar = $state(false);
   let tutorialRazumioUnos = $state(false);
@@ -5217,7 +5227,7 @@
       <a href="/obavijesti">Otvori</a>
     </p>
   {/if}
-  {#if !jeRegistriranKorisnik() && !stanje.kraj.jePrivatna && !stanje.jePrivatna && !jeTrening}
+  {#if prikaziGostRegistracijuNaZavrsetku}
     <p class="gost-poruka">
       Ova statistika je spremljena lokalno u ovom pregledniku. Registriraj se da je zadržiš zauvijek!
     </p>

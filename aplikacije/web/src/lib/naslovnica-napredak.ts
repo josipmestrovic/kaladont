@@ -123,6 +123,18 @@ export function tekstJakogCtaGosta(): string {
   return 'Sačuvaj svoj napredak';
 }
 
+/** Završni ekran: gost CTA tek od 4. javne partije; tutorial, trening i privatna soba bez CTA-a. */
+export function prikaziRegistracijuNaZavrsetku(ulaz: {
+  jeGost: boolean;
+  jePrivatna: boolean;
+  jeTrening: boolean;
+  jeTutorial: boolean;
+  odigraneJavne: number | undefined;
+}): boolean {
+  if (!ulaz.jeGost || ulaz.jePrivatna || ulaz.jeTrening || ulaz.jeTutorial) return false;
+  return normalizirajOdigraneJavne(ulaz.odigraneJavne) >= 4;
+}
+
 export function postotakXpTrake(iskustvo: ProfilIskustvo): number | null {
   if (iskustvo.doIduce === null) return 100;
   if (!(iskustvo.doIduce > 0)) return null;

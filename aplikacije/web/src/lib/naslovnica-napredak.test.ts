@@ -4,6 +4,7 @@ import {
   dijeloviUvodaGostaBezXp,
   gostImaXp,
   normalizirajOdigraneJavne,
+  prikaziRegistracijuNaZavrsetku,
   razinaRegistracijeGosta,
   tekstBlagogCtaGosta,
   tekstJakogCtaGosta,
@@ -154,5 +155,40 @@ describe('copy registracijskog CTA-a gosta', () => {
 
   it('jaki CTA zadržava današnji naslov', () => {
     expect(tekstJakogCtaGosta()).toBe('Sačuvaj svoj napredak');
+  });
+});
+
+describe('prikaziRegistracijuNaZavrsetku', () => {
+  const gostJavna = {
+    jeGost: true,
+    jePrivatna: false,
+    jeTrening: false,
+    jeTutorial: false,
+  };
+
+  it('skriva CTA za tutorial i 0–3 javne partije', () => {
+    expect(prikaziRegistracijuNaZavrsetku({ ...gostJavna, jeTutorial: true, odigraneJavne: 0 })).toBe(
+      false,
+    );
+    expect(prikaziRegistracijuNaZavrsetku({ ...gostJavna, odigraneJavne: 0 })).toBe(false);
+    expect(prikaziRegistracijuNaZavrsetku({ ...gostJavna, odigraneJavne: 3 })).toBe(false);
+    expect(prikaziRegistracijuNaZavrsetku({ ...gostJavna, odigraneJavne: undefined })).toBe(false);
+  });
+
+  it('prikazuje CTA gostu od 4. javne partije', () => {
+    expect(prikaziRegistracijuNaZavrsetku({ ...gostJavna, odigraneJavne: 4 })).toBe(true);
+    expect(prikaziRegistracijuNaZavrsetku({ ...gostJavna, odigraneJavne: 6 })).toBe(true);
+  });
+
+  it('ne dira trening, privatnu sobu ni registriranog igrača', () => {
+    expect(
+      prikaziRegistracijuNaZavrsetku({ ...gostJavna, jeTrening: true, odigraneJavne: 6 }),
+    ).toBe(false);
+    expect(
+      prikaziRegistracijuNaZavrsetku({ ...gostJavna, jePrivatna: true, odigraneJavne: 6 }),
+    ).toBe(false);
+    expect(
+      prikaziRegistracijuNaZavrsetku({ ...gostJavna, jeGost: false, odigraneJavne: 6 }),
+    ).toBe(false);
   });
 });
