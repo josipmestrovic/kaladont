@@ -273,8 +273,9 @@ export function profilUkljucujeKontekstCekanja(
   kontekst: KontekstCekanjaProfila,
   odigraneJavne: number | undefined,
 ): boolean {
-  if (!kontekst.javna || !kontekst.zavrsena || typeof odigraneJavne !== 'number') return false;
+  if (!kontekst.javna || typeof odigraneJavne !== 'number') return false;
   if (typeof kontekst.odigranoNakon === 'number') return odigraneJavne === kontekst.odigranoNakon;
+  // Klijent možda nije vidio kraj, a server je javnu partiju ipak spremio.
   if (typeof kontekst.odigranePrije === 'number') return odigraneJavne === kontekst.odigranePrije + 1;
   return false;
 }

@@ -268,6 +268,20 @@ describe('veteran-gate', () => {
       ).ukljucenaUProfil,
     ).toBe(true);
     expect(
+      korekcijaIzKontekstaCekanja(
+        {
+          partijaId: 'p1',
+          javna: true,
+          zavrsena: false,
+          pobjeda: false,
+          eliminacije: 0,
+          najduziNiz: 1,
+          odigranePrije: 0,
+        },
+        1,
+      ).ukljucenaUProfil,
+    ).toBe(true);
+    expect(
       veteranVecOstvario(
         'prvi_potez',
         veteranIzProfila({ odigraneJavne: 9 }, true),
