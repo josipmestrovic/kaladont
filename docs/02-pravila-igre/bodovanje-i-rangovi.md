@@ -49,7 +49,7 @@ Uz bodove za plasman:
 
 ## Javne statistike i ljestvice
 
-Javni formati (Dvoboj, Troboj, Četveroboj) imaju zaseban broj partija, pobjeda i eliminacija, prosjek bodova, formu i niz pobjeda po veličini stola. Pravilnici se spajaju unutar istog formata. Rezultat jednog formata ne prenosi se u drugi. Rang je univerzalan (PR09). XP i trajni napredak u dostignućima zajednički su prema politici konteksta.
+Javni formati (Dvoboj, Troboj, Četveroboj) imaju zaseban broj partija, pobjeda i eliminacija, prosjek bodova, formu i niz pobjeda po veličini stola. Pravilnici se spajaju unutar istog formata. Rezultat jednog formata ne prenosi se u drugi. Rang i Kaladont DNK su zajednički i računaju se iz ponderiranog postotka pobjeda. XP i trajni napredak u dostignućima zajednički su prema politici konteksta.
 
 Stari ukupni poredak (`GET /api/ljestvica`, najmanje **5 završenih javnih partija u odabranom formatu**) ostaje privremeno radi kompatibilnosti; stranica ga više ne prikazuje.
 
@@ -57,20 +57,20 @@ Stari ukupni poredak (`GET /api/ljestvica`, najmanje **5 završenih javnih parti
 
 Stranica `/ljestvice` (tab **Igrači**) ima dvije grupe metrika. Tab **Najopasnije riječi** ostaje zaseban.
 
-#### Troboj (vremenske)
+#### Brza igra (vremenske)
 
-Javni Troboj (Brza igra) po metrici i razdoblju. Privatne, trening i izazov partije ne ulaze.
+Javni Dvoboj i Troboj po metrici, formatu i razdoblju. Stranica nudi filter **Dvoboj | Troboj** (zadano Dvoboj). Privatne, trening i izazov partije ne ulaze.
 
 - **Metrike:** **Prosjek bodova**, **Niz pobjeda**, **Najbrži igrači**, **Niz riječi**.
-- **Razdoblja:** Dnevna, Tjedna (ponedjeljak–ponedjeljak), Mjesečna, Godišnja (kalendarska) i Svih vremena. Granice su ponoći po zoni `Europe/Zagreb`, interval `[početak, kraj)`.
+- **Javna razdoblja:** Mjesečna i Svih vremena. Granice mjeseca su ponoći po zoni `Europe/Zagreb`, interval `[početak, kraj)`. Stari queryji `dnevno`, `tjedno` i `godisnje` padaju na mjesečnu ljestvicu.
 - **Pripadnost:** cijela igra pripada razdoblju u kojem je **završila** (`partije.kraj`). Ulaze samo završene javne igre; privatne (`obracuni_partija.vrsta = privatna_gamifikacija`), aktivne i poništene ne.
-- **Minimum (PR11):** **5** igara u danu; **10** igara unutar svakog duljeg razdoblja. Za **Najbrže igrače** dodatno **10** prihvaćenih poteza dnevno i **20** u duljim razdobljima (samo pouzdani agregati `metrike_verzija = 1`).
+- **Minimum:** **10** igara za mjesečnu i svih vremena. Za **Najbrže igrače** dodatno **20** prihvaćenih poteza (samo pouzdani agregati `metrike_verzija = 1`). Dnevni i tjedni pragovi ostaju samo za interna Top 10 dostignuća.
 - **Prosjek bodova:** zbroj bodova / broj igara, veći je bolji; prosjek 0 je valjan rezultat.
 - **Niz pobjeda:** najduži niz uzastopnih pobjeda (plasman 1) unutar razdoblja; svaki drugi plasman ga prekida. Igre se slažu redom **ulaska** (`partije.pocetak`, zatim ID).
 - **Najbrži igrači:** ponderirani prosjek `SUM(trajanje_prihvacenih_ms) / SUM(prihvacene_rijeci)`; kraće je bolje. Ne računa se aritmetički prosjek prosjeka partija.
 - **Niz riječi:** `MAX(najduzi_niz_rijeci)` unutar jedne kvalificirane javne partije u razdoblju; pozitivna vrijednost za rangiranje.
 - **Izjednačenje:** postojeće metrike zadržavaju dosadašnji tie-break; brzina i niz riječi koriste determinističke sekundarne ključeve (potezi/igre, vrijeme, ID). Mjesta su jedinstvena.
-- **Početak praćenja:** `LJESTVICE_POCETAK` (obavezno u produkciji). Svih vremena otključava se na prvu kalendarsku godišnjicu.
+- **Početak praćenja:** `LJESTVICE_POCETAK` (obavezno u produkciji). Svih vremena je otključana odmah; za ulazak i dalje treba najmanje 10 igara.
 - Obrisani igrači i botovi ne ulaze. Gosti ulaze bez javnog profila.
 - Igra s nepotpunim zapisom (bez plasmana) označava rezultat kao nepotpun. Nepoznata `metrike_verzija` nije nula.
 
@@ -89,39 +89,39 @@ Top 10 dostignuća i dalje koriste samo Prosjek bodova i Niz pobjeda.
 
 Rang je **prikazni status** izračunat iz rezultata javnih partija. Ne utječe na prihvaćanje riječi, odabir protivnika ni ishod partije; može rasti ili padati s novim rezultatima.
 
-**Od paketa Troboj (PR09) postoji jedan univerzalni rang** za sve javne formate (Dvoboj, Troboj, Četveroboj) i sva tri pravilnika. Privatne, trening i poništene partije ne ulaze. Rang ne utječe na matchmaking.
+**Jedan zajednički rang** vrijedi za sve javne formate (Dvoboj, Troboj, Četveroboj) i sva tri pravilnika. Privatne, trening i poništene partije ne ulaze. Rang ne utječe na matchmaking. Ljestvice Dvoboja i Troboja ostaju odvojene.
 
-Dok igrač ne završi **10 javnih partija ukupno**, status je **Piskaralo**. Nakon desete partije rang odgovara **univerzalnom učinku**. Na vlastitom profilu i na završnom ekranu javne partije, dok je odigrano manje od 10, prikazuje se „Sada si Piskaralo, fali ti još N igara da otključaš titulu” (1 igra, 2–4 igre, 5–10 igara). Broj je isti N2+N3+N4 kao za rang i DNK; trening, privatne sobe, izazovi i tutorial ne ulaze.
+Dok igrač ne završi **10 javnih partija ukupno** (sirovi N = N2+N3+N4), status je **Piskaralo**. Nakon desete partije rang odgovara ponderiranom postotku pobjeda. Na vlastitom profilu i na završnom ekranu javne partije, dok je odigrano manje od 10, prikazuje se „Sada si Piskaralo, fali ti još N igara da otključaš titulu” (1 igra, 2–4 igre, 5–10 igara). Broj je isti N2+N3+N4 kao za rang i DNK; trening, privatne sobe, izazovi i tutorial ne ulaze.
 
-### Doprinos jedne partije
+### Ponderirani postotak pobjeda
 
-Za završenu javnu partiju s početnim brojem sudionika **N**, sirovim bodovima igrača **b** i zbrojem sirovih bodova stola **S** (uključujući nule ljudi, gostiju i javnih botova):
+Pobjeda je samo **1. mjesto**. Partije protiv botova u javnom redu ulaze.
 
-- ako je **S > 0**: doprinos = **100 × N × b / S**
-- ako je **S = 0** (svi imaju 0): doprinos = **0**
+- težine: Dvoboj `1.0`, Troboj `1.5`, Četveroboj `1.0`
+- Bayesian prior: `α = 5` na 50 %
+- `W_w = 1.0·W2 + 1.5·W3 + 1.0·W4`
+- `N_w = 1.0·N2 + 1.5·N3 + 1.0·N4`
+- `p = (W_w + 2.5) / (N_w + 5.0)`
+- prikazni učinak = `100 · p`
 
-Univerzalni učinak = zbroj doprinosa / broj valjanih javnih partija. Prikazno zaokruživanje ne mijenja rang. Pohranjuje se egzaktno u rang-jedinicama (2520 jedinica = 1 prikazni bod).
+Kalibracija Piskarala koristi sirovi `N`, ne ponderirani `N_w`. PR09 rang-jedinice i dalje se pišu na `sudionici_partije` i `igraci` radi kompatibilnosti i čistog `git revert`; prikazni rang dolazi iz formule iznad.
 
-Primjeri: Dvoboj `1,0` → `200,0`; Troboj `4,2,0` → `200,100,0`; Četveroboj `7,2,1,0` → `280,80,40,0`.
-
-### Pragovi univerzalnog učinka
+### Pragovi ponderiranog učinka (`100 · p`)
 
 | Rang | Minimalni učinak |
 |---|---:|
 | Prvopisac | 0 |
-| Riječarac | 60 |
-| Jezičar | 80 |
-| Lektor | 94 |
-| Književnik | 108 |
-| Jezikoslovac | 122 |
-| Doktor riječi | 136 |
-| Jezični maestro | 150 |
-| Gospodar rječnika | 164 |
-| Kaladont | 178 |
+| Riječarac | 30 |
+| Jezičar | 40 |
+| Lektor | 47 |
+| Književnik | 50 |
+| Jezikoslovac | 55 |
+| Doktor riječi | 60 |
+| Jezični maestro | 67 |
+| Gospodar rječnika | 74 |
+| Kaladont | 80 |
 
-Pet pobjeda u deset Dvoboja daje učinak 100 → **Lektor**.
-
-Operativni prijenos povijesti: `pnpm --filter posluzitelj backfill-univerzalni-rang` (vidi [odrzavanje.md](../07-operacije/odrzavanje.md#pr09-univerzalni-rang-backfill)).
+Deset Dvoboja s pet pobjeda daje `p = 0.5` → **Književnik**. Deset pobjeda u deset Dvoboja daje posterior iznad 80 % → **Kaladont**.
 
 ## XP i razine
 

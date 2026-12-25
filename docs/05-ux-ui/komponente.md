@@ -32,6 +32,7 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 | GlobalneObavijesti | plutajući stupac s VezaObavijest i CitanjeNaglasObavijest; poruke ostaju zasebne, jedna ispod druge, VezaObavijest se zatvara križićem, klikom izvan nje ili odabirom „Prijavi se”, a govorna obavijest prikazuje procjenu platforme, dostupnost hrvatskog glasa, poveznicu na pomoć i akciju „Razumijem” |
 | Toast/Alert | uspjeh (mint), greška (crvena), info (neutralno) — auto-nestaje 2s ili traje dok se ne zatvori |
 | Modal/Dijalog | naslov + tijelo + 2 akcije (potvrdi/odustani) — koristi se za potvrdu izlaska i prijavu greške |
+| PopupBrzaIgra | dva jednaka gumba Dvoboj / Troboj, live online brojač, bez predodabira formata |
 | EliminacijaKartica | poruka + tko dobiva bod + gumb Prijavi |
 | SoftFeedbackMrtvihSlova | in-game miran tekst i gumb **Prijavi riječ** nakon vlastitog ispadanja na mrtva slova; samo prve 3 javne partije, bez izmjene završnog panela prijave |
 

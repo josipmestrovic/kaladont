@@ -43,12 +43,12 @@ export function javnaSjedalaZaMod(mod: ModPartije): 2 | 3 | 4 {
 }
 
 /**
- * Devet UI izbora (3 formata × 3 pravilnika) mapira se na osam serverskih redova.
- * Spojeni je samo javni Dvoboj Klasični+KA-ZNA: u 2p je protivnik i prethodni i sljedeći,
- * a sustav nikad ne otvara na „ka”, pa su ta dva pravilnika ekvivalentna pri uparivanju.
+ * Javni Klasični Dvoboj ima vlastiti ključ `2-klasicni` (isti pravilnik kao Troboj).
+ * `2-zajednicki` ostaje samo za KA-ZNA Dvoboj i nije javno aktivan.
  * Troboj/Četveroboj i Dvoboj-dokaz ostaju zasebni redovi.
  */
 export const KLJUCEVI_JAVNOG_REDA = [
+  '2-klasicni',
   '2-zajednicki',
   '2-dokaz',
   '3-klasicni',
@@ -66,11 +66,13 @@ export function jePodrzaniJavniRed(mod: ModPartije): mod is ModPartije {
 }
 
 /**
- * 9 UI izbora → 8 ključeva. Klasični i KA-ZNA Dvoboj dijele `2-zajednicki`.
+ * Javni Dvoboj Klasični → `2-klasicni`. KA-ZNA Dvoboj ostaje `2-zajednicki`.
  */
 export function kljucJavnogReda(mod: ModPartije, pravila: PravilnikPartije): KljucJavnogReda {
   if (mod === 'dva_igraca') {
-    return pravila === 'dokazi_nastavak' ? '2-dokaz' : '2-zajednicki';
+    if (pravila === 'dokazi_nastavak') return '2-dokaz';
+    if (pravila === 'klasicni') return '2-klasicni';
+    return '2-zajednicki';
   }
   if (mod === 'tri_igraca') {
     if (pravila === 'klasicni') return '3-klasicni';
@@ -92,6 +94,8 @@ export function kanonskaPravilaZaKljuc(kljuc: KljucJavnogReda): {
   spojeniDvoboj: boolean;
 } {
   switch (kljuc) {
+    case '2-klasicni':
+      return { mod: 'dva_igraca', pravila: 'klasicni', spojeniDvoboj: false };
     case '2-zajednicki':
       return { mod: 'dva_igraca', pravila: 'ka_zna', spojeniDvoboj: true };
     case '2-dokaz':

@@ -360,7 +360,7 @@ describe('brzina i niz riječi', () => {
 });
 
 describe('GET /api/ljestvice', () => {
-  it('validira parametre, ne kešira osobni odgovor i zaključava svih vremena', async () => {
+  it('validira parametre, ne kešira osobni odgovor i otključava svih vremena', async () => {
     const app = Fastify();
     await app.register(registrirajLjestviceRute, { prefix: '/api' });
 
@@ -374,11 +374,13 @@ describe('GET /api/ljestvice', () => {
     expect(tijelo.vrstaOdgovora).toBe('vremenska');
     expect(tijelo.redci.length).toBeLessThanOrEqual(10);
     if (tijelo.vrstaOdgovora !== 'vremenska') throw new Error('očekivan vremenski odgovor');
+    expect(tijelo.mod).toBe('dva_igraca');
+    expect(tijelo.razdoblje.vrsta).toBe('mjesecno');
     expect(tijelo.minimumIgara).toBe(1);
     expect(tijelo.mojaPozicija.status).toBe('prijava_potrebna');
     expect(tijelo.mojRedak).toBeNull();
     expect(tijelo.razdoblje.do).not.toBeNull();
-    expect(Object.keys(tijelo.pozicijePoRazdobljima)).toEqual(['dnevno', 'tjedno', 'mjesecno', 'godisnje', 'svih_vremena']);
+    expect(Object.keys(tijelo.pozicijePoRazdobljima)).toEqual(['mjesecno', 'svih_vremena']);
 
     const troboj = await app.inject({ method: 'GET', url: '/api/ljestvice?mod=tri_igraca&razdoblje=tjedno' });
     expect(troboj.statusCode).toBe(200);
@@ -386,15 +388,16 @@ describe('GET /api/ljestvice', () => {
     expect(trobojTijelo.vrstaOdgovora).toBe('vremenska');
     if (trobojTijelo.vrstaOdgovora !== 'vremenska') throw new Error('očekivan vremenski odgovor');
     expect(trobojTijelo.mod).toBe('tri_igraca');
+    expect(trobojTijelo.razdoblje.vrsta).toBe('mjesecno');
     expect(trobojTijelo.minimumIgara).toBe(10);
 
     const svih = (await app.inject({ method: 'GET', url: '/api/ljestvice?razdoblje=svih_vremena' })).json<OdgovorLjestvice>();
     expect(svih.vrstaOdgovora).toBe('vremenska');
     if (svih.vrstaOdgovora !== 'vremenska') throw new Error('očekivan vremenski odgovor');
-    expect(svih.razdoblje.stanje).toBe('zakljucano');
-    expect(svih.razdoblje.otkljucavaSe).not.toBeNull();
-    expect(svih.redci).toEqual([]);
-    expect(svih.mojaPozicija.status).toBe('zakljucano');
+    expect(svih.mod).toBe('dva_igraca');
+    expect(svih.razdoblje.stanje).toBe('aktivno');
+    expect(svih.razdoblje.otkljucavaSe).toBeNull();
+    expect(svih.mojaPozicija.status).not.toBe('zakljucano');
 
     const napredak = await app.inject({ method: 'GET', url: '/api/ljestvice?metrika=kolekcija' });
     expect(napredak.statusCode).toBe(200);

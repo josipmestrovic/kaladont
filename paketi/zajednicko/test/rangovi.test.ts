@@ -3,8 +3,11 @@ import {
   BROJ_PARTIJA_ZA_KALIBRACIJU,
   doprinosIzJedinica,
   izracunajDoprinosRangJedinice,
+  izracunajJavniRangIzBrojaca,
+  izracunajPonderiraniPostotakPobjeda,
   izracunajRang,
   izracunajRangIzAgregata,
+  izracunajRangIzPobjeda,
   izracunajUniverzalniUcinak,
   jeNapredakUniverzalnogRanga,
   RANG_JEDINICA_PO_BODU,
@@ -53,7 +56,7 @@ describe('izracunajDoprinosRangJedinice (PR09)', () => {
   });
 });
 
-describe('izracunajUniverzalniUcinak / izracunajRang (PR09)', () => {
+describe('izracunajUniverzalniUcinak / izracunajRang (PR09 rollback)', () => {
   it('prvih 10 partija je Piskaralo', () => {
     expect(izracunajRang(0, 200)).toBe('Piskaralo');
     expect(izracunajRang(9, 200)).toBe('Piskaralo');
@@ -67,9 +70,7 @@ describe('izracunajUniverzalniUcinak / izracunajRang (PR09)', () => {
     const suma = j200 + j100 + j80;
     const ucinak = izracunajUniverzalniUcinak(suma, 3);
     expect(ucinak).toBeCloseTo(126.666, 2);
-    // Manje od 10 → Piskaralo (spec primjer)
     expect(izracunajRang(3, ucinak)).toBe('Piskaralo');
-    // Na 10 partija s istim prosjekom → Jezikoslovac (prag 122; Književnik je 108)
     expect(izracunajRang(10, ucinak)).toBe('Jezikoslovac');
   });
 
@@ -97,6 +98,38 @@ describe('izracunajUniverzalniUcinak / izracunajRang (PR09)', () => {
   it('zanemaruje stari mod argument', () => {
     expect(izracunajRang(10, 100, 'dva_igraca')).toBe('Lektor');
     expect(izracunajRang(10, 100, 'cetiri_igraca')).toBe('Lektor');
+  });
+});
+
+describe('ponderirani % pobjeda', () => {
+  it('Piskaralo koristi sirovi N, ne ponderirani N_w', () => {
+    const desetTroboja = izracunajJavniRangIzBrojaca({ n2: 0, w2: 0, n3: 10, w3: 5, n4: 0, w4: 0 });
+    expect(desetTroboja.odigraneJavne).toBe(10);
+    expect(desetTroboja.rang).not.toBe('Piskaralo');
+    expect(izracunajRangIzPobjeda(9, 0.9)).toBe('Piskaralo');
+  });
+
+  it('10 Dvoboja / 5 pobjeda → 50 % → Književnik', () => {
+    const p = izracunajPonderiraniPostotakPobjeda({ n2: 10, w2: 5, n3: 0, w3: 0, n4: 0, w4: 0 });
+    expect(p).toBeCloseTo(0.5, 10);
+    expect(izracunajRangIzPobjeda(10, p)).toBe('Književnik');
+  });
+
+  it('10/10 Troboj daje viši posterior od 10/10 Dvoboja', () => {
+    const dvoboj = izracunajPonderiraniPostotakPobjeda({ n2: 10, w2: 10, n3: 0, w3: 0, n4: 0, w4: 0 });
+    const troboj = izracunajPonderiraniPostotakPobjeda({ n2: 0, w2: 0, n3: 10, w3: 10, n4: 0, w4: 0 });
+    expect(dvoboj).toBeCloseTo(12.5 / 15, 10);
+    expect(troboj).toBeCloseTo(17.5 / 20, 10);
+    expect(troboj).toBeGreaterThan(dvoboj);
+    expect(izracunajRangIzPobjeda(10, dvoboj)).toBe('Kaladont');
+    expect(izracunajRangIzPobjeda(10, troboj)).toBe('Kaladont');
+  });
+
+  it('pragovi postotka', () => {
+    expect(izracunajRangIzPobjeda(10, 0)).toBe('Prvopisac');
+    expect(izracunajRangIzPobjeda(10, 0.5)).toBe('Književnik');
+    expect(izracunajRangIzPobjeda(10, 0.799)).toBe('Gospodar rječnika');
+    expect(izracunajRangIzPobjeda(10, 0.8)).toBe('Kaladont');
   });
 });
 

@@ -169,9 +169,10 @@ Provjera:
 
 1. `https://kaladont.hr` → DevTools → Network → zahtjevi prema `analitika.kaladont.hr`
 2. Klik **Brza igra** na naslovnici → događaj `mod-klik` s `mod=brza_igra`, `izvor=naslovnica`
-3. Automatski `?igraj=1` **ne** šalje `mod-klik`
-4. Ostali smoke: kartice načina (`izazovi` / `trening` / `privatna_soba`), prečac ljestvica → `navigacija-klik`, CTA registracije → `registracija-klik`
-5. Nova e-mail ili Google registracija → `registracija-uspjesna` tek nakon stvarnog kreiranja računa; obična prijava postojećeg računa taj događaj ne šalje
+3. Odabir formata u popupu → `brza-igra-format` s `format=dvoboj|troboj` i `izvor`
+4. Automatski `?igraj=1` **ne** šalje `mod-klik`, ali otvara isti popup
+5. Ostali smoke: kartice načina (`izazovi` / `trening` / `privatna_soba`), prečac ljestvica → `navigacija-klik`, CTA registracije → `registracija-klik`
+6. Nova e-mail ili Google registracija → `registracija-uspjesna` tek nakon stvarnog kreiranja računa; obična prijava postojećeg računa taj događaj ne šalje
 
 Gašenje trackera bez gašenja kontejnera: isprazni `UMAMI_URL` i `UMAMI_WEBSITE_ID`, restart `aplikacija`.
 
@@ -184,6 +185,7 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | Događaj | Parametri | Trenutak slanja |
 | --- | --- | --- |
 | `mod-klik` | `mod`, `izvor` | Svjesni klik na način igranja (ne `?igraj=1`, ne reconnect, ne „igraj opet”) |
+| `brza-igra-format` | `format`, `izvor` | Odabir Dvoboja ili Troboja u popupu Brze igre |
 | `navigacija-klik` | `odrediste`, `izvor` | Klik na sekundarnu funkcionalnost (ne tabovi unutar stranice) |
 | `registracija-klik` | `izvor` | Klik na CTA prema `/registracija` |
 | `prijava-klik` | `izvor` | Klik na CTA prema `/prijava` (ne submit obrasca, ne obnova sesije) |
@@ -244,7 +246,7 @@ Iz queryja ostaju samo `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`
 
 Prilagođeni događaji i dalje ne smiju sadržavati email, nadimak, ID igrača/partije/sesije, kod sobe, riječi, chat, sadržaj feedbacka ni avatar konfiguraciju.
 
-**Napomena (`/zahvala`):** linkovi „Igrati Dvoboj / Četveroboj” i dalje vode na `/red?mod=…`, a u analitici su `mod-klik` + `mod=brza_igra` + `izvor=zahvala`. UX formata nije mijenjan u ovom commitu — eventualno usklađivanje UI-ja je zasebna odluka.
+**Napomena (`/zahvala`):** „Igrati Dvoboj” vodi na Klasični Dvoboj; „Igrati Četveroboj” vodi na `/?igraj=1` (popup Brze igre). U analitici ostaju `mod-klik` + `mod=brza_igra` + `izvor=zahvala`.
 
 **Operativni zadatak (nije dio deploya koda):** nakon uključivanja sanitizacije, ručno pregledati već prikupljene produkcijske pageviewove u Umamiju (URL-ovi s tokenima / kodovima soba / ID-evima partija) i odlučiti treba li čišćenje ili filtriranje u dashboardima. Povijesni podaci se automatski ne brišu.
 

@@ -742,6 +742,8 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
         odigrane1v1: socket.data.odigrane1v1,
         pobjede1v1: socket.data.pobjede1v1,
         bodovi1v1: socket.data.bodovi1v1,
+        odigrane3p: socket.data.odigrane3p,
+        pobjede3p: socket.data.pobjede3p,
         rangBrojPartija: socket.data.rangBrojPartija,
         rangSumaJedinica: socket.data.rangSumaJedinica,
         iskustvoUkupno: socket.data.iskustvoUkupno,
@@ -1028,6 +1030,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       staraVeza?.disconnect(true);
     }
     osvjeziOnlineReda();
+    socket.emit('online:stanje', { onlineLjudi: registarVeza.brojJedinstvenih() });
 
     app.log.info(`Spojen igrač ${nadimak} (${igracId})`);
 
@@ -1069,7 +1072,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   const redServis = registrirajRedCekanja(
     io,
     async (stol, mod, meta) => {
-      // Kanonska pravila iz ključa reda (spojeni Dvoboj → ka_zna); odabranaPravila ostaje na sudioniku.
+      // Kanonska pravila iz ključa reda (javni Dvoboj = Klasični); odabranaPravila ostaje na sudioniku.
       // Javna Brza: forsira Početnik poluge (agresivnost/Shield/neznanje).
       const botRazrijeseno = razrijesiJavnuBrzu(postavkeBotova);
       const { ishod } = await upravitelj.zapocniPartiju(stol, mod, {

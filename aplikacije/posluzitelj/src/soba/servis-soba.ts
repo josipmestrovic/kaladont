@@ -3,7 +3,6 @@
  */
 import {
   SVE_VRSTE_RIJECI,
-  izracunajRangIzAgregata,
   stanjeIskustva,
   ZADANI_PRAVILNIK,
   type PostavkePrivatneSobe,
@@ -15,6 +14,7 @@ import type { StavkaReda } from '../red/red-cekanja.js';
 import { z } from 'zod';
 import { hashSlikeAvatara } from '../avatar/hash.js';
 import { iskustvoClanaNakonPartije } from '../igra/iskustvo-veze.js';
+import { javniRangIzPolja } from '../igra/javni-rang.js';
 import type { ProvjeriOgranicenjeDogadaja } from '../sigurnost/socket-ogranicenja.js';
 import { omotajSocketHandler, type ZapisSocketHandlerGreske } from '../sigurnost/socket-handler.js';
 
@@ -85,6 +85,8 @@ type ClanSobeInterni = {
   odigrane1v1?: number;
   pobjede1v1?: number;
   bodovi1v1?: number;
+  odigrane3p?: number;
+  pobjede3p?: number;
   /** PR09 univerzalni rang. */
   rangBrojPartija?: number;
   rangSumaJedinica?: number;
@@ -261,7 +263,7 @@ export function registrirajPrivatneSobe(
   function izradiStanje(soba: Soba, mojIgracId: string): StanjePrivatneSobe {
     const clanovi = [...soba.clanoviMap.values()].map((c) => {
       // PR09: jedan univerzalni rang; vratiVeciRang više ne određuje prikaz.
-      const rang = izracunajRangIzAgregata(c.rangSumaJedinica ?? 0, c.rangBrojPartija ?? 0);
+      const rang = javniRangIzPolja(c).rang;
 
       return {
         igracId: c.igracId,
@@ -451,6 +453,8 @@ export function registrirajPrivatneSobe(
               odigrane1v1: socket.data.odigrane1v1 ?? 0,
               pobjede1v1: socket.data.pobjede1v1 ?? 0,
               bodovi1v1: socket.data.bodovi1v1 ?? 0,
+              odigrane3p: socket.data.odigrane3p ?? 0,
+              pobjede3p: socket.data.pobjede3p ?? 0,
               rangBrojPartija: socket.data.rangBrojPartija ?? 0,
               rangSumaJedinica: socket.data.rangSumaJedinica ?? 0,
               iskustvoUkupno: socket.data.iskustvoUkupno ?? 0,
@@ -552,6 +556,8 @@ export function registrirajPrivatneSobe(
         odigrane1v1: socket.data.odigrane1v1 ?? 0,
         pobjede1v1: socket.data.pobjede1v1 ?? 0,
         bodovi1v1: socket.data.bodovi1v1 ?? 0,
+        odigrane3p: socket.data.odigrane3p ?? 0,
+        pobjede3p: socket.data.pobjede3p ?? 0,
         rangBrojPartija: socket.data.rangBrojPartija ?? 0,
         rangSumaJedinica: socket.data.rangSumaJedinica ?? 0,
         iskustvoUkupno: socket.data.iskustvoUkupno ?? 0,

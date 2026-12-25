@@ -11,11 +11,11 @@ import { hashSlikeAvatara } from '../avatar/hash.js';
 import { nadopuniIskoristeneGrupe } from '../rjecnik/iskoristene-grupe.js';
 import { promijesajNiz } from './raspored-sjedala.js';
 import { konacnoIskustvoZaVezu, zapamtiIskustvoVeze } from './iskustvo-veze.js';
+import { javniRangIzPolja } from './javni-rang.js';
 import {
   validirajPotez,
   odrediRazlogMrtvihSlova,
   izracunajBodove,
-  izracunajRangIzAgregata,
   stanjeIskustva,
   grafemi,
   prvaDva,
@@ -1979,7 +1979,7 @@ export function stvoriUpraviteljPartija(
       const upravljac = s.upravljac ?? 'covjek';
       const jeBot = upravljac === 'bot';
       // PR09: sjedalo prikazuje univerzalni rang, ne formatni prosjek.
-      const rangNaziv = jeBot ? null : izracunajRangIzAgregata(s.rangSumaJedinica ?? 0, s.rangBrojPartija ?? 0);
+      const rangNaziv = jeBot ? null : javniRangIzPolja(s).rang;
       const rang = rangNaziv === 'Piskaralo' ? null : rangNaziv;
       const trenutniNiz = jeBot
         ? 0
@@ -4991,7 +4991,7 @@ export function stvoriUpraviteljPartija(
       return '';
     }
     const sudionici: SudionikPartije[] = izmjesano.map((s, sjedalo) => {
-      const rangNaziv = izracunajRangIzAgregata(s.rangSumaJedinica ?? 0, s.rangBrojPartija ?? 0);
+      const rangNaziv = javniRangIzPolja(s).rang;
       return {
         igracId: s.igracId,
         vrsta: s.vrsta,

@@ -4,8 +4,9 @@
   import { page } from '$app/stores';
   import { NAJNOVIJE_IZDANJE } from '$lib/izdanja.js';
   import { zagrijGameplayZvukove } from '$lib/audio-manager.js';
-  import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
+  import { putanjaZaFormatBrzeIgre, type FormatBrzeIgre } from '$lib/brza-igra-popup.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
+  import PopupBrzaIgra from '$lib/komponente/PopupBrzaIgra.svelte';
   import {
     defaultOpisIzazova,
     type PrikazIzazovaKartice,
@@ -158,14 +159,28 @@
     void goto('/tutorial');
   }
 
-  function idiUBrzuIgru(opcije: { izQueryja?: boolean } = {}) {
+  let popupBrzaIgraOtvoren = $state(false);
+
+  function otvoriPopupBrzeIgre(opcije: { izQueryja?: boolean } = {}) {
     if (!opcije.izQueryja) {
       zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'naslovnica' });
     }
     zagrijGameplayZvukove();
+    popupBrzaIgraOtvoren = true;
+    if (opcije.izQueryja) {
+      // #208: iz ?igraj=1 zamijeni history zapis — Back ne smije ponoviti deep-link.
+      void goto('/', { replaceState: true });
+    }
+  }
+
+  function zatvoriPopupBrzeIgre() {
+    popupBrzaIgraOtvoren = false;
+  }
+
+  function odaberiFormatBrzeIgre(format: FormatBrzeIgre) {
+    popupBrzaIgraOtvoren = false;
     postaviNamjeruUlaskaURed();
-    // #208: iz ?igraj=1 zamijeni history zapis — Back ne smije ponoviti deep-link matchmaking.
-    void goto(putanjaBrzeIgre(), opcije.izQueryja ? { replaceState: true } : undefined);
+    void goto(putanjaZaFormatBrzeIgre(format));
   }
 
   function naTreningKlik() {
@@ -211,7 +226,7 @@
     if (prikaziTutorialGate) return;
     if ($page.url.searchParams.get('igraj') !== '1') return;
     igrajQueryPotrosen = true;
-    idiUBrzuIgru({ izQueryja: true });
+    otvoriPopupBrzeIgre({ izQueryja: true });
   }
 
   afterNavigate(({ from, to }) => {
@@ -230,7 +245,7 @@
 
   onMount(() => {
     osvjeziTutorialGate();
-    // ?igraj=1 → izravno Troboj / Brza igra (bez modala).
+    // ?igraj=1 → popup Brze igre (bez predodabira formata).
     pokreniIgrajQueryAkoTreba();
 
     const naIdentitet = () => {
@@ -333,7 +348,7 @@
           aria-labelledby="naslov-brza-igra"
           aria-describedby="opis-brza-igra napomena-brza-igra{jeGost ? ' gost-napomena-brza-igra' : ''}"
           data-testid="naslovnica-brza-igra"
-          onclick={() => idiUBrzuIgru()}
+          onclick={() => otvoriPopupBrzeIgre()}
         >
           <span class="stavka-sadrzaj">
             <img
@@ -345,7 +360,7 @@
             />
             <span class="stavka-tekst">
               <strong id="naslov-brza-igra">Brza igra</strong>
-              <small id="opis-brza-igra">Igraj online u troje.</small>
+              <small id="opis-brza-igra">Igraj online u dvoje ili troje.</small>
               <small id="napomena-brza-igra" class="stavka-napomena"
                 >Ako nema igrača, pridružit će se botovi.</small
               >
@@ -630,6 +645,13 @@
   </footer>
 </main>
 {/if}
+
+<PopupBrzaIgra
+  otvoren={popupBrzaIgraOtvoren}
+  izvor="naslovnica"
+  onZatvori={zatvoriPopupBrzeIgre}
+  onOdaberi={odaberiFormatBrzeIgre}
+/>
 
 <style>
   /* Jače od .landing grida: inače se kartica rastegne u visoku žutu pilulu. */

@@ -327,7 +327,7 @@ Obvezni testovi i njihovi rizici:
 
 Na vlasnikovoj `kaladont_dev`: drizzle journal već sadrži zapis s `created_at=1795600000000` (tag 0080), indeks `uq_igraci_nadimak_kanonski_aktivni_ljudi` **postoji**, tablica `migracija_nadimak_sanacija_0080` **ne postoji** (primijenjena starija inačica bez sanacije/audita). Izmjena SQL datoteke se **neće** sama ponovno izvršiti. Oporavak nadimaka: samo uz odobrenje, iz audita (kad postoji) ili backupa; bez UPDATE/DELETE/reset journala u skriptama agenata.
 
-Produkcijske zastavice `BOTOVI_*` zadano su isključene, pa postojeći CI smoke i testovi reda rade bez botova; testovi popune uključuju botove isključivo opcijom `izgradiPosluzitelj({ popunaBotovima })`. Lokalno ručno testiranje popune: `pnpm --filter posluzitelj seed-botova -- --broj=40`, zatim `BOTOVI_DVOBOJ=true` / `BOTOVI_TROBOJ=true` u `.env` i jedan preglednik u odgovarajućem formatu; u developmentu s brzim razvojem botovi ulaze ~1 s (inače Dvoboj ~30 s, Troboj ~20/30 s).
+Produkcijske zastavice `BOTOVI_*` zadano su isključene, pa postojeći CI smoke i testovi reda rade bez botova; testovi popune uključuju botove isključivo opcijom `izgradiPosluzitelj({ popunaBotovima })`. Na stagingu i produkciji za javni Dvoboj mora biti `BOTOVI_DVOBOJ=true` (isto kao `BOTOVI_TROBOJ=true` za Troboj). Lokalno ručno testiranje popune: `pnpm --filter posluzitelj seed-botova -- --broj=40`, zatim `BOTOVI_DVOBOJ=true` / `BOTOVI_TROBOJ=true` u `.env` i jedan preglednik u odgovarajućem formatu; u developmentu s brzim razvojem botovi ulaze ~1 s (inače Dvoboj ~30 s, Troboj 10/20 s). Ciljani testovi: `katalog-partije.test.ts`, `dostupnost-igranja.test.ts`, `javni-redovi-pr06.test.ts`, `rangovi.test.ts`, `dnk.test.ts`, `ljestvice.test.ts`.
 
 ## Provjera indeksa
 

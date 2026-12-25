@@ -35,6 +35,23 @@ export const METRIKE_LJESTVICA = [
 ] as const;
 
 export const RAZDOBLJA_LJESTVICA = ['dnevno', 'tjedno', 'mjesecno', 'godisnje', 'svih_vremena'] as const;
+/** Javni UI i GET /ljestvice: samo mjesečna i all-time. Top 10 i dalje interno koristi dnevno/tjedno. */
+export const RAZDOBLJA_JAVNIH_LJESTVICA = ['mjesecno', 'svih_vremena'] as const;
+export const ZADANO_RAZDOBLJE_LJESTVICE = 'mjesecno' as const;
+export type RazdobljeJavneLjestvice = (typeof RAZDOBLJA_JAVNIH_LJESTVICA)[number];
+
+export function jeJavnoRazdobljeLjestvice(
+  vrijednost: string | null | undefined,
+): vrijednost is RazdobljeJavneLjestvice {
+  return !!vrijednost && (RAZDOBLJA_JAVNIH_LJESTVICA as readonly string[]).includes(vrijednost);
+}
+
+/** Stari dnevni/tjedni/godišnji query pada na mjesečnu ljestvicu. */
+export function kanonskoJavnoRazdobljeLjestvice(
+  vrijednost: string | null | undefined,
+): RazdobljeJavneLjestvice {
+  return vrijednost === 'svih_vremena' ? 'svih_vremena' : 'mjesecno';
+}
 /** Dulje razdoblje ima prednost pri izjednačenom mjestu u navigacijskom sažetku. */
 export const REDOSLIJED_RAZDOBLJA_SAZETKA: readonly RazdobljeLjestvice[] = [
   'svih_vremena',
@@ -247,7 +264,7 @@ export interface OdgovorVremenskeLjestvice extends OdgovorLjestviceBazni {
   razdoblje: OpisRazdobljaLjestvice;
   minimumIgara: number;
   minimumPoteza: number | null;
-  pozicijePoRazdobljima: Record<RazdobljeLjestvice, PozicijaNaLjestvici>;
+  pozicijePoRazdobljima: Record<RazdobljeJavneLjestvice, PozicijaNaLjestvici>;
   svihVremenaOtkljucavaSe: string;
 }
 
@@ -259,16 +276,20 @@ export interface OdgovorNapretkaLjestvice extends OdgovorLjestviceBazni {
 
 export type OdgovorLjestvice = OdgovorVremenskeLjestvice | OdgovorNapretkaLjestvice;
 
+export type ModLjestviceSazetka = 'dva_igraca' | 'tri_igraca';
+
 export type StatusSazetkaLjestvice =
-  | { vrsta: 'rangiran'; mjesto: number; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null }
-  | { vrsta: 'nedostaje'; nedostajeIgara: number; metrika: MetrikaVremenskaLjestvice; razdoblje: RazdobljeLjestvice }
-  | { vrsta: 'nema_rezultata'; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null }
+  | { vrsta: 'rangiran'; mjesto: number; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null; mod?: ModLjestviceSazetka | null }
+  | { vrsta: 'nedostaje'; nedostajeIgara: number; metrika: MetrikaVremenskaLjestvice; razdoblje: RazdobljeLjestvice; mod?: ModLjestviceSazetka | null }
+  | { vrsta: 'nema_rezultata'; metrika: MetrikaLjestvice; razdoblje: RazdobljeLjestvice | null; mod?: ModLjestviceSazetka | null }
   | { vrsta: 'neutralan' };
 
 export interface KandidatSazetkaLjestvice {
   metrika: MetrikaLjestvice;
   /** `null` za kumulativne metrike. */
   razdoblje: RazdobljeLjestvice | null;
+  /** Format vremenske ljestvice; napredak nema format. */
+  mod?: ModLjestviceSazetka | null;
   pozicija: PozicijaNaLjestvici;
 }
 
@@ -283,7 +304,12 @@ function usporediKandidateSazetka(a: KandidatSazetkaLjestvice, b: KandidatSazetk
   if (a.razdoblje === null && b.razdoblje === null) return 0;
   if (a.razdoblje === null) return 1;
   if (b.razdoblje === null) return -1;
-  return REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(a.razdoblje) - REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(b.razdoblje);
+  const razdoblje = REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(a.razdoblje) - REDOSLIJED_RAZDOBLJA_SAZETKA.indexOf(b.razdoblje);
+  if (razdoblje !== 0) return razdoblje;
+  if (a.mod === b.mod) return 0;
+  if (a.mod === 'dva_igraca') return -1;
+  if (b.mod === 'dva_igraca') return 1;
+  return 0;
 }
 
 export interface RangiraniSazetakLjestvice {
@@ -291,6 +317,7 @@ export interface RangiraniSazetakLjestvice {
   metrika: MetrikaLjestvice;
   /** `null` za kumulativne metrike. */
   razdoblje: RazdobljeLjestvice | null;
+  mod?: ModLjestviceSazetka | null;
 }
 
 /** Sve ljestvice na kojima je igrač rangiran; najbolje mjesto prvo. */
@@ -313,6 +340,7 @@ export function izdvojiRangiraneSazetke(
       mjesto: kandidat.pozicija.mjesto!,
       metrika: kandidat.metrika,
       razdoblje: kandidat.razdoblje,
+      mod: kandidat.mod ?? null,
     }));
 }
 
@@ -333,6 +361,7 @@ export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjest
       mjesto: najbolji.pozicija.mjesto!,
       metrika: najbolji.metrika,
       razdoblje: najbolji.razdoblje,
+      mod: najbolji.mod ?? null,
     };
   }
 
@@ -358,6 +387,7 @@ export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjest
       nedostajeIgara: najbolji.pozicija.nedostajeIgara!,
       metrika: najbolji.metrika as MetrikaVremenskaLjestvice,
       razdoblje: najbolji.razdoblje!,
+      mod: najbolji.mod ?? null,
     };
   }
 
@@ -367,6 +397,7 @@ export function odaberiSazetakLjestvice(kandidati: readonly KandidatSazetkaLjest
       vrsta: 'nema_rezultata',
       metrika: bezRezultata.metrika,
       razdoblje: bezRezultata.razdoblje,
+      mod: bezRezultata.mod ?? null,
     };
   }
 
@@ -413,10 +444,15 @@ export function minimumPrihvacenihPotezaZaRazdoblje(razdoblje: RazdobljeLjestvic
 }
 
 /** Deep link na točnu metriku (i razdoblje za vremenske). */
-export function putanjaLjestvice(metrika: MetrikaLjestvice, razdoblje?: RazdobljeLjestvice | null): string {
+export function putanjaLjestvice(
+  metrika: MetrikaLjestvice,
+  razdoblje?: RazdobljeLjestvice | null,
+  mod: 'dva_igraca' | 'tri_igraca' = 'dva_igraca',
+): string {
   const params = new URLSearchParams({ kategorija: 'igraci', metrika });
   if (jeVremenskaMetrika(metrika)) {
-    params.set('razdoblje', razdoblje && (RAZDOBLJA_LJESTVICA as readonly string[]).includes(razdoblje) ? razdoblje : 'dnevno');
+    params.set('mod', mod);
+    params.set('razdoblje', kanonskoJavnoRazdobljeLjestvice(razdoblje));
   }
   return `/ljestvice?${params.toString()}`;
 }
@@ -514,11 +550,11 @@ export interface GraniceRazdoblja {
   otkljucavaSe: Date | null;
 }
 
-/** Obuhvat razdoblja uz rez na početak praćenja; svih vremena je zaključano do prve godišnjice. */
+/** Obuhvat razdoblja uz rez na početak praćenja; svih vremena je otključano odmah. */
 export function graniceRazdoblja(razdoblje: RazdobljeLjestvice, trenutak: Date, pocetakPracenja: Date): GraniceRazdoblja {
   if (razdoblje === 'svih_vremena') {
-    const otkljucavaSe = godisnjicaPocetka(pocetakPracenja);
-    return { od: pocetakPracenja, do: null, zakljucano: trenutak < otkljucavaSe, otkljucavaSe };
+    void trenutak;
+    return { od: pocetakPracenja, do: null, zakljucano: false, otkljucavaSe: null };
   }
   const granice = kalendarskeGranice(razdoblje, trenutak);
   return {

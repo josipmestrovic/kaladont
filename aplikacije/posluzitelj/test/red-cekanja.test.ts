@@ -276,7 +276,7 @@ describe('red čekanja', () => {
     }
   });
 
-  it('prazan ulaz i Brza igra; nevažeći pravilnik se odbija; stari javni red se odbija', async () => {
+  it('prazan ulaz i Brza igra; nevažeći pravilnik se odbija; Klasični Dvoboj je javan; KA-ZNA Dvoboj se odbija', async () => {
     const igrac = await spojiSe();
     try {
       const stanje = await new Promise<StanjeReda>((resolve) => {
@@ -298,12 +298,20 @@ describe('red čekanja', () => {
       igrac.emit('red:udji', { mod: 'tri_igraca', pravila: 'nepoznato' });
       expect(await greskaPravila).toMatchObject({ kod: 'NEVALJAN_PAYLOAD' });
 
-      const greskaStarog = new Promise<{ kod: string }>((resolve) => igrac.once('greska', resolve));
-      const potvrdaStarog = await new Promise<StanjeReda | null>((resolve) => {
+      const potvrdaDvoboja = await new Promise<StanjeReda | null>((resolve) => {
         igrac.emit('red:udji', { mod: 'dva_igraca', pravila: 'klasicni' }, resolve);
       });
-      expect(potvrdaStarog).toBeNull();
-      expect((await greskaStarog).kod).toBe('JAVNI_RED_NEDOSTUPAN');
+      expect(potvrdaDvoboja?.mod).toBe('dva_igraca');
+      expect(potvrdaDvoboja?.pravila).toBe('klasicni');
+      expect(potvrdaDvoboja?.mjesta).toHaveLength(2);
+      igrac.emit('red:izadji');
+
+      const greskaKaZna = new Promise<{ kod: string }>((resolve) => igrac.once('greska', resolve));
+      const potvrdaKaZna = await new Promise<StanjeReda | null>((resolve) => {
+        igrac.emit('red:udji', { mod: 'dva_igraca', pravila: 'ka_zna' }, resolve);
+      });
+      expect(potvrdaKaZna).toBeNull();
+      expect((await greskaKaZna).kod).toBe('JAVNI_RED_NEDOSTUPAN');
     } finally {
       igrac.disconnect();
     }

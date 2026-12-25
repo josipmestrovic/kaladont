@@ -29,7 +29,7 @@
     <h2 id="vodic-nacini">Načini igranja</h2>
     <p>Postoje ovi modovi:</p>
     <ul>
-      <li>Brza igra u troje s drugim igračima. Ako nema igrača, igra spoji botove.</li>
+      <li>Brza igra u dvoje ili troje s drugim igračima. Ako nema igrača, igra spoji botove.</li>
       <li>Izazovi, zamišljeni kao offline kampanja u kojoj prelaziš igru.</li>
       <li>Trening, mjesto gdje biraš broj i težinu protivnika botova i vježbaš.</li>
       <li>Privatna soba, gdje preko linka skupiš svoju ekipu i igrate po svojim pravilima.</li>
@@ -110,7 +110,7 @@
       <li><a href={mjesecniBrzi}>Najbrži igrači</a></li>
       <li><a href={mjesecniRijeci}>Niz riječi</a></li>
     </ul>
-    <p>Svaka od njih ima dnevnu, tjednu, mjesečnu, godišnju i ljestvicu svih vremena.</p>
+    <p>Svaka od njih ima mjesečnu ljestvicu i ljestvicu svih vremena, odvojeno za Dvoboj i Troboj.</p>
 
     <h3>Ukupni napredak</h3>
     <p>Na ukupnom napretku su:</p>

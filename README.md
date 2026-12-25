@@ -13,7 +13,7 @@ Hrvatska online višeigračka igra riječi: reci riječ koja počinje na posljed
 - **Privatna soba** — 2 do 8 igrača; domaćin bira pravilnik, tajmer i vrste riječi.
 - **Zagrijavanje** — trening Klasičnog pravilnika protiv Računala (1–3 bota, odabrana težina), bez natjecateljske statistike.
 - U javnom redu prazna mjesta nakon pragova mogu popuniti **botovi**; ljudima vrijedi isti obračun. Čekaonica to jasno kaže, prikazuje countdown do ulaska bota i broj online igrača. Igrač koji je sam u redu može odmah popuniti stol botovima.
-- Jedan univerzalni **rang** i jedan **Kaladont DNK** za sve javne formate; ljestvice su po formatu (ulaz 5/10).
+- Jedan zajednički **rang** i jedan **Kaladont DNK** po ponderiranom postotku pobjeda; ljestvice Brze igre su po formatu (Dvoboj / Troboj), mjesečne i svih vremena.
 
 Službena pravila: [docs/02-pravila-igre/pravila-igre.md](docs/02-pravila-igre/pravila-igre.md).
 

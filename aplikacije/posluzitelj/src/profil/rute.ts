@@ -11,8 +11,6 @@ import {
   validirajAvatarConfig,
   type AvatarConfigV1,
   izgradiAgregateLevela,
-  izracunajRangIzAgregata,
-  izracunajUniverzalniUcinak,
   izracunajZvjezdiceIzazivaca,
   izracunajSazetakZvjezdicaDostignuca,
   izracunajRazinuDostignuca,
@@ -51,6 +49,7 @@ import {
   sudioniciPartije,
 } from '../baza/shema.js';
 import { dohvatiZavrseneChallengeIds } from '../izazovi/pohrana.js';
+import { javniRangIzPolja } from '../igra/javni-rang.js';
 import { BROJ_AVATARA } from '../identitet/identitet.js';
 import { osigurajGeneriraneAvatare, osigurajHashSlikeAvatara } from '../avatar/generator.js';
 import type { RjecnikUMemoriji } from '../rjecnik/ucitaj.js';
@@ -595,7 +594,14 @@ async function sastaviProfilDnkIFormate(igrac: {
     rijetkeRijeci: zbroj.rijetkeRijeci,
     srednjeRijetkeRijeci: zbroj.srednjeRijetkeRijeci,
     jakoRijetkeRijeci: zbroj.jakoRijetkeRijeci,
-    univerzalniUcinak: izracunajUniverzalniUcinak(Number(igrac.rangSumaJedinica), igrac.rangBrojPartija),
+    ponderiraniPostotak: javniRangIzPolja({
+      odigrane1v1: n2,
+      pobjede1v1: igrac.pobjede1v1,
+      odigrane3p: n3,
+      pobjede3p: troboj.pobjede,
+      odigrane: n4,
+      pobjede: igrac.pobjede,
+    }).postotak,
   };
   const formati: Record<ModPartije, FormatStatistika> = {
     dva_igraca: {
@@ -795,7 +801,15 @@ export async function registrirajProfilRute(
         sesijaId: (zahtjev as ZahtjevSIgracem).sesijaId,
       }),
     ]);
-    const rang = izracunajRangIzAgregata(igrac.rangSumaJedinica, igrac.rangBrojPartija);
+    const rangIzracun = javniRangIzPolja({
+      odigrane1v1: igrac.odigrane1v1,
+      pobjede1v1: igrac.pobjede1v1,
+      odigrane3p: agregat.formati.tri_igraca.odigrane,
+      pobjede3p: agregat.formati.tri_igraca.pobjede,
+      odigrane: igrac.odigrane,
+      pobjede: igrac.pobjede,
+    });
+    const rang = rangIzracun.rang;
     return {
       ok: true,
       igracId: igrac.id,
@@ -822,8 +836,8 @@ export async function registrirajProfilRute(
       bodoviUkupno: igrac.bodoviUkupno,
       prosjekBodova: agregat.formati.cetiri_igraca.prosjekBodova,
       rang,
-      rangUcinak: izracunajUniverzalniUcinak(Number(igrac.rangSumaJedinica), igrac.rangBrojPartija),
-      rangBrojPartija: igrac.rangBrojPartija,
+      rangUcinak: rangIzracun.ucinak,
+      rangBrojPartija: rangIzracun.odigraneJavne,
       odigrane1v1: igrac.odigrane1v1,
       pobjede1v1: igrac.pobjede1v1,
       eliminacije1v1: igrac.eliminacije1v1,
@@ -882,7 +896,15 @@ export async function registrirajProfilRute(
         zahtjev.log.error({ greska }, 'Osiguranje avatara na javnom profilu nije uspjelo');
       }),
     ]);
-    const rang = izracunajRangIzAgregata(igrac.rangSumaJedinica, igrac.rangBrojPartija);
+    const rangIzracun = javniRangIzPolja({
+      odigrane1v1: igrac.odigrane1v1,
+      pobjede1v1: igrac.pobjede1v1,
+      odigrane3p: agregat.formati.tri_igraca.odigrane,
+      pobjede3p: agregat.formati.tri_igraca.pobjede,
+      odigrane: igrac.odigrane,
+      pobjede: igrac.pobjede,
+    });
+    const rang = rangIzracun.rang;
     const jeAdmin = (zahtjev as ZahtjevSIgracem).igrac?.vrsta === 'admin';
     return {
       ok: true,
@@ -901,8 +923,8 @@ export async function registrirajProfilRute(
       bodoviUkupno: igrac.bodoviUkupno,
       prosjekBodova: agregat.formati.cetiri_igraca.prosjekBodova,
       rang,
-      rangUcinak: izracunajUniverzalniUcinak(Number(igrac.rangSumaJedinica), igrac.rangBrojPartija),
-      rangBrojPartija: igrac.rangBrojPartija,
+      rangUcinak: rangIzracun.ucinak,
+      rangBrojPartija: rangIzracun.odigraneJavne,
       odigrane1v1: igrac.odigrane1v1,
       pobjede1v1: igrac.pobjede1v1,
       eliminacije1v1: igrac.eliminacije1v1,
@@ -1441,8 +1463,10 @@ export async function registrirajProfilRute(
             id: igraci.id,
             nadimak: igraci.nadimak,
             vrsta: igraci.vrsta,
-            rangSumaJedinica: igraci.rangSumaJedinica,
-            rangBrojPartija: igraci.rangBrojPartija,
+            odigrane1v1: igraci.odigrane1v1,
+            pobjede1v1: igraci.pobjede1v1,
+            odigrane4p: igraci.odigrane,
+            pobjede4p: igraci.pobjede,
             odigrane: statistikeModaIgraca.odigrane,
             bodovi: statistikeModaIgraca.bodovi,
             pobjede: statistikeModaIgraca.pobjede,
@@ -1463,7 +1487,14 @@ export async function registrirajProfilRute(
           igracId: red.id,
           jeJavan: red.vrsta !== 'gost',
           nadimak: red.nadimak,
-          rang: izracunajRangIzAgregata(red.rangSumaJedinica, red.rangBrojPartija),
+          rang: javniRangIzPolja({
+            odigrane1v1: red.odigrane1v1,
+            pobjede1v1: red.pobjede1v1,
+            odigrane3p: red.odigrane,
+            pobjede3p: red.pobjede,
+            odigrane: red.odigrane4p,
+            pobjede: red.pobjede4p,
+          }).rang,
           prosjekBodova: prosjekBodova(red.bodovi, red.odigrane),
           odigrane: red.odigrane,
           postotakPobjeda: red.odigrane > 0 ? (red.pobjede / red.odigrane) * 100 : 0,
@@ -1479,17 +1510,42 @@ export async function registrirajProfilRute(
           .orderBy(desc(sql`${colBodovi}::float / ${colOdigrane}`))
           .limit(limit);
 
+        const trobojPoIgracu = new Map<string, { odigrane: number; pobjede: number }>();
+        if (kandidati.length > 0) {
+          const trobojRedovi = await baza
+            .select({
+              igracId: statistikeModaIgraca.igracId,
+              odigrane: statistikeModaIgraca.odigrane,
+              pobjede: statistikeModaIgraca.pobjede,
+            })
+            .from(statistikeModaIgraca)
+            .where(and(
+              eq(statistikeModaIgraca.mod, 'tri_igraca'),
+              inArray(statistikeModaIgraca.igracId, kandidati.map((igrac) => igrac.id)),
+            ));
+          for (const red of trobojRedovi) {
+            trobojPoIgracu.set(red.igracId, { odigrane: red.odigrane, pobjede: red.pobjede });
+          }
+        }
+
         ljestvica = kandidati.map((igrac, indeks) => {
           const odig = je1v1 ? igrac.odigrane1v1 : igrac.odigrane;
           const bod = je1v1 ? igrac.bodovi1v1 : igrac.bodoviUkupno;
           const pobj = je1v1 ? igrac.pobjede1v1 : igrac.pobjede;
+          const troboj = trobojPoIgracu.get(igrac.id);
           return {
             mjesto: indeks + 1,
             igracId: igrac.id,
             jeJavan: igrac.vrsta !== 'gost',
             nadimak: igrac.nadimak,
-            // PR09: naslovni rang je univerzalan; prosjekBodova ostaje formatna metrika ljestvice.
-            rang: izracunajRangIzAgregata(igrac.rangSumaJedinica, igrac.rangBrojPartija),
+            rang: javniRangIzPolja({
+              odigrane1v1: igrac.odigrane1v1,
+              pobjede1v1: igrac.pobjede1v1,
+              odigrane3p: troboj?.odigrane ?? 0,
+              pobjede3p: troboj?.pobjede ?? 0,
+              odigrane: igrac.odigrane,
+              pobjede: igrac.pobjede,
+            }).rang,
             prosjekBodova: prosjekBodova(bod, odig),
             odigrane: odig,
             postotakPobjeda: odig > 0 ? (pobj / odig) * 100 : 0,
@@ -1531,7 +1587,14 @@ export async function registrirajProfilRute(
               igracId: igrac.id,
               jeJavan: igrac.vrsta !== 'gost',
               nadimak: igrac.nadimak,
-              rang: izracunajRangIzAgregata(igrac.rangSumaJedinica, igrac.rangBrojPartija),
+              rang: javniRangIzPolja({
+                odigrane1v1: igrac.odigrane1v1,
+                pobjede1v1: igrac.pobjede1v1,
+                odigrane3p: odigMoj,
+                pobjede3p: pobjMoj,
+                odigrane: igrac.odigrane,
+                pobjede: igrac.pobjede,
+              }).rang,
               prosjekBodova: prosjekMoj,
               odigrane: odigMoj,
               postotakPobjeda: (pobjMoj / odigMoj) * 100,
@@ -1552,12 +1615,20 @@ export async function registrirajProfilRute(
               .where(
                 sql`${igraci.upravljac} = 'covjek' and ${colOdigrane} >= ${LEGACY_MINIMUM_LJESTVICE} and ${colBodovi}::float / ${colOdigrane} > ${prosjekMoj}`,
               );
+            const trobojMoj = await dohvatiBrojacTroboja(igrac.id);
             mojeMjesto = {
               mjesto: (redakBoljih?.boljihOdMene ?? 0) + 1,
               igracId: igrac.id,
               jeJavan: igrac.vrsta !== 'gost',
               nadimak: igrac.nadimak,
-              rang: izracunajRangIzAgregata(igrac.rangSumaJedinica, igrac.rangBrojPartija),
+              rang: javniRangIzPolja({
+                odigrane1v1: igrac.odigrane1v1,
+                pobjede1v1: igrac.pobjede1v1,
+                odigrane3p: trobojMoj.odigrane,
+                pobjede3p: trobojMoj.pobjede,
+                odigrane: igrac.odigrane,
+                pobjede: igrac.pobjede,
+              }).rang,
               prosjekBodova: prosjekMoj,
               odigrane: odigMoj,
               postotakPobjeda: (pobjMoj / odigMoj) * 100,

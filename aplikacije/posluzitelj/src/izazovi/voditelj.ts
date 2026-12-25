@@ -108,6 +108,8 @@ export interface OvisnostiVoditeljaIzazova {
     odigrane1v1?: number;
     pobjede1v1?: number;
     bodovi1v1?: number;
+    odigrane3p?: number;
+    pobjede3p?: number;
     rangBrojPartija?: number;
     rangSumaJedinica?: number;
     iskustvoUkupno?: number;
@@ -254,6 +256,8 @@ export function stvoriVoditeljIzazova(ovisnosti: OvisnostiVoditeljaIzazova): {
       odigrane1v1: igrac.odigrane1v1 ?? 0,
       pobjede1v1: igrac.pobjede1v1 ?? 0,
       bodovi1v1: igrac.bodovi1v1 ?? 0,
+      odigrane3p: igrac.odigrane3p ?? 0,
+      pobjede3p: igrac.pobjede3p ?? 0,
       rangBrojPartija: igrac.rangBrojPartija ?? 0,
       rangSumaJedinica: igrac.rangSumaJedinica ?? 0,
       iskustvoUkupno: igrac.iskustvoUkupno ?? 0,

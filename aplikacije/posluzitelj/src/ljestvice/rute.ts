@@ -4,11 +4,13 @@ import { z } from 'zod';
 import {
   jeNapredakMetrika,
   kanonskiModLjestvice,
+  kanonskoJavnoRazdobljeLjestvice,
   METRIKE_LJESTVICA,
   minimumIgaraZaMetriku,
   minimumPrihvacenihPotezaZaRazdoblje,
   PRIKAZI_LJESTVICA,
   prozorOkoMjesta,
+  RAZDOBLJA_JAVNIH_LJESTVICA,
   RAZDOBLJA_LJESTVICA,
   VELICINA_PRIKAZA_LJESTVICE,
   type MetrikaLjestvice,
@@ -16,7 +18,7 @@ import {
   type MetrikaVremenskaLjestvice,
   type OdgovorLjestvice,
   type PozicijaNaLjestvici,
-  type RazdobljeLjestvice,
+  type RazdobljeJavneLjestvice,
   type RedakLjestvice,
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
@@ -30,8 +32,8 @@ import { dohvatiPoredak, obuhvatiRazdoblja, pozicijaIgraca, type Poredak, type S
 import { dohvatiPoredakNapretka, pozicijaNapretka } from './servis-napredak.js';
 
 const ShemaUpitaLjestvice = z.object({
-  // Stari mod parametri (2p/4p) se kanonski normaliziraju na Troboj — bez tihog miješanja metrika.
-  mod: z.enum(['cetiri_igraca', 'dva_igraca', 'tri_igraca']).default('tri_igraca'),
+  // Stari 4p i nepoznati mod padaju na Dvoboj; Troboj ostaje zaseban.
+  mod: z.enum(['cetiri_igraca', 'dva_igraca', 'tri_igraca']).default('dva_igraca'),
   metrika: z.enum(METRIKE_LJESTVICA).default('prosjek_bodova'),
   razdoblje: z.enum(RAZDOBLJA_LJESTVICA).optional(),
   prikaz: z.enum(PRIKAZI_LJESTVICA).default('top'),
@@ -118,19 +120,19 @@ export async function registrirajLjestviceRute(app: FastifyInstance): Promise<vo
       return tijelo;
     }
 
-    const razdoblje = upit.data.razdoblje ?? 'dnevno';
+    const razdoblje = kanonskoJavnoRazdobljeLjestvice(upit.data.razdoblje);
     const vremenska = metrika as MetrikaVremenskaLjestvice;
     const mod = kanonskiModLjestvice(upit.data.mod);
     const obuhvati = obuhvatiRazdoblja(sada, new Date(konfiguracija.LJESTVICE_POCETAK));
 
-    const poretci = new Map<RazdobljeLjestvice, Poredak>();
-    await Promise.all(RAZDOBLJA_LJESTVICA.map(async (vrsta) => {
+    const poretci = new Map<RazdobljeJavneLjestvice, Poredak>();
+    await Promise.all(RAZDOBLJA_JAVNIH_LJESTVICA.map(async (vrsta) => {
       const obuhvat = obuhvati[vrsta];
       if (obuhvat.zakljucano) return;
       poretci.set(vrsta, await dohvatiPoredak(mod, vremenska, vrsta, obuhvat.od, obuhvat.doUpita, sada));
     }));
 
-    const pozicijePoRazdobljima = Object.fromEntries(RAZDOBLJA_LJESTVICA.map((vrsta) => {
+    const pozicijePoRazdobljima = Object.fromEntries(RAZDOBLJA_JAVNIH_LJESTVICA.map((vrsta) => {
       const poredak = poretci.get(vrsta);
       const pozicija: PozicijaNaLjestvici = poredak
         ? pozicijaIgraca(poredak, mojId)
@@ -144,7 +146,7 @@ export async function registrirajLjestviceRute(app: FastifyInstance): Promise<vo
           nedostajePoteza: null,
         };
       return [vrsta, pozicija];
-    })) as Record<RazdobljeLjestvice, PozicijaNaLjestvici>;
+    })) as Record<RazdobljeJavneLjestvice, PozicijaNaLjestvici>;
 
     const odabrani = obuhvati[razdoblje];
     const poredak = poretci.get(razdoblje);
@@ -175,7 +177,7 @@ export async function registrirajLjestviceRute(app: FastifyInstance): Promise<vo
       mojRedak,
       mojaPozicija,
       pozicijePoRazdobljima,
-      svihVremenaOtkljucavaSe: obuhvati.svih_vremena.otkljucavaSe!.toISOString(),
+      svihVremenaOtkljucavaSe: new Date(konfiguracija.LJESTVICE_POCETAK).toISOString(),
       izracunatoU: sada.toISOString(),
     };
     void odgovor.header('cache-control', 'private, no-store');

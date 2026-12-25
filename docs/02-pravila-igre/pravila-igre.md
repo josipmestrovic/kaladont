@@ -6,7 +6,7 @@ Ovaj dokument je autoritativan opis pravila. Sve druge datoteke, uključujući k
 
 <!-- HINT PR15: format stola ≠ pravilnik ≠ kontekst (javna/privatna/trening). -->
 
-Format javnog stola i pravilnik odvojene su osi. Pod „Igraj” igrač prvo bira pravilnik, zatim format.
+Format javnog stola i pravilnik odvojene su osi. Javna **Brza igra** nudi samo Klasični Dvoboj i Klasični Troboj; igrač bira format u popupu, bez biranja pravilnika.
 
 ### Formati stola
 
@@ -15,7 +15,7 @@ Format javnog stola i pravilnik odvojene su osi. Pod „Igraj” igrač prvo bir
 - **Dvoboj** — točno 2 igrača. Početna sjedala i prvi igrač biraju se nasumično.
 - Gosti i registrirani igraju pod istim pravilima.
 - **Privatna soba** prima 2 do 8 igrača. Domaćin bira pravilnik, trajanje poteza (15/30/60 s ili bez tajmera), vrste riječi i bodove za eliminacije. Imenice su uvijek dopuštene.
-- Javni formati koriste javni red, bodovanje, jedan univerzalni rang i ljestvice po formatu. Privatna soba ima samo privremenu ljestvicu.
+- Javni formati koriste javni red, bodovanje, jedan zajednički rang po ponderiranom postotku pobjeda i ljestvice po formatu. Privatna soba ima samo privremenu ljestvicu.
 - U javnom redu prazna mjesta nakon pragova popunjavaju **botovi**. Igrač koji je sam u redu smije zatražiti trenutačnu popunu; čekaonica to jasno komunicira. **Zagrijavanje** (Trening) igra isključivo **Klasični** pravilnik; igrač bira težinu i 1–3 Računala ([ADR-019](../03-arhitektura/odluke/019-trening-samo-klasicni.md)). Detalji: [botovi.md](botovi.md).
 
 ### Pravilnici
@@ -26,7 +26,7 @@ Format javnog stola i pravilnik odvojene su osi. Pod „Igraj” igrač prvo bir
 | **KA-zna** | Ispada autor riječi koja je ostavila „ka” (današnje ponašanje) | Redovna eliminacija | Ispada sljedeći na redu |
 | **Dokaži nastavak** | Kao mrtva slova: ispada **sayer** (nema nastavka na „nt”) | Može otvoriti dokaz autoru prethodne riječi | Odmah ispada **autor** riječi; nema eliminacijskog boda |
 
-U spojenom javnom Dvoboju (Klasični + KA-zna) motor izvodi **KA-zna**; svaki igrač i dalje vidi vlastiti odabrani naziv. Stare partije i stari klijenti bez pravilnika = KA-zna.
+Javni Dvoboj u Brzoj igri koristi **Klasični** pravilnik (ključ reda `2-klasicni`). KA-zna Dvoboj ostaje u katalogu kao `2-zajednicki` i nije javno aktivan. Stare partije i stari klijenti bez pravilnika = KA-zna.
 
 Redoslijed sjedala dodjeljuje se jednom na početku partije i određuje kružni red poteza; sjedalo 0 započinje prvi potez. Svaki igrač vidi isti red sjedala iz vlastite perspektive, zakrenut tako da je njegovo sjedalo prvo. Ta je zakrenuta projekcija samo prikaz: potez, timer i eliminacije i dalje se određuju prema identitetu koji pošalje poslužitelj. Eliminirani igrači ostaju na svojem mjestu do kraja partije.
 

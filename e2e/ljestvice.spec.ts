@@ -5,11 +5,11 @@ function odgovorLjestvice(metrika: string, oznaka: string) {
   return {
     ok: true,
     vrstaOdgovora: 'vremenska',
-    mod: 'tri_igraca',
+    mod: 'dva_igraca',
     metrika,
     prikaz: 'top',
     razdoblje: {
-      vrsta: 'dnevno',
+      vrsta: 'mjesecno',
       od: '2026-10-01T22:00:00.000Z',
       do: '2026-10-02T22:00:00.000Z',
       podaciOd: '2026-01-01T00:00:00.000Z',
@@ -35,10 +35,7 @@ function odgovorLjestvice(metrika: string, oznaka: string) {
     mojRedak: null,
     mojaPozicija: pozicija,
     pozicijePoRazdobljima: {
-      dnevno: pozicija,
-      tjedno: pozicija,
       mjesecno: pozicija,
-      godisnje: pozicija,
       svih_vremena: pozicija,
     },
     svihVremenaOtkljucavaSe: '2027-01-01T00:00:00.000Z',
@@ -145,7 +142,7 @@ test('deep link s profila otvara metriku i razdoblje i jednom scrolla', async ({
 
   await page.goto('/ljestvice?kategorija=igraci&metrika=prosjek_bodova&razdoblje=tjedno');
   await expect(page.locator('#naslov-panela-ljestvice')).toHaveText('Prosjek bodova');
-  await expect(page.getByRole('tab', { name: 'Tjedna' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Mjesečna' })).toHaveAttribute('aria-selected', 'true');
   await naslovJeMirnoGore(page);
 });
 
@@ -156,8 +153,8 @@ test('promjena razdoblja ne pomiče scroll', async ({ page }) => {
   await naslovJeMirnoGore(page);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  await page.getByRole('tab', { name: 'Tjedna' }).click();
-  await expect(page.getByRole('tab', { name: 'Tjedna' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Svih vremena' }).click();
+  await expect(page.getByRole('tab', { name: 'Svih vremena' })).toHaveAttribute('aria-selected', 'true');
   const pocetak = Date.now();
   await expect.poll(async () => {
     const y = await page.evaluate(() => window.scrollY);
@@ -267,7 +264,7 @@ test('objašnjenje prati metriku i razdoblje i stane uz naslov', async ({ page }
     const naslov = page.locator('#naslov-panela-ljestvice');
     await naslovJeMirnoGore(page);
     const tekstProsjeka = await opis.innerText();
-    await page.getByRole('tab', { name: 'Tjedna' }).click();
+    await page.getByRole('tab', { name: 'Svih vremena' }).click();
     await expect(opis).not.toHaveText(tekstProsjeka);
     const naslovKutija = await naslov.boundingBox();
     const opisKutija = await opis.boundingBox();

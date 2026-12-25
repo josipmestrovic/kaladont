@@ -36,6 +36,10 @@ export function tekstOnlineIgraca(broj: number): string {
   return `Online igrača: ${broj}`;
 }
 
+export function tekstOnlineIgracaPopup(broj: number): string {
+  return `Trenutno ${broj} igrača online`;
+}
+
 export type UmamiKantaOnline = '1' | '2-5' | '6-20' | '21plus';
 export type UmamiKantaLjudi = '1' | '2' | '3';
 export type UmamiKantaCekanja = '0-5' | '6-10' | '11-20' | '21plus';

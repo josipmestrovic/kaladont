@@ -16,7 +16,6 @@ import type {
 } from 'zajednicko';
 import {
   BRZA_IGRA,
-  izracunajRangIzAgregata,
   javnaSjedalaZaMod,
   jeJavnaKombinacijaAktivna,
   kanonskaPravilaZaKljuc,
@@ -34,6 +33,7 @@ import { z } from 'zod';
 import { hashSlikeAvatara } from '../avatar/hash.js';
 import type { KaladontIo } from '../server.js';
 import { RedCekanja, prvihN, type StavkaReda } from './red-cekanja.js';
+import { javniRangIzPolja } from '../igra/javni-rang.js';
 import { dohvatiProsjekCekanjaSek } from './prosjek-cekanja.js';
 import type { ProvjeriOgranicenjeDogadaja } from '../sigurnost/socket-ogranicenja.js';
 import { omotajSocketHandler, type ZapisSocketHandlerGreske } from '../sigurnost/socket-handler.js';
@@ -76,7 +76,7 @@ function razrijesiUlazReda(payload: { mod?: string; pravila?: PravilnikPartije }
         : payload?.mod === 'cetiri_igraca' ? 'cetiri_igraca'
           : BRZA_IGRA.mod;
   const pravila = payload?.pravila
-    ?? (mod === BRZA_IGRA.mod ? BRZA_IGRA.pravila : ZADANI_PRAVILNIK);
+    ?? (mod === 'dva_igraca' || mod === BRZA_IGRA.mod ? 'klasicni' : ZADANI_PRAVILNIK);
   return { ok: true, mod, pravila, kljuc: kljucJavnogReda(mod, pravila) };
 }
 
@@ -134,7 +134,7 @@ export function registrirajRedCekanja(
   function stvoriPopunu(kanal: Omit<KanalReda, 'popuna'>): PopunaReda | null {
     if (!popunaOpcije) return null;
     const { mod, kljuc, red } = kanal;
-    // Botovi V8: popuna samo za Klasični — katalog i dalje ima 8 ključeva (neaktivni bez botova).
+    // Botovi V8: popuna samo za Klasični — katalog ima i neaktivne ključeve bez botova.
     if (kanonskaPravilaZaKljuc(kljuc).pravila !== 'klasicni') return null;
     return new PopunaReda({
       red,
@@ -202,8 +202,7 @@ export function registrirajRedCekanja(
           : (stavka.trenutniNiz4p ?? 0);
 
       const prosjekBodova = odigrane > 0 ? bodoviUkupno / odigrane : 0;
-      // PR09: prikazni rang je univerzalan (ne ovisi o modu reda).
-      const rang = izracunajRangIzAgregata(stavka.rangSumaJedinica ?? 0, stavka.rangBrojPartija ?? 0);
+      const rang = javniRangIzPolja(stavka).rang;
 
       const jeBot = stavka.upravljac === 'bot';
       mjesta[indeks] = {
@@ -264,9 +263,7 @@ export function registrirajRedCekanja(
 
   function posaljiOnlineStanje(): void {
     const payload = { onlineLjudi: brojOnlineLjudi() };
-    for (const kljuc of KLJUCEVI_JAVNOG_REDA) {
-      io.to(sobaZaKljuc(kljuc)).emit('online:stanje', payload);
-    }
+    io.emit('online:stanje', payload);
   }
 
   function odbijPopunu(
@@ -579,6 +576,14 @@ export function registrirajRedCekanja(
         return;
       }
       odbijPopunu(socket, potvrda, 'POPUNA_NEDOSTUPNA', PORUKE.popunaNedostupna);
+    }));
+
+    socket.on('online:dohvati', omotajSocketHandler(socket, 'online:dohvati', zapisSocketHandlerGreske, (...argumenti: unknown[]) => {
+      if (argumenti.length > 0) {
+        socket.emit('greska', { kod: 'NEVALJAN_PAYLOAD', poruka: PORUKA_NEVALJANOG_PAYLOADA });
+        return;
+      }
+      socket.emit('online:stanje', { onlineLjudi: brojOnlineLjudi() });
     }));
 
     socket.on('red:izadji', omotajSocketHandler(socket, 'red:izadji', zapisSocketHandlerGreske, (...argumenti: unknown[]) => {

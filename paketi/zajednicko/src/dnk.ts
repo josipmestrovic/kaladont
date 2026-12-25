@@ -2,8 +2,8 @@
  * Kaladont DNK: jedan radar za sve javne Dvoboje, Troboje i Četveroboje (PR10).
  * Server je kanonski izvor izračuna; klijent prima gotov profil.
  *
- * HINT (lanac 0.2.0): N2/N3/N4 dolaze iz formatnih agregata; Vještina iz PR09
- * univerzalnog učinka (skala /178 = prag „Kaladont”). Ne koristiti igraci.dovrseneIgre.
+ * HINT: N2/N3/N4 dolaze iz formatnih agregata; Vještina iz ponderiranog % pobjeda.
+ * Ne koristiti igraci.dovrseneIgre.
  */
 
 import type { ModPartije } from './katalog-partije.js';
@@ -53,8 +53,8 @@ export interface DnkUlazZajednicki {
   ukupnoTrajanjePrihvaceniPoteziMs: number;
   ponderiraneDuge: number;
   ponderiraneRijetke: number;
-  /** izracunajUniverzalniUcinak iz PR09; isti učinak → ista Vještina. */
-  univerzalniUcinak: number;
+  /** Ponderirani Bayesian % pobjeda (0–1); ista Vještina za isti postotak. */
+  ponderiraniPostotak: number;
 }
 
 /** @deprecated Koristi DnkUlazZajednicki. Zadržano ime kao alias za migraciju pozivatelja. */
@@ -68,8 +68,8 @@ export interface DnkPrag {
   max: number;
 }
 
-/** Gornja skala Vještine = prag ranga „Kaladont” (PR09 početni balans). */
-export const DNK_VJESTINA_SKALA_UCINKA = 178;
+/** Gornja skala Vještine = 100 % ponderiranih pobjeda. */
+export const DNK_VJESTINA_SKALA_UCINKA = 100;
 
 /** Pojasevi 0–100 za oznake osi (osim brzine, koja zadržava vremenske oznake). */
 export const DNK_POJASEVI_0_100: readonly DnkPrag[] = [
@@ -206,14 +206,15 @@ export function izracunajKaladontDnk(ulaz: DnkUlazZajednicki): DnkProfil {
   const prosjekPrihvacenogPotezaMs = prihvaceniPotezi > 0 ? ukupnoMs / prihvaceniPotezi : 0;
   const ponderiraneDuge = Math.max(0, ulaz.ponderiraneDuge);
   const ponderiraneRijetke = Math.max(0, ulaz.ponderiraneRijetke);
-  const univerzalniUcinak = Math.max(0, ulaz.univerzalniUcinak);
+  const ponderiraniPostotak = Math.max(0, Math.min(1, ulaz.ponderiraniPostotak));
+  const univerzalniUcinak = 100 * ponderiraniPostotak;
 
   const nt = nazivnikTaktike(n2, n3, n4);
   const nd = nazivnikDugih(n2, n3, n4);
   const nr = nazivnikRijetkih(n2, n3, n4);
 
   const vrijednostVjestina = otkljucan
-    ? Math.max(0, Math.min(100, (100 * univerzalniUcinak) / DNK_VJESTINA_SKALA_UCINKA))
+    ? Math.max(0, Math.min(100, univerzalniUcinak))
     : 0;
   const vrijednostTaktika = nt > 0 ? Math.max(0, Math.min(100, (100 * eliminacijeUkupno) / nt)) : 0;
   const vrijednostFokus = Math.max(0, Math.min(100, (100 * najduziStreak) / 10));
@@ -263,7 +264,7 @@ export function izracunajKaladontDnk(ulaz: DnkUlazZajednicki): DnkProfil {
       vrijednost: vjestina,
       tier: ozV.tier,
       oznaka: ozV.oznaka,
-      detalj: `Univerzalni učinak: ${univerzalniUcinak.toFixed(1)}`,
+      detalj: `Ponderirani % pobjeda: ${univerzalniUcinak.toFixed(1)}`,
     },
     {
       kljuc: 'taktika',

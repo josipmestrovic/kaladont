@@ -8,16 +8,18 @@
 import { and, eq, sql } from 'drizzle-orm';
 import {
   izracunajDoprinosRangJedinice,
-  izracunajRangIzAgregata,
+  izracunajJavniRangIzBrojaca,
   RANG_IZRACUN_VERZIJA,
+  type BrojaciJavnihPobjeda,
   type ModPartije,
 } from 'zajednicko';
-import { igraci, sudioniciPartije } from '../baza/shema.js';
+import { igraci, statistikeModaIgraca, sudioniciPartije } from '../baza/shema.js';
 import type { MisijeTx } from '../misije/tipovi.js';
 
 export type RangSudionikUlaz = {
   igracId: string;
   bodovi: number;
+  plasman?: number;
   /** covjek | bot */
   upravljac: 'covjek' | 'bot';
   vrstaIgraca: 'gost' | 'registriran' | 'admin';
@@ -35,6 +37,50 @@ export type RangUpisRezultat = {
   rangPrije: string;
   rangPoslije: string;
 };
+
+async function dohvatiBrojaceRanga(tx: MisijeTx, igracId: string): Promise<BrojaciJavnihPobjeda> {
+  const [igrac] = await tx
+    .select({
+      odigrane1v1: igraci.odigrane1v1,
+      pobjede1v1: igraci.pobjede1v1,
+      odigrane: igraci.odigrane,
+      pobjede: igraci.pobjede,
+    })
+    .from(igraci)
+    .where(eq(igraci.id, igracId))
+    .limit(1);
+  const [troboj] = await tx
+    .select({
+      odigrane: statistikeModaIgraca.odigrane,
+      pobjede: statistikeModaIgraca.pobjede,
+    })
+    .from(statistikeModaIgraca)
+    .where(and(eq(statistikeModaIgraca.igracId, igracId), eq(statistikeModaIgraca.mod, 'tri_igraca')))
+    .limit(1);
+  return {
+    n2: igrac?.odigrane1v1 ?? 0,
+    w2: igrac?.pobjede1v1 ?? 0,
+    n3: troboj?.odigrane ?? 0,
+    w3: troboj?.pobjede ?? 0,
+    n4: igrac?.odigrane ?? 0,
+    w4: igrac?.pobjede ?? 0,
+  };
+}
+
+function obrniOvuPartiju(poslije: BrojaciJavnihPobjeda, mod: ModPartije, pobjeda: boolean): BrojaciJavnihPobjeda {
+  const kopija = { ...poslije };
+  if (mod === 'dva_igraca') {
+    kopija.n2 = Math.max(0, kopija.n2 - 1);
+    if (pobjeda) kopija.w2 = Math.max(0, kopija.w2 - 1);
+  } else if (mod === 'tri_igraca') {
+    kopija.n3 = Math.max(0, kopija.n3 - 1);
+    if (pobjeda) kopija.w3 = Math.max(0, kopija.w3 - 1);
+  } else {
+    kopija.n4 = Math.max(0, kopija.n4 - 1);
+    if (pobjeda) kopija.w4 = Math.max(0, kopija.w4 - 1);
+  }
+  return kopija;
+}
 
 /** Smije li igrač dobiti trajni univerzalni agregat (ne gost, ne bot). */
 export function primaUniverzalniRangAgregat(
@@ -69,6 +115,7 @@ export async function upisiUniverzalniRangZaSudionika(
   partijaId: string,
   sud: RangSudionikUlaz,
   doprinosJedinice: number,
+  mod: ModPartije,
 ): Promise<RangUpisRezultat> {
   const [postojeci] = await tx
     .select({
@@ -96,7 +143,9 @@ export async function upisiUniverzalniRangZaSudionika(
 
   const rangBrojPrije = agregatPrije?.rangBrojPartija ?? 0;
   const rangSumaPrije = Number(agregatPrije?.rangSumaJedinica ?? 0);
-  const rangPrije = izracunajRangIzAgregata(rangSumaPrije, rangBrojPrije);
+  const brojaciPoslijeIliTrenutni = await dohvatiBrojaceRanga(tx, sud.igracId);
+  const brojaciPrije = obrniOvuPartiju(brojaciPoslijeIliTrenutni, mod, sud.plasman === 1);
+  const rangPrije = izracunajJavniRangIzBrojaca(brojaciPrije).rang;
 
   const upravljacDb = agregatPrije?.upravljac === 'bot' ? 'bot' : 'covjek';
   const vrstaDb: RangSudionikUlaz['vrstaIgraca'] =
@@ -141,7 +190,7 @@ export async function upisiUniverzalniRangZaSudionika(
     novoUpisan = true;
   }
 
-  const rangPoslije = izracunajRangIzAgregata(rangSumaPoslije, rangBrojPoslije);
+  const rangPoslije = izracunajJavniRangIzBrojaca(await dohvatiBrojaceRanga(tx, sud.igracId)).rang;
 
   return {
     igracId: sud.igracId,
@@ -216,7 +265,6 @@ export async function upisiUniverzalniRangZaStol(
   /** Zadržano zbog pozivatelja (format partije); doprinos ne ovisi o modu. */
   mod: ModPartije,
 ): Promise<Map<string, RangUpisRezultat>> {
-  void mod;
   const { poIgracu } = izracunajDoprinoseStola(sudionici);
   const sortirani = [...sudionici].sort((a, b) => a.igracId.localeCompare(b.igracId));
   const rezultati = new Map<string, RangUpisRezultat>();
@@ -228,7 +276,7 @@ export async function upisiUniverzalniRangZaStol(
 
   for (const sud of sortirani) {
     const doprinos = poIgracu.get(sud.igracId) ?? 0;
-    const rez = await upisiUniverzalniRangZaSudionika(tx, partijaId, sud, doprinos);
+    const rez = await upisiUniverzalniRangZaSudionika(tx, partijaId, sud, doprinos, mod);
     rezultati.set(sud.igracId, rez);
   }
   return rezultati;

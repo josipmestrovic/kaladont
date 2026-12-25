@@ -69,7 +69,7 @@ Isti stol može igrati jedan od tri pravilnika. Format (2, 3 ili 4 igrača) i pr
 
 ### Brza igra
 
-Jedini javni red za uparivanje. Tri igrača, pravilnik Klasični, 30 sekundi po potezu. Putanja je `/red?mod=tri_igraca&pravila=klasicni`. Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta (Troboj uobičajeno nakon 10 s i 20 s). Čekaonica to jasno kaže, prikazuje preostalo vrijeme do ulaska bota i broj online igrača. Igrač koji je sam u redu može odmah popuniti stol botovima. Botovi imaju ilustrirani avatar, na kraju su označeni kao bot, nemaju javni profil ni rang i ne ulaze na ljestvice.
+Javni redovi Brze igre: Klasični Dvoboj (`/red?mod=dva_igraca&pravila=klasicni`) i Klasični Troboj (`/red?mod=tri_igraca&pravila=klasicni`). Klik na Brzu igru otvara popup s dva jednaka gumba. 30 sekundi po potezu. Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta (Dvoboj uobičajeno nakon 30 s, Troboj nakon 10 s i 20 s). Čekaonica to jasno kaže, prikazuje preostalo vrijeme do ulaska bota i broj online igrača. Igrač koji je sam u redu može odmah popuniti stol botovima. Botovi imaju ilustrirani avatar, na kraju su označeni kao bot, nemaju javni profil ni rang i ne ulaze na ljestvice.
 
 U kodu postoje i formati Dvoboj (2 igrača) i Četveroboj (4 igrača) te javni ključevi za sva tri pravilnika, ali trenutačno nisu otvoreni kao javni red. Bodovne formule za njih i dalje postoje.
 
@@ -117,11 +117,11 @@ Javni bodovi (samo javna igra):
 - Brza igra (3 igrača): `(3 − plasman) + 1 ako si prvi + broj eliminacija`. Najviše 5.
 - Četveroboj: `(4 − plasman) + 1 ako si prvi + broj eliminacija`. Najviše 7.
 
-Rang je prikazni status, ne utječe na uparivanje. Prije 10 javnih igara ukupno (Dvoboj, Brza igra i Četveroboj zajedno) piše **Piskaralo**. Poslije toga jedan univerzalni učinak: doprinos partije je `100 × broj sudionika × tvoji bodovi / zbroj bodova stola`, a rang je prosjek tih doprinosa.
+Rang je prikazni status, ne utječe na uparivanje. Prije 10 javnih igara ukupno (Dvoboj, Troboj i Četveroboj zajedno) piše **Piskaralo**. Poslije toga jedan zajednički rang iz ponderiranog postotka pobjeda: Troboj ima težinu 1.5, prior je 5 igara na 50 %, a pobjeda je samo 1. mjesto.
 
 Dok si Piskaralo, vlastiti profil i završni ekran javne partije kažu koliko javnih igara još fali do titule: „Sada si Piskaralo, fali ti još N igara da otključaš titulu”. Šest ranih mikro-toastova (prvi potez, prva pobjeda, tri riječi zaredom, pet partija, prva eliminacija, drugi dan zaredom) prikazuje se jednom po pregledniku i ne sprema se u bazu.
 
-Pragovi, od nižeg: Prvopisac (0), Riječarac (60), Jezičar (80), Lektor (94), Književnik (108), Jezikoslovac (122), Doktor riječi (136), Jezični maestro (150), Gospodar rječnika (164), Kaladont (178).
+Pragovi na skali 100 × ponderirani postotak: Prvopisac (0), Riječarac (30), Jezičar (40), Lektor (47), Književnik (50), Jezikoslovac (55), Doktor riječi (60), Jezični maestro (67), Gospodar rječnika (74), Kaladont (80).
 
 Forma gleda do 10 zadnjih javnih igara. Ispod 5 igara još se prikupljaju podaci. Niz pobjeda pali vatru na profilu; pragovi ovise o formatu (u Brzoj igri razine su na 3, 6 i 10 pobjeda zaredom).
 
@@ -143,7 +143,7 @@ Najbolji niz prihvaćenih riječi u toj partiji množi te stavke: 3 → ×1,1; 4
 
 ## Kaladont DNK
 
-Jedan radar za sve javne formate, otključan nakon 10 javnih igara. Šest osi od 0 do 100: Vještina (univerzalni učinak), Taktika (izazvane eliminacije), Fokus (najdulji niz riječi), Brzina (prosjek trajanja prihvaćenog poteza; 4 s ili brže je vrh, 15 s ili sporije je dno), Duge riječi i Rijetke riječi. Privatna igra, Trening i Izazovi ne ulaze u DNK.
+Jedan radar za sve javne formate, otključan nakon 10 javnih igara. Šest osi od 0 do 100: Vještina (ponderirani postotak pobjeda), Taktika (izazvane eliminacije), Fokus (najdulji niz riječi), Brzina (prosjek trajanja prihvaćenog poteza; 4 s ili brže je vrh, 15 s ili sporije je dno), Duge riječi i Rijetke riječi. Privatna igra, Trening i Izazovi ne ulaze u DNK.
 
 ## Kolekcija
 
@@ -161,7 +161,7 @@ Do 3 dnevne i 3 tjedne misije. Dnevna donosi 200 XP, tjedna 2000 XP. Paket mije�
 
 ## Ljestvice
 
-Vremenske ljestvice javne Brze igre (Troboj), po hrvatskom vremenu (`Europe/Zagreb`): prosjek bodova, niz pobjeda, najbrži igrači i niz riječi. Razdoblja: dnevno, tjedno, mjesečno, godišnje i ukupno. Za ulazak treba 5 javnih igara tog dana, a za dulja razdoblja 10. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 10 prihvaćenih poteza dnevno, inače 20. Prikaz je Top 10 ili izrez oko tebe.
+Vremenske ljestvice javne Brze igre, odvojeno za Dvoboj i Troboj, po hrvatskom vremenu (`Europe/Zagreb`): prosjek bodova, niz pobjeda, najbrži igrači i niz riječi. Razdoblja: mjesečno i svih vremena. Za ulazak treba 10 javnih igara. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 20 prihvaćenih poteza. Prikaz je Top 10.
 
 Ljestvice napretka nemaju razdoblje: ukupni XP, veličina kolekcije, broj završenih izazova i broj zvjezdica dostignuća.
 

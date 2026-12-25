@@ -1,6 +1,6 @@
 /**
  * Politika aktivnih javnih redova (Brza igra).
- * Katalog 8 ključeva ostaje u katalog-partije; ovdje je samo što je trenutačno javno dostupno.
+ * Katalog ključeva ostaje u katalog-partije; ovdje je samo što je trenutačno javno dostupno.
  */
 import {
   jePoznatiMod,
@@ -11,8 +11,8 @@ import {
   type PravilnikPartije,
 } from './katalog-partije.js';
 
-/** Jedini javni red u produkciji: Troboj + Klasični. */
-export const AKTIVNI_JAVNI_REDOVI = ['3-klasicni'] as const satisfies readonly KljucJavnogReda[];
+/** Javni redovi Brze igre: Klasični Dvoboj i Klasični Troboj. */
+export const AKTIVNI_JAVNI_REDOVI = ['2-klasicni', '3-klasicni'] as const satisfies readonly KljucJavnogReda[];
 export type AktivniJavniRed = (typeof AKTIVNI_JAVNI_REDOVI)[number];
 
 /** Kanonski ulaz „Brza igra” — brz spoj, ne kraći potez (timer ostaje 30 s). */
@@ -38,10 +38,9 @@ export function jeJavnaKombinacijaAktivna(mod: ModPartije, pravila: PravilnikPar
   return jeAktivanJavniKljuc(kljucJavnogReda(mod, pravila));
 }
 
-/** Javni ljestvični format: samo Troboj. Ostali se normaliziraju. */
-export function kanonskiModLjestvice(mod: unknown): 'tri_igraca' {
-  void mod;
-  return 'tri_igraca';
+/** Javni ljestvični format: Dvoboj (zadano) ili Troboj. Četveroboj i nepoznato → Dvoboj. */
+export function kanonskiModLjestvice(mod: unknown): 'dva_igraca' | 'tri_igraca' {
+  return mod === 'tri_igraca' ? 'tri_igraca' : 'dva_igraca';
 }
 
 /**

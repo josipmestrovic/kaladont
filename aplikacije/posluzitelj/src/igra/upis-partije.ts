@@ -4,7 +4,7 @@
  * uspješan upis početka i svih poteza prije isplate XP-a (idempotentni retry).
  */
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { izracunajNovaDostignuca, izracunajObracunIskustva, izracunajOcjenuIgre, izracunajUniverzalniUcinak, jeNapredakUniverzalnogRanga, kolekcijskiKljucGrupe, odrediPohvaleIgre, postotakXpZaOcjenu, MAKSIMALNO_ISKUSTVO, stanjeIskustva, ZADANI_PRAVILNIK, type DnkOs, type DeltaNapretkaDostignuca, type KontekstPartije, type MetrikeMisijaIgre, type ModPartije, type NovoDostignuce, type ObavijestOtkljucanogDostignuca, type ObracunIskustva, type PohvalaIgre, type PravilnikPartije, type PromjenaMisije, type StavkaIskustva, type UkupnoIskustvoIshoda } from 'zajednicko';
+import { izracunajNovaDostignuca, izracunajObracunIskustva, izracunajOcjenuIgre, izracunajPonderiraniPostotakPobjeda, jeNapredakUniverzalnogRanga, kolekcijskiKljucGrupe, odrediPohvaleIgre, postotakXpZaOcjenu, MAKSIMALNO_ISKUSTVO, stanjeIskustva, ZADANI_PRAVILNIK, type DnkOs, type DeltaNapretkaDostignuca, type KontekstPartije, type MetrikeMisijaIgre, type ModPartije, type NovoDostignuce, type ObavijestOtkljucanogDostignuca, type ObracunIskustva, type PohvalaIgre, type PravilnikPartije, type PromjenaMisije, type StavkaIskustva, type UkupnoIskustvoIshoda } from 'zajednicko';
 import { bonusPobjednickogNiza, izracunajFormu } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
 import { jeJedinstvenostPrekrsena } from '../baza/greske.js';
@@ -131,6 +131,9 @@ async function dohvatiBrojaceSvihFormata(tx: MisijeTx, igracId: string): Promise
   n2: number;
   n3: number;
   n4: number;
+  w2: number;
+  w3: number;
+  w4: number;
   eliminacijeUkupno: number;
 }> {
   const [dva, cetiri, troboj] = await Promise.all([
@@ -142,6 +145,9 @@ async function dohvatiBrojaceSvihFormata(tx: MisijeTx, igracId: string): Promise
     n2: dva.odigrane,
     n3: troboj.odigrane,
     n4: cetiri.odigrane,
+    w2: dva.pobjede,
+    w3: troboj.pobjede,
+    w4: cetiri.pobjede,
     eliminacijeUkupno: dva.eliminacije + troboj.eliminacije + cetiri.eliminacije,
   };
 }
@@ -154,7 +160,6 @@ async function dohvatiZbrojeneDnkBrojace(tx: MisijeTx, igracId: string) {
 async function dohvatiZajednickiDnkPodaci(
   tx: MisijeTx,
   igracId: string,
-  univerzalniUcinak: number,
 ): Promise<DnkPodaciZajednicki> {
   const [formati, brojaci] = await Promise.all([
     dohvatiBrojaceSvihFormata(tx, igracId),
@@ -174,7 +179,7 @@ async function dohvatiZajednickiDnkPodaci(
     rijetkeRijeci: brojaci.rijetkeRijeci,
     srednjeRijetkeRijeci: brojaci.srednjeRijetkeRijeci,
     jakoRijetkeRijeci: brojaci.jakoRijetkeRijeci,
-    univerzalniUcinak,
+    ponderiraniPostotak: izracunajPonderiraniPostotakPobjeda(formati),
   };
 }
 
@@ -1022,11 +1027,7 @@ export async function zakljuciPartijuUBazi(
             && (stanjeIgraca.vrstaIgraca === 'registriran' || stanjeIgraca.vrstaIgraca === 'admin')
             && stanjeIgraca.upravljac === 'covjek';
           if (primaDnk) {
-            const ucinak = izracunajUniverzalniUcinak(
-              Number(stanjeIgraca.rangSumaJedinica ?? 0),
-              stanjeIgraca.rangBrojPartija ?? 0,
-            );
-            const zajednicki = await dohvatiZajednickiDnkPodaci(tx, r.igracId, ucinak);
+            const zajednicki = await dohvatiZajednickiDnkPodaci(tx, r.igracId);
             javnePartijeUkupno = zajednicki.n2 + zajednicki.n3 + zajednicki.n4;
             dnkOsi = izracunajDnk(zajednicki);
           }
@@ -1165,20 +1166,8 @@ export async function zakljuciPartijuUBazi(
       }
 
       // PR10: zbroj svih dnk_statistike redova + N2/N3/N4 za zajedničke osi.
-      const [rangPrijeRed] = await tx
-        .select({
-          rangSumaJedinica: igraci.rangSumaJedinica,
-          rangBrojPartija: igraci.rangBrojPartija,
-        })
-        .from(igraci)
-        .where(eq(igraci.id, r.igracId))
-        .limit(1);
-      const ucinakPrije = izracunajUniverzalniUcinak(
-        Number(rangPrijeRed?.rangSumaJedinica ?? 0),
-        rangPrijeRed?.rangBrojPartija ?? 0,
-      );
       const zajednickiPrije = stariIgrac
-        ? await dohvatiZajednickiDnkPodaci(tx, r.igracId, ucinakPrije)
+        ? await dohvatiZajednickiDnkPodaci(tx, r.igracId)
         : null;
       const prije = zajednickiPrije ? izracunajDnk(zajednickiPrije) : [];
       const [stariNiz] = !samoStatistika
@@ -1708,7 +1697,7 @@ export async function zakljuciPartijuUBazi(
           n4: 0,
           eliminacijeUkupno: 0,
           ...prazniDnkBrojaci(),
-          univerzalniUcinak: ucinakPrije,
+          ponderiraniPostotak: 0.5,
         };
         const ukupniDnk: DnkPodaciZajednicki = {
           n2: bazaPrije.n2 + (mod === 'dva_igraca' ? 1 : 0),
@@ -1725,8 +1714,7 @@ export async function zakljuciPartijuUBazi(
           rijetkeRijeci: bazaPrije.rijetkeRijeci + (statistika?.otkriveneRijetkeGrupe ?? 0),
           srednjeRijetkeRijeci: bazaPrije.srednjeRijetkeRijeci + (statistika?.otkriveneSrednjeRijetkeGrupe ?? 0),
           jakoRijetkeRijeci: bazaPrije.jakoRijetkeRijeci + (statistika?.otkriveneJakoRijetkeGrupe ?? 0),
-          // Vještina se finalizira nakon PR09 upisa ranga (dnkPoslijePodaci).
-          univerzalniUcinak: ucinakPrije,
+          ponderiraniPostotak: bazaPrije.ponderiraniPostotak,
         };
         agregatZaDnk.javnePartijeUkupno = ukupniDnk.n2 + ukupniDnk.n3 + ukupniDnk.n4;
         agregatZaDnk.dnkPoslijePodaci = ukupniDnk;
@@ -2046,6 +2034,7 @@ export async function zakljuciPartijuUBazi(
         rangSudionici.push({
           igracId: r.igracId,
           bodovi: r.bodovi,
+          plasman: r.plasman,
           upravljac: a.upravljac,
           vrstaIgraca: a.vrstaIgraca,
         });
@@ -2063,7 +2052,7 @@ export async function zakljuciPartijuUBazi(
         if (agregat.dnkPoslijePodaci) {
           agregat.dnkPoslijePodaci = {
             ...agregat.dnkPoslijePodaci,
-            univerzalniUcinak: izracunajUniverzalniUcinak(rangRez.rangSumaPoslije, rangRez.rangBrojPoslije),
+            ponderiraniPostotak: (await dohvatiZajednickiDnkPodaci(tx, igracId)).ponderiraniPostotak,
           };
           agregat.dnkPoslije = izracunajDnk(agregat.dnkPoslijePodaci);
         }
