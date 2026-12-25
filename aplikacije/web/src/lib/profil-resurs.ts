@@ -181,18 +181,20 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
     postaviGresku();
   }
 
-  async function izvrsiOsiguranje(pokusaji: number): Promise<void> {
+  let vlasnikCiklusa: object | null = null;
+
+  async function izvrsiOsiguranje(pokusaji: number, ciklus: object): Promise<void> {
     for (;;) {
       const mojaGeneracija = generacija;
       await dohvati(mojaGeneracija, pokusaji);
+      // Invalidacija ili noviji ciklus preuzima dohvat; odspojena petlja ne smije nastaviti.
+      if (vlasnikCiklusa !== ciklus) return;
       if (mojaGeneracija === generacija) return;
       // Noviji forsaj već upisao puni profil, ili je invalidacija ugasila ovaj ciklus.
       if (generacijaSnapshota === generacija && potpun) return;
-      if (status === 'prazno' || inFlight !== ovajDohvatTekuci) return;
+      if (status === 'prazno') return;
     }
   }
-
-  let ovajDohvatTekuci: Promise<void> | null = null;
 
   async function osiguraj(opcije: { forsaj?: boolean; pokusaji?: number } = {}): Promise<void> {
     zatrazenPuniProfil = true;
@@ -215,8 +217,9 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
       return;
     }
 
-    const ovajDohvat = izvrsiOsiguranje(opcije.pokusaji ?? 3);
-    ovajDohvatTekuci = ovajDohvat;
+    const ciklus = {};
+    const ovajDohvat = izvrsiOsiguranje(opcije.pokusaji ?? 3, ciklus);
+    vlasnikCiklusa = ciklus;
     inFlight = ovajDohvat;
     try {
       await ovajDohvat;
@@ -225,8 +228,8 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
         inFlight = null;
         revizijaAktivnogDohvata = 0;
       }
-      if (ovajDohvatTekuci === ovajDohvat) {
-        ovajDohvatTekuci = null;
+      if (vlasnikCiklusa === ciklus) {
+        vlasnikCiklusa = null;
       }
     }
   }
@@ -234,6 +237,7 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
   function invalidiraj() {
     generacija += 1;
     generacijaSnapshota = -1;
+    vlasnikCiklusa = null;
     inFlight = null;
     odgodeniSazetak = null;
     postavi(null, 'prazno', false, '');

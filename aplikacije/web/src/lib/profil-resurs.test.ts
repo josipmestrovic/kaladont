@@ -505,4 +505,39 @@ describe('profil-resurs', () => {
     expect(prviGotov).toBe(true);
     expect(resurs.snapshot?.nadimak).toBe('Novi');
   });
+
+  it('invalidacija gasi odspojenu petlju prije zamjenskog dohvata', async () => {
+    let otkaziPrvi!: (v: ProfilSnapshot) => void;
+    let otkaziDrugi!: (v: ProfilSnapshot) => void;
+    let pozivi = 0;
+    const api = vi.fn(async () => {
+      pozivi += 1;
+      const tijelo = await new Promise<ProfilSnapshot>((resolve) => {
+        if (pozivi === 1) otkaziPrvi = resolve;
+        else otkaziDrugi = resolve;
+      });
+      return authOdgovor(tijelo);
+    });
+    const resurs = stvoriProfilResurs({
+      api,
+      oporavi401: async () => null,
+      jeApiGreska401: () => false,
+      dohvatiAuthTokenZa401: () => null,
+      dohvatiTrenutniAuthToken: () => AUTH_TOKEN,
+    });
+
+    const prvi = resurs.osiguraj();
+    await vi.waitFor(() => expect(pozivi).toBe(1));
+    resurs.invalidiraj();
+    const drugi = resurs.osiguraj();
+    await vi.waitFor(() => expect(pozivi).toBe(2));
+    otkaziPrvi(bazaProfila('Stari'));
+    await prvi;
+    expect(pozivi).toBe(2);
+    expect(resurs.snapshot?.nadimak).not.toBe('Stari');
+    otkaziDrugi(bazaProfila('Novi'));
+    await drugi;
+    expect(resurs.snapshot?.nadimak).toBe('Novi');
+    expect(resurs.potpun).toBe(true);
+  });
 });
