@@ -28,6 +28,7 @@ function bazaSazetka(igracId: string, nadimak = 'Gost'): OdgovorNaslovnicaSazetk
       rang: 'Piskaralo',
       rang1v1: 'Piskaralo',
       iskustvo: { razina: 1, ukupno: 0, uRazini: 0, doIduce: 240 },
+      odigraneJavne: 0,
     },
     izazovi: { omogucen: true, zavrseno: 0, ukupno: 45 },
     misije: {

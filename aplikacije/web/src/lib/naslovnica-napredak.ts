@@ -88,6 +88,53 @@ export function gostImaXp(iskustvo: ProfilIskustvo | undefined): boolean {
   );
 }
 
+export type RazinaRegistracijeGosta = 'nema' | 'blagi' | 'jaki';
+
+/** Nepoznat ili nevaljan broj tretira se kao 0 javnih partija. */
+export function normalizirajOdigraneJavne(odigraneJavne: number | undefined): number {
+  if (typeof odigraneJavne !== 'number' || !Number.isFinite(odigraneJavne) || odigraneJavne < 0) {
+    return 0;
+  }
+  return Math.floor(odigraneJavne);
+}
+
+/**
+ * Registracijski CTA gosta prema završenim javnim partijama.
+ * 0–3: nema; 4–5: blagi; 6+: jaki („nakon 5. partije” = 6+, bez preklapanja na 5).
+ */
+export function razinaRegistracijeGosta(
+  odigraneJavne: number | undefined,
+): RazinaRegistracijeGosta {
+  const n = normalizirajOdigraneJavne(odigraneJavne);
+  if (n <= 3) return 'nema';
+  if (n <= 5) return 'blagi';
+  return 'jaki';
+}
+
+export function tekstBlagogCtaGosta(): { naslov: string; tekst: string; gumb: string } {
+  return {
+    naslov: 'Sačuvaj napredak',
+    tekst: 'Već imaš nekoliko partija. Registracijom napredak ostaje i na drugim uređajima.',
+    gumb: 'Registriraj se',
+  };
+}
+
+export function tekstJakogCtaGosta(): string {
+  return 'Sačuvaj svoj napredak';
+}
+
+/** Završni ekran: gost CTA tek od 4. javne partije; tutorial, trening i privatna soba bez CTA-a. */
+export function prikaziRegistracijuNaZavrsetku(ulaz: {
+  jeGost: boolean;
+  jePrivatna: boolean;
+  jeTrening: boolean;
+  jeTutorial: boolean;
+  odigraneJavne: number | undefined;
+}): boolean {
+  if (!ulaz.jeGost || ulaz.jePrivatna || ulaz.jeTrening || ulaz.jeTutorial) return false;
+  return normalizirajOdigraneJavne(ulaz.odigraneJavne) >= 4;
+}
+
 export function postotakXpTrake(iskustvo: ProfilIskustvo): number | null {
   if (iskustvo.doIduce === null) return 100;
   if (!(iskustvo.doIduce > 0)) return null;

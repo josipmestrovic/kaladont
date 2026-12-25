@@ -67,6 +67,8 @@ function gostIgrac() {
     rangSumaJedinica: 0,
     rangBrojPartija: 0,
     iskustvoUkupno: 0,
+    odigrane: 0,
+    odigrane1v1: 0,
   };
 }
 
@@ -111,5 +113,19 @@ describe('izgradiNaslovnicaSazetak', () => {
     expect(odgovor.obavijesti).toBeNull();
     expect(odgovor.kolekcija).toEqual({ ukupnoOtkljucano: 0 });
     expect(odgovor.misije).toBeNull();
+  });
+
+  it('zbraja javne partije iz N2 i N4 kad troboj nema redaka', async () => {
+    mockLjestvice.mockResolvedValue({
+      ok: true as const,
+      status: { vrsta: 'neutralan' as const },
+      izracunatoU: new Date().toISOString(),
+    });
+    const odgovor = await izgradiNaslovnicaSazetak({
+      ...gostIgrac(),
+      odigrane: 2,
+      odigrane1v1: 1,
+    } as never);
+    expect(odgovor.profil.odigraneJavne).toBe(3);
   });
 });

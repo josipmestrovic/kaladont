@@ -22,6 +22,11 @@ export interface NaslovnicaProfilSazetak {
   rang: string | null;
   rang1v1: string | null;
   iskustvo: StanjeIskustva;
+  /**
+   * Završene javne partije: Dvoboj + Troboj + Četveroboj (N2+N3+N4).
+   * Ne uključuje tutorial, trening, privatne sobe ni izazove.
+   */
+  odigraneJavne: number;
 }
 
 export interface NaslovnicaIzazoviSazetak {

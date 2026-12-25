@@ -27,6 +27,12 @@
     type PrikazAktivnihMisija,
   } from '$lib/naslovnica-misije.js';
   import { spojiSazetakNaBadgee } from '$lib/naslovnica-sazetak-ui.js';
+  import {
+    TEASER_DOSTIGNUCA_GOSTA,
+    TEASER_KOLEKCIJE_GOSTA,
+    TEASER_MISIJE_GOSTA,
+    prikaziTeaserPrecacaGosta,
+  } from '$lib/naslovnica-precaci.js';
   import type { TekstSazetkaLjestvice } from '$lib/naslovnica-ljestvice.js';
   import NaslovnicaVodic from '$lib/komponente/NaslovnicaVodic.svelte';
   import {
@@ -84,7 +90,6 @@
   const misijeBadge = $derived(natpisBadgaMisija(misijeAktivne));
   const misijeBroj = $derived(misijeAktivne.ukupnoAktivnih);
   const misijeJedinica = $derived(jedinicaAktivnihMisija(misijeBroj));
-  const misijeAria = $derived(ariaBadgaMisija(misijeAktivne));
   const godinaCopyright = new Date().getFullYear();
 
   const FOCUS_REFRESH_MS = 45_000;
@@ -108,14 +113,30 @@
   const kolekcijaBrojLabela = $derived(
     kolekcijaJedinica === null ? kolekcijaBrojTekst : `${kolekcijaBrojTekst} ${kolekcijaJedinica}`,
   );
-  const kolekcijaAria = $derived(
-    brojRijeciKolekcije === null ? 'Kolekcija' : `Kolekcija, ${kolekcijaBrojLabela}`,
-  );
   const dostignucaBrojTekst = $derived(natpisBadgaDostignuca(dostignucaZvjezdice));
   const dostignucaTooltip = $derived(labelaZvjezdicaDostignuca(dostignucaZvjezdice));
-  const dostignucaAria = $derived(ariaBadgaDostignuca(dostignucaZvjezdice));
   const jeGost = $derived(
     stanjeProfila.status === 'spreman' && stanjeProfila.profil?.vrsta === 'gost',
+  );
+  const teaserMisije = $derived(prikaziTeaserPrecacaGosta(jeGost, misijeBroj === 0));
+  const teaserKolekcije = $derived(
+    prikaziTeaserPrecacaGosta(jeGost, brojRijeciKolekcije === 0),
+  );
+  const teaserDostignuca = $derived(
+    prikaziTeaserPrecacaGosta(jeGost, dostignucaZvjezdice.ukupno === 0),
+  );
+  const misijeAria = $derived(
+    teaserMisije ? TEASER_MISIJE_GOSTA : ariaBadgaMisija(misijeAktivne),
+  );
+  const kolekcijaAria = $derived(
+    teaserKolekcije
+      ? `Kolekcija, ${TEASER_KOLEKCIJE_GOSTA}`
+      : brojRijeciKolekcije === null
+        ? 'Kolekcija'
+        : `Kolekcija, ${kolekcijaBrojLabela}`,
+  );
+  const dostignucaAria = $derived(
+    teaserDostignuca ? TEASER_DOSTIGNUCA_GOSTA : ariaBadgaDostignuca(dostignucaZvjezdice),
   );
   let prikaziTutorialGate = $state(Boolean(data.tutorialGateNaNaslovnici));
 
@@ -452,9 +473,18 @@
             <span class="sporedni-precac__tekst">
               <span class="sporedni-precac__naslov">Misije</span>
               <span class="sporedni-precac__statistika">
-                <small class="sporedni-precac__podnaslov" data-testid="naslovnica-misije-labela">
-                  <span class="sporedni-precac__broj">{misijeBroj}</span>{' '}
-                  <span class="sporedni-precac__jedinica">{misijeJedinica}</span>
+                <small
+                  class="sporedni-precac__podnaslov"
+                  class:sporedni-precac__podnaslov--teaser={teaserMisije}
+                  data-testid="naslovnica-misije-labela"
+                >
+                  {#if teaserMisije}
+                    {TEASER_MISIJE_GOSTA}
+                  {:else}
+                    <span class="sporedni-precac__broj">{misijeBroj}</span>
+                    {' '}
+                    <span class="sporedni-precac__jedinica">{misijeJedinica}</span>
+                  {/if}
                 </small>
               </span>
             </span>
@@ -473,10 +503,18 @@
             <span class="sporedni-precac__tekst">
               <span class="sporedni-precac__naslov">Kolekcija</span>
               <span class="sporedni-precac__statistika">
-                <small class="sporedni-precac__podnaslov" data-testid="naslovnica-kolekcija-labela">
-                  <span class="sporedni-precac__broj">{kolekcijaBrojTekst}</span>{#if kolekcijaJedinica}
-                    {' '}
-                    <span class="sporedni-precac__jedinica">{kolekcijaJedinica}</span>
+                <small
+                  class="sporedni-precac__podnaslov"
+                  class:sporedni-precac__podnaslov--teaser={teaserKolekcije}
+                  data-testid="naslovnica-kolekcija-labela"
+                >
+                  {#if teaserKolekcije}
+                    {TEASER_KOLEKCIJE_GOSTA}
+                  {:else}
+                    <span class="sporedni-precac__broj">{kolekcijaBrojTekst}</span>{#if kolekcijaJedinica}
+                      {' '}
+                      <span class="sporedni-precac__jedinica">{kolekcijaJedinica}</span>
+                    {/if}
                   {/if}
                 </small>
               </span>
@@ -500,8 +538,16 @@
             <span class="sporedni-precac__tekst">
               <span class="sporedni-precac__naslov">Dostignuća</span>
               <span class="sporedni-precac__statistika">
-                <small class="sporedni-precac__podnaslov" data-testid="naslovnica-dostignuca-labela">
-                  <span class="sporedni-precac__broj">{dostignucaBrojTekst}</span>
+                <small
+                  class="sporedni-precac__podnaslov"
+                  class:sporedni-precac__podnaslov--teaser={teaserDostignuca}
+                  data-testid="naslovnica-dostignuca-labela"
+                >
+                  {#if teaserDostignuca}
+                    {TEASER_DOSTIGNUCA_GOSTA}
+                  {:else}
+                    <span class="sporedni-precac__broj">{dostignucaBrojTekst}</span>
+                  {/if}
                 </small>
               </span>
             </span>
@@ -1074,6 +1120,12 @@
     font-weight: 600;
     line-height: 1.25;
     white-space: nowrap;
+  }
+
+  .sporedni-precac__podnaslov--teaser {
+    white-space: normal;
+    text-align: center;
+    max-width: 11.5rem;
   }
 
   .sporedni-precac__broj,

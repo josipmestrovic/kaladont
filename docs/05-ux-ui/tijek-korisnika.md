@@ -44,7 +44,7 @@ flowchart LR
     G --> H[Naslovnica s novom sesijom]
 ```
 
-- Poziv na registraciju prikazuje se **nakon partije** (najjača motivacija: „Sačuvaj svojih X bodova — registriraj se"), nikad kao prepreka prije igre.
+- Registracija nije prepreka prije igre. Glavni registracijski CTA na naslovnici i završnom ekranu javne partije pojavljuje se tek od **4.** završene javne partije (4–5 blagi, 6+ jaki). Za 0–3 javne partije i nakon tutoriala gost nema taj poziv. Diskretna prijava i registracija u headeru i na tutorial gateu ostaju. Tutorial, trening, privatne sobe i izazovi ne ulaze u broj javnih partija.
 - Registracija je `UPDATE` gostova zapisa — statistika, kalibracija i povijest ostaju (RS-20).
 - Prijava na drugom uređaju: email + lozinka ili poznati Google `sub`. Ista email adresa nije dokaz za automatsko povezivanje računa.
 - Nakon uspješne registracije otvara se naslovnica sa zajedničkim prijelazom lokalne sesije i Socket.IO identiteta. Google ime i profilna fotografija ne prenose se.

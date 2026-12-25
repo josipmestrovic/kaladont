@@ -116,7 +116,7 @@ Admin (sesija `vrsta=admin`): `GET /api/admin/prijave?status=nova&tip=…`, `POS
 
 ## Naslovnica (BFF sažetak)
 
-`GET /api/naslovnica/sazetak` zahtijeva identifikaciju (`gost` ili registrirani). Jedan odgovor za prikaz naslovnice i Headera: tanki profil (nadimak, avatar, XP/level, rang), sažetak izazova, broj aktivnih misija + novosti (ili `misije: null` za gosta), broj otključanih riječi, zvjezdice dostignuća, status ljestvice te sandučić (broj nepročitanih, `zaNajavu`, prva stranica nepročitanih). `Cache-Control: private, no-store`. Detaljne stranice i dalje koriste postojeće endpointe (`/profil`, `/izazovi`, `/misije`, `/profil/kolekcija`, `/dostignuca`, `/ljestvice/sazetak`, `/sanducic…`).
+`GET /api/naslovnica/sazetak` zahtijeva identifikaciju (`gost` ili registrirani). Jedan odgovor za prikaz naslovnice i Headera: tanki profil (nadimak, avatar, XP/level, rang, `odigraneJavne` = N2+N3+N4 završenih javnih partija), sažetak izazova, broj aktivnih misija + novosti (ili `misije: null` za gosta), broj otključanih riječi, zvjezdice dostignuća, status ljestvice te sandučić (broj nepročitanih, `zaNajavu`, prva stranica nepročitanih). `odigraneJavne` ne uključuje tutorial, trening, privatne sobe ni izazove. `Cache-Control: private, no-store`. Detaljne stranice i dalje koriste postojeće endpointe (`/profil`, `/izazovi`, `/misije`, `/profil/kolekcija`, `/dostignuca`, `/ljestvice/sazetak`, `/sanducic…`).
 
 ## Sandučic (mailbox)
 

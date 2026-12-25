@@ -8,7 +8,10 @@
     gostImaXp,
     izracunajPrikazXp,
     pravilaGostaBezXp,
+    razinaRegistracijeGosta,
+    tekstBlagogCtaGosta,
     tekstGostBezXpUvod,
+    tekstJakogCtaGosta,
     tekstGostPravilaPokretac,
     tekstGostPravilaZatvori,
   } from '$lib/naslovnica-napredak.js';
@@ -20,14 +23,19 @@
   const prikaz = $derived(izracunajPrikazXp(stanjeProfila.profil, stanjeProfila.status));
   const profil = $derived(stanjeProfila.profil);
   const jeGostProfil = $derived(profil?.vrsta === 'gost');
+  const razinaCtaGosta = $derived(razinaRegistracijeGosta(profil?.odigraneJavne));
   /** CTA tek kad je snapshot pouzdano učitan — bez SSR/hidratacijskog bljeska. */
   const prikaziGostCta = $derived(
-    stanjeProfila.status === 'spreman' && jeGostProfil && gostImaXp(profil?.iskustvo),
+    stanjeProfila.status === 'spreman' && jeGostProfil && razinaCtaGosta !== 'nema',
   );
-  /** Gost bez XP-a (0 XP): uvod lijevo + isti CTA desno; bez XP trake. */
+  /** Gost bez XP-a (0 XP): accordion pravila; bez XP trake. */
   const prikaziGostPravila = $derived(
     stanjeProfila.status === 'spreman' && jeGostProfil && !gostImaXp(profil?.iskustvo),
   );
+  const prikaziBlagiCta = $derived(prikaziGostCta && razinaCtaGosta === 'blagi');
+  const prikaziJakiCta = $derived(prikaziGostCta && razinaCtaGosta === 'jaki');
+  const prikaziUvodRegistracije = $derived(prikaziGostPravila && prikaziJakiCta);
+  const blagiCta = tekstBlagogCtaGosta();
   const skrijGostXpTraku = $derived(prikaziGostPravila);
   const pravilaGosta = pravilaGostaBezXp();
   const prikaziAvatar = $derived(stanjeProfila.status === 'spreman' && profil !== null);
@@ -35,7 +43,7 @@
     jeGostProfil ? 'Gost' : (profil?.nadimak?.trim() || 'Moj napredak'),
   );
   const ariaProfil = $derived(
-    prikaziGostPravila
+    prikaziUvodRegistracije
       ? tekstGostBezXpUvod()
       : prikaz.vrsta === 'napredak'
         ? `${nadimak}, ${prikaz.rang}, razina ${prikaz.razina}`
@@ -92,7 +100,7 @@
     if (stanjeProfila.status === 'spreman') {
       sessionStorage.setItem(
         KLJUC_GOST_REZERVE,
-        jeGostProfil && gostImaXp(profil?.iskustvo) ? '1' : '0',
+        jeGostProfil && razinaCtaGosta !== 'nema' ? '1' : '0',
       );
       gostRezerva = false;
       return;
@@ -118,7 +126,7 @@
     >
       {@render sadrzajNapretka()}
     </a>
-  {:else if prikaziGostPravila}
+  {:else if prikaziUvodRegistracije}
     {@const uvod = dijeloviUvodaGostaBezXp()}
     <div
       class="naslovnica-napredak naslovnica-napredak--staticki"
@@ -158,7 +166,7 @@
       class:naslovnica-gost-cta--s-pravilima={prikaziGostPravila}
       class:naslovnica-gost-cta--pravila-otvorena={prikaziGostPravila && gostPravilaOtvorena}
       class:naslovnica-gost-cta--rezerva={gostRezerva && !prikaziGostCta && !prikaziGostPravila}
-      data-testid={prikaziGostCta || prikaziGostPravila ? 'naslovnica-gost-cta' : undefined}
+      data-testid={prikaziGostCta ? 'naslovnica-gost-cta' : undefined}
       aria-hidden={gostRezerva && !prikaziGostCta && !prikaziGostPravila ? true : undefined}
     >
       {#if prikaziGostPravila}
@@ -167,17 +175,25 @@
           class:naslovnica-gost-cta-sloj--skriven={gostPravilaOtvorena}
           aria-hidden={gostPravilaOtvorena ? true : undefined}
         >
-          <p class="gost-naslov">Sačuvaj svoj napredak</p>
-          {@render gostAkcijeRegistracije()}
+          {#if prikaziJakiCta}
+            <p class="gost-naslov">{tekstJakogCtaGosta()}</p>
+            {@render gostAkcijeRegistracije()}
+          {:else if prikaziBlagiCta}
+            <p class="gost-naslov">{blagiCta.naslov}</p>
+            <p class="gost-blagi-tekst" data-testid="naslovnica-gost-blagi-tekst">{blagiCta.tekst}</p>
+            {@render gostBlagaRegistracija()}
+          {/if}
           <div class="naslovnica-gost-cta-podnozje">
-            <p class="naslovnica-gost-prijava">
-              Već imaš račun?
-              <a
-                href="/prijava"
-                data-testid="naslovnica-gost-prijava"
-                onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'naslovnica' })}
-              >Prijavi se</a>
-            </p>
+            {#if prikaziGostCta}
+              <p class="naslovnica-gost-prijava">
+                Već imaš račun?
+                <a
+                  href="/prijava"
+                  data-testid="naslovnica-gost-prijava"
+                  onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'naslovnica' })}
+                >Prijavi se</a>
+              </p>
+            {/if}
             <button
               type="button"
               class="naslovnica-gost-pravila-pokretac"
@@ -240,8 +256,20 @@
             {/each}
           </ol>
         </div>
+      {:else if prikaziBlagiCta}
+        <p class="gost-naslov">{blagiCta.naslov}</p>
+        <p class="gost-blagi-tekst" data-testid="naslovnica-gost-blagi-tekst">{blagiCta.tekst}</p>
+        {@render gostBlagaRegistracija()}
+        <p class="naslovnica-gost-prijava">
+          Već imaš račun?
+          <a
+            href="/prijava"
+            data-testid="naslovnica-gost-prijava"
+            onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'naslovnica' })}
+          >Prijavi se</a>
+        </p>
       {:else}
-        <p class="gost-naslov">Sačuvaj svoj napredak</p>
+        <p class="gost-naslov">{tekstJakogCtaGosta()}</p>
         {@render gostAkcijeRegistracije()}
         <p class="naslovnica-gost-prijava">
           Već imaš račun?
@@ -255,6 +283,19 @@
     </div>
   {/if}
 </div>
+
+{#snippet gostBlagaRegistracija()}
+  <div class="gost-akcije">
+    <a
+      class="gost-email"
+      href="/registracija"
+      data-testid="naslovnica-gost-registracija"
+      onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'naslovnica' })}
+    >
+      {blagiCta.gumb}
+    </a>
+  </div>
+{/snippet}
 
 {#snippet gostAkcijeRegistracije()}
   <div class="gost-akcije">
@@ -836,6 +877,15 @@
     font-size: 22px;
     font-weight: 700;
     line-height: 1.2;
+  }
+
+  .gost-blagi-tekst {
+    margin: 0 0 8px;
+    color: var(--boja-tekst-sekundarni);
+    font-family: var(--font-tijelo);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.35;
   }
 
   .gost-akcije {

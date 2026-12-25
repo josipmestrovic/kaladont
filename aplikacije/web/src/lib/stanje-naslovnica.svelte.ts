@@ -62,6 +62,7 @@ function uProfilSnapshot(sazetak: OdgovorNaslovnicaSazetka): ProfilSnapshot {
     avatarConfig: p.avatarConfig,
     avatarSlikaHash: p.avatarSlikaHash ?? null,
     iskustvo: p.iskustvo,
+    odigraneJavne: p.odigraneJavne,
   };
 }
 

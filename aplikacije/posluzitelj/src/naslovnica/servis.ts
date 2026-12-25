@@ -12,7 +12,7 @@ import {
   type AvatarConfigV1,
   type OdgovorNaslovnicaSazetka,
 } from 'zajednicko';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { osigurajHashSlikeAvatara } from '../avatar/generator.js';
 import { baza } from '../baza/klijent.js';
 import {
@@ -20,6 +20,7 @@ import {
   igraci,
   napredakDostignucaIgraca,
   otkljucaneGrupeIgraca,
+  statistikeModaIgraca,
 } from '../baza/shema.js';
 import { dohvatiZavrseneChallengeIds } from '../izazovi/pohrana.js';
 import { konfiguracija } from '../konfiguracija.js';
@@ -142,6 +143,30 @@ async function iliNull<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 
+function nenegativanBroj(vrijednost: unknown): number {
+  return typeof vrijednost === 'number' && Number.isFinite(vrijednost) && vrijednost > 0
+    ? Math.floor(vrijednost)
+    : 0;
+}
+
+/** Javne partije: N2=odigrane1v1, N3=statistike_moda, N4=odigrane. */
+async function dohvatiOdigraneJavne(igrac: IgracSesije): Promise<number> {
+  const n2 = nenegativanBroj(igrac.odigrane1v1);
+  const n4 = nenegativanBroj(igrac.odigrane);
+  try {
+    const [troboj] = await baza
+      .select({ odigrane: statistikeModaIgraca.odigrane })
+      .from(statistikeModaIgraca)
+      .where(
+        and(eq(statistikeModaIgraca.igracId, igrac.id), eq(statistikeModaIgraca.mod, 'tri_igraca')),
+      )
+      .limit(1);
+    return n2 + nenegativanBroj(troboj?.odigrane) + n4;
+  } catch {
+    return n2 + n4;
+  }
+}
+
 export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<OdgovorNaslovnicaSazetka> {
   const rang = izracunajRangIzAgregata(igrac.rangSumaJedinica, igrac.rangBrojPartija);
   const iskustvo = stanjeIskustva(igrac.iskustvoUkupno);
@@ -154,6 +179,7 @@ export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<Odgo
     ljestvice,
     sanducicSazetak,
     sanducicLista,
+    odigraneJavne,
   ] = await Promise.all([
       osigurajHashSlikeAvatara(igrac.avatarConfig),
       iliNull(() => dohvatiSazetakIzazova(igrac.id)),
@@ -163,6 +189,7 @@ export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<Odgo
       iliNull(() => dohvatiLjestviceSTimeoutom(igrac.id)),
       iliNull(() => dohvatiSazetak(igrac.id)),
       iliNull(() => dohvatiListu(igrac.id, { samoNeprocitane: true, limit: 20 })),
+      dohvatiOdigraneJavne(igrac),
     ]);
 
   const profil: OdgovorNaslovnicaSazetka['profil'] = {
@@ -176,6 +203,7 @@ export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<Odgo
     rang,
     rang1v1: rang,
     iskustvo,
+    odigraneJavne,
   };
 
   // Gost: misije namjerno null. Registriran + pad: također null (ne lažne nule).

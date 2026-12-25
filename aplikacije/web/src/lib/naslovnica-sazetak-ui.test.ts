@@ -34,6 +34,7 @@ function sazetakDjelomicno(
       rang: 'Piskaralo',
       rang1v1: 'Piskaralo',
       iskustvo: { razina: 1, ukupno: 0, uRazini: 0, doIduce: 240 },
+      odigraneJavne: 0,
     },
     izazovi: null,
     misije: null,
