@@ -46,10 +46,28 @@
   import RedCekanjaKostur from '$lib/komponente/RedCekanjaKostur.svelte';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
-  import type { ModPartije, PayloadGreska, PocetakPartije, PravilnikPartije, RundaOtvorena, StanjePartije, StanjeReda } from 'zajednicko';
+  import type { ModPartije, PayloadGreska, PocetakPartije, PravilnikPartije, RundaOtvorena, StanjeOnlineLjudi, StanjePartije, StanjeReda } from 'zajednicko';
   import { BRZA_IGRA, javnaSjedalaZaMod, ODGODA_POCETKA_PARTIJE_MS } from 'zajednicko';
   import { PRIKAZ_BOTA } from '$lib/prikaz-imena.js';
   import { putanjaBrzeIgre } from '$lib/igraj-rute.js';
+  import {
+    TEKST_BOTOVI_POPUNJAVAJU,
+    TEKST_CEKAMO_SLOBODNOG_BOTA,
+    TEKST_POPUNI_ODMAH,
+    TEKST_POPUNA_SAMO_SAM,
+    brojLjudiURedu,
+    kantaCekanjaSek,
+    kantaLjudiURedu,
+    kantaOnlineLjudi,
+    popunaBotovaAktivna,
+    preostaloDoUlaskaBotaMs,
+    sekundeDoUlaskaBota,
+    smijePrikazatiGumbPopune,
+    tekstOdbrojavanjaBota,
+    tekstOnlineIgraca,
+    trebaObjasnjenjePopune,
+  } from '$lib/red-cekaonica-prikaz.js';
+  import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let { data } = $props();
   const igra = dohvatiStanjeIgre();
@@ -68,6 +86,15 @@
   let poruka = $state<string | null>(null);
   let obavijestLegacy = $state<string | null>(null);
   let countdown = $state<number | null>(null);
+  let botCountdownSek = $state<number | null>(null);
+  let onlineLjudi = $state<number | null>(null);
+  let popunaOdmahUTijeku = $state(false);
+  let popunaOdmahUspjela = false;
+  let rokBotaPrimljenUMs = 0;
+  let odbrojavanjeBota: ReturnType<typeof setInterval> | null = null;
+  let umamiUlazakPoslan = false;
+  let umamiOnlinePoslan = false;
+  let usaoUCekaonicuMs = 0;
   /** Odvojeno od countdowna: uspješan prijelaz ne smije vratiti „Čekamo još…”. */
   let prijelazNaPartiju = $state(false);
   /** Dodijeljena partija dok goto traje ili nakon neuspjelog goto. */
@@ -86,6 +113,9 @@
   let prethodniIgraci: Set<string> | null = null;
   const brojIgraca = $derived(stanje.mjesta.filter((mjesto) => mjesto !== null).length);
   const preostaloIgraca = $derived(Math.max(0, ukupnoMjesta - brojIgraca));
+  const prikaziGumbPopune = $derived(smijePrikazatiGumbPopune(stanje));
+  const prikaziObjasnjenjePopune = $derived(trebaObjasnjenjePopune(stanje));
+  const prikaziCopyBotova = $derived(popunaBotovaAktivna(stanje));
   const tekstCekanja = $derived(
     preostaloIgraca === 1 ? 'Čeka se još 1 igrač' : `Čekamo ${preostaloIgraca} igrača`,
   );
@@ -289,6 +319,7 @@
         // partija:pocetak može stići prije red:stanje — skeleton ne smije sakriti countdown/recovery.
         stanjeUcitano = true;
         stanje = novoStanje;
+        uskladiPrikazCekaonice(novoStanje);
         return;
       }
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
@@ -305,6 +336,19 @@
       }
       prethodniIgraci = noviIgraci;
       stanje = novoStanje;
+      uskladiPrikazCekaonice(novoStanje);
+      // Neuspjeli start vraća igrača u red; tada ponovno dopusti popunu.
+      if (popunaOdmahUspjela && countdown === null && !prijelazNaPartiju && !dodijeljenaPartijaId) {
+        popunaOdmahUspjela = false;
+        popunaOdmahUTijeku = false;
+      }
+    };
+    const naOnlineStanje = (payload: StanjeOnlineLjudi) => {
+      if (!aktivna() || !dopustenUlazakURed) return;
+      if (typeof payload?.onlineLjudi === 'number') {
+        onlineLjudi = payload.onlineLjudi;
+        zabiljeziUmamiOnlineAkoTreba();
+      }
     };
     const naGresku = (greska: PayloadGreska) => {
       if (!aktivna() || !dopustenUlazakURed) return;
@@ -341,12 +385,21 @@
     const naGreskuVeze = () => {
       if (!aktivna() || !dopustenUlazakURed) return;
       ulazakPoslan = false;
+      if (countdown === null && !prijelazNaPartiju && !dodijeljenaPartijaId) {
+        popunaOdmahUspjela = false;
+        popunaOdmahUTijeku = false;
+      }
       poruka = 'Dogodila se pogreška prilikom stavljanja u red čekanja. Pokušaj osvježiti stranicu.';
       stanjeUcitano = true;
     };
     const naPrekidVeze = () => {
       if (!aktivna()) return;
       ulazakPoslan = false;
+      // Izgubljeni ack ne smije ostaviti gumb popune trajno onemogućen nakon reconnecta.
+      if (countdown === null && !prijelazNaPartiju && !dodijeljenaPartijaId) {
+        popunaOdmahUspjela = false;
+        popunaOdmahUTijeku = false;
+      }
     };
     const naStanjePartije = (stanjePartije: StanjePartije) => {
       if (!aktivna() || !dopustenUlazakURed) return;
@@ -382,7 +435,10 @@
       pokreniOdbrojavanje(pocetak.pocetakIso, pocetak.partijaId);
     };
     socket.on('red:stanje', naStanjeReda);
+    socket.on('online:stanje', naOnlineStanje);
     socket.on('partija:pocetak', naPocetakPartije);
+    if (odbrojavanjeBota) clearInterval(odbrojavanjeBota);
+    odbrojavanjeBota = setInterval(azurirajOdbrojavanjeBota, 250);
     socket.on('partija:stanje', naStanjePartije);
     socket.on('partija:runda-otvorena', naRunduOtvorenu);
     socket.on('greska', naGresku);
@@ -436,7 +492,12 @@
       if (cekanjeStanjaTimeout) clearTimeout(cekanjeStanjaTimeout);
       socket.off('connect', udjiURed);
       socket.off('red:stanje', naStanjeReda);
+      socket.off('online:stanje', naOnlineStanje);
       socket.off('partija:pocetak', naPocetakPartije);
+      if (odbrojavanjeBota) {
+        clearInterval(odbrojavanjeBota);
+        odbrojavanjeBota = null;
+      }
       socket.off('partija:stanje', naStanjePartije);
       socket.off('partija:runda-otvorena', naRunduOtvorenu);
       socket.off('greska', naGresku);
@@ -446,6 +507,10 @@
   });
 
   onDestroy(() => {
+    if (odbrojavanjeBota) {
+      clearInterval(odbrojavanjeBota);
+      odbrojavanjeBota = null;
+    }
     if (odbrojavanjePartije) {
       clearInterval(odbrojavanjePartije);
       odbrojavanjePartije = null;
@@ -458,6 +523,64 @@
       dohvatiSocket().emit('red:izadji');
     }
   });
+
+  function azurirajOdbrojavanjeBota() {
+    if (stanje.cekaSlobodnogBota || !stanje.sljedeciBotUlazIso) {
+      botCountdownSek = null;
+      return;
+    }
+    const preostalo = preostaloDoUlaskaBotaMs({
+      sljedeciBotUlazIso: stanje.sljedeciBotUlazIso,
+      serverVrijemeIso: stanje.serverVrijemeIso,
+      primljenoUMs: rokBotaPrimljenUMs,
+      sadaMs: Date.now(),
+    });
+    botCountdownSek = preostalo == null ? null : sekundeDoUlaskaBota(preostalo);
+  }
+
+  function uskladiPrikazCekaonice(novoStanje: StanjeReda) {
+    rokBotaPrimljenUMs = Date.now();
+    if (typeof novoStanje.onlineLjudi === 'number') onlineLjudi = novoStanje.onlineLjudi;
+    azurirajOdbrojavanjeBota();
+    if (!umamiUlazakPoslan) {
+      umamiUlazakPoslan = true;
+      usaoUCekaonicuMs = Date.now();
+      zabiljeziUmamiDogadjaj('red-ulazak', {
+        ljudi_u_redu: kantaLjudiURedu(brojLjudiURedu(novoStanje)),
+        online_ljudi: kantaOnlineLjudi(novoStanje.onlineLjudi ?? onlineLjudi ?? 1),
+      });
+    }
+    zabiljeziUmamiOnlineAkoTreba();
+  }
+
+  function zabiljeziUmamiOnlineAkoTreba() {
+    if (umamiOnlinePoslan || onlineLjudi == null) return;
+    umamiOnlinePoslan = true;
+    zabiljeziUmamiDogadjaj('red-online', { online_ljudi: kantaOnlineLjudi(onlineLjudi) });
+  }
+
+  function popuniOdmahBotovima() {
+    if (!prikaziGumbPopune || popunaOdmahUTijeku || countdown !== null || prijelazNaPartiju) return;
+    popunaOdmahUTijeku = true;
+    popunaOdmahUspjela = false;
+    const montaza = generacijaMontaze;
+    dohvatiSocket().emit('red:popuni-botove', {}, (ishod) => {
+      if (montaza !== generacijaMontaze) return;
+      if (!ishod || !ishod.ok) {
+        popunaOdmahUTijeku = false;
+        popunaOdmahUspjela = false;
+        if (ishod && !ishod.ok) poruka = ishod.poruka;
+        return;
+      }
+      // Uspjeh: gumb ostaje zaključan dok ne stigne partija:pocetak / countdown.
+      popunaOdmahUspjela = true;
+      const cekanjeSek = usaoUCekaonicuMs > 0 ? Math.max(0, Math.round((Date.now() - usaoUCekaonicuMs) / 1000)) : 0;
+      zabiljeziUmamiDogadjaj('red-popuni-botove', {
+        ljudi_u_redu: '1',
+        cekanje_s: kantaCekanjaSek(cekanjeSek),
+      });
+    });
+  }
 
   function odustani() {
     // #208 B: sinkrono invalidiraj prije goto — kasni ACK/match/countdown ne smiju navigirati.
@@ -480,6 +603,10 @@
     // Emitiraj izlaz odmah; dopusten ostaje true dok destroy ne pošalje (idempotentno).
     if (dopustenUlazakURed) {
       dohvatiSocket().emit('red:izadji');
+      zabiljeziUmamiDogadjaj('red-odustani', {
+        ljudi_u_redu: kantaLjudiURedu(brojLjudiURedu(stanje)),
+        online_ljudi: kantaOnlineLjudi(onlineLjudi ?? 1),
+      });
     }
     dopustenUlazakURed = false;
     zaustaviSveZvukove();
@@ -520,7 +647,17 @@
   <p role="alert">{poruka}</p>
 {/if}
 
-<p class="prosjek-cekanja">Prosječno čekanje: 15–20 s</p>
+{#if prikaziCopyBotova}
+  <p class="objasnjenje-botova">{TEKST_BOTOVI_POPUNJAVAJU}</p>
+{/if}
+{#if stanje.cekaSlobodnogBota}
+  <p class="bot-countdown" data-testid="red-bot-countdown" aria-live="polite">{TEKST_CEKAMO_SLOBODNOG_BOTA}</p>
+{:else if botCountdownSek !== null}
+  <p class="bot-countdown" data-testid="red-bot-countdown" aria-live="polite">{tekstOdbrojavanjaBota(botCountdownSek)}</p>
+{/if}
+{#if onlineLjudi !== null}
+  <p class="online-brojac" data-testid="red-online-brojac">{tekstOnlineIgraca(onlineLjudi)}</p>
+{/if}
 
 <ul class="mjesta">
   {#each stanje.mjesta as mjesto, indeks (indeks)}
@@ -563,6 +700,17 @@
 </ul>
 
 {#if !greskaPrijelaza}
+  {#if prikaziGumbPopune}
+    <button
+      type="button"
+      class="popuni-gumb"
+      data-testid="red-popuni-botove"
+      disabled={popunaOdmahUTijeku || countdown !== null || prijelazNaPartiju}
+      onclick={popuniOdmahBotovima}
+    >{TEKST_POPUNI_ODMAH}</button>
+  {:else if prikaziObjasnjenjePopune}
+    <p class="popuna-objasnjenje" data-testid="red-popuna-objasnjenje">{TEKST_POPUNA_SAMO_SAM}</p>
+  {/if}
   <button
     type="button"
     class="odustani-gumb"
@@ -700,10 +848,33 @@
     }
   }
 
-  .prosjek-cekanja {
-    margin: 0 0 12px;
+  .objasnjenje-botova,
+  .bot-countdown,
+  .online-brojac,
+  .popuna-objasnjenje {
+    margin: 0 0 8px;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
+  }
+
+  .popuni-gumb {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 12px;
+    margin-right: 8px;
+    background: var(--boja-akcent);
+    border: 1px solid var(--boja-akcent);
+    color: #1a1815;
+    border-radius: var(--radijus-kontrola);
+    padding: 10px 24px;
+    font-size: var(--tekst-baza);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .popuni-gumb:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .akcije-prijelaza {

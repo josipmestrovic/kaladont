@@ -42,7 +42,7 @@ flowchart TD
 | **SvelteKit klijent**           | Prikaz ekrana, upis riječi, prikaz stanja primljenog socketima; SSR za landing/ljestvicu (SEO)                                                                                  |
 | **Fastify HTTP API**            | Registracija/prijava, profil, ljestvica, povijest partija, podnošenje prijava, admin                                                                                            |
 | **Socket.IO sloj**              | Autentikacija veze (gost token / sesija), sobe po partiji, isporuka događaja                                                                                                    |
-| **Modul reda čekanja**          | Red u memoriji; strategija uparivanja (MVP: prva 4); emitiranje stanja reda s imenima i prosjekom čekanja                                                                       |
+| **Modul reda čekanja**          | Red u memoriji; javna Brza igra (Troboj); popuna botovima nakon pragova ili odmah uz jednog čovjeka; emitiranje stanja reda, roka sljedećeg bota i online brojača ljudi |
 | **Engine partije**              | Stanje stola, potezi, timeri (30 s), eliminacije, bodovi; koristi pravila iz `zajednicko`                                                                                       |
 | **Rječnik u memoriji**          | `Map<prvaDva, Set<rijec>>` + skup svih riječi; mrtvi parovi; učitava se pri startu, osvježava signalom                                                                          |
 | **PostgreSQL**                  | Trajni podaci: igrači, partije, potezi, riječi, prijave, izmjene rječnika                                                                                                       |

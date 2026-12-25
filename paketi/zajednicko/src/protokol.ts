@@ -138,6 +138,27 @@ export interface StanjeReda {
     odabranaPravila?: PravilnikPartije;
   } | null)[];
   prosjekCekanjaSek: number;
+  /** Samo ljudi u ovom redu, bez botova. Izostanak na starom payloadu = klijent broji sjedala. */
+  brojLjudiURedu?: number;
+  /** true samo kad je u redu točno jedan čovjek i popuna odmah smije krenuti. */
+  smijePopunitiBotovima?: boolean;
+  /** true dok je popuna botovima uključena i stol još čeka. */
+  popunaBotovimaOmogucena?: boolean;
+  /** `usaoU` najstarijeg čovjeka; izostanak / null = nema aktivnog čekanja. */
+  najstarijiUsaoUIso?: string | null;
+  /** Apsolutni rok sljedećeg bota iz iste epizode pragova kao stvarna popuna. */
+  sljedeciBotUlazIso?: string | null;
+  /** true kad je prag prošao, a fond nema slobodnog bota. */
+  cekaSlobodnogBota?: boolean;
+  /** Serverski wall-clock u trenutku emitiranja. */
+  serverVrijemeIso?: string;
+  /** Jedinstveni spojeni ljudi (bez botova); samo za čekaonicu. */
+  onlineLjudi?: number;
+}
+
+/** Live online brojač — šalje se samo socketima u javnom redu. */
+export interface StanjeOnlineLjudi {
+  onlineLjudi: number;
 }
 
 // Privatne sobe (postavke, clanovi, stanje)
@@ -657,7 +678,11 @@ export type KodGreske =
   | 'JAVNI_RED_NEDOSTUPAN'
   | 'IZAZOV_NEDOSTUPAN'
   | 'IZAZOV_ZAKLJUCAN'
-  | 'IZAZOV_AKTIVAN';
+  | 'IZAZOV_AKTIVAN'
+  | 'NISI_U_REDU'
+  | 'POPUNA_SAMO_UZ_JEDNOG'
+  | 'POPUNA_NEDOSTUPNA'
+  | 'POPUNA_U_TIJEKU';
 
 export interface PayloadGreska {
   kod: KodGreske;
@@ -692,6 +717,10 @@ export interface PayloadTreningZapocni {
 }
 
 export type PotvrdaUlaskaURed = (stanje: StanjeReda | null) => void;
+
+export type PotvrdaPopuneBotovima = (
+  ishod: { ok: true } | { ok: false; kod: KodGreske; poruka: string },
+) => void;
 
 /** Potvrda pokretanja treninga: partija kreće kroz redovne `partija:*` događaje. */
 export type PotvrdaTreninga = (
@@ -822,6 +851,8 @@ export interface DogadajiKlijentPoslužitelj {
   'izazov:zapocni': (payload: PayloadIzazovZapocni, potvrda?: PotvrdaIzazova) => void;
   'red:stanje': (payload?: PayloadUdjiURed) => void;
   'red:izadji': () => void;
+  /** Popuni javni red botovima odmah; dopušteno samo kad je u redu točno jedan čovjek. */
+  'red:popuni-botove': (payload?: Record<string, never>, potvrda?: PotvrdaPopuneBotovima) => void;
   'partija:izadji': () => void;
   /** Client Ready: ljudski klijent spreman za početno odbrojavanje (Trening/Izazov). */
   'partija:spreman': (payload: PayloadPartijaSpreman) => void;
@@ -851,6 +882,7 @@ export interface DogadajiKlijentPoslužitelj {
 /** Mapa svih događaja poslužitelj -> klijent, za tipiziranu upotrebu Socket.IO. */
 export interface DogadajiPosluziteljKlijent {
   'red:stanje': (payload: StanjeReda) => void;
+  'online:stanje': (payload: StanjeOnlineLjudi) => void;
   'partija:pocetak': (payload: PocetakPartije) => void;
   'partija:stanje': (payload: StanjePartije) => void;
   'potez:prihvacen': (payload: PrihvacenPotez) => void;

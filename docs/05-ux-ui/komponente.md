@@ -40,7 +40,7 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 |---|---|
 | Header | jedna komponenta: na naslovnici samo desni blok (sandučic + avatar, overlay); ne prikazuje se u čekaonici ni na ruti partije (globalni layout); drugdje „Nazad”, uvjetno „Početna”/„Naprijed” i isti desni profilni blok. Admin (ne na naslovnici) vidi zasebnu navigaciju Nadzor, Analitika, Prijave, Rječnik i Mišljenja korisnika. |
 | Stol | ovalni vektorski stol + 4 SjedaloKartica u luku + WordChip u sredini + CountdownRing na aktivnom; klijent vlastito sjedalo prikazuje prvo, a sjedalo igrača na potezu neposredno desno od njega |
-| RedCekanjaPrikaz | 4 kružna mjesta, tekst stanja, prosjek čekanja |
+| RedCekanjaPrikaz | Javna čekaonica Brze igre: 3 mjesta, copy o botovima, countdown do ulaska bota, online brojač, gumb popune samo kad je igrač sam |
 | PovijestLista | redak po potezu: runda, igrač, riječ/razlog, trajanje, gumb Prijavi |
 | AvatarEditor | jedini editor avatara, na `/profil/avatar`. Lijevo lijepljiv stupac: avatar, osam nativnih biračâ boja i akcije (Nasumični avatar, Odustani, Spremi). Desno kategorije dijelova s brojačem i mrežica izbora u kojoj svaka kartica prikazuje cijeli avatar s tim dijelom; kartice nemaju vidljiv tekst, naziv ide u `aria-label` i tooltip. Neobavezne kategorije imaju karticu „Bez dodatka”, a Naušnice nestaju dok su uši „Odvojene”. Uz `?registracija=1` nosi naslov „Stvori avatar” i gumb „Završi registraciju”. |
 

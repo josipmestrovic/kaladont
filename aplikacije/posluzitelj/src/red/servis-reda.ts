@@ -6,7 +6,14 @@
  * PR06: 9 UI izbora → 8 serverskih ključeva (kljucJavnogReda). Spojeni Dvoboj
  * Klasični+KA-ZNA dijeli jedan red; Troboj i Četveroboj imaju zaseban red po pravilniku.
  */
-import type { KljucJavnogReda, ModPartije, PravilnikPartije, StanjeReda } from 'zajednicko';
+import type {
+  KljucJavnogReda,
+  KodGreske,
+  ModPartije,
+  PotvrdaPopuneBotovima,
+  PravilnikPartije,
+  StanjeReda,
+} from 'zajednicko';
 import {
   BRZA_IGRA,
   izracunajRangIzAgregata,
@@ -16,6 +23,7 @@ import {
   KLJUCEVI_JAVNOG_REDA,
   kljucJavnogReda,
   MODOVI_PARTIJE,
+  PORUKE,
   PRAVILNICI_PARTIJE,
   razinaVatre,
   stanjeIskustva,
@@ -40,6 +48,7 @@ const ShemaPayloadReda = z.object({
   mod: z.enum(MODOVI_PARTIJE).optional(),
   pravila: z.enum(PRAVILNICI_PARTIJE).optional(),
 }).strict().optional();
+const ShemaPraznogPayloada = z.object({}).strict().optional();
 const PORUKA_NEVALJANOG_PAYLOADA = 'Poslana poruka nije ispravna.';
 const PORUKA_JAVNI_RED_NEDOSTUPAN =
   'Ovaj javni red trenutačno nije dostupan. Otvori Brzu igru (Klasična pravila).';
@@ -105,9 +114,11 @@ export function registrirajRedCekanja(
   provjeriDogadaj: ProvjeriOgranicenjeDogadaja,
   zapisSocketHandlerGreske: ZapisSocketHandlerGreske,
   popunaOpcije?: OpcijePopuneReda,
+  brojOnlineLjudi: () => number = () => 0,
 ): {
   ukloniIzReda: (igracId: string) => void;
   osvjeziPopunu: () => void;
+  osvjeziOnlineStanje: () => void;
   zaustaviPopunu: () => void;
 } {
   /** Namjera: ključ reda + UI odabir. Identičan resend ≠ promjena pravilnika. */
@@ -214,7 +225,25 @@ export function registrirajRedCekanja(
         odabranaPravila: stavka.odabranaPravila ?? ZADANI_PRAVILNIK,
       };
     });
-    return { mojIgracId, mod, pravila, mjesta, prosjekCekanjaSek: dohvatiProsjekCekanjaSek() };
+    const ljudiURedu = kanal.red.stanje().filter((stavka) => stavka.upravljac !== 'bot');
+    const prikaz = kanal.popuna?.prikazCekaonice();
+    const najstarijiUsaoUMs = prikaz?.najstarijiUsaoUMs
+      ?? (ljudiURedu.length > 0 ? Math.min(...ljudiURedu.map((stavka) => stavka.usaoU)) : null);
+    return {
+      mojIgracId,
+      mod,
+      pravila,
+      mjesta,
+      prosjekCekanjaSek: dohvatiProsjekCekanjaSek(),
+      brojLjudiURedu: prikaz?.brojLjudi ?? ljudiURedu.length,
+      smijePopunitiBotovima: prikaz?.smijePopunitiBotovima ?? false,
+      popunaBotovimaOmogucena: prikaz?.popunaOmogucena ?? false,
+      najstarijiUsaoUIso: najstarijiUsaoUMs == null ? null : new Date(najstarijiUsaoUMs).toISOString(),
+      sljedeciBotUlazIso: prikaz?.sljedeciBotUlazMs == null ? null : new Date(prikaz.sljedeciBotUlazMs).toISOString(),
+      cekaSlobodnogBota: prikaz?.cekaSlobodnogBota ?? false,
+      serverVrijemeIso: new Date().toISOString(),
+      onlineLjudi: brojOnlineLjudi(),
+    };
   }
 
   function posaljiStanje(kljuc: KljucJavnogReda): void {
@@ -231,6 +260,23 @@ export function registrirajRedCekanja(
 
   function posaljiStanjeSvih(): void {
     for (const kljuc of KLJUCEVI_JAVNOG_REDA) posaljiStanje(kljuc);
+  }
+
+  function posaljiOnlineStanje(): void {
+    const payload = { onlineLjudi: brojOnlineLjudi() };
+    for (const kljuc of KLJUCEVI_JAVNOG_REDA) {
+      io.to(sobaZaKljuc(kljuc)).emit('online:stanje', payload);
+    }
+  }
+
+  function odbijPopunu(
+    socket: import('../server.js').KaladontSocket,
+    potvrda: PotvrdaPopuneBotovima | undefined,
+    kod: KodGreske,
+    poruka: string,
+  ): void {
+    socket.emit('greska', { kod, poruka });
+    potvrda?.({ ok: false, kod, poruka });
   }
 
   function osvjeziSvePopune(): void {
@@ -465,6 +511,76 @@ export function registrirajRedCekanja(
       else kanal.popuna?.osvjezi();
     }));
 
+    socket.on('red:popuni-botove', omotajSocketHandler(socket, 'red:popuni-botove', zapisSocketHandlerGreske, (...argumenti: unknown[]) => {
+      const [prvi, drugi, ...ostatak] = argumenti;
+      const potvrda = typeof prvi === 'function'
+        ? prvi as PotvrdaPopuneBotovima
+        : typeof drugi === 'function'
+          ? drugi as PotvrdaPopuneBotovima
+          : undefined;
+      const payload = typeof prvi === 'function' ? undefined : prvi;
+      const imaVisak =
+        ostatak.length > 0
+        || (typeof prvi === 'function' && drugi !== undefined)
+        || (prvi !== undefined && typeof prvi !== 'function' && drugi !== undefined && typeof drugi !== 'function');
+      const rezultatPayloada = ShemaPraznogPayloada.safeParse(payload);
+      if (!rezultatPayloada.success || imaVisak || (typeof prvi === 'function' && drugi !== undefined)) {
+        odbijPopunu(socket, potvrda, 'NEVALJAN_PAYLOAD', PORUKA_NEVALJANOG_PAYLOADA);
+        return;
+      }
+      if (!provjeriDogadaj(socket.data.igracId, 'red:popuni-botove')) {
+        odbijPopunu(socket, potvrda, 'PREBRZO', PORUKE.prebrzo);
+        return;
+      }
+
+      const namjera = namjere.get(socket.data.igracId);
+      if (!namjera) {
+        odbijPopunu(socket, potvrda, 'NISI_U_REDU', PORUKE.nisiURedu);
+        return;
+      }
+      const kanal = kanalZa(namjera.kljuc);
+      if (!kanal.red.stanje().some((stavka) => stavka.igracId === socket.data.igracId)) {
+        odbijPopunu(socket, potvrda, 'NISI_U_REDU', PORUKE.nisiURedu);
+        return;
+      }
+      if (!kanal.popuna || !mozeStvoritiPartiju()) {
+        odbijPopunu(socket, potvrda, 'POPUNA_NEDOSTUPNA', PORUKE.popunaNedostupna);
+        return;
+      }
+
+      // Race: broj ljudi čita se neposredno prije odluke o popuni.
+      // Cijeli kritični dio između ovog čitanja i pokretanja stola ostaje bez `await`,
+      // da ulazak drugog čovjeka ili drugi `red:popuni-botove` ne mogu proći između.
+      const ljudiURedu = kanal.red.stanje().filter((stavka) => stavka.upravljac !== 'bot');
+      if (ljudiURedu.length !== 1 || ljudiURedu[0]?.igracId !== socket.data.igracId) {
+        odbijPopunu(socket, potvrda, 'POPUNA_SAMO_UZ_JEDNOG', PORUKE.popunaSamoUzJednog);
+        return;
+      }
+      if (kanal.popuna.jePokretanjeUTijeku()) {
+        odbijPopunu(socket, potvrda, 'POPUNA_U_TIJEKU', PORUKE.popunaUTijeku);
+        return;
+      }
+
+      const ishod = kanal.popuna.popuniOdmah();
+      if (ishod === 'pokrenuto') {
+        potvrda?.({ ok: true });
+        return;
+      }
+      if (ishod === 'nije_sam') {
+        odbijPopunu(socket, potvrda, 'POPUNA_SAMO_UZ_JEDNOG', PORUKE.popunaSamoUzJednog);
+        return;
+      }
+      if (ishod === 'u_tijeku') {
+        odbijPopunu(socket, potvrda, 'POPUNA_U_TIJEKU', PORUKE.popunaUTijeku);
+        return;
+      }
+      if (ishod === 'nema_ljudi') {
+        odbijPopunu(socket, potvrda, 'NISI_U_REDU', PORUKE.nisiURedu);
+        return;
+      }
+      odbijPopunu(socket, potvrda, 'POPUNA_NEDOSTUPNA', PORUKE.popunaNedostupna);
+    }));
+
     socket.on('red:izadji', omotajSocketHandler(socket, 'red:izadji', zapisSocketHandlerGreske, (...argumenti: unknown[]) => {
       if (argumenti.length > 0) {
         socket.emit('greska', { kod: 'NEVALJAN_PAYLOAD', poruka: PORUKA_NEVALJANOG_PAYLOADA });
@@ -501,6 +617,9 @@ export function registrirajRedCekanja(
     },
     osvjeziPopunu: () => {
       osvjeziSvePopune();
+    },
+    osvjeziOnlineStanje: () => {
+      posaljiOnlineStanje();
     },
     zaustaviPopunu: () => {
       zaustavljen = true;

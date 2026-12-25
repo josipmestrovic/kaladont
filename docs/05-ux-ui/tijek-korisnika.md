@@ -12,7 +12,7 @@ flowchart TD
     Z -->|ne, gost prvi put| W[Dobrodošlica: ime → avatar]
     W --> E[Red čekanja]
     Z -->|da / registriran| E
-    E -->|4 igrača| F[Stol — partija]
+    E -->|3 igrača ili popuna botovima| F[Stol — partija]
     E -->|odustani| A
     F -->|eliminacija| G[Promatranje stola]
     F -->|pobjeda ili kraj| H[Ekran kraja partije]
@@ -25,7 +25,7 @@ flowchart TD
 
 Ključna svojstva:
 
-- **Jedan klik do reda:** bez lobbyja, bez odabira sobe, bez postavki.
+- **Jedan klik do reda:** bez lobbyja, bez odabira sobe, bez postavki i bez izbora „ljudi vs botovi”. Čekaonica javlja da botovi popunjavaju slobodna mjesta.
 - Gost ID stvara se tiho — igrač ne ispunjava ništa za to. Avatar nije uvjet za ulazak u red; gost ga može urediti kad god želi u `/profil/avatar`, istom editoru koji koriste i registrirani igrači.
 - „Igraj opet" vraća u red čekanja s istim identitetom.
 

@@ -183,4 +183,9 @@ export class RegistarVeza {
       this.veze.delete(igracId);
     }
   }
+
+  /** Jedinstveni spojeni ljudi; RS-18 drži najviše jednu vezu po igracId. */
+  brojJedinstvenih(): number {
+    return this.veze.size;
+  }
 }

@@ -113,7 +113,7 @@ Admin: `/admin/analitika` → tab **Gamifikacija** (`GET /api/admin/analitika/ga
 
 | Metrika                                                                        | Zašto                                                                 |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| Prosječno čekanje u redu (zadnjih 100 partija)                                 | Ista brojka koju vide igrači; ključni rizik MVP-a                     |
+| Prosječno čekanje u redu (zadnjih 100 partija)                                 | I dalje se računa na poslužitelju (`prosjekCekanjaSek`); čekaonica ga više ne prikazuje igračima. Ključni rizik ostaje duljina čekanja. |
 | Distribucija načina ispadanja (`ne_znam` / `istek` / `mrtva_slova` / `prekid`) | Previše `istek` = timer prestrog; previše `prekid` = tehnički problem |
 | Prijave po 100 partija + vrijeme do rješenja                                   | Kvaliteta rječnika i naše discipline                                  |
 | Distribucija prosjeka bodova                                                   | Podloga za kalibraciju pragova rangova                                |

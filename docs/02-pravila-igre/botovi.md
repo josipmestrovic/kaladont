@@ -25,10 +25,14 @@ U redovnom radu jedini aktivan javni red je **Brza igra** (Troboj + Klasični): 
 | Najstariji čovjek ode | Rokovi se računaju prema sljedećem najstarijem; višak rezerviranih botova se oslobađa. |
 | Posljednji čovjek ode | Sve rezervacije grupe se oslobađaju. |
 | Nema slobodnog bota | Čeka se dalje; ponovno se razmatra kad se bot oslobodi. |
+| Jedan čovjek u redu | Smije zatražiti `red:popuni-botove` i odmah popuniti preostala mjesta. Gumb **Popuni odmah botovima** vidi se odmah. |
+| Dva ili više ljudi u redu | Popuna odmah se odbija na poslužitelju; pragovi 10/20 s ostaju. Gumb je skriven uz objašnjenje „Popuna odmah dostupna je samo kad si jedini igrač u redu.” |
 
 Pragovi daju kumulativno najviše 1/2/3 bota u Četveroboju, 1/2 u Troboju i 1 u Dvoboju, uz fond. Nova javna partija ne nastaje bez barem jednog čovjeka. Nakon pokretanja partije nema zamjene sudionika.
 
 Rezervirani bot prikazuje se u čekaonici kao sudionik koji čeka od trenutka rezervacije. Pri početku partije čekaonica preuzima puna sjedala iz serverske poruke početka, tako da tijekom odbrojavanja prikazuje i konačne botove. Prikaz ne mijenja autoritativne rokove.
+
+Kad je popuna botovima uključena (`popunaBotovimaOmogucena`), čekaonica javne Brze igre piše „Ako nema dovoljno igrača, botovi popunjavaju slobodna mjesta.”, prikazuje live countdown `Botovi ulaze za {n} s` sa serverskog roka (`sljedeciBotUlazIso` / `serverVrijemeIso`) ili „Čekamo slobodnog bota.” te `Online igrača: N` (jedinstveni spojeni ljudi, bez botova; samo u čekaonici, ne na naslovnici). Kad je popuna isključena, taj copy i gumb se ne prikazuju.
 
 Namjera čovjeka da čeka prati se odvojeno od članstva u socket sobi. Neuspješan početak vraća samo još povezane ljude s istom generacijom ulaska, bez promjene izvornog vremena čekanja. Izlazak ili promjena konteksta poništava namjeru; ponavljanje neuspjelog početka ima ograničen odmak, ne trenutačnu petlju.
 

@@ -202,18 +202,25 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | `tutorial-nakon` | `akcija` | CTA nakon tutoriala |
 | `tutorial-prva-igra` | `kontekst` | Prva stvarna igra nakon odrađenog tutoriala |
 | `tutorial-racun` | — | Gost koji je završio tutorial napravio je račun |
+| `red-ulazak` | `ljudi_u_redu`, `online_ljudi` | Nakon uspješnog ulaska u javni red |
+| `red-odustani` | `ljudi_u_redu`, `online_ljudi` | Nakon uspješnog izlaska iz javnog reda |
+| `red-online` | `online_ljudi` | Najviše jednom po mountu čekaonice, kad je online broj poznat |
+| `red-popuni-botove` | `ljudi_u_redu`, `cekanje_s` | Nakon uspješnog acka `red:popuni-botove` |
 
 Dopuštene vrijednosti:
 
 - `mod`: `brza_igra`, `izazovi`, `trening`, `privatna_soba`
 - `odrediste`: `ljestvice`, `misije`, `kolekcija`, `dostignuca`, `profil`, `pravila`, `novosti`
 - `izvor`: `naslovnica`, `izbornik_profila`, `zavrsetak_partije`, `zavrsetak_izazova`, `zavrsetak_treninga`, `profil`, `footer`, `misije`, `ljestvice`, `postavke`, `prijava`, `registracija`, `potvrda_emaila`, `reset_lozinke`, `zaboravljena_lozinka`, `zahvala`, `avatar_editor`, `obavijest_misije`, `ostalo` (samo kad nema preciznijeg)
+- `ljudi_u_redu`: `1`, `2`, `3` (samo ljudi u tom redu, bez botova)
+- `online_ljudi`: `1`, `2-5`, `6-20`, `21plus` (kante; bez sirovog broja i bez identifikatora)
+- `cekanje_s`: `0-5`, `6-10`, `11-20`, `21plus`
 
-**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `avatar-spremljen`, `povratne-informacije-poslane` = potvrđena akcija.
+**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `avatar-spremljen`, `povratne-informacije-poslane`, `red-ulazak`, `red-odustani`, `red-online`, `red-popuni-botove` = potvrđena akcija.
 
 **Ukloništa događaja:** više se ne šalju `igraj-klik`, `forum-klik-landing`, `forum-klik-o-igri` ni `naslovnica-*-klik`. Interes za Brzu igru: `mod-klik` + `mod=brza_igra`. Povijesni zapisi u Umami bazi ostaju; dashboardi na starim imenima više ne reflektuju nove klikove.
 
-U Umami UI-ju: Events → odaberi događaj → Properties / Filter po `mod`, `odrediste` ili `izvor`.
+U Umami UI-ju: Events → odaberi događaj → Properties / Filter po `mod`, `odrediste`, `izvor`, `ljudi_u_redu`, `online_ljudi` ili `cekanje_s`.
 
 ### Privatnost payloada (before-send)
 

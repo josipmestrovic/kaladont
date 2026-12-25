@@ -25,6 +25,7 @@ Poslužitelj razrješava identitet (ili stvara novog gosta) i veže socket uz `i
 | `tutorial:zapocni` | ack | Pokreće onboarding tutorial (Troboj, 2 Početnik bota, početna `suh`, bez timera) |
 | `tutorial:nastavi` | `{}` | Nastavlja pauziranu tutorial partiju nakon što igrač klikne Razumijem. Prvo ispadanje u tutorialu stiže tek nakon ove potvrde; do tada je odigrana riječ i dalje zadnja riječ stola. |
 | `red:izadji` | `{}` | Dobrovoljni izlazak iz reda |
+| `red:popuni-botove` | `{}` + ack | Odmah popuni javni red botovima; samo kad je u redu točno jedan čovjek |
 | `partija:stanje` | `{}` | Zahtjev za trenutačnim stanjem partije nakon ponovnog spajanja |
 | `potez:rijec` | `{ rijec: string, turnToken?: string }` | Pokušaj poteza vezan uz trenutačni potez |
 | `potez:ne-znam` | `{ turnToken?: string }` | Predaja poteza (klijent traži potvrdu prije slanja) |
@@ -41,7 +42,8 @@ type BrzaPoruka = "pozdrav" | "sorry" | "dobro-odigrano" | "najjaci" | "cao" | "
 
 | Događaj | Payload | Opis |
 |---|---|---|
-| `red:stanje` | `StanjeReda` | Real-time popunjenost mjesta; šalje se svima u redu pri svakoj promjeni |
+| `red:stanje` | `StanjeReda` | Real-time popunjenost mjesta; šalje se svima u redu pri svakoj promjeni. Aditivno nosi `brojLjudiURedu`, `smijePopunitiBotovima`, `popunaBotovimaOmogucena`, `najstarijiUsaoUIso`, `sljedeciBotUlazIso`, `cekaSlobodnogBota`, `serverVrijemeIso` i `onlineLjudi` |
+| `online:stanje` | `{ onlineLjudi: number }` | Jedinstveni spojeni ljudi (bez botova); samo socketima u javnom redu |
 | `partija:pocetak` | `PocetakPartije` | Stol popunjen, partija kreće |
 | `partija:stanje` | `StanjePartije` | Potpuno stanje — šalje se pri ulasku/za resinkronizaciju |
 | `potez:prihvacen` | `PrihvacenPotez` | Valjan potez; svi za stolom |
@@ -64,7 +66,7 @@ type BrzaPoruka = "pozdrav" | "sorry" | "dobro-odigrano" | "najjaci" | "cao" | "
 
 Tipovi klijenta nisu validacija mrežnih podataka. Poslužitelj svaki ulazni payload provjerava u runtimeu prije izmjene stanja; nevaljani payload, dodatni argumenti i callback koji nije funkcija odbijaju se bez mutacije. Odbijanje payload-a šalje `greska` s kodom `NEVALJAN_PAYLOAD`; neočekivana interna pogreška vraća samo generičku poruku s kodom `INTERNA`, zapisuje događaj, ID veze i tip pogreške bez tokena ili payloada te zatvara pogođenu vezu kako se ona ne bi nastavila koristiti nakon mogućeg djelomičnog neuspjeha.
 
-Ack za `red:udji` je opcionalan: poziv bez callbacka podržan je za fire-and-forget klijente. Ako je callback poslan, mora biti funkcija; poslužitelj ga poziva najviše jednom s `StanjeReda` ili `null`. Klijent koji želi zadani mod uz ack šalje `{}` kao payload; ne šalje eksplicitni `undefined` jer se na žici serijalizira kao `null`. Svi ostali događaji su jednosmjerni i ne prihvaćaju dodatni callback.
+Ack za `red:udji` je opcionalan: poziv bez callbacka podržan je za fire-and-forget klijente. Ako je callback poslan, mora biti funkcija; poslužitelj ga poziva najviše jednom s `StanjeReda` ili `null`. Klijent koji želi zadani mod uz ack šalje `{}` kao payload; ne šalje eksplicitni `undefined` jer se na žici serijalizira kao `null`. `red:popuni-botove` također prima opcionalni ack: `{ ok: true }` ili `{ ok: false, kod, poruka }`. Kodovi odbijanja: `NEVALJAN_PAYLOAD`, `PREBRZO`, `NISI_U_REDU`, `POPUNA_SAMO_UZ_JEDNOG` (≥2 čovjeka), `POPUNA_NEDOSTUPNA`, `POPUNA_U_TIJEKU`. Broj ljudi čita se neposredno prije odluke; kritični dio do pokretanja stola nema `await`. Svi ostali događaji su jednosmjerni i ne prihvaćaju dodatni callback.
 
 `trening:zapocni` prihvaća stari oblik (samo opcionalni ack) i `{ pravila?, brojRacunala?, profileId? }` pa ack. **ADR-019:** poslužitelj uvijek pokreće `klasicni`; izostanak / `ka_zna` / `dokazi_nastavak` normalizira se na `klasicni`. Izostanak `brojRacunala` = 1; izostanak `profileId` = Iskusni. Nepoznate vrijednosti i dalje = `NEVALJAN_PAYLOAD`. Ack prima `{ pokrenut: true }` ili `{ pokrenut: false, kod, poruka }` (kodovi `VEC_U_PARTIJI`, `VEC_U_SOBI`, `PREVISE_PARTIJA`, `TRENING_NEDOSTUPAN`, `INTERNA`, `NEVALJAN_PAYLOAD`). Sama partija kreće redovnim `partija:pocetak`.
 
@@ -90,19 +92,39 @@ interface PayloadUdjiURed {
 }
 
 interface StanjeReda {
+  mojIgracId: string;
   mod: ModPartije;
   pravila?: PravilnikPartije;
   /** 2/3/4 mjesta; null = prazno. Igrači vide tko sjeda u real-timeu, s punom statistikom. */
   mjesta: ({
+    igracId: string;
     nadimak: string;
+    jeGost: boolean;
+    jeBot: boolean;
     avatarId: number;
     rang: string | null;      // null dok je Piskaralo (< 10 partija)
+    razina: number;
+    odigrane: number;
     prosjekBodova: number;
     postotakPobjeda: number;
     odabranaPravila?: PravilnikPartije;
   } | null)[];
-  /** Prosjek čekanja zadnjih 100 partija, u sekundama */
+  /** Prosjek čekanja zadnjih 100 partija, u sekundama; čekaonica ga više ne prikazuje. */
   prosjekCekanjaSek: number;
+  /** Samo ljudi u ovom redu, bez botova. */
+  brojLjudiURedu?: number;
+  /** true samo kad je u redu točno jedan čovjek i popuna odmah smije krenuti. */
+  smijePopunitiBotovima?: boolean;
+  /** true dok je popuna botovima uključena i stol još čeka. */
+  popunaBotovimaOmogucena?: boolean;
+  najstarijiUsaoUIso?: string | null;
+  /** Apsolutni rok sljedećeg bota iz iste epizode pragova kao stvarna popuna. */
+  sljedeciBotUlazIso?: string | null;
+  /** true kad je prag prošao, a fond nema slobodnog bota. */
+  cekaSlobodnogBota?: boolean;
+  serverVrijemeIso?: string;
+  /** Jedinstveni spojeni ljudi (bez botova); samo za čekaonicu. */
+  onlineLjudi?: number;
 }
 
 interface PostavkePrivatneSobe {
@@ -259,7 +281,9 @@ interface KrajPartije {
   mojRang: string | null;
 }
 
-type KodGreske = "PREBRZO" | "NISI_U_PARTIJI" | "VEC_U_REDU" | "EMAIL_NIJE_POTVRDEN" | "INTERNA";
+type KodGreske =
+  | "PREBRZO" | "NISI_U_PARTIJI" | "VEC_U_REDU" | "EMAIL_NIJE_POTVRDEN" | "INTERNA"
+  | "NISI_U_REDU" | "POPUNA_SAMO_UZ_JEDNOG" | "POPUNA_NEDOSTUPNA" | "POPUNA_U_TIJEKU";
 ```
 
 ## Pravila protokola

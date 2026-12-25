@@ -52,6 +52,8 @@ for (const sirina of [320, 390, 1440]) {
     await expect(zanimljivosti.locator('.brojac')).toHaveText('2 / 5');
     const mozeDolje = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 40);
     if (mozeDolje) {
+      // Čekaonica je viša nakon online brojača; prethodni koraci mogu već biti na dnu.
+      await page.evaluate(() => window.scrollTo(0, 0));
       const prije = await page.evaluate(() => window.scrollY);
       await klizac.hover();
       await page.mouse.wheel(0, 280);
