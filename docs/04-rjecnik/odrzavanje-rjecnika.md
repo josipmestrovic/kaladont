@@ -20,7 +20,7 @@ flowchart TD
 
 ## Prijava riječi (perspektiva igrača)
 
-1. Igrač otvori panel **Prijavi riječ** (dostupan tijekom i nakon partije, ispod zone igre).
+1. Igrač otvori panel **Prijavi riječ** (dostupan tijekom i nakon partije, ispod zone igre). U prve 3 javne partije, nakon vlastitog ispadanja na mrtva slova, isti panel otvara i in-game gumb **Prijavi riječ**; završni panel ostaje nepromijenjen.
 2. Mini toggle: **Odigrane** (prihvaćene riječi → admin može obrisati) ili **Moje odbijene** (vlastite `RIJEC_NE_POSTOJI` → admin može dodati).
 3. Limit **3 + 3** po partiji (odvojeno po tipu). Nema poruke ni emaila; lokalna zelena potvrda.
 4. Nakon klika gumb prelazi u „Prijavljeno”; ponovni klik nije dopušten.
