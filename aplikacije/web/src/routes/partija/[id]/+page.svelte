@@ -7,6 +7,12 @@
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
+  import {
+    jeAktivnaFazaGameplaya,
+    tekstDesktopLabeleSjedala,
+    tekstMobilnogOverlayReda,
+    timerJePojacanNaLokalnomAvataru,
+  } from '$lib/indikator-poteza.js';
   import { dohvatiStanjeIgre, napustiLokalnuPartiju, ocistiGameplayKonfete, postaviStolReakcijeAktivne, preuzmiPendingReakcije, primijeniE2EDogadaj, zatraziSinkronizacijuPartije, zatraziSinkronizacijuRutePartije } from '$lib/stanje-igre.svelte.js';
   import { oznaciPartijuDostupnom } from '$lib/stanje-veze.svelte.js';
   import {
@@ -2958,6 +2964,19 @@
       partijaNedostupna: stanjeVeze.partijaNedostupna || storeDrugaZivaPartija,
     }),
   );
+  const aktivnaFazaGameplaya = $derived(
+    jeAktivnaFazaGameplaya({ prikazRutePartije, gameplayZavrsen }),
+  );
+  const lokalniNaPotezuZaIndikator = $derived(
+    aktivnaFazaGameplaya && (jeNaPotezu || jaDokazujem),
+  );
+  const timerPojacanLokalnogAvatara = $derived(
+    timerJePojacanNaLokalnomAvataru({
+      aktivnaFaza: aktivnaFazaGameplaya,
+      lokalniNaPotezu: lokalniNaPotezuZaIndikator,
+      sjedaloJeLokalno: true,
+    }),
+  );
 
   /** C07: reaktivni kriterij za markup / lokalne effecte (bez drugog gameplay storea). */
   const potiskivanjeProlaznih = $derived(
@@ -5378,6 +5397,8 @@
     {slikaSjedala}
     {promijeniNemirAvatara}
     {jeTrening}
+    aktivnaFaza={aktivnaFazaGameplaya}
+    lokalniNaPotezu={lokalniNaPotezuZaIndikator}
   />
   {:else if prikazanaSjedala.length > 0}
   <ul
@@ -5400,8 +5421,19 @@
         class:izbornik-otvoren={(sjedalo.igracId === stanje.mojIgracId && jeOtvorenIzbornikReakcija) || izbornikPrijaveIgracaId === sjedalo.igracId}
         aria-current={aktivno ? 'true' : undefined}
       >
-        <span class="red-label" class:vidljiv={aktivno || Boolean(eliminacija) || pobjednik} class:ispao={Boolean(eliminacija)}>
-          {#if eliminacija}Ispao{:else if pobjednik}Pobjednik{:else}Na redu!{/if}
+        <span
+          class="red-label"
+          class:vidljiv={aktivno || Boolean(eliminacija) || pobjednik}
+          class:ispao={Boolean(eliminacija)}
+          class:lokalni-red={aktivno && aktivnaFazaGameplaya && sjedalo.igracId === stanje.mojIgracId}
+        >
+          {tekstDesktopLabeleSjedala({
+            aktivnaFaza: aktivnaFazaGameplaya,
+            aktivno,
+            jeLokalni: sjedalo.igracId === stanje.mojIgracId,
+            eliminiran: Boolean(eliminacija),
+            pobjednik,
+          })}
         </span>
         {#if sjedalo.igracId === stanje.mojIgracId}
           {#if jeTrening}
@@ -5420,7 +5452,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} pojacan={timerPojacanLokalnogAvatara} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5439,7 +5471,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} pojacan={timerPojacanLokalnogAvatara} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5475,7 +5507,7 @@
                     <span class="avatar-animacija"><Avatar avatarId={sjedalo.avatarId} avatarConfig={sjedalo.avatarConfig} avatarSlikaHash={sjedalo.jeBot ? null : sjedalo.avatarSlikaHash} rang={sjedalo.rang} gost={sjedalo.jeGost} velicina={72} vanjskaSlika={slikaSjedala(sjedalo.igracId, sjedalo.nadimak, sjedalo.jeBot === true)} /></span>
                   {/key}
                   {#if aktivno && stanje.istekPotezaIso && !gameplayZavrsen}
-                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} {promijeniNemirAvatara} />
+                    <TimerPrsten istekIso={stanje.istekPotezaIso} serverVrijemeIso={stanje.serverVrijemeIso} trajanjeSek={stanje.trajanjePotezaSek ?? 30} velicina={84} partijaId={stanje.partijaId ?? ''} turnToken={stanje.turnToken} lokalniNaPotezu={lokalniNaPotezuZaPredIstek} pojacan={timerPojacanLokalnogAvatara} {promijeniNemirAvatara} />
                   {/if}
                 </span>
               </span>
@@ -5732,7 +5764,7 @@
                 />
               </div>
             {/if}
-            <p class="mobilni-tvoj-red" aria-live="polite">TVOJ RED</p>
+            <p class="mobilni-tvoj-red" aria-live="polite">{tekstMobilnogOverlayReda(aktivnaFazaGameplaya)}</p>
           </div>
           <div class="mobilni-kontekst">
             {#if jaDokazujem && dokaz}
@@ -6710,6 +6742,10 @@
   }
   .red-label.vidljiv {
     color: var(--boja-isticanje-slova);
+  }
+  .red-label.lokalni-red {
+    font-weight: 800;
+    letter-spacing: 0.04em;
   }
   .red-label.ispao {
     color: var(--boja-tekst-sekundarni);
