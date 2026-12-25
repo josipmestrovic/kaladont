@@ -34,6 +34,7 @@
     naUcitajJos,
     naOtvori,
     otvorenoPocetno = false,
+    otvoreno = $bindable(otvorenoPocetno),
     istaknutoZaglavlje = false,
     prijavljeneOdbijene = $bindable(new Set<string>()),
     prijavaOdbijeneUTijeku = new Set<string>(),
@@ -50,6 +51,7 @@
     naUcitajJos?: () => void;
     naOtvori?: () => void;
     otvorenoPocetno?: boolean;
+    otvoreno?: boolean;
     /** Crveno zaglavlje i chevron samo na završnom ekranu izazova. */
     istaknutoZaglavlje?: boolean;
     prijavljeneOdbijene?: Set<string>;
@@ -58,8 +60,6 @@
     limitDodavanjeDosegnut?: boolean;
     onPrijaviOdbijenu?: (rijec: string) => Promise<IshodPrijaveOdbijene>;
   } = $props();
-
-  let otvoreno = $state(otvorenoPocetno);
 
   onMount(() => {
     if (otvoreno) naOtvori?.();

@@ -314,7 +314,9 @@ Obvezni testovi i njihovi rizici:
 | `test/online-brojac.test.ts` | Online brojač broji jedinstvene `igracId` bez botova; RS-18 zamjena veze ostavlja broj 1. |
 | `test/popuna-reda.test.ts` | Integracija s kratkim pragovima (`popunaBotovima` opcija poslužitelja): bot ulazi nakon praga, `partije.broj_botova = 1`, čekanje bota 0, isti javni obračun ljudima, fond oslobođen nakon spremanja; troboj i četveroboj prikazuju rezervirane botove u čekaonici; dva čovjeka prije praga igraju bez bota. |
 | `web/src/lib/red-cekaonica-prikaz.test.ts` | Copy, countdown, online tekst, vidljivost gumba pri 1 vs ≥2 ljudi i Umami kante. |
-| `web/src/lib/umami.test.ts` | Umami eventi reda šalju se s kantama; tracker greške ne ruše UI. |
+| `web/src/lib/umami.test.ts` | Umami eventi reda šalju se s kantama; `registracija-uspjesna` ide bez parametara; tracker greške ne ruše UI. |
+| `web/src/lib/umami-registracija.test.ts` | Pomoćnik šalje samo `registracija-uspjesna` bez payloada i ne ruši UI bez trackera. |
+| `web/src/lib/soft-feedback-mrtvih-slova.test.ts` | Soft feedback samo za javnu igru, prve 3 partije (`odigraneJavne` 0–2), spreman profil i vlastita mrtva slova; sakriven na rezultatima, treningu, privatnoj, izazovu i tutorialu. |
 | `web/src/lib/indikator-poteza.test.ts` | „TI SI NA REDU” samo na lokalnom sjedalu u aktivnoj fazi; tuđi čovjek zadržava „Na redu!”; overlay i jači timer ne cure u `zavrsni_tijek` ni `rezultati`. |
 | `web/src/lib/bot-razmislja.test.ts` | „Bot razmišlja…” samo dok je bot na potezu u aktivnoj fazi; čekanje čovjeka ostaje „Čekaš red” / „Čekaš svoj red”. |
 | `web/src/lib/first-time-hint.test.ts` | Hint samo za javnu Brzu igru uz eksplicitni `odigraneJavne === 0`; fail-closed bez potpunog profila i dok osvježenje za tu partiju nije gotovo; sažetak naslovnice sam ne otvara hint; tutorial/trening/privatna/izazov i završne faze bez hinta. |

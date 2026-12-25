@@ -48,7 +48,8 @@ flowchart LR
 - Dok igrač ima manje od 10 javnih partija, vlastiti profil i završni ekran javne partije pokazuju preostali broj igara do izlaska iz titule Piskaralo. Rani mikro-toastovi su jednokratni i ostaju samo u pregledniku.
 - Registracija je `UPDATE` gostova zapisa — statistika, kalibracija i povijest ostaju (RS-20).
 - Prijava na drugom uređaju: email + lozinka ili poznati Google `sub`. Ista email adresa nije dokaz za automatsko povezivanje računa.
-- Nakon uspješne registracije otvara se naslovnica sa zajedničkim prijelazom lokalne sesije i Socket.IO identiteta. Google ime i profilna fotografija ne prenose se.
+- Nakon uspješne registracije otvara se naslovnica sa zajedničkim prijelazom lokalne sesije i Socket.IO identiteta. Google ime i profilna fotografija ne prenose se. Umami bilježi `registracija-uspjesna` tek kad je novi račun stvarno kreiran, zajednički za Google i e-mail.
+- U prve 3 javne partije igrač koji ispadne zbog mrtvih slova tijekom partije vidi blaži tekst i odmah dostupan gumb **Prijavi riječ**. Završni panel prijave ostaje isti.
 - Već započeti pending može završiti potvrdu i finish i nakon gašenja zastavice za novi tok; Google provider se tada više ne poziva.
 - Ocjena završene partije zahtijeva najmanje tri prihvaćena poteza; partija s manje podataka ne ulazi u prosjek ocjena.
 

@@ -33,6 +33,7 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 | Toast/Alert | uspjeh (mint), greška (crvena), info (neutralno) — auto-nestaje 2s ili traje dok se ne zatvori |
 | Modal/Dijalog | naslov + tijelo + 2 akcije (potvrdi/odustani) — koristi se za potvrdu izlaska i prijavu greške |
 | EliminacijaKartica | poruka + tko dobiva bod + gumb Prijavi |
+| SoftFeedbackMrtvihSlova | in-game miran tekst i gumb **Prijavi riječ** nakon vlastitog ispadanja na mrtva slova; samo prve 3 javne partije, bez izmjene završnog panela prijave |
 
 ## Organizmi
 

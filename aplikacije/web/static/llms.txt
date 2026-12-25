@@ -53,7 +53,7 @@ U javnoj igri na kaladont.hr potez traje 30 sekundi. Prekid veze dulji od 10 sek
 | --- | --- |
 | Istek vremena | Nema valjane riječi prije kraja tajmera — igrač na potezu ispada. |
 | „Ne znam” | Predaja. U pravilniku Dokaži nastavak može umjesto toga otvoriti dokaz autoru prethodne riječi. |
-| Mrtva slova | Nema slobodnog nastavka (rupa u rječniku ili su svi oblici već odigrani). U Klasičnom i KA-zna ispada sljedeći na redu, a autor dobiva eliminaciju. U Dokaži nastavak ispada autor te riječi. |
+| Mrtva slova | Nema slobodnog nastavka (rupa u rječniku ili su svi oblici već odigrani). U Klasičnom i KA-zna ispada sljedeći na redu, a autor dobiva eliminaciju. U Dokaži nastavak ispada autor te riječi. U prve 3 javne partije ispali igrač tijekom partije vidi blaže objašnjenje i može odmah prijaviti riječ. |
 | Kaladont / kalodont | Posebna riječ. Žrtva ovisi o pravilniku (ispod). |
 | Napuštanje | Izlazak iz partije ili povratak kasnije od 10 sekundi. |
 

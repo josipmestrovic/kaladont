@@ -171,12 +171,13 @@ Provjera:
 2. Klik **Brza igra** na naslovnici → događaj `mod-klik` s `mod=brza_igra`, `izvor=naslovnica`
 3. Automatski `?igraj=1` **ne** šalje `mod-klik`
 4. Ostali smoke: kartice načina (`izazovi` / `trening` / `privatna_soba`), prečac ljestvica → `navigacija-klik`, CTA registracije → `registracija-klik`
+5. Nova e-mail ili Google registracija → `registracija-uspjesna` tek nakon stvarnog kreiranja računa; obična prijava postojećeg računa taj događaj ne šalje
 
 Gašenje trackera bez gašenja kontejnera: isprazni `UMAMI_URL` i `UMAMI_WEBSITE_ID`, restart `aplikacija`.
 
 ### Katalog prilagođenih događaja
 
-Umami prati **korisničku namjeru i web navigaciju** (klikovi, otvaranje editora, uspješno kopiranje poveznice). **Interna analitika** Kaladonta prati stvarno ponašanje igre: partije, registracije, konverzije, retenciju, botove i gamifikaciju. Ne dupliciramo te podatke u Umami događajima.
+Umami prati **korisničku namjeru i web navigaciju** (klikovi, otvaranje editora, uspješno kopiranje poveznice) te potvrđene ishode potrebne za lijevak kampanja, uključujući `registracija-uspjesna` i `privatna-soba-kreirana`. **Interna analitika** Kaladonta i dalje prati stvarno ponašanje igre: partije, registracije, konverzije, retenciju, botove i gamifikaciju. Umami ne duplicira te interne agregate; šalje samo cookieless potvrdu da se račun ili soba stvarno stvorila.
 
 Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). Automatski pageview / posjetitelji / UTM / uređaji ostaju ugrađeni u tracker; ne šaljemo vlastite pageview događaje.
 
@@ -186,6 +187,7 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | `navigacija-klik` | `odrediste`, `izvor` | Klik na sekundarnu funkcionalnost (ne tabovi unutar stranice) |
 | `registracija-klik` | `izvor` | Klik na CTA prema `/registracija` |
 | `prijava-klik` | `izvor` | Klik na CTA prema `/prijava` (ne submit obrasca, ne obnova sesije) |
+| `registracija-uspjesna` | — | Nakon uspješnog kreiranja novog računa (`/dovrsi-registraciju` ili legacy `/racuni/registracija`); Google i e-mail dijele isti događaj. Ne šalje se na klik, posjet, početak registracije, potvrdu e-maila, Google callback ni prijavu postojećeg računa |
 | `privatna-soba-kreirana` | — | Nakon potvrde `soba:stvorena` |
 | `privatna-soba-link-kopiran` | — | Nakon uspješnog `clipboard.writeText` (bez linka/koda u payloadu) |
 | `avatar-uredjivanje-otvoreno` | `izvor` | Svjesno otvaranje editora (`/profil/avatar`) |
@@ -216,7 +218,7 @@ Dopuštene vrijednosti:
 - `online_ljudi`: `1`, `2-5`, `6-20`, `21plus` (kante; bez sirovog broja i bez identifikatora)
 - `cekanje_s`: `0-5`, `6-10`, `11-20`, `21plus`
 
-**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `avatar-spremljen`, `povratne-informacije-poslane`, `red-ulazak`, `red-odustani`, `red-online`, `red-popuni-botove` = potvrđena akcija.
+**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `registracija-uspjesna`, `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `avatar-spremljen`, `povratne-informacije-poslane`, `red-ulazak`, `red-odustani`, `red-online`, `red-popuni-botove` = potvrđena akcija.
 
 **Ukloništa događaja:** više se ne šalju `igraj-klik`, `forum-klik-landing`, `forum-klik-o-igri` ni `naslovnica-*-klik`. Interes za Brzu igru: `mod-klik` + `mod=brza_igra`. Povijesni zapisi u Umami bazi ostaju; dashboardi na starim imenima više ne reflektuju nove klikove.
 

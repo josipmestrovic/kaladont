@@ -51,6 +51,7 @@ export type UmamiPayloadi = {
   'navigacija-klik': { odrediste: UmamiOdrediste; izvor: UmamiIzvor };
   'registracija-klik': { izvor: UmamiIzvor; metoda?: 'google' | 'email' };
   'prijava-klik': { izvor: UmamiIzvor };
+  'registracija-uspjesna': undefined;
   'privatna-soba-kreirana': undefined;
   'privatna-soba-link-kopiran': undefined;
   'avatar-uredjivanje-otvoreno': { izvor: UmamiIzvor };
