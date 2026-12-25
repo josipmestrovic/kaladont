@@ -36,8 +36,10 @@ export const REDOSLIJED_EFEMERNIH_TOASTOVA: readonly IdEfemernogToasta[] = [
 export type PohranaEfemernihToastova = {
   prikazani: Partial<Record<IdEfemernogToasta, true>>;
   zadnjiDanIgre?: string;
-  /** Još neprikazani toastovi; preživljavaju reset partije. */
+  /** Prihvaćeni, još neprikazani toastovi; preživljavaju reset partije. */
   naCekanju?: IdEfemernogToasta[];
+  /** Toastovi koji još čekaju potpun profil; veteran-gate i dalje vrijedi. */
+  cekaProfil?: IdEfemernogToasta[];
 };
 
 export type PohranaKlijenta = Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -65,6 +67,7 @@ function kopijaPohrane(pohrana: PohranaEfemernihToastova): PohranaEfemernihToast
     prikazani: { ...pohrana.prikazani },
     zadnjiDanIgre: pohrana.zadnjiDanIgre,
     naCekanju: pohrana.naCekanju ? [...pohrana.naCekanju] : undefined,
+    cekaProfil: pohrana.cekaProfil ? [...pohrana.cekaProfil] : undefined,
   };
 }
 
@@ -109,7 +112,12 @@ export function procitajPohranuEfemernih(
     if (!parsed || typeof parsed !== 'object') {
       return pisanjeUMemoriju ? kopijaPohrane(memorijskaPohrana) : praznaPohranaEfemernih();
     }
-    const zapis = parsed as { prikazani?: unknown; zadnjiDanIgre?: unknown; naCekanju?: unknown };
+    const zapis = parsed as {
+      prikazani?: unknown;
+      zadnjiDanIgre?: unknown;
+      naCekanju?: unknown;
+      cekaProfil?: unknown;
+    };
     const prikazani: Partial<Record<IdEfemernogToasta, true>> = {};
     if (zapis.prikazani && typeof zapis.prikazani === 'object') {
       for (const [kljuc, vrijednost] of Object.entries(zapis.prikazani)) {
@@ -120,7 +128,12 @@ export function procitajPohranuEfemernih(
       typeof zapis.zadnjiDanIgre === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(zapis.zadnjiDanIgre)
         ? zapis.zadnjiDanIgre
         : undefined;
-    return { prikazani, zadnjiDanIgre, naCekanju: procitajNaCekanju(zapis.naCekanju) };
+    return {
+      prikazani,
+      zadnjiDanIgre,
+      naCekanju: procitajNaCekanju(zapis.naCekanju),
+      cekaProfil: procitajNaCekanju(zapis.cekaProfil),
+    };
   } catch {
     return kopijaPohrane(memorijskaPohrana);
   }
@@ -143,17 +156,29 @@ export function zapisiPohranuEfemernih(
   }
 }
 
+function filtrirajNeprikazane(
+  ids: readonly IdEfemernogToasta[],
+  pohrana: PohranaEfemernihToastova,
+): IdEfemernogToasta[] {
+  return REDOSLIJED_EFEMERNIH_TOASTOVA.filter(
+    (id) => ids.includes(id) && pohrana.prikazani[id] !== true,
+  );
+}
+
 export function zapamtiCekajuceEfemerneToastove(
   storage: PohranaKlijenta,
   ids: readonly IdEfemernogToasta[],
+  cekaProfil: readonly IdEfemernogToasta[] = [],
 ): void {
   const pohrana = procitajPohranuEfemernih(storage);
-  const jedinstveni = REDOSLIJED_EFEMERNIH_TOASTOVA.filter(
-    (id) => ids.includes(id) && pohrana.prikazani[id] !== true,
+  const jedinstveni = filtrirajNeprikazane(ids, pohrana);
+  const cekajuProfil = filtrirajNeprikazane(cekaProfil, pohrana).filter(
+    (id) => !jedinstveni.includes(id),
   );
   zapisiPohranuEfemernih(storage, {
     ...pohrana,
     naCekanju: jedinstveni.length > 0 ? jedinstveni : undefined,
+    cekaProfil: cekajuProfil.length > 0 ? cekajuProfil : undefined,
   });
 }
 
@@ -162,6 +187,13 @@ export function procitajCekajuceEfemerneToastove(
 ): IdEfemernogToasta[] {
   const pohrana = procitajPohranuEfemernih(storage);
   return (pohrana.naCekanju ?? []).filter((id) => pohrana.prikazani[id] !== true);
+}
+
+export function procitajCekajuceProfilToastove(
+  storage: PohranaKlijenta,
+): IdEfemernogToasta[] {
+  const pohrana = procitajPohranuEfemernih(storage);
+  return (pohrana.cekaProfil ?? []).filter((id) => pohrana.prikazani[id] !== true);
 }
 
 export function toastJeVecPrikazan(
@@ -181,6 +213,7 @@ export function oznaciToastPrikazanim(
     ...pohrana,
     prikazani: { ...pohrana.prikazani, [id]: true as const },
     naCekanju: (pohrana.naCekanju ?? []).filter((stavka) => stavka !== id),
+    cekaProfil: (pohrana.cekaProfil ?? []).filter((stavka) => stavka !== id),
   };
   zapisiPohranuEfemernih(storage, sljedeca);
   return sljedeca;
@@ -190,7 +223,7 @@ export function veteranTrebaCekatiProfil(id: IdEfemernogToasta): boolean {
   return id !== 'drugi_dan';
 }
 
-/** Već spremljen red na čekanju ne smije veteran-gate ugasiti bez prikaza. */
+/** Već prihvaćen red na čekanju ne smije veteran-gate ugasiti bez prikaza. */
 export function veteranSmijePreskociti(
   id: IdEfemernogToasta,
   veteran: VeteranSnimka,

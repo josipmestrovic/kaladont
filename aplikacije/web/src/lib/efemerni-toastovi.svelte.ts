@@ -8,6 +8,7 @@ import {
   kandidatPrveEliminacije,
   oznaciToastPrikazanim,
   procitajCekajuceEfemerneToastove,
+  procitajCekajuceProfilToastove,
   procitajPohranuEfemernih,
   storageEfemernihToastova,
   toastJeVecPrikazan,
@@ -47,8 +48,7 @@ function ocistiTimer(): void {
 }
 
 function spremiRedNaCekanju(): void {
-  const ids = [...red, ...cekajuciProfil];
-  zapamtiCekajuceEfemerneToastove(storageEfemernihToastova(), ids);
+  zapamtiCekajuceEfemerneToastove(storageEfemernihToastova(), [...red], [...cekajuciProfil]);
 }
 
 function prikaziSljedeciAkoSlobodno(): void {
@@ -145,9 +145,19 @@ export function zatvoriEfemerniToast(): void {
 }
 
 export function obnoviCekajuceEfemerneToastove(): void {
-  const cekajuci = procitajCekajuceEfemerneToastove(storageEfemernihToastova());
-  if (cekajuci.length === 0) return;
-  predloziEfemerneToastove(cekajuci);
+  const storage = storageEfemernihToastova();
+  const prihvaceni = procitajCekajuceEfemerneToastove(storage);
+  const cekajuProfil = procitajCekajuceProfilToastove(storage);
+  if (prihvaceni.length > 0) {
+    red = dodajURedEfemernih(red, prihvaceni, aktivniId);
+  }
+  if (cekajuProfil.length > 0) {
+    predloziEfemerneToastove(cekajuProfil);
+    return;
+  }
+  if (prihvaceni.length === 0) return;
+  spremiRedNaCekanju();
+  prikaziSljedeciAkoSlobodno();
 }
 
 export function resetirajEfemerneToastoveZaPartiju(): void {
@@ -158,10 +168,11 @@ export function resetirajEfemerneToastoveZaPartiju(): void {
   if (aktivniId) {
     oznaciToastPrikazanim(storageEfemernihToastova(), aktivniId);
   }
-  const preostali = [...red, ...cekajuciProfil];
+  const preostaliRed = [...red];
+  const preostaliProfil = [...cekajuciProfil];
   aktivniId = null;
   red = [];
   cekajuciProfil = [];
-  zapamtiCekajuceEfemerneToastove(storageEfemernihToastova(), preostali);
+  zapamtiCekajuceEfemerneToastove(storageEfemernihToastova(), preostaliRed, preostaliProfil);
   obnoviCekajuceEfemerneToastove();
 }

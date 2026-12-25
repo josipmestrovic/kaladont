@@ -10,6 +10,7 @@ import {
   kljucEliminacijeZaEfemerni,
   oznaciToastPrikazanim,
   procitajCekajuceEfemerneToastove,
+  procitajCekajuceProfilToastove,
   procitajPohranuEfemernih,
   resetirajMemorijuEfemernihZaTest,
   veteranIzProfila,
@@ -101,6 +102,17 @@ describe('pohrana', () => {
     oznaciToastPrikazanim(storage, 'pet_partija');
     expect(procitajCekajuceEfemerneToastove(storage)).toEqual(['prva_pobjeda']);
   });
+
+  it('toastovi koji čekaju profil ostaju odvojeni od prihvaćenog reda', () => {
+    const storage = laznaPohrana();
+    zapamtiCekajuceEfemerneToastove(storage, ['pet_partija'], ['prvi_potez']);
+    expect(procitajCekajuceEfemerneToastove(storage)).toEqual(['pet_partija']);
+    expect(procitajCekajuceProfilToastove(storage)).toEqual(['prvi_potez']);
+    expect(procitajPohranuEfemernih(storage).cekaProfil).toEqual(['prvi_potez']);
+    oznaciToastPrikazanim(storage, 'prvi_potez');
+    expect(procitajCekajuceProfilToastove(storage)).toEqual([]);
+    expect(procitajCekajuceEfemerneToastove(storage)).toEqual(['pet_partija']);
+  });
 });
 
 describe('kandidati', () => {
@@ -165,6 +177,13 @@ describe('veteran-gate', () => {
       veteranSmijePreskociti(
         'pet_partija',
         veteranIzProfila({ odigraneJavne: 7 }, true),
+        [],
+      ),
+    ).toBe(true);
+    expect(
+      veteranSmijePreskociti(
+        'prvi_potez',
+        veteranIzProfila({ odigraneJavne: 8 }, true),
         [],
       ),
     ).toBe(true);
