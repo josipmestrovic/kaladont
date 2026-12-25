@@ -77,13 +77,13 @@ describe('razdoblja ljestvica (Europe/Zagreb)', () => {
     expect(minimumIgaraZaRazdoblje('dnevno')).toBe(5);
   });
 
-  it('svih vremena je zaključano do prve kalendarske godišnjice', () => {
+  it('svih vremena je otključano odmah, uz rez na početak praćenja', () => {
     const pocetak = new Date('2026-10-15T08:00:00Z');
-    const zakljucano = graniceRazdoblja('svih_vremena', new Date('2027-10-15T07:59:59Z'), pocetak);
-    const otkljucano = graniceRazdoblja('svih_vremena', new Date('2027-10-15T08:00:00Z'), pocetak);
-    expect(zakljucano.zakljucano).toBe(true);
-    expect(otkljucano.zakljucano).toBe(false);
-    expect(otkljucano.do).toBeNull();
+    const odmah = graniceRazdoblja('svih_vremena', new Date('2026-10-16T08:00:00Z'), pocetak);
+    expect(odmah.zakljucano).toBe(false);
+    expect(odmah.otkljucavaSe).toBeNull();
+    expect(odmah.do).toBeNull();
+    expect(odmah.od.toISOString()).toBe(pocetak.toISOString());
   });
 
   it('godišnjica 29. veljače prelazi u 28. veljače', () => {
@@ -163,7 +163,10 @@ describe('registri metrika', () => {
   it('gradi deep link bez razdoblja za napredak', () => {
     expect(putanjaLjestvice('kolekcija')).toBe('/ljestvice?kategorija=igraci&metrika=kolekcija');
     expect(putanjaLjestvice('najbrzi_igraci', 'tjedno')).toBe(
-      '/ljestvice?kategorija=igraci&metrika=najbrzi_igraci&razdoblje=tjedno',
+      '/ljestvice?kategorija=igraci&metrika=najbrzi_igraci&mod=dva_igraca&razdoblje=mjesecno',
+    );
+    expect(putanjaLjestvice('prosjek_bodova', 'svih_vremena', 'tri_igraca')).toBe(
+      '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&mod=tri_igraca&razdoblje=svih_vremena',
     );
   });
 });

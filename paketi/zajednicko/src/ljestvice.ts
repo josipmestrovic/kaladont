@@ -35,6 +35,23 @@ export const METRIKE_LJESTVICA = [
 ] as const;
 
 export const RAZDOBLJA_LJESTVICA = ['dnevno', 'tjedno', 'mjesecno', 'godisnje', 'svih_vremena'] as const;
+/** Javni UI i GET /ljestvice: samo mjesečna i all-time. Top 10 i dalje interno koristi dnevno/tjedno. */
+export const RAZDOBLJA_JAVNIH_LJESTVICA = ['mjesecno', 'svih_vremena'] as const;
+export const ZADANO_RAZDOBLJE_LJESTVICE = 'mjesecno' as const;
+export type RazdobljeJavneLjestvice = (typeof RAZDOBLJA_JAVNIH_LJESTVICA)[number];
+
+export function jeJavnoRazdobljeLjestvice(
+  vrijednost: string | null | undefined,
+): vrijednost is RazdobljeJavneLjestvice {
+  return !!vrijednost && (RAZDOBLJA_JAVNIH_LJESTVICA as readonly string[]).includes(vrijednost);
+}
+
+/** Stari dnevni/tjedni/godišnji query pada na mjesečnu ljestvicu. */
+export function kanonskoJavnoRazdobljeLjestvice(
+  vrijednost: string | null | undefined,
+): RazdobljeJavneLjestvice {
+  return vrijednost === 'svih_vremena' ? 'svih_vremena' : 'mjesecno';
+}
 /** Dulje razdoblje ima prednost pri izjednačenom mjestu u navigacijskom sažetku. */
 export const REDOSLIJED_RAZDOBLJA_SAZETKA: readonly RazdobljeLjestvice[] = [
   'svih_vremena',
@@ -247,7 +264,7 @@ export interface OdgovorVremenskeLjestvice extends OdgovorLjestviceBazni {
   razdoblje: OpisRazdobljaLjestvice;
   minimumIgara: number;
   minimumPoteza: number | null;
-  pozicijePoRazdobljima: Record<RazdobljeLjestvice, PozicijaNaLjestvici>;
+  pozicijePoRazdobljima: Record<RazdobljeJavneLjestvice, PozicijaNaLjestvici>;
   svihVremenaOtkljucavaSe: string;
 }
 
@@ -413,10 +430,15 @@ export function minimumPrihvacenihPotezaZaRazdoblje(razdoblje: RazdobljeLjestvic
 }
 
 /** Deep link na točnu metriku (i razdoblje za vremenske). */
-export function putanjaLjestvice(metrika: MetrikaLjestvice, razdoblje?: RazdobljeLjestvice | null): string {
+export function putanjaLjestvice(
+  metrika: MetrikaLjestvice,
+  razdoblje?: RazdobljeLjestvice | null,
+  mod: 'dva_igraca' | 'tri_igraca' = 'dva_igraca',
+): string {
   const params = new URLSearchParams({ kategorija: 'igraci', metrika });
   if (jeVremenskaMetrika(metrika)) {
-    params.set('razdoblje', razdoblje && (RAZDOBLJA_LJESTVICA as readonly string[]).includes(razdoblje) ? razdoblje : 'dnevno');
+    params.set('mod', mod);
+    params.set('razdoblje', kanonskoJavnoRazdobljeLjestvice(razdoblje));
   }
   return `/ljestvice?${params.toString()}`;
 }
@@ -514,11 +536,11 @@ export interface GraniceRazdoblja {
   otkljucavaSe: Date | null;
 }
 
-/** Obuhvat razdoblja uz rez na početak praćenja; svih vremena je zaključano do prve godišnjice. */
+/** Obuhvat razdoblja uz rez na početak praćenja; svih vremena je otključano odmah. */
 export function graniceRazdoblja(razdoblje: RazdobljeLjestvice, trenutak: Date, pocetakPracenja: Date): GraniceRazdoblja {
   if (razdoblje === 'svih_vremena') {
-    const otkljucavaSe = godisnjicaPocetka(pocetakPracenja);
-    return { od: pocetakPracenja, do: null, zakljucano: trenutak < otkljucavaSe, otkljucavaSe };
+    void trenutak;
+    return { od: pocetakPracenja, do: null, zakljucano: false, otkljucavaSe: null };
   }
   const granice = kalendarskeGranice(razdoblje, trenutak);
   return {

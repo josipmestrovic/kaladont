@@ -46,11 +46,11 @@ describe('dostupnost-igranja', () => {
     }
   });
 
-  it('ljestvice normaliziraju bilo koji mod na Troboj', () => {
-    expect(kanonskiModLjestvice('dva_igraca')).toBe('tri_igraca');
-    expect(kanonskiModLjestvice('cetiri_igraca')).toBe('tri_igraca');
+  it('ljestvice prihvaćaju Dvoboj i Troboj; zadano je Dvoboj', () => {
+    expect(kanonskiModLjestvice('dva_igraca')).toBe('dva_igraca');
     expect(kanonskiModLjestvice('tri_igraca')).toBe('tri_igraca');
-    expect(kanonskiModLjestvice(undefined)).toBe('tri_igraca');
+    expect(kanonskiModLjestvice('cetiri_igraca')).toBe('dva_igraca');
+    expect(kanonskiModLjestvice(undefined)).toBe('dva_igraca');
   });
 
   it('skriva nedostižna dostignuća, ali ne ka_zna (žrtva)', () => {

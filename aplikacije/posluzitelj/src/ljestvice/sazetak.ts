@@ -4,8 +4,7 @@
 import {
   METRIKE_NAPRETKA_LJESTVICA,
   METRIKE_VREMENSKE_LJESTVICA,
-  RAZDOBLJA_LJESTVICA,
-  kanonskiModLjestvice,
+  RAZDOBLJA_JAVNIH_LJESTVICA,
   izdvojiRangiraneSazetke,
   odaberiSazetakLjestvice,
   type KandidatSazetkaLjestvice,
@@ -14,6 +13,8 @@ import {
 import { konfiguracija } from '../konfiguracija.js';
 import { dohvatiPoredakNapretka, pozicijaNapretka } from './servis-napredak.js';
 import { dohvatiPoredak, obuhvatiRazdoblja, pozicijaIgraca } from './servis.js';
+
+const JAVNI_MODOVI_LJESTVICE = ['dva_igraca', 'tri_igraca'] as const;
 
 export async function izgradiOdgovorSazetkaLjestvice(
   igracId: string | null,
@@ -25,18 +26,19 @@ export async function izgradiOdgovorSazetkaLjestvice(
     return { ok: true, status: { vrsta: 'neutralan' }, rangirani: [], izracunatoU };
   }
 
-  const mod = kanonskiModLjestvice('tri_igraca');
   const obuhvati = obuhvatiRazdoblja(sada, new Date(konfiguracija.LJESTVICE_POCETAK));
   const kandidati: KandidatSazetkaLjestvice[] = [];
 
   await Promise.all([
-    ...METRIKE_VREMENSKE_LJESTVICA.flatMap((metrika) =>
-      RAZDOBLJA_LJESTVICA.map(async (razdoblje) => {
-        const obuhvat = obuhvati[razdoblje];
-        if (obuhvat.zakljucano) return;
-        const poredak = await dohvatiPoredak(mod, metrika, razdoblje, obuhvat.od, obuhvat.doUpita, sada);
-        kandidati.push({ metrika, razdoblje, pozicija: pozicijaIgraca(poredak, igracId, opcije) });
-      }),
+    ...JAVNI_MODOVI_LJESTVICE.flatMap((mod) =>
+      METRIKE_VREMENSKE_LJESTVICA.flatMap((metrika) =>
+        RAZDOBLJA_JAVNIH_LJESTVICA.map(async (razdoblje) => {
+          const obuhvat = obuhvati[razdoblje];
+          if (obuhvat.zakljucano) return;
+          const poredak = await dohvatiPoredak(mod, metrika, razdoblje, obuhvat.od, obuhvat.doUpita, sada);
+          kandidati.push({ metrika, razdoblje, pozicija: pozicijaIgraca(poredak, igracId, opcije) });
+        }),
+      ),
     ),
     ...METRIKE_NAPRETKA_LJESTVICA.map(async (metrika) => {
       const poredak = await dohvatiPoredakNapretka(metrika, sada);

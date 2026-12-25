@@ -20,7 +20,7 @@ describe('naslovnica-ljestvice', () => {
       opis: '4. mjesto · Prosjek bodova · tjedno',
       rang: '4. mjesto',
       ostatak: ' · Prosjek bodova · tjedno',
-      href: '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&razdoblje=tjedno',
+      href: '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&mod=dva_igraca&razdoblje=mjesecno',
     });
 
     expect(tekstSazetkaLjestvice({
@@ -76,7 +76,7 @@ describe('naslovnica-ljestvice', () => {
       ['Dnevno', '12. mjesto'],
     ]);
     expect(prikaz.vremenske[0]?.stavke[0]?.href).toBe(
-      '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&razdoblje=godisnje',
+      '/ljestvice?kategorija=igraci&metrika=prosjek_bodova&mod=dva_igraca&razdoblje=mjesecno',
     );
     expect(prikaz.napredak?.naslov).toBe('Trajni napredak');
     expect(prikaz.napredak?.stavke.map((stavka) => stavka.natpis)).toEqual([

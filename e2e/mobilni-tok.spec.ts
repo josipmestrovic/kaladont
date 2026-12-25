@@ -1404,11 +1404,11 @@ test('mobilne ljestvice prikazuju oznake i dugačke nazive bez pomicanja', async
     ruta.fulfill({
       json: {
         ok: true,
-        mod: 'cetiri_igraca',
+        mod: 'dva_igraca',
         metrika: 'prosjek_bodova',
         prikaz: 'top',
         razdoblje: {
-          vrsta: 'dnevno',
+          vrsta: 'mjesecno',
           od: '2026-10-01T22:00:00.000Z',
           do: '2026-10-02T22:00:00.000Z',
           podaciOd: '2026-01-01T00:00:00.000Z',
@@ -1444,11 +1444,8 @@ test('mobilne ljestvice prikazuju oznake i dugačke nazive bez pomicanja', async
         },
         mojaPozicija: pozicija,
         pozicijePoRazdobljima: {
-          dnevno: pozicija,
-          tjedno: { ...pozicija, status: 'nedovoljan_broj_igara', mjesto: null, minimumIgara: 20, nedostajeIgara: 3 },
           mjesecno: { ...pozicija, status: 'nije_igrano', mjesto: null, odigraneIgre: 0 },
-          godisnje: pozicija,
-          svih_vremena: { ...pozicija, status: 'zakljucano', mjesto: null },
+          svih_vremena: pozicija,
         },
         svihVremenaOtkljucavaSe: '2027-01-01T00:00:00.000Z',
         izracunatoU: '2026-10-02T10:00:00.000Z',

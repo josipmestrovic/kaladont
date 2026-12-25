@@ -38,10 +38,9 @@ export function jeJavnaKombinacijaAktivna(mod: ModPartije, pravila: PravilnikPar
   return jeAktivanJavniKljuc(kljucJavnogReda(mod, pravila));
 }
 
-/** Javni ljestvični format: samo Troboj. Ostali se normaliziraju. */
-export function kanonskiModLjestvice(mod: unknown): 'tri_igraca' {
-  void mod;
-  return 'tri_igraca';
+/** Javni ljestvični format: Dvoboj (zadano) ili Troboj. Četveroboj i nepoznato → Dvoboj. */
+export function kanonskiModLjestvice(mod: unknown): 'dva_igraca' | 'tri_igraca' {
+  return mod === 'tri_igraca' ? 'tri_igraca' : 'dva_igraca';
 }
 
 /**

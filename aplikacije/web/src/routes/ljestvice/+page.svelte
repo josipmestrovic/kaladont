@@ -10,7 +10,9 @@
     jeVremenskaMetrika,
     METRIKE_NAPRETKA_LJESTVICA,
     METRIKE_VREMENSKE_LJESTVICA,
-    RAZDOBLJA_LJESTVICA,
+    kanonskiModLjestvice,
+    kanonskoJavnoRazdobljeLjestvice,
+    RAZDOBLJA_JAVNIH_LJESTVICA,
     REGISTAR_METRIKA_LJESTVICA,
     type MetrikaLjestvice,
     type OdgovorLjestvice,
@@ -69,10 +71,9 @@
       : null,
   );
   const razdoblje = $derived<RazdobljeLjestvice>(
-    (RAZDOBLJA_LJESTVICA as readonly string[]).includes(url.searchParams.get('razdoblje') ?? '')
-      ? (url.searchParams.get('razdoblje') as RazdobljeLjestvice)
-      : 'dnevno',
+    kanonskoJavnoRazdobljeLjestvice(url.searchParams.get('razdoblje')),
   );
+  const modLjestvice = $derived(kanonskiModLjestvice(url.searchParams.get('mod')));
   const jeVremenska = $derived(metrika !== null && jeVremenskaMetrika(metrika));
 
   let podaci = $state<OdgovorLjestvice | null>(null);
@@ -92,7 +93,7 @@
   let zadnjiPoslaniKljuc = '';
   let rijeciZatrazene = false;
   /** Zadnji valjani vremenski odabir u sesiji (za povratak s napretka). */
-  let zadnjeVremenskoRazdoblje: RazdobljeLjestvice = 'dnevno';
+  let zadnjeVremenskoRazdoblje: RazdobljeLjestvice = 'mjesecno';
   let generacijaSkrola = 0;
   /** Zadnji odabir koji smije scrollati nakon goto. */
   let namjeraSkrola: { generacija: number; fokusiraj: boolean; kljuc: string } | null = null;
@@ -382,8 +383,8 @@
     try {
       const params = new URLSearchParams({ metrika: me, prikaz: 'top' });
       if (jeVremenskaMetrika(me)) {
-        params.set('mod', 'tri_igraca');
-        params.set('razdoblje', r ?? 'dnevno');
+        params.set('mod', modLjestvice);
+        params.set('razdoblje', r ?? 'mjesecno');
       }
       const odgovor = await fetch(apiUrl(`/ljestvice?${params}`), {
         headers: { authorization: `Bearer ${dohvatiAuthToken()}` },
@@ -433,7 +434,7 @@
       }
       if (jeVremenskaMetrika(metrika)) zadnjeVremenskoRazdoblje = razdoblje;
       const kljuc = jeVremenskaMetrika(metrika)
-        ? `igraci|${metrika}|${razdoblje}`
+        ? `igraci|${metrika}|${modLjestvice}|${razdoblje}`
         : `igraci|${metrika}|napredak`;
       if (kljuc === zadnjiPoslaniKljuc) return;
       zadnjiPoslaniKljuc = kljuc;
@@ -473,8 +474,14 @@
       trebaZamjena = true;
     }
     const stariMod = novi.searchParams.get('mod');
-    if (stariMod && stariMod !== 'tri_igraca') {
-      novi.searchParams.set('mod', 'tri_igraca');
+    const kanonskiMod = kanonskiModLjestvice(stariMod);
+    if (kategorija === 'brza' && stariMod !== kanonskiMod) {
+      novi.searchParams.set('mod', kanonskiMod);
+      trebaZamjena = true;
+    }
+    const staroRazdoblje = novi.searchParams.get('razdoblje');
+    if (staroRazdoblje && kanonskoJavnoRazdobljeLjestvice(staroRazdoblje) !== staroRazdoblje) {
+      novi.searchParams.set('razdoblje', kanonskoJavnoRazdobljeLjestvice(staroRazdoblje));
       trebaZamjena = true;
     }
     if (novi.searchParams.get('prikaz') === 'oko_mene') {
@@ -542,10 +549,6 @@
     if (zadnja === 1 && zadnjeDvije !== 11) return 'zvjezdica';
     if (zadnja >= 2 && zadnja <= 4 && (zadnjeDvije < 12 || zadnjeDvije > 14)) return 'zvjezdice';
     return 'zvjezdica';
-  }
-
-  function godinaIzIso(iso: string): string {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zagreb', year: 'numeric' }).format(new Date(iso));
   }
 
   function formatirajVrijednost(vrijednost: VrijednostLjestvice): string {
@@ -720,8 +723,32 @@
         <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
       </header>
       {#if jeVremenska}
+        <div class="razdoblja" role="tablist" aria-label="Format Brze igre">
+          <button
+            type="button"
+            role="tab"
+            class="razdoblje"
+            aria-selected={modLjestvice === 'dva_igraca'}
+            class:aktivan={modLjestvice === 'dva_igraca'}
+            data-testid="ljestvice-filter-dvoboj"
+            onclick={() => promijeni({ mod: 'dva_igraca' })}
+          >
+            Dvoboj
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="razdoblje"
+            aria-selected={modLjestvice === 'tri_igraca'}
+            class:aktivan={modLjestvice === 'tri_igraca'}
+            data-testid="ljestvice-filter-troboj"
+            onclick={() => promijeni({ mod: 'tri_igraca' })}
+          >
+            Troboj
+          </button>
+        </div>
         <div class="razdoblja" role="tablist" aria-label="Razdoblje">
-          {#each RAZDOBLJA_LJESTVICA as r (r)}
+          {#each RAZDOBLJA_JAVNIH_LJESTVICA as r (r)}
             <button
               type="button"
               role="tab"
@@ -756,12 +783,6 @@
         </div>
       {:else if ucitava || !podaci}
         <p class="ucitavanje">Učitavanje…</p>
-      {:else if vremenski?.razdoblje.stanje === 'zakljucano'}
-        <p class="zakljucano">
-          Ljestvica svih vremena stiže {vremenski.razdoblje.otkljucavaSe
-            ? godinaIzIso(vremenski.razdoblje.otkljucavaSe)
-            : godinaIzIso(vremenski.svihVremenaOtkljucavaSe)}.
-        </p>
       {:else}
         {#if mojaPozicija?.status === 'rangiran' && mojRedak}
           <section class="osobna-kartica" aria-label="Tvoja pozicija">
@@ -774,7 +795,7 @@
                 {sekundarniTekst(mojRedak.vrijednost, mojRedak.odigraneIgre)}
               {/if}
             </p>
-            {#if vremenski && razdoblje !== 'godisnje' && razdoblje !== 'svih_vremena' && preostaloMs !== null}
+            {#if vremenski && razdoblje !== 'svih_vremena' && preostaloMs !== null}
               <p class="odbrojavanje" aria-live="off">
                 Reset poretka za {formatirajOdbrojavanje(preostaloMs)}
               </p>
