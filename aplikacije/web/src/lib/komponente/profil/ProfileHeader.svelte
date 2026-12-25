@@ -5,6 +5,7 @@
   import StilIgrePojasnjenje from '$lib/komponente/StilIgrePojasnjenje.svelte';
   import { type JavniDioProfila } from './tipovi.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { odigraneJavneZaTitulu, tekstNapretkaTitule } from '$lib/napredak-titule.js';
 
   let {
     profil,
@@ -24,6 +25,16 @@
   const velicinaIkone = $derived(Math.round((velicinaAvatara * 36 * faktorIkone) / 160));
   const velicinaOlovke = $derived(Math.round((velicinaAvatara * 20 * faktorIkone) / 160));
   const razmakIkone = $derived(Math.max(2, Math.round((velicinaAvatara * 4) / 160)));
+  const tekstTitule = $derived(
+    vlasnik
+      ? tekstNapretkaTitule(
+          odigraneJavneZaTitulu({
+            odigraneJavne: profil.odigraneJavne,
+            dnkOdigrano: profil.dnk?.odigrano,
+          }),
+        )
+      : null,
+  );
 
   onMount(() => {
     const prilagodi = () => {
@@ -79,6 +90,9 @@
     <div class="profil-identitet">
       <h1>{profil.nadimak}</h1>
       <span class="rang-oznaka">{profil.rang ?? 'Piskaralo'}</span>
+      {#if tekstTitule}
+        <p class="napredak-titule" data-testid="napredak-titule">{tekstTitule}</p>
+      {/if}
       <div class="iskustvo-profila">
         <strong>LVL {profil.iskustvo.razina}</strong>
         {#if profil.iskustvo.doIduce === null}
@@ -150,6 +164,12 @@
     font-size: 1.35rem;
     font-weight: 800;
     line-height: 1.1;
+  }
+  .napredak-titule {
+    margin: 0;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+    line-height: 1.35;
   }
   .iskustvo-profila {
     display: flex;
