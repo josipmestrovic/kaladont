@@ -3,6 +3,8 @@ import {
   odrediPolozajKarticeUzCilj,
   okvirIzPravokutnika,
   pravokutniciSePreklapaju,
+  spojiBliskeOkvire,
+  unijaPravokutnika,
 } from './tutorial-spotlight.js';
 
 describe('tutorial spotlight geometrija', () => {
@@ -13,6 +15,15 @@ describe('tutorial spotlight geometrija', () => {
         { width: 390, height: 844 },
       ),
     ).toEqual({ top: 32, left: 12, width: 136, height: 156, spreman: true });
+  });
+
+  it('ne reže cilj koji dodiruje rub viewporta', () => {
+    expect(
+      okvirIzPravokutnika(
+        { top: 640, left: 0, width: 390, height: 44 },
+        { width: 390, height: 844 },
+      ),
+    ).toEqual({ top: 632, left: 0, width: 390, height: 60, spreman: true });
   });
 
   it('ne označava rupu spremnom kad cilj nema veličinu', () => {
@@ -32,6 +43,46 @@ describe('tutorial spotlight geometrija', () => {
         viewport: { width: 390, height: 844 },
       }),
     ).toBeNull();
+  });
+
+  it('spaja trenutnu riječ i unos u jedan tijesan okvir', () => {
+    expect(
+      unijaPravokutnika([
+        { top: 520, left: 400, width: 80, height: 36 },
+        { top: 580, left: 200, width: 640, height: 56 },
+        { top: 584, left: 860, width: 120, height: 48 },
+      ]),
+    ).toEqual({ top: 520, left: 200, width: 780, height: 116 });
+  });
+
+  it('na mobitelu ostavlja odvojene rupe za riječ i unos', () => {
+    const rupe = spojiBliskeOkvire([
+      { top: 354, left: 16, width: 358, height: 68, spreman: true },
+      { top: 638, left: 0, width: 390, height: 60, spreman: true },
+    ]);
+    expect(rupe).toHaveLength(2);
+  });
+
+  it('na desktopu spaja blisku riječ i unos u jednu rupu', () => {
+    const rupe = spojiBliskeOkvire([
+      { top: 356, left: 586, width: 106, height: 70, spreman: true },
+      { top: 448, left: 166, width: 676, height: 72, spreman: true },
+      { top: 448, left: 882, width: 232, height: 72, spreman: true },
+    ]);
+    expect(rupe).toHaveLength(1);
+    expect(rupe[0]?.top).toBe(356);
+    expect(rupe[0]?.left).toBe(166);
+  });
+
+  it('na uskom ekranu stavlja karticu iznad rupe unosa', () => {
+    const polozaj = odrediPolozajKarticeUzCilj({
+      kartica: { width: 320, height: 180 },
+      okvir: { top: 560, left: 16, width: 358, height: 220, spreman: true },
+      viewport: { width: 390, height: 844 },
+      preferirajIznad: true,
+    });
+    expect(polozaj).not.toBeNull();
+    expect(polozaj!.top + 180).toBeLessThanOrEqual(560 - 12);
   });
 
   it('pomiče karticu ispod avatara kad bi je sredina prekrila', () => {

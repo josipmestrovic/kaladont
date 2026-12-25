@@ -30,10 +30,11 @@ export function okvirIzPravokutnika(
   if (rect.width <= 0 || rect.height <= 0 || viewport.width <= 0 || viewport.height <= 0) {
     return PRAZAN_OKVIR;
   }
-  const top = Math.max(pad, rect.top - pad);
-  const left = Math.max(pad, rect.left - pad);
-  const desno = Math.min(viewport.width - pad, rect.left + rect.width + pad);
-  const dno = Math.min(viewport.height - pad, rect.top + rect.height + pad);
+  // Padding smije ići do ruba viewporta, ali rupa mora i dalje pokriti cijeli cilj.
+  const top = Math.max(0, rect.top - pad);
+  const left = Math.max(0, rect.left - pad);
+  const desno = Math.min(viewport.width, rect.left + rect.width + pad);
+  const dno = Math.min(viewport.height, rect.top + rect.height + pad);
   const width = desno - left;
   const height = dno - top;
   if (width <= 0 || height <= 0) return PRAZAN_OKVIR;
@@ -59,6 +60,8 @@ export function odrediPolozajKarticeUzCilj(ulaz: {
   viewport: ViewportSpotlighta;
   margina?: number;
   razmak?: number;
+  /** Unos na mobitelu: kartica mora ostati iznad riječi i polja. */
+  preferirajIznad?: boolean;
 }): { top: number; left: number } | null {
   if (!ulaz.okvir.spreman) return null;
   const margina = ulaz.margina ?? 16;
@@ -72,13 +75,18 @@ export function odrediPolozajKarticeUzCilj(ulaz: {
     width: sirina,
     height: visina,
   };
+  const razmakIznad = ulaz.preferirajIznad ? Math.max(razmak, 16) : razmak;
+  const iznad = ulaz.okvir.top - razmakIznad - visina;
+  if (ulaz.preferirajIznad) {
+    if (iznad >= margina) return { top: iznad, left };
+    return { top: margina, left };
+  }
   if (!pravokutniciSePreklapaju(sredina, ulaz.okvir, razmak)) return null;
 
   const ispod = ulaz.okvir.top + ulaz.okvir.height + razmak;
   if (ispod + visina <= ulaz.viewport.height - margina) {
     return { top: ispod, left };
   }
-  const iznad = ulaz.okvir.top - razmak - visina;
   if (iznad >= margina) {
     return { top: iznad, left };
   }
@@ -91,6 +99,36 @@ export function odrediPolozajKarticeUzCilj(ulaz: {
   return { top: margina, left };
 }
 
+export function spojiBliskeOkvire(okviri: OkvirSpotlighta[], maxRazmak = 48): OkvirSpotlighta[] {
+  const spremni = okviri.filter((o) => o.spreman).sort((a, b) => a.top - b.top || a.left - b.left);
+  const spojeni: OkvirSpotlighta[] = [];
+  for (const okvir of spremni) {
+    const zadnji = spojeni.at(-1);
+    if (!zadnji) {
+      spojeni.push({ ...okvir });
+      continue;
+    }
+    const razmak = okvir.top - (zadnji.top + zadnji.height);
+    if (razmak <= maxRazmak) {
+      const unija = unijaPravokutnika([zadnji, okvir]);
+      if (unija) spojeni[spojeni.length - 1] = { ...unija, spreman: true };
+      continue;
+    }
+    spojeni.push({ ...okvir });
+  }
+  return spojeni;
+}
+
+export function unijaPravokutnika(pravokutnici: Pravokutnik[]): Pravokutnik | null {
+  const vidljivi = pravokutnici.filter((r) => r.width > 0 && r.height > 0);
+  if (vidljivi.length === 0) return null;
+  const top = Math.min(...vidljivi.map((r) => r.top));
+  const left = Math.min(...vidljivi.map((r) => r.left));
+  const desno = Math.max(...vidljivi.map((r) => r.left + r.width));
+  const dno = Math.max(...vidljivi.map((r) => r.top + r.height));
+  return { top, left, width: desno - left, height: dno - top };
+}
+
 export function prviVidljiviElement(
   korijen: ParentNode,
   selektor: string,
@@ -101,4 +139,13 @@ export function prviVidljiviElement(
     if (rect.width > 0 && rect.height > 0) return cvor;
   }
   return null;
+}
+
+export function vidljiviElementi(korijen: ParentNode, selektori: string[]): HTMLElement[] {
+  const nadjeni: HTMLElement[] = [];
+  for (const selektor of selektori) {
+    const el = prviVidljiviElement(korijen, selektor);
+    if (el) nadjeni.push(el);
+  }
+  return nadjeni;
 }

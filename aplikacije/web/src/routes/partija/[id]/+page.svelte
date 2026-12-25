@@ -80,7 +80,7 @@
   import { izvediLokalniRedSjedala } from '$lib/raspored-sjedala.js';
   import TutorialSpotlight from '$lib/komponente/TutorialSpotlight.svelte';
   import { odrediKorakTutoriala, tutorialRijecZakljucanaUUnosu } from '$lib/tutorial-vodic.js';
-  import { prviVidljiviElement } from '$lib/tutorial-spotlight.js';
+  import { prviVidljiviElement, vidljiviElementi } from '$lib/tutorial-spotlight.js';
   import { oznaciTutorialOdradenim } from '$lib/tutorial-stanje.js';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
@@ -625,24 +625,26 @@
     }
     return '';
   });
-  function tutorialCilj(): HTMLElement | null {
-    if (typeof document === 'undefined') return null;
+  function tutorialCiljevi(): HTMLElement[] {
+    if (typeof document === 'undefined') return [];
     if (tutorialKorak === 'avatar') {
       const id = stanje.mojIgracId;
-      if (!id) return null;
-      return prviVidljiviElement(document, `[data-igrac-id="${CSS.escape(id)}"]`);
+      if (!id) return [];
+      const avatar = prviVidljiviElement(document, `[data-igrac-id="${CSS.escape(id)}"]`);
+      return avatar ? [avatar] : [];
     }
     if (tutorialKorak === 'unos') {
       const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1000px)').matches;
       if (desktop) {
-        return prviVidljiviElement(document, '.zona-poteza')
-          ?? prviVidljiviElement(document, '.unos-rijeci');
+        return vidljiviElementi(document, ['.stol-trazena__rijec', '.unos-rijeci', '.potez-gumbi']);
       }
-      return prviVidljiviElement(document, '.mobilni-unos')
-        ?? prviVidljiviElement(document, '.unos-rijeci')
-        ?? prviVidljiviElement(document, '[data-testid="tipka-enter"]');
+      return vidljiviElementi(document, [
+        '[data-testid="mobilna-trenutna-rijec"]',
+        '.mobilni-unos-red',
+        '[data-testid="tipka-enter"]',
+      ]);
     }
-    return null;
+    return [];
   }
   function nastavakTutorialPrilike(rijec: string, prefiks: string): string {
     const puna = grafemi(rijec.normalize('NFC').toLocaleLowerCase('hr-HR'));
@@ -8484,7 +8486,7 @@
 {#if jeTutorial && tutorialKorak && !stanje.treningNeaktivnost?.upozorenje}
   <TutorialSpotlight
     tekst={tutorialTekst}
-    dohvatiCilj={tutorialCilj}
+    dohvatiCiljeve={tutorialCiljevi}
     polozaj={tutorialKorak === 'unos' ? 'gore' : 'sredina'}
     gumbTekst={tutorialKorak === 'zavrsetak' ? PORUKE.tutorialVidiNacineIgranja : PORUKE.tutorialRazumijem}
     onRazumijem={tutorialRazumijem}

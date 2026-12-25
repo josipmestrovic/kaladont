@@ -35,7 +35,7 @@ export const PORUKE = {
   tutorialPrilikaDrugaRijec: (rijec: string) =>
     `Upravo imaš priliku izbaciti sljedećeg igrača. Pošalji ponuđenu riječ „${rijec}”.`,
   tutorialPauza: 'Pričekaj i klikni Razumijem.',
-  tutorialIspadanje: 'Igra automatski izbacuje igrača kad nema nastavka. Cilj je ostati zadnji.',
+  tutorialIspadanje: 'Igra automatski izbacuje igrača kad nema nastavka.',
   tutorialZavrsetak: 'Tutorial je uspješno završen. Sada možeš igrati koliko hoćeš — spreman si za penjanje po ljestvicama.',
   tutorialZavrsetakPobjeda:
     'Čestitamo, pobijedio si u tutorialu! Spreman si za igru i penjanje po ljestvicama.',
