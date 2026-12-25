@@ -7,11 +7,14 @@ import {
   kandidatiNakonPrihvata,
   kandidatiNakonZavrsetka,
   kandidatPrveEliminacije,
+  kljucEliminacijeZaEfemerni,
   oznaciToastPrikazanim,
+  procitajCekajuceEfemerneToastove,
   procitajPohranuEfemernih,
   resetirajMemorijuEfemernihZaTest,
   veteranIzProfila,
   veteranVecOstvario,
+  zapamtiCekajuceEfemerneToastove,
   zapisiPohranuEfemernih,
 } from './efemerni-toastovi.js';
 import { TEKSTOVI_EFEMERNIH_TOASTOVA } from './efemerni-toastovi.js';
@@ -36,6 +39,17 @@ function pohranaKojaBaca() {
     },
     setItem() {
       throw new Error('zabranjeno');
+    },
+  };
+}
+
+function pohranaSamoCitanje() {
+  return {
+    getItem() {
+      return null;
+    },
+    setItem() {
+      throw new Error('kvota');
     },
   };
 }
@@ -72,6 +86,20 @@ describe('pohrana', () => {
     expect(() => zapisiPohranuEfemernih(pohranaKojaBaca(), { prikazani: { prvi_potez: true } })).not.toThrow();
     expect(procitajPohranuEfemernih(null).prikazani.prvi_potez).toBe(true);
   });
+
+  it('neuspjeli zapis ostaje u memoriji i kad čitanje vraća prazan ključ', () => {
+    const storage = pohranaSamoCitanje();
+    zapisiPohranuEfemernih(storage, { prikazani: { prvi_potez: true } });
+    expect(procitajPohranuEfemernih(storage).prikazani.prvi_potez).toBe(true);
+  });
+
+  it('red na čekanju preživljava i nestaje nakon prikaza', () => {
+    const storage = laznaPohrana();
+    zapamtiCekajuceEfemerneToastove(storage, ['pet_partija', 'prva_pobjeda']);
+    expect(procitajCekajuceEfemerneToastove(storage)).toEqual(['prva_pobjeda', 'pet_partija']);
+    oznaciToastPrikazanim(storage, 'pet_partija');
+    expect(procitajCekajuceEfemerneToastove(storage)).toEqual(['prva_pobjeda']);
+  });
 });
 
 describe('kandidati', () => {
@@ -97,6 +125,8 @@ describe('kandidati', () => {
     expect(
       kandidatPrveEliminacije({ kontekst: 'tutorial', bodZa: 'ana', mojIgracId: 'ana' }),
     ).toEqual([]);
+    expect(kljucEliminacijeZaEfemerni({ dogadajId: 'e1', igracId: 'bruno', plasman: 3 })).toBe('e1');
+    expect(kljucEliminacijeZaEfemerni({ igracId: 'bruno', plasman: 3 })).toBe('bruno:3');
   });
 });
 
@@ -157,6 +187,15 @@ describe('dan igre Europe/Zagreb', () => {
     });
     expect(ishod.toastovi).toEqual(['prva_pobjeda', 'pet_partija', 'drugi_dan']);
     expect(ishod.pohrana.zadnjiDanIgre).toBe('2026-12-25');
+    expect(
+      kandidatiNakonZavrsetka({
+        kontekst: 'javna',
+        uzivo: true,
+        pobjeda: false,
+        odigranoJavno: 6,
+        pohrana: { prikazani: {} },
+      }).toastovi,
+    ).toContain('pet_partija');
   });
 
   it('tutorial i pregled bez uživo ne predlažu toastove', () => {

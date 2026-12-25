@@ -18,6 +18,7 @@
     zabiljeziEfemerniZavrsetak,
     zabiljeziEfemernuEliminaciju,
   } from '$lib/efemerni-toastovi.svelte.js';
+  import { kljucEliminacijeZaEfemerni } from '$lib/efemerni-toastovi.js';
   import {
     jeAktivnaFazaGameplaya,
     tekstDesktopLabeleSjedala,
@@ -3138,8 +3139,8 @@
 
   let efemerniPartijaId: string | null = null;
   let efemerniOznakaPoteza = 0;
-  let efemerniBrojEliminacija = 0;
   let efemerniEliminacijeBazirane = false;
+  let efemerniVidjeniKreditiEliminacije = new Set<string>();
   let efemerniZavrsetakId: string | null = null;
   let veteranZakljucanZaPartiju: string | null = null;
 
@@ -3148,8 +3149,8 @@
     if (id === efemerniPartijaId) return;
     efemerniPartijaId = id;
     efemerniOznakaPoteza = stanje.oznakaPrihvacenogPoteza;
-    efemerniBrojEliminacija = stanje.eliminacije.length;
     efemerniEliminacijeBazirane = false;
+    efemerniVidjeniKreditiEliminacije = new Set<string>();
     efemerniZavrsetakId = null;
     veteranZakljucanZaPartiju = null;
     resetirajEfemerneToastoveZaPartiju();
@@ -3197,23 +3198,26 @@
 
   $effect(() => {
     const id = stanje.partijaId;
-    const broj = stanje.eliminacije.length;
+    const eliminacije = stanje.eliminacije;
+    const broj = eliminacije.length;
     const verzija = stanje.verzijaStanja;
+    const krediti = eliminacije.map((elim) => `${kljucEliminacijeZaEfemerni(elim)}:${elim.bodZa ?? ''}`).join('|');
+    void krediti;
     if (!id || id !== efemerniPartijaId) return;
     if (!efemerniEliminacijeBazirane) {
       if (verzija <= 0 && broj === 0) return;
       efemerniEliminacijeBazirane = true;
-      efemerniBrojEliminacija = broj;
+      for (const elim of eliminacije) {
+        if (elim.bodZa) efemerniVidjeniKreditiEliminacije.add(kljucEliminacijeZaEfemerni(elim));
+      }
       return;
     }
-    if (broj <= efemerniBrojEliminacija) {
-      efemerniBrojEliminacija = broj;
-      return;
-    }
-    const nove = stanje.eliminacije.slice(efemerniBrojEliminacija);
-    efemerniBrojEliminacija = broj;
     untrack(() => {
-      for (const elim of nove) {
+      for (const elim of eliminacije) {
+        if (elim.bodZa !== stanje.mojIgracId) continue;
+        const kljuc = kljucEliminacijeZaEfemerni(elim);
+        if (efemerniVidjeniKreditiEliminacije.has(kljuc)) continue;
+        efemerniVidjeniKreditiEliminacije.add(kljuc);
         zabiljeziEfemernuEliminaciju({
           kontekst: stanje.kontekst,
           bodZa: elim.bodZa,

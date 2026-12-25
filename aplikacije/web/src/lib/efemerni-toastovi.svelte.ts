@@ -7,12 +7,14 @@ import {
   kandidatiNakonZavrsetka,
   kandidatPrveEliminacije,
   oznaciToastPrikazanim,
+  procitajCekajuceEfemerneToastove,
   procitajPohranuEfemernih,
   storageEfemernihToastova,
   toastJeVecPrikazan,
   veteranIzProfila,
   veteranTrebaCekatiProfil,
   veteranVecOstvario,
+  zapamtiCekajuceEfemerneToastove,
   zapisiPohranuEfemernih,
   type IdEfemernogToasta,
   type VeteranSnimka,
@@ -43,11 +45,18 @@ function ocistiTimer(): void {
   }
 }
 
+function spremiRedNaCekanju(): void {
+  const ids = [...red, ...cekajuciProfil];
+  zapamtiCekajuceEfemerneToastove(storageEfemernihToastova(), ids);
+}
+
 function prikaziSljedeciAkoSlobodno(): void {
   if (aktivniId || blokiran || red.length === 0) return;
   const sljedeci = red[0]!;
   red = red.slice(1);
   aktivniId = sljedeci;
+  oznaciToastPrikazanim(storageEfemernihToastova(), sljedeci);
+  spremiRedNaCekanju();
   ocistiTimer();
   timer = setTimeout(() => {
     zatvoriEfemerniToast();
@@ -93,6 +102,7 @@ export function predloziEfemerneToastove(kandidati: readonly IdEfemernogToasta[]
   }
   if (josCeka.length > 0) cekajuciProfil = [...cekajuciProfil, ...josCeka];
   red = dodajURedEfemernih(red, zaRed, aktivniId);
+  spremiRedNaCekanju();
   prikaziSljedeciAkoSlobodno();
 }
 
@@ -128,16 +138,26 @@ export function zabiljeziEfemerniZavrsetak(ulaz: {
 
 export function zatvoriEfemerniToast(): void {
   ocistiTimer();
-  if (aktivniId) {
-    oznaciToastPrikazanim(storageEfemernihToastova(), aktivniId);
-    aktivniId = null;
-  }
+  aktivniId = null;
+  spremiRedNaCekanju();
   prikaziSljedeciAkoSlobodno();
+}
+
+export function obnoviCekajuceEfemerneToastove(): void {
+  const cekajuci = procitajCekajuceEfemerneToastove(storageEfemernihToastova());
+  if (cekajuci.length === 0) return;
+  predloziEfemerneToastove(cekajuci);
 }
 
 export function resetirajEfemerneToastoveZaPartiju(): void {
   ocistiTimer();
+  if (aktivniId) {
+    oznaciToastPrikazanim(storageEfemernihToastova(), aktivniId);
+  }
+  const preostali = [...red, ...cekajuciProfil];
   aktivniId = null;
   red = [];
   cekajuciProfil = [];
+  zapamtiCekajuceEfemerneToastove(storageEfemernihToastova(), preostali);
+  obnoviCekajuceEfemerneToastove();
 }

@@ -36,6 +36,8 @@ export const REDOSLIJED_EFEMERNIH_TOASTOVA: readonly IdEfemernogToasta[] = [
 export type PohranaEfemernihToastova = {
   prikazani: Partial<Record<IdEfemernogToasta, true>>;
   zadnjiDanIgre?: string;
+  /** Još neprikazani toastovi; preživljavaju reset partije. */
+  naCekanju?: IdEfemernogToasta[];
 };
 
 export type PohranaKlijenta = Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -51,9 +53,25 @@ export type VeteranSnimka = {
 const PRAZNA_POHRANA: PohranaEfemernihToastova = { prikazani: {} };
 
 let memorijskaPohrana: PohranaEfemernihToastova = { prikazani: {} };
+/** True kad je zadnji zapis ostao samo u memoriji jer `setItem` nije uspio. */
+let pisanjeUMemoriju = false;
 
 export function praznaPohranaEfemernih(): PohranaEfemernihToastova {
   return { prikazani: {} };
+}
+
+function kopijaPohrane(pohrana: PohranaEfemernihToastova): PohranaEfemernihToastova {
+  return {
+    prikazani: { ...pohrana.prikazani },
+    zadnjiDanIgre: pohrana.zadnjiDanIgre,
+    naCekanju: pohrana.naCekanju ? [...pohrana.naCekanju] : undefined,
+  };
+}
+
+function procitajNaCekanju(vrijednost: unknown): IdEfemernogToasta[] | undefined {
+  if (!Array.isArray(vrijednost)) return undefined;
+  const ids = vrijednost.filter(jeIdEfemernogToasta);
+  return ids.length > 0 ? ids : undefined;
 }
 
 export function kontekstDopustaEfemerniToast(
@@ -81,13 +99,17 @@ function jeIdEfemernogToasta(vrijednost: unknown): vrijednost is IdEfemernogToas
 export function procitajPohranuEfemernih(
   storage: PohranaKlijenta,
 ): PohranaEfemernihToastova {
-  if (!storage) return { ...memorijskaPohrana, prikazani: { ...memorijskaPohrana.prikazani } };
+  if (!storage) return kopijaPohrane(memorijskaPohrana);
   try {
     const sirovo = storage.getItem(KLJUC_EFEMERNIH_TOASTOVA);
-    if (!sirovo) return praznaPohranaEfemernih();
+    if (!sirovo) {
+      return pisanjeUMemoriju ? kopijaPohrane(memorijskaPohrana) : praznaPohranaEfemernih();
+    }
     const parsed = JSON.parse(sirovo) as unknown;
-    if (!parsed || typeof parsed !== 'object') return praznaPohranaEfemernih();
-    const zapis = parsed as { prikazani?: unknown; zadnjiDanIgre?: unknown };
+    if (!parsed || typeof parsed !== 'object') {
+      return pisanjeUMemoriju ? kopijaPohrane(memorijskaPohrana) : praznaPohranaEfemernih();
+    }
+    const zapis = parsed as { prikazani?: unknown; zadnjiDanIgre?: unknown; naCekanju?: unknown };
     const prikazani: Partial<Record<IdEfemernogToasta, true>> = {};
     if (zapis.prikazani && typeof zapis.prikazani === 'object') {
       for (const [kljuc, vrijednost] of Object.entries(zapis.prikazani)) {
@@ -98,9 +120,9 @@ export function procitajPohranuEfemernih(
       typeof zapis.zadnjiDanIgre === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(zapis.zadnjiDanIgre)
         ? zapis.zadnjiDanIgre
         : undefined;
-    return { prikazani, zadnjiDanIgre };
+    return { prikazani, zadnjiDanIgre, naCekanju: procitajNaCekanju(zapis.naCekanju) };
   } catch {
-    return { ...memorijskaPohrana, prikazani: { ...memorijskaPohrana.prikazani } };
+    return kopijaPohrane(memorijskaPohrana);
   }
 }
 
@@ -108,16 +130,38 @@ export function zapisiPohranuEfemernih(
   storage: PohranaKlijenta,
   pohrana: PohranaEfemernihToastova,
 ): void {
-  memorijskaPohrana = {
-    prikazani: { ...pohrana.prikazani },
-    zadnjiDanIgre: pohrana.zadnjiDanIgre,
-  };
-  if (!storage) return;
+  memorijskaPohrana = kopijaPohrane(pohrana);
+  if (!storage) {
+    pisanjeUMemoriju = true;
+    return;
+  }
   try {
     storage.setItem(KLJUC_EFEMERNIH_TOASTOVA, JSON.stringify(pohrana));
+    pisanjeUMemoriju = false;
   } catch {
-    /* kvota / privatni način — ostaje memorijski trag za ovu sesiju */
+    pisanjeUMemoriju = true;
   }
+}
+
+export function zapamtiCekajuceEfemerneToastove(
+  storage: PohranaKlijenta,
+  ids: readonly IdEfemernogToasta[],
+): void {
+  const pohrana = procitajPohranuEfemernih(storage);
+  const jedinstveni = REDOSLIJED_EFEMERNIH_TOASTOVA.filter(
+    (id) => ids.includes(id) && pohrana.prikazani[id] !== true,
+  );
+  zapisiPohranuEfemernih(storage, {
+    ...pohrana,
+    naCekanju: jedinstveni.length > 0 ? jedinstveni : undefined,
+  });
+}
+
+export function procitajCekajuceEfemerneToastove(
+  storage: PohranaKlijenta,
+): IdEfemernogToasta[] {
+  const pohrana = procitajPohranuEfemernih(storage);
+  return (pohrana.naCekanju ?? []).filter((id) => pohrana.prikazani[id] !== true);
 }
 
 export function toastJeVecPrikazan(
@@ -136,6 +180,7 @@ export function oznaciToastPrikazanim(
   const sljedeca = {
     ...pohrana,
     prikazani: { ...pohrana.prikazani, [id]: true as const },
+    naCekanju: (pohrana.naCekanju ?? []).filter((stavka) => stavka !== id),
   };
   zapisiPohranuEfemernih(storage, sljedeca);
   return sljedeca;
@@ -234,7 +279,14 @@ export function kandidatiNakonZavrsetka(ulaz: {
   }
   const toastovi: IdEfemernogToasta[] = [];
   if (ulaz.pobjeda) toastovi.push('prva_pobjeda');
-  if (ulaz.kontekst === 'javna' && ulaz.odigranoJavno === 5) toastovi.push('pet_partija');
+  if (
+    ulaz.kontekst === 'javna' &&
+    typeof ulaz.odigranoJavno === 'number' &&
+    Number.isFinite(ulaz.odigranoJavno) &&
+    ulaz.odigranoJavno >= 5
+  ) {
+    toastovi.push('pet_partija');
+  }
   const danas = lokalniDatumIso(ulaz.sada ?? new Date());
   const dan = ishodDanaIgre(ulaz.pohrana.zadnjiDanIgre, danas);
   if (dan.toastDrugiDan) toastovi.push('drugi_dan');
@@ -286,6 +338,16 @@ export function storageEfemernihToastova(): PohranaKlijenta {
   }
 }
 
+export function kljucEliminacijeZaEfemerni(elim: {
+  dogadajId?: string | null;
+  igracId: string;
+  plasman: number;
+}): string {
+  const id = elim.dogadajId?.trim();
+  return id || `${elim.igracId}:${elim.plasman}`;
+}
+
 export function resetirajMemorijuEfemernihZaTest(): void {
   memorijskaPohrana = { ...PRAZNA_POHRANA, prikazani: {} };
+  pisanjeUMemoriju = false;
 }
