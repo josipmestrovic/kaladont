@@ -475,13 +475,12 @@ export function veteranVecOstvario(
   }
 }
 
-/** Forsaj može završiti prije paralelnog osvježenja; snimka čeka naknadni dohvat. */
+/** Forsaj čeka zamjenski dohvat; dodatni GET nije potreban i ne smije obrisati uspjeh. */
 export async function profilSpremanZaEfemernuSnimku(
   osiguraj: (opcije?: { forsaj?: boolean }) => Promise<void>,
   procitaj: () => { status: string; potpun: boolean },
 ): Promise<boolean> {
   await osiguraj({ forsaj: true });
-  await osiguraj();
   const stanje = procitaj();
   return stanje.status === 'spreman' && stanje.potpun === true;
 }

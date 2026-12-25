@@ -50,6 +50,8 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
   let potpun = false;
   let authToken = '';
   let generacija = 0;
+  /** Generacija zadnjeg uspješnog punog GET /profil. */
+  let generacijaSnapshota = -1;
   let inFlight: Promise<void> | null = null;
   let revizijaSnapshot = 0;
   let revizijaAktivnogDohvata = 0;
@@ -146,6 +148,7 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
         odgodeniSazetak = null;
         revizijaSnapshot = primijenjenaRevizija;
         postavi(puniOdgovor, 'spreman', true, authToken);
+        generacijaSnapshota = mojaGeneracija;
         return;
       } catch (greska) {
         if (mojaGeneracija !== generacija) return;
@@ -178,6 +181,19 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
     postaviGresku();
   }
 
+  async function izvrsiOsiguranje(pokusaji: number): Promise<void> {
+    for (;;) {
+      const mojaGeneracija = generacija;
+      await dohvati(mojaGeneracija, pokusaji);
+      if (mojaGeneracija === generacija) return;
+      // Noviji forsaj već upisao puni profil, ili je invalidacija ugasila ovaj ciklus.
+      if (generacijaSnapshota === generacija && potpun) return;
+      if (status === 'prazno' || inFlight !== ovajDohvatTekuci) return;
+    }
+  }
+
+  let ovajDohvatTekuci: Promise<void> | null = null;
+
   async function osiguraj(opcije: { forsaj?: boolean; pokusaji?: number } = {}): Promise<void> {
     zatrazenPuniProfil = true;
     if (opcije.forsaj) {
@@ -190,13 +206,17 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
         await inFlight;
         return;
       }
+      // Prethodni vlasnik je već dovršio zamjenski dohvat za ovu generaciju.
+      if (generacijaSnapshota === generacija && potpun && status === 'spreman') {
+        return;
+      }
     } else if (inFlight) {
       await inFlight;
       return;
     }
 
-    const mojaGeneracija = generacija;
-    const ovajDohvat = dohvati(mojaGeneracija, opcije.pokusaji ?? 3);
+    const ovajDohvat = izvrsiOsiguranje(opcije.pokusaji ?? 3);
+    ovajDohvatTekuci = ovajDohvat;
     inFlight = ovajDohvat;
     try {
       await ovajDohvat;
@@ -205,11 +225,15 @@ export function stvoriProfilResurs(ovisnosti: ProfilResursOvisnosti) {
         inFlight = null;
         revizijaAktivnogDohvata = 0;
       }
+      if (ovajDohvatTekuci === ovajDohvat) {
+        ovajDohvatTekuci = null;
+      }
     }
   }
 
   function invalidiraj() {
     generacija += 1;
+    generacijaSnapshota = -1;
     inFlight = null;
     odgodeniSazetak = null;
     postavi(null, 'prazno', false, '');
