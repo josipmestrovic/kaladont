@@ -208,7 +208,10 @@
     gap: 4px;
     min-width: 0;
     width: 100%;
-    container-type: inline-size;
+  }
+
+  .mobilno-sjedalo.izbornik-otvoren {
+    z-index: 20;
   }
 
   .mobilno-sjedalo__gumb {
@@ -262,7 +265,7 @@
     /* Jedna linija na svakom sjedalu: visina i imena ostaju poravnati kad se labela pojavi. */
     min-height: 1.15em;
     color: var(--boja-isticanje-slova);
-    font-size: clamp(7px, 12cqi, 10px);
+    font-size: clamp(7px, 2.4vw, 10px);
     font-weight: 800;
     letter-spacing: 0.02em;
     line-height: 1.15;
