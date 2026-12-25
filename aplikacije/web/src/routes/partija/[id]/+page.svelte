@@ -251,6 +251,11 @@
     trebaPrikazatiPendingReakcije,
   } from '$lib/prolazni-efekti-gameplay.js';
   import { osobnaPorukaMrtvihSlova } from '$lib/osobna-eliminacija.js';
+  import SoftFeedbackMrtvihSlova from '$lib/komponente/SoftFeedbackMrtvihSlova.svelte';
+  import {
+    smijePrikazatiSoftFeedbackMrtvihSlova,
+    uzrocnaRijecOsobnihMrtvihSlova,
+  } from '$lib/soft-feedback-mrtvih-slova.js';
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
@@ -1997,6 +2002,9 @@
   const osobniRazlogMrtvihSlova = $derived(
     osobnaPorukaMrtvihSlova(stanje.eliminacije, stanje.mojIgracId),
   );
+  const uzrocnaRijecSoftFeedbacka = $derived(
+    uzrocnaRijecOsobnihMrtvihSlova(stanje.eliminacije, stanje.mojIgracId),
+  );
   const gameplayZavrsen = $derived(
     jeGameplayZavrsen({
       partijaZavrsava: stanje.partijaZavrsava,
@@ -3093,6 +3101,32 @@
   const tekstHintaPrveBrzeIgre = $derived(
     stanje.trazenaSlova ? tekstFirstTimeHinta(stanje.trazenaSlova) : '',
   );
+  let softFeedbackPanelOtvoren = $state(false);
+  const prikaziSoftFeedbackMrtvihSlova = $derived(
+    smijePrikazatiSoftFeedbackMrtvihSlova({
+      prikazRutePartije,
+      kontekst: stanje.kontekst,
+      profilSpreman: profilSpremanZaFirstTimeHint({
+        status: stanjeProfila.status,
+        potpun: stanjeProfila.potpun,
+        osvjezenZaPartijaId: profilOsvjezenZaHintPartijaId,
+        partijaId: stanje.partijaId,
+      }),
+      odigraneJavne: stanjeProfila.profil?.odigraneJavne,
+      osobniRazlogMrtvihSlova,
+    }),
+  );
+
+  async function otvoriPrijavuIzSoftFeedbacka(): Promise<void> {
+    softFeedbackPanelOtvoren = true;
+    if (PanelPrijavaRijeciKomponenta || !partijaId) return;
+    try {
+      PanelPrijavaRijeciKomponenta = (await ucitajPanelPrijavaRijeci()) as DinamicnaKomponenta;
+      zavrsniChunkGreske = { ...zavrsniChunkGreske, panelRijeci: false };
+    } catch {
+      zavrsniChunkGreske = { ...zavrsniChunkGreske, panelRijeci: true };
+    }
+  }
 
   $effect(() => {
     const id = stanje.partijaId;
@@ -3102,6 +3136,7 @@
     lokalniJeImaoPotezUPartiji = false;
     firstTimeHintUgasen = procitajGasenjeFirstTimeHinta(id);
     profilOsvjezenZaHintPartijaId = null;
+    softFeedbackPanelOtvoren = false;
   });
 
   $effect(() => {
@@ -5062,6 +5097,39 @@
   {/if}
 {/snippet}
 
+{#snippet softFeedbackMrtvihSlovaBlok()}
+  {#if prikaziSoftFeedbackMrtvihSlova}
+    <SoftFeedbackMrtvihSlova
+      rijecUzrok={uzrocnaRijecSoftFeedbacka}
+      onPrijavi={() => void otvoriPrijavuIzSoftFeedbacka()}
+    />
+    {#if softFeedbackPanelOtvoren && partijaId}
+      {#if PanelPrijavaRijeciKomponenta}
+        <div class="prijava-rijeci-igra" data-testid="soft-feedback-panel-prijave">
+          <PanelPrijavaRijeciKomponenta
+            {partijaId}
+            potezi={lokalniPoteziZaPrijavu}
+            {odbijeneRijeci}
+            bind:prijavljeneOdbijene={prijavljeneOdbijeneRijeci}
+            {prijavaOdbijeneUTijeku}
+            bind:brojDodavanje={brojPrijavaDodavanje}
+            bind:limitDodavanjeDosegnut
+            onPrijaviOdbijenu={(rijec: string) => prijaviOdbijenuRijec(rijec, true)}
+            ucitavanje={ucitavanjePotezaPrijava}
+            greska={greskaPotezaPrijava}
+            imaJos={imaJosPotezaPrijava}
+            naUcitajJos={() => void ucitajPotezeZaPrijavu(true)}
+            naOtvori={() => void ucitajPotezeZaPrijavu(false)}
+            otvorenoPocetno={true}
+          />
+        </div>
+      {:else}
+        <p class="soft-feedback-ucitavanje" aria-live="polite">Učitavanje prijave riječi…</p>
+      {/if}
+    {/if}
+  {/if}
+{/snippet}
+
 {#snippet objasnjenjeIspada(eliminacija: Eliminacija)}
   {#if potvrdenMobilni === true}
     {@const recena = recenaRijecIspada(eliminacija)}
@@ -5152,6 +5220,7 @@
     {#if osobniRazlogMrtvihSlova && !(prikaziZavrsniSazetak && (jeJavna || jeTrening))}
       {@render osobniRazlogBlok()}
     {/if}
+    {@render softFeedbackMrtvihSlovaBlok()}
     {#if prikaziZavrsniSazetak && !jeTutorial}
       {@render zavrsniSazetakBlok()}
     {/if}
@@ -6144,6 +6213,7 @@
       {/if}
       {#if potvrdenMobilni !== true}
         {@render osobniRazlogBlok()}
+        {@render softFeedbackMrtvihSlovaBlok()}
       {/if}
 
       {#if prikaziUnosPoteza && potvrdenMobilni !== true}
@@ -8269,6 +8339,13 @@
   .prijava-rijeci-igra {
     width: 100%;
     margin-top: 8px;
+  }
+
+  .soft-feedback-ucitavanje {
+    margin: 0 auto 12px;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+    text-align: center;
   }
 
   .poruka-poteza {
