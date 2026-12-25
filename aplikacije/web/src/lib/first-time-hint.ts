@@ -12,19 +12,24 @@ export function odigraneJavneJeEksplicitnaNula(odigraneJavne: unknown): boolean 
 /** Stari snapshot s 0 ne smije paliti hint dok osvježenje za ovu partiju nije gotovo. */
 export function profilSpremanZaFirstTimeHint(ulaz: {
   status: string | null | undefined;
+  potpun: boolean | null | undefined;
   osvjezenZaPartijaId: string | null | undefined;
   partijaId: string | null | undefined;
 }): boolean {
   return (
     ulaz.status === 'spreman' &&
+    ulaz.potpun === true &&
     Boolean(ulaz.partijaId) &&
     ulaz.osvjezenZaPartijaId === ulaz.partijaId
   );
 }
 
 /** Nakon prekinutog forsa treba pričekati naknadni dohvat, npr. nakon promjene identiteta. */
-export function trebaPricekatiNaknadniProfilZaHint(status: string | null | undefined): boolean {
-  return status !== 'spreman';
+export function trebaPricekatiNaknadniProfilZaHint(ulaz: {
+  status: string | null | undefined;
+  potpun: boolean | null | undefined;
+}): boolean {
+  return ulaz.status !== 'spreman' || ulaz.potpun !== true;
 }
 
 export function smijePrikazatiFirstTimeHint(ulaz: {

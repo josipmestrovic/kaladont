@@ -37,10 +37,11 @@ describe('odigraneJavneJeEksplicitnaNula', () => {
 });
 
 describe('profilSpremanZaFirstTimeHint', () => {
-  it('čeka osvježenje profila za aktualnu partiju', () => {
+  it('čeka potpuno osvježenje profila za aktualnu partiju', () => {
     expect(
       profilSpremanZaFirstTimeHint({
         status: 'spreman',
+        potpun: true,
         osvjezenZaPartijaId: 'p1',
         partijaId: 'p1',
       }),
@@ -48,6 +49,7 @@ describe('profilSpremanZaFirstTimeHint', () => {
     expect(
       profilSpremanZaFirstTimeHint({
         status: 'spreman',
+        potpun: true,
         osvjezenZaPartijaId: null,
         partijaId: 'p1',
       }),
@@ -55,6 +57,7 @@ describe('profilSpremanZaFirstTimeHint', () => {
     expect(
       profilSpremanZaFirstTimeHint({
         status: 'spreman',
+        potpun: true,
         osvjezenZaPartijaId: 'p1',
         partijaId: 'p2',
       }),
@@ -62,6 +65,15 @@ describe('profilSpremanZaFirstTimeHint', () => {
     expect(
       profilSpremanZaFirstTimeHint({
         status: 'greska',
+        potpun: true,
+        osvjezenZaPartijaId: 'p1',
+        partijaId: 'p1',
+      }),
+    ).toBe(false);
+    expect(
+      profilSpremanZaFirstTimeHint({
+        status: 'spreman',
+        potpun: false,
         osvjezenZaPartijaId: 'p1',
         partijaId: 'p1',
       }),
@@ -70,11 +82,12 @@ describe('profilSpremanZaFirstTimeHint', () => {
 });
 
 describe('trebaPricekatiNaknadniProfilZaHint', () => {
-  it('nakon prekinutog osvježenja čeka dok profil ponovno nije spreman', () => {
-    expect(trebaPricekatiNaknadniProfilZaHint('spreman')).toBe(false);
-    expect(trebaPricekatiNaknadniProfilZaHint('prazno')).toBe(true);
-    expect(trebaPricekatiNaknadniProfilZaHint('ucitavanje')).toBe(true);
-    expect(trebaPricekatiNaknadniProfilZaHint('greska')).toBe(true);
+  it('nakon prekinutog osvježenja čeka dok profil ponovno nije spreman i potpun', () => {
+    expect(trebaPricekatiNaknadniProfilZaHint({ status: 'spreman', potpun: true })).toBe(false);
+    expect(trebaPricekatiNaknadniProfilZaHint({ status: 'spreman', potpun: false })).toBe(true);
+    expect(trebaPricekatiNaknadniProfilZaHint({ status: 'prazno', potpun: false })).toBe(true);
+    expect(trebaPricekatiNaknadniProfilZaHint({ status: 'ucitavanje', potpun: false })).toBe(true);
+    expect(trebaPricekatiNaknadniProfilZaHint({ status: 'greska', potpun: false })).toBe(true);
   });
 });
 
