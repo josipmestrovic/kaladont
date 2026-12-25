@@ -25,6 +25,8 @@ U redovnom radu jedini aktivan javni red je **Brza igra** (Troboj + Klasični): 
 | Najstariji čovjek ode | Rokovi se računaju prema sljedećem najstarijem; višak rezerviranih botova se oslobađa. |
 | Posljednji čovjek ode | Sve rezervacije grupe se oslobađaju. |
 | Nema slobodnog bota | Čeka se dalje; ponovno se razmatra kad se bot oslobodi. |
+| Jedan čovjek u redu | Smije zatražiti `red:popuni-botove` i odmah popuniti preostala mjesta. |
+| Dva ili više ljudi u redu | Popuna odmah se odbija na poslužitelju; pragovi 10/20 s ostaju. |
 
 Pragovi daju kumulativno najviše 1/2/3 bota u Četveroboju, 1/2 u Troboju i 1 u Dvoboju, uz fond. Nova javna partija ne nastaje bez barem jednog čovjeka. Nakon pokretanja partije nema zamjene sudionika.
 

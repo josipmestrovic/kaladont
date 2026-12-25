@@ -356,4 +356,43 @@ describe('popuna reda', () => {
     expect(o.pokrenuti).toHaveLength(0);
     expect(naPromjenu).not.toHaveBeenCalled();
   });
+
+  it('popuniOdmah pokreće Troboj samo kad je jedan čovjek u redu', async () => {
+    const o = okolina('tri_igraca');
+    o.red.udji(covjek('h1', o.sada));
+    o.popuna.osvjezi();
+    expect(o.popuna.popuniOdmah()).toBe('pokrenuto');
+    await Promise.resolve();
+    expect(o.pokrenuti).toHaveLength(1);
+    expect(o.pokrenuti[0]!.filter((s) => s.upravljac === 'bot')).toHaveLength(2);
+  });
+
+  it('popuniOdmah odbija red s dva čovjeka i ne dira rezervacije', () => {
+    const o = okolina('tri_igraca');
+    o.red.udji(covjek('h1', o.sada));
+    o.red.udji(covjek('h2', o.sada));
+    o.popuna.osvjezi();
+    expect(o.popuna.popuniOdmah()).toBe('nije_sam');
+    expect(o.pokrenuti).toHaveLength(0);
+    expect(o.red.stanje()).toHaveLength(2);
+    expect(o.popuna.rezerviraniBotovi()).toHaveLength(0);
+  });
+
+  it('prikaz čekaonice računa rok sljedećeg bota od najstarijeg čovjeka', async () => {
+    const o = okolina('tri_igraca');
+    o.red.udji(covjek('h1', o.sada));
+    o.popuna.osvjezi();
+    const pocetni = o.popuna.prikazCekaonice();
+    expect(pocetni.brojLjudi).toBe(1);
+    expect(pocetni.smijePopunitiBotovima).toBe(true);
+    expect(pocetni.sljedeciBotUlazMs).toBe(o.sada + 10_000);
+    await o.tik(4_000);
+    o.red.udji(covjek('h2', o.sada));
+    o.popuna.osvjezi();
+    const nakonDrugog = o.popuna.prikazCekaonice();
+    expect(nakonDrugog.brojLjudi).toBe(2);
+    expect(nakonDrugog.smijePopunitiBotovima).toBe(false);
+    expect(nakonDrugog.najstarijiUsaoUMs).toBe(pocetni.najstarijiUsaoUMs);
+    expect(nakonDrugog.sljedeciBotUlazMs).toBe(pocetni.sljedeciBotUlazMs);
+  });
 });

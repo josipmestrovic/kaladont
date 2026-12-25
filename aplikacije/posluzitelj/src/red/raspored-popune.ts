@@ -31,6 +31,22 @@ export function sljedeciPragMs(najstarijiUsaoU: number, sada: number, pragovi: r
   return prag === undefined ? null : najstarijiUsaoU + prag - sada;
 }
 
+export type IshodPopuneOdmah =
+  | 'pokrenuto'
+  | 'nije_sam'
+  | 'nema_ljudi'
+  | 'onemoguceno'
+  | 'nema_botova'
+  | 'u_tijeku';
+
+export interface PrikazCekaonicePopune {
+  brojLjudi: number;
+  smijePopunitiBotovima: boolean;
+  najstarijiUsaoUMs: number | null;
+  sljedeciBotUlazMs: number | null;
+  cekaSlobodnogBota: boolean;
+}
+
 export interface OvisnostiPopune {
   red: RedCekanja;
   fond: FondBotova;
@@ -76,6 +92,90 @@ export class PopunaReda {
   /** Rezervirani botovi kao sudionici koji čekaju, za prikaz u čekaonici. */
   rezerviraniBotovi(): StavkaReda[] {
     return this.rezervacije.map((rezervacija) => this.ovisnosti.fond.stavkaReda(rezervacija.igracId));
+  }
+
+  jePokretanjeUTijeku(): boolean {
+    return this.pokretanjeUTijeku;
+  }
+
+  /** Read-only snimka za čekaonicu; ne mijenja rezervacije ni timere. */
+  prikazCekaonice(): PrikazCekaonicePopune {
+    const ljudi = this.ovisnosti.red.stanje().filter((stavka) => stavka.upravljac !== 'bot');
+    const brojLjudi = ljudi.length;
+    if (brojLjudi === 0) {
+      return {
+        brojLjudi,
+        smijePopunitiBotovima: false,
+        najstarijiUsaoUMs: null,
+        sljedeciBotUlazMs: null,
+        cekaSlobodnogBota: false,
+      };
+    }
+    const najstarijiUsaoUMs = Math.min(...ljudi.map((stavka) => stavka.usaoU));
+    const nedostaje = Math.max(0, this.ovisnosti.velicinaStola - brojLjudi);
+    const slobodni = this.ovisnosti.fond.stanje().slobodni;
+    const mozePopunitiOdmah =
+      brojLjudi === 1
+      && !this.pokretanjeUTijeku
+      && this.ovisnosti.omogucena()
+      && nedostaje > 0
+      && this.rezervacije.length + slobodni >= nedostaje;
+    if (!this.ovisnosti.omogucena() || nedostaje === 0 || this.pokretanjeUTijeku) {
+      return {
+        brojLjudi,
+        smijePopunitiBotovima: mozePopunitiOdmah,
+        najstarijiUsaoUMs,
+        sljedeciBotUlazMs: null,
+        cekaSlobodnogBota: false,
+      };
+    }
+    const pragovi = this.pragoviEpizode
+      ?? (this.ovisnosti.dohvatiRaspored?.() ?? this.ovisnosti).pragoviMs;
+    const sada = this.sada();
+    const zaKoliko = sljedeciPragMs(najstarijiUsaoUMs, sada, pragovi);
+    const dopusteno = Math.min(nedostaje, dopustenoBotova(najstarijiUsaoUMs, sada, pragovi));
+    const cekaSlobodnogBota =
+      this.rezervacije.length < nedostaje
+      && dopusteno > this.rezervacije.length
+      && slobodni === 0;
+    return {
+      brojLjudi,
+      smijePopunitiBotovima: mozePopunitiOdmah,
+      najstarijiUsaoUMs,
+      sljedeciBotUlazMs: cekaSlobodnogBota || zaKoliko === null ? null : sada + zaKoliko,
+      cekaSlobodnogBota,
+    };
+  }
+
+  /**
+   * Odmah popuni preostala mjesta botovima. Dopušteno samo uz točno jednog čovjeka.
+   * Cijeli kritični dio je sinkron: nema `await` između čitanja broja ljudi i pokretanja stola.
+   */
+  popuniOdmah(): IshodPopuneOdmah {
+    if (this.pokretanjeUTijeku) return 'u_tijeku';
+    if (!this.ovisnosti.omogucena()) return 'onemoguceno';
+    const ljudi = this.ovisnosti.red.stanje().filter((stavka) => stavka.upravljac !== 'bot');
+    if (ljudi.length === 0) return 'nema_ljudi';
+    if (ljudi.length !== 1) return 'nije_sam';
+
+    this.otkaziTimer();
+    const covjek = ljudi[0]!;
+    const nedostaje = Math.max(0, this.ovisnosti.velicinaStola - 1);
+    const pocetniBrojRezervacija = this.rezervacije.length;
+    while (this.rezervacije.length < nedostaje) {
+      const rezervacija = this.ovisnosti.fond.rezerviraj(this.grupaId, [covjek.igracId]);
+      if (!rezervacija) {
+        while (this.rezervacije.length > pocetniBrojRezervacija) {
+          const visak = this.rezervacije.pop()!;
+          this.ovisnosti.fond.oslobodi(visak);
+        }
+        this.osvjezi();
+        return 'nema_botova';
+      }
+      this.rezervacije.push(rezervacija);
+    }
+    this.pokreni([covjek]);
+    return 'pokrenuto';
   }
 
   /** Ponovno izračunaj rokove i rezervacije; zvati pri ulasku, izlasku, isteku praga i oslobađanju bota. */

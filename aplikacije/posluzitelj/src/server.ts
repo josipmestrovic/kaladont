@@ -536,6 +536,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
   });
 
   const registarVeza = new RegistarVeza();
+  let osvjeziOnlineReda = () => {};
   const razlogBlokadeIgre = async (
     socket: KaladontSocket,
   ): Promise<{ kod: 'EMAIL_NIJE_POTVRDEN'; poruka: string } | null> => {
@@ -1026,6 +1027,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       });
       staraVeza?.disconnect(true);
     }
+    osvjeziOnlineReda();
 
     app.log.info(`Spojen igrač ${nadimak} (${igracId})`);
 
@@ -1054,6 +1056,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       metrike.zabiljeziPrekid();
       botDebugPretplate.otkaziIgraca(igracId);
       registarVeza.ukloni(igracId, socket.id);
+      osvjeziOnlineReda();
     }));
   });
 
@@ -1100,7 +1103,9 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       }),
       dohvatiOdmaciNeuspjelogPokretanja: () => postavkeBotova.odmaciPonovnogPokretanjaRedaMs,
     },
+    () => registarVeza.brojJedinstvenih(),
   );
+  osvjeziOnlineReda = () => redServis.osvjeziOnlineStanje();
   naPromjenuPostavkiBotova = () => redServis.osvjeziPopunu();
   botAdminAkcije.promijeniAktivaciju = async (igracId, aktivan, adminId) => {
     const rezervacijaPrije = fondBotova.rezervacijaZa(igracId);
