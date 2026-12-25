@@ -282,18 +282,31 @@ export function profilUkljucujeKontekstCekanja(
   return false;
 }
 
+/** `mojDnk.odigrano` je stanje nakon javne partije; predmemorirani profil može biti zastario. */
+export function pouzdanOdigranePrije(ulaz: {
+  odigranePrije?: number;
+  odigranoNakon?: number;
+}): number | undefined {
+  if (typeof ulaz.odigranoNakon === 'number' && Number.isFinite(ulaz.odigranoNakon) && ulaz.odigranoNakon > 0) {
+    return Math.max(0, Math.floor(ulaz.odigranoNakon) - 1);
+  }
+  return typeof ulaz.odigranePrije === 'number' ? ulaz.odigranePrije : undefined;
+}
+
 export function korekcijaIzKontekstaCekanja(
   kontekst: KontekstCekanjaProfila,
   odigraneJavne: number | undefined,
 ): KorekcijaAktualnePartije {
+  const odigranePrije = pouzdanOdigranePrije(kontekst);
+  const potvrdjenaNula = odigranePrije === 0 && kontekst.odigranoNakon === 1;
   return {
     ukljucenaUProfil: profilUkljucujeKontekstCekanja(kontekst, odigraneJavne),
     pobjeda: kontekst.pobjeda,
     eliminacije: kontekst.eliminacije,
     najduziNiz: kontekst.najduziNiz,
-    nizPrije: kontekst.nizPrije ?? (kontekst.odigranePrije === 0 ? 0 : undefined),
-    eliminacijePrije: kontekst.eliminacijePrije ?? (kontekst.odigranePrije === 0 ? 0 : undefined),
-    odigranePrije: kontekst.odigranePrije,
+    nizPrije: kontekst.nizPrije ?? (potvrdjenaNula ? 0 : undefined),
+    eliminacijePrije: kontekst.eliminacijePrije ?? (potvrdjenaNula ? 0 : undefined),
+    odigranePrije,
   };
 }
 
@@ -377,9 +390,7 @@ export function veteranBezAktualnePartije(
   const nizPrije =
     typeof korekcija.nizPrije === 'number'
       ? nenegativanBroj(korekcija.nizPrije)
-      : odigranePrije === 0
-        ? 0
-        : nenegativanBroj(veteran.nizPrihvacenihRijeci);
+      : nenegativanBroj(veteran.nizPrihvacenihRijeci);
   const eliminacijePrije =
     typeof korekcija.eliminacijePrije === 'number'
       ? nenegativanBroj(korekcija.eliminacijePrije)

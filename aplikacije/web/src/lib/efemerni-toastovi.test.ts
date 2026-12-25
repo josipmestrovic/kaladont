@@ -14,6 +14,7 @@ import {
   procitajPohranuEfemernih,
   resetirajMemorijuEfemernihZaTest,
   korekcijaIzKontekstaCekanja,
+  pouzdanOdigranePrije,
   profilUkljucujeAktualnuJavnuPartiju,
   stanjePrijeIzDnkPrije,
   veteranIzProfila,
@@ -294,6 +295,22 @@ describe('veteran-gate', () => {
         },
       ),
     ).toBe(false);
+    expect(pouzdanOdigranePrije({ odigranePrije: 0, odigranoNakon: 4 })).toBe(3);
+    expect(
+      korekcijaIzKontekstaCekanja(
+        {
+          partijaId: 'p1',
+          javna: true,
+          zavrsena: true,
+          pobjeda: false,
+          eliminacije: 0,
+          najduziNiz: 1,
+          odigranePrije: 0,
+          odigranoNakon: 4,
+        },
+        4,
+      ),
+    ).toMatchObject({ odigranePrije: 3, nizPrije: undefined, eliminacijePrije: undefined });
     expect(
       veteranVecOstvario(
         'prvi_potez',

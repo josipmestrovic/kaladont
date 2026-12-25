@@ -3178,6 +3178,11 @@
     const id = stanje.partijaId;
     if (!id) return;
     if (
+      typeof stanje.kraj?.mojDnk?.odigrano === 'number' &&
+      stanje.kraj.mojDnk.odigrano > 0
+    ) {
+      efemerniOdigranePrije = stanje.kraj.mojDnk.odigrano - 1;
+    } else if (
       efemerniOdigranePrije === null &&
       typeof stanjeProfila.profil?.odigraneJavne === 'number' &&
       stanje.statusSpremanja === 'nije_zavrsena'
