@@ -5,6 +5,7 @@
 <main class="red-sadrzaj" role="status" aria-label="Učitavanje čekaonice" aria-busy="true">
   <div class="kostur kostur-naslov"></div>
   <div class="kostur kostur-prosjek"></div>
+  <div class="kostur kostur-online"></div>
 
   <ul class="mjesta" aria-hidden="true">
     {#each Array.from({ length: ukupnoMjesta }, (_vrijednost, indeks) => indeks) as indeks (indeks)}
@@ -30,7 +31,8 @@
   .red-sadrzaj { width: 100%; max-width: 327px; margin: 0 auto; padding-top: 56px; }
   .kostur { border-radius: 6px; background: var(--boja-povrsina-2); }
   .kostur-naslov { width: min(270px, 82%); height: 22px; margin-bottom: 8px; }
-  .kostur-prosjek { width: 190px; height: 16px; margin-bottom: 24px; }
+  .kostur-prosjek { width: 190px; height: 16px; margin-bottom: 8px; }
+  .kostur-online { width: 140px; height: 16px; margin-bottom: 24px; }
   .mjesta { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
   .mjesto-kostur { display: flex; min-height: 108px; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--boja-obrub); border-radius: var(--radijus-kartica); background: var(--boja-povrsina); }
   .kostur-avatar { width: 84px; height: 84px; flex: 0 0 84px; border-radius: 50%; background: var(--boja-povrsina-3); }
