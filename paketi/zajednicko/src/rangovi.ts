@@ -67,6 +67,83 @@ export const RANGOVI_1V1: readonly PragRanga[] = [
 
 export const BROJ_PARTIJA_ZA_KALIBRACIJU = 10;
 
+/** Ponderirani Bayesian % pobjeda: Troboj w=1.5, prior α=5 na 50 %. */
+export const RANG_TEZINA_DVOBOJ = 1;
+export const RANG_TEZINA_TROBOJ = 1.5;
+export const RANG_TEZINA_CETVEROBOJ = 1;
+export const RANG_BAYES_ALFA = 5;
+export const RANG_BAYES_PRIOR = 0.5;
+
+export interface BrojaciJavnihPobjeda {
+  n2: number;
+  w2: number;
+  n3: number;
+  w3: number;
+  n4: number;
+  w4: number;
+}
+
+/** Prikazni pragovi na skali 100×p (0–100). */
+export const RANGOVI_POSTOTAK: readonly PragRanga[] = [
+  { naziv: 'Prvopisac', minimalniProsjek: 0 },
+  { naziv: 'Riječarac', minimalniProsjek: 30 },
+  { naziv: 'Jezičar', minimalniProsjek: 40 },
+  { naziv: 'Lektor', minimalniProsjek: 47 },
+  { naziv: 'Književnik', minimalniProsjek: 50 },
+  { naziv: 'Jezikoslovac', minimalniProsjek: 55 },
+  { naziv: 'Doktor riječi', minimalniProsjek: 60 },
+  { naziv: 'Jezični maestro', minimalniProsjek: 67 },
+  { naziv: 'Gospodar rječnika', minimalniProsjek: 74 },
+  { naziv: 'Kaladont', minimalniProsjek: 80 },
+];
+
+function nenegativan(vrijednost: number): number {
+  return Number.isFinite(vrijednost) && vrijednost > 0 ? vrijednost : 0;
+}
+
+export function odigraneJavneIzBrojaca(ulaz: BrojaciJavnihPobjeda): number {
+  return nenegativan(ulaz.n2) + nenegativan(ulaz.n3) + nenegativan(ulaz.n4);
+}
+
+/** Bayesian posterior pobjeda; kalibracija Piskarala koristi sirovi N, ne ponderirani. */
+export function izracunajPonderiraniPostotakPobjeda(ulaz: BrojaciJavnihPobjeda): number {
+  const w2 = nenegativan(ulaz.w2);
+  const w3 = nenegativan(ulaz.w3);
+  const w4 = nenegativan(ulaz.w4);
+  const n2 = nenegativan(ulaz.n2);
+  const n3 = nenegativan(ulaz.n3);
+  const n4 = nenegativan(ulaz.n4);
+  const tezinskePobjede = RANG_TEZINA_DVOBOJ * w2 + RANG_TEZINA_TROBOJ * w3 + RANG_TEZINA_CETVEROBOJ * w4;
+  const tezinskeIgre = RANG_TEZINA_DVOBOJ * n2 + RANG_TEZINA_TROBOJ * n3 + RANG_TEZINA_CETVEROBOJ * n4;
+  return (tezinskePobjede + RANG_BAYES_ALFA * RANG_BAYES_PRIOR) / (tezinskeIgre + RANG_BAYES_ALFA);
+}
+
+export function izracunajRangIzPobjeda(odigraneJavne: number, postotak: number): string {
+  if (odigraneJavne < BROJ_PARTIJA_ZA_KALIBRACIJU) return 'Piskaralo';
+  const ucinak = 100 * postotak;
+  let rang = RANGOVI_POSTOTAK[0]!.naziv;
+  for (const prag of RANGOVI_POSTOTAK) {
+    if (ucinak >= prag.minimalniProsjek) rang = prag.naziv;
+  }
+  return rang;
+}
+
+export function izracunajJavniRangIzBrojaca(ulaz: BrojaciJavnihPobjeda): {
+  rang: string;
+  postotak: number;
+  ucinak: number;
+  odigraneJavne: number;
+} {
+  const odigraneJavne = odigraneJavneIzBrojaca(ulaz);
+  const postotak = izracunajPonderiraniPostotakPobjeda(ulaz);
+  return {
+    rang: izracunajRangIzPobjeda(odigraneJavne, postotak),
+    postotak,
+    ucinak: 100 * postotak,
+    odigraneJavne,
+  };
+}
+
 /**
  * Doprinos jedne javne partije u rang-jedinicama.
  * N = početni broj sudionika, b = sirovi bodovi igrača, S = zbroj sirovih bodova stola.

@@ -19,7 +19,7 @@ export interface DnkPodaciZajednicki {
   rijetkeRijeci: number;
   srednjeRijetkeRijeci: number;
   jakoRijetkeRijeci: number;
-  univerzalniUcinak: number;
+  ponderiraniPostotak: number;
 }
 
 /** @deprecated Koristi DnkPodaciZajednicki (PR10). */
@@ -93,7 +93,7 @@ export function sastaviDnkProfil(podaci: DnkPodaciZajednicki): DnkProfil {
     ukupnoTrajanjePrihvaceniPoteziMs: podaci.ukupnoTrajanjePrihvaceniPoteziMs,
     ponderiraneDuge: ponderiraneDugeIzBrojaca(podaci),
     ponderiraneRijetke: ponderiraneRijetkeIzBrojaca(podaci),
-    univerzalniUcinak: podaci.univerzalniUcinak,
+    ponderiraniPostotak: podaci.ponderiraniPostotak,
   });
 }
 

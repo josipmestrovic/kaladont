@@ -8,7 +8,7 @@ import {
   nazivnikTaktike,
   vrijednostBrzineMs,
 } from '../src/dnk.js';
-import { izracunajRang, izracunajUniverzalniUcinak } from '../src/rangovi.js';
+import { izracunajRangIzPobjeda } from '../src/rangovi.js';
 
 function bazaUlaza(overrides: Partial<Parameters<typeof izracunajKaladontDnk>[0]> = {}) {
   return {
@@ -21,7 +21,7 @@ function bazaUlaza(overrides: Partial<Parameters<typeof izracunajKaladontDnk>[0]
     ukupnoTrajanjePrihvaceniPoteziMs: 90_000,
     ponderiraneDuge: 8,
     ponderiraneRijetke: 3,
-    univerzalniUcinak: 100,
+    ponderiraniPostotak: 0.5,
     ...overrides,
   };
 }
@@ -94,12 +94,12 @@ describe('DNK zajednicko', () => {
     expect(profil.osi.find((os) => os.kljuc === 'fokus')?.vrijednost).toBe(60);
   });
 
-  it('ista Vještina za isti univerzalni učinak', () => {
-    const a = izracunajKaladontDnk(bazaUlaza({ univerzalniUcinak: 89 }));
-    const b = izracunajKaladontDnk(bazaUlaza({ univerzalniUcinak: 89, n2: 10, n3: 0, n4: 0 }));
+  it('ista Vještina za isti ponderirani postotak', () => {
+    const a = izracunajKaladontDnk(bazaUlaza({ ponderiraniPostotak: 0.5 }));
+    const b = izracunajKaladontDnk(bazaUlaza({ ponderiraniPostotak: 0.5, n2: 10, n3: 0, n4: 0 }));
     expect(a.osi.find((os) => os.kljuc === 'vjestina')?.vrijednost)
       .toBe(b.osi.find((os) => os.kljuc === 'vjestina')?.vrijednost);
-    expect(a.osi.find((os) => os.kljuc === 'vjestina')?.vrijednost).toBe(Math.round((100 * 89) / 178));
+    expect(a.osi.find((os) => os.kljuc === 'vjestina')?.vrijednost).toBe(50);
   });
 
   it('taktika koristi ponderirani nazivnik N2/N3/N4', () => {
@@ -132,17 +132,15 @@ describe('DNK zajednicko', () => {
   });
 });
 
-describe('univerzalni rang (PR09)', () => {
-  it('Kaladont na pragu 178; Piskaralo ispod 10 partija', () => {
-    expect(izracunajRang(10, 178)).toBe('Kaladont');
-    expect(izracunajRang(9, 200)).toBe('Piskaralo');
-    expect(izracunajRang(10, 80)).toBe('Jezičar');
+describe('zajednički rang i DNK Vještina', () => {
+  it('Kaladont na 80 %; Piskaralo ispod 10 partija', () => {
+    expect(izracunajRangIzPobjeda(10, 0.8)).toBe('Kaladont');
+    expect(izracunajRangIzPobjeda(9, 0.9)).toBe('Piskaralo');
+    expect(izracunajRangIzPobjeda(10, 0.4)).toBe('Jezičar');
   });
 
-  it('izracunajUniverzalniUcinak je ulaz Vještine', () => {
-    const ucinak = izracunajUniverzalniUcinak(178 * 10 * 2520, 10);
-    expect(ucinak).toBe(178);
-    const profil = izracunajKaladontDnk(bazaUlaza({ univerzalniUcinak: ucinak }));
+  it('ponderirani postotak je ulaz Vještine', () => {
+    const profil = izracunajKaladontDnk(bazaUlaza({ ponderiraniPostotak: 1 }));
     expect(profil.osi.find((os) => os.kljuc === 'vjestina')?.vrijednost).toBe(100);
   });
 });

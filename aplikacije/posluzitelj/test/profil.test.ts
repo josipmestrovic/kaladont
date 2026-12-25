@@ -226,22 +226,20 @@ describe('GET /ljestvica', () => {
     expect(Array.isArray(tijelo.ljestvica)).toBe(true);
   });
 
-  it('prikazuje univerzalni rang na legacy ljestvici (PR09)', async () => {
+  it('prikazuje zajednički rang na legacy ljestvici', async () => {
     const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: EMAIL, lozinka: LOZINKA, potvrdaDob16: true, prihvacamUvjete: true, nadimak: 'N030bi0t'}),
     });
     const { igracId, sesijskiToken } = (await registracija.json()) as { igracId: string; sesijskiToken: string };
-    // PR11 legacy min = 5; formatni brojači kvalifikuju za listu; naslovni rang = univerzalni agregat.
-    // Učinak 178 × 10 partija × 2520 jedinica = prag Kaladonta.
+    // Legacy min = 5; 10/10 pobjeda u Dvoboju → posterior iznad 80 % → Kaladont.
     await baza
       .update(igraci)
       .set({
-        odigrane1v1: 5,
-        bodovi1v1: 5,
-        rangBrojPartija: 10,
-        rangSumaJedinica: 178 * 10 * 2520,
+        odigrane1v1: 10,
+        pobjede1v1: 10,
+        bodovi1v1: 10,
       })
       .where(eq(igraci.id, igracId));
 

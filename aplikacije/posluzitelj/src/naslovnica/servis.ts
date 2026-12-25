@@ -5,7 +5,6 @@
 import {
   BROJ_AKTIVNIH_IZAZOVA,
   izgradiAgregateLevela,
-  izracunajRangIzAgregata,
   izracunajSazetakZvjezdicaDostignuca,
   kolekcijskiKljucGrupe,
   stanjeIskustva,
@@ -25,6 +24,7 @@ import {
 import { dohvatiZavrseneChallengeIds } from '../izazovi/pohrana.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { izgradiOdgovorSazetkaLjestvice } from '../ljestvice/sazetak.js';
+import { javniRangIzPolja } from '../igra/javni-rang.js';
 import { izgradiStanjeMisijaDto } from '../misije/dto.js';
 import { dohvatiNajboljiNizAktivnosti } from '../racuni/aktivnost-dana.js';
 import { dohvatiListu, dohvatiSazetak } from '../sanducic/servis.js';
@@ -155,7 +155,7 @@ async function dohvatiOdigraneJavne(igrac: IgracSesije): Promise<number> {
   const n4 = nenegativanBroj(igrac.odigrane);
   try {
     const [troboj] = await baza
-      .select({ odigrane: statistikeModaIgraca.odigrane })
+      .select({ odigrane: statistikeModaIgraca.odigrane, pobjede: statistikeModaIgraca.pobjede })
       .from(statistikeModaIgraca)
       .where(
         and(eq(statistikeModaIgraca.igracId, igrac.id), eq(statistikeModaIgraca.mod, 'tri_igraca')),
@@ -168,7 +168,19 @@ async function dohvatiOdigraneJavne(igrac: IgracSesije): Promise<number> {
 }
 
 export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<OdgovorNaslovnicaSazetka> {
-  const rang = izracunajRangIzAgregata(igrac.rangSumaJedinica, igrac.rangBrojPartija);
+  const [trobojRang] = await baza
+    .select({ odigrane: statistikeModaIgraca.odigrane, pobjede: statistikeModaIgraca.pobjede })
+    .from(statistikeModaIgraca)
+    .where(and(eq(statistikeModaIgraca.igracId, igrac.id), eq(statistikeModaIgraca.mod, 'tri_igraca')))
+    .limit(1);
+  const rang = javniRangIzPolja({
+    odigrane1v1: igrac.odigrane1v1,
+    pobjede1v1: igrac.pobjede1v1,
+    odigrane3p: trobojRang?.odigrane ?? 0,
+    pobjede3p: trobojRang?.pobjede ?? 0,
+    odigrane: igrac.odigrane,
+    pobjede: igrac.pobjede,
+  }).rang;
   const iskustvo = stanjeIskustva(igrac.iskustvoUkupno);
   const [
     avatarSlikaHash,

@@ -16,7 +16,6 @@ import type {
 } from 'zajednicko';
 import {
   BRZA_IGRA,
-  izracunajRangIzAgregata,
   javnaSjedalaZaMod,
   jeJavnaKombinacijaAktivna,
   kanonskaPravilaZaKljuc,
@@ -34,6 +33,7 @@ import { z } from 'zod';
 import { hashSlikeAvatara } from '../avatar/hash.js';
 import type { KaladontIo } from '../server.js';
 import { RedCekanja, prvihN, type StavkaReda } from './red-cekanja.js';
+import { javniRangIzPolja } from '../igra/javni-rang.js';
 import { dohvatiProsjekCekanjaSek } from './prosjek-cekanja.js';
 import type { ProvjeriOgranicenjeDogadaja } from '../sigurnost/socket-ogranicenja.js';
 import { omotajSocketHandler, type ZapisSocketHandlerGreske } from '../sigurnost/socket-handler.js';
@@ -202,8 +202,7 @@ export function registrirajRedCekanja(
           : (stavka.trenutniNiz4p ?? 0);
 
       const prosjekBodova = odigrane > 0 ? bodoviUkupno / odigrane : 0;
-      // PR09: prikazni rang je univerzalan (ne ovisi o modu reda).
-      const rang = izracunajRangIzAgregata(stavka.rangSumaJedinica ?? 0, stavka.rangBrojPartija ?? 0);
+      const rang = javniRangIzPolja(stavka).rang;
 
       const jeBot = stavka.upravljac === 'bot';
       mjesta[indeks] = {
