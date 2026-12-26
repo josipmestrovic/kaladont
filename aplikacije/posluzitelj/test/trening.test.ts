@@ -318,9 +318,12 @@ describe('Zagrijavanje', () => {
       // Trening zbraja XP riječi (prije misije), ali ne odigrane/rang/formu.
       expect(igrac?.odigrane).toBe(0);
       expect(igrac?.iskustvo).toBeGreaterThan(iskustvoPrije);
+      expect(kraj.dnevniCiljTreninga?.upravoIspunjen).toBe(true);
+      expect(kraj.dnevniCiljTreninga?.xpAwarded).toBe(50);
       expect(igrac?.iskustvo).toBe(
-        kraj.ukupnoIskustvo?.poslije.ukupno
-          ?? kraj.mojeIskustvo!.poslije.ukupno,
+        (kraj.ukupnoIskustvo?.poslije.ukupno
+          ?? kraj.mojeIskustvo!.poslije.ukupno)
+          + (kraj.dnevniCiljTreninga?.xpAwarded ?? 0),
       );
     } finally {
       socket.off('partija:pocetak', naPocetak);

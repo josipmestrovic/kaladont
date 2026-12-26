@@ -11,6 +11,7 @@ import { potvrdaIzRezultata, rezervirajPokusajIzazova, type PokreniPartijuIzazov
 const ShemaIzazovZapocni = z.object({
   challengeId: z.enum(ID_OVI_IZAZOVA as unknown as [string, ...string[]]),
   requestId: z.string().min(8).max(128),
+  dnevni: z.boolean().optional(),
 }).strict();
 
 export interface OpcijeServisaIzazova {
@@ -78,6 +79,7 @@ export function registrirajIzazovSocket(io: KaladontIo, opcije: OpcijeServisaIza
           challengeId: parse.data.challengeId,
           requestId: parse.data.requestId,
           omogucen: true,
+          dnevni: parse.data.dnevni === true,
           pokreniPartiju: opcije.pokreniPartiju,
         });
         const potvrdaPayload = potvrdaIzRezultata(rezultat);

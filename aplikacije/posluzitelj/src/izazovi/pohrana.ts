@@ -24,7 +24,8 @@ import {
 } from 'zajednicko';
 import { VERZIJA_PROFILA_BOTA } from '../bot/profili-bota.js';
 import { baza } from '../baza/klijent.js';
-import { igraci, nagradeMilestoneIzazova, pokusajiIzazova, zavrseciIzazova } from '../baza/shema.js';
+import { dnevniCiljeviTreninga, igraci, nagradeMilestoneIzazova, pokusajiIzazova, zavrseciDnevnogIzazova, zavrseciIzazova } from '../baza/shema.js';
+import { izgradiDtoIzazovaDana } from './dnevni.js';
 
 export const ROK_GOST_IZAZOV_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -109,7 +110,7 @@ export async function izgradiOdgovorKataloga(
   igracId: string,
   omogucen: boolean,
 ): Promise<OdgovorKatalogaIzazova> {
-  const [zavrseni, awardedXp, aktivni, milestoneRedovi] = await Promise.all([
+  const [zavrseni, awardedXp, aktivni, milestoneRedovi, dnevni] = await Promise.all([
     dohvatiZavrseneChallengeIds(igracId),
     dohvatiAwardedXpMap(igracId),
     dohvatiAktivniPokusaj(igracId),
@@ -120,6 +121,7 @@ export async function izgradiOdgovorKataloga(
       })
       .from(nagradeMilestoneIzazova)
       .where(eq(nagradeMilestoneIzazova.igracId, igracId)),
+    izgradiDtoIzazovaDana(igracId),
   ]);
 
   const katalog = KATALOG_IZAZOVA.map((d) =>
@@ -150,6 +152,7 @@ export async function izgradiOdgovorKataloga(
     definitionVersion: VERZIJA_DEFINICIJE_IZAZOVA,
     katalog,
     napredak,
+    dnevni: omogucen ? dnevni : null,
   };
 }
 
@@ -179,6 +182,8 @@ export async function umetniRezerviraniPokusaj(ulaz: {
   definicija: DefinicijaIzazova;
   accountTypeAtStart: 'gost' | 'registriran';
   seed: string;
+  dnevniDatum?: string | null;
+  dnevniZaobilazakZakljucavanja?: boolean;
 }): Promise<RedakPokusajaIzazova> {
   const snapshot = napraviSnapshot(ulaz.definicija);
   return baza.transaction(async (tx) => {
@@ -208,6 +213,8 @@ export async function umetniRezerviraniPokusaj(ulaz: {
         settlementState: 'nije_potrebno',
         accountTypeAtStart: ulaz.accountTypeAtStart,
         seed: ulaz.seed,
+        dnevniDatum: ulaz.dnevniDatum ?? null,
+        dnevniZaobilazakZakljucavanja: Boolean(ulaz.dnevniZaobilazakZakljucavanja),
         metrics: {},
       })
       .returning();
@@ -293,6 +300,13 @@ export async function ocistiStareGostIzazove(sada = new Date()): Promise<{ pokus
     await baza
       .delete(nagradeMilestoneIzazova)
       .where(inArray(nagradeMilestoneIzazova.igracId, gostIds));
+    // Dnevni reci prije pokušaja: attempt_id ima ON DELETE CASCADE, ali eksplicitni redoslijed ostaje siguran.
+    await baza
+      .delete(zavrseciDnevnogIzazova)
+      .where(inArray(zavrseciDnevnogIzazova.igracId, gostIds));
+    await baza
+      .delete(dnevniCiljeviTreninga)
+      .where(inArray(dnevniCiljeviTreninga.igracId, gostIds));
     const obrisaniZavrsaci = await baza
       .delete(zavrseciIzazova)
       .where(inArray(zavrseciIzazova.igracId, gostIds))

@@ -108,6 +108,7 @@ import {
 import type { PotvrdaNaredbePoteza } from 'zajednicko';
 import { imaJavniProfil, primaProfilnuGamifikacijuUIgri } from './gamifikacija-racuna.js';
 import { zabiljeziPobjeduTreninga } from '../trening/upis-napretka.js';
+import { zabiljeziDnevniCiljTreninga } from '../trening/dnevni-cilj.js';
 import { mozdaObavijestiPrvuIgru, obradiDovrsenuIgruSanducic } from '../sanducic/okidaci.js';
 import { izracunajRokoveNeaktivnostiTreninga, stanjeNeaktivnostiTreninga, ZADANI_ROKOVI_NEAKTIVNOSTI_TRENINGA } from '../trening/neaktivnost.js';
 import { stvoriStvarniSat, type Sat, type SatHandle } from './sat.js';
@@ -2446,6 +2447,7 @@ export function stvoriUpraviteljPartija(
                     novaDostignuca: settlement.novaDostignuca,
                     novoOtkljucaniIds: settlement.novoOtkljucaniIds,
                     milestone: settlement.milestone,
+                    dnevniXp: settlement.dnevniXp,
                   },
                 }
                 : {}),
@@ -2455,7 +2457,7 @@ export function stvoriUpraviteljPartija(
             const ukupno = konacnoIskustvoZaVezu(
               settlement?.ishodMisija?.ukupnoIskustvo?.poslije.ukupno,
               obracun?.poslije.ukupno,
-              (settlement?.challengeXp.awarded ?? 0) + milestoneXp,
+              (settlement?.challengeXp.awarded ?? 0) + milestoneXp + (settlement?.dnevniXp.awarded ?? 0),
             );
             zapamtiIskustvoVeze(aktivneVeze.dohvatiSocket(p.igracId), ukupno);
             const trenutnaPartija = partijaPoIgracu.get(p.igracId);
@@ -2548,6 +2550,16 @@ export function stvoriUpraviteljPartija(
           }
           await obavijestiPrvuIgruSudionicima(stanje, 'trening');
           await obradiDovrseneIgreTreninga(stanje);
+          const covjekTreninga = stanje.sudionici.find((s) => s.upravljac === 'covjek');
+          let dnevniCiljTreninga: Awaited<ReturnType<typeof zabiljeziDnevniCiljTreninga>> = null;
+          if (covjekTreninga) {
+            dnevniCiljTreninga = await zabiljeziDnevniCiljTreninga({
+              igracId: covjekTreninga.igracId,
+              treningId: stanje.partijaId,
+              zavrsenoU: vrijemeNagrade,
+              razlogIspadanja: stanje.razloziEliminacije.get(covjekTreninga.igracId) ?? null,
+            });
+          }
           for (const p of plasmani) {
             const ishod = p.igracId === pobjednikId ? nagrada?.ishodMisija : null;
             const metrikeGosta = p.igracId === pobjednikId ? nagrada?.metrikeMisijaGosta : null;
@@ -2586,15 +2598,25 @@ export function stvoriUpraviteljPartija(
               metrikeMisijaGosta: metrikeGosta ?? undefined,
               ukupnoIskustvo: ishod?.ukupnoIskustvo,
               misijeStanjeVerzija: ishod?.misijeStanjeVerzija,
+              dnevniCiljTreninga: p.igracId === covjekTreninga?.igracId
+                ? dnevniCiljTreninga ?? undefined
+                : undefined,
               mod: stanje.mod,
               pravila: stanje.pravila,
               spojeniDvoboj: stanje.spojeniDvoboj,
               kontekst: 'trening',
             };
             stanje.rezultatiKraja.set(p.igracId, poruka);
+            const dnevniXpVeze = p.igracId === covjekTreninga?.igracId
+              ? (dnevniCiljTreninga?.xpAwarded ?? 0)
+              : 0;
+            const ukupnoMisija = p.igracId === pobjednikId
+              ? ishod?.ukupnoIskustvo?.poslije.ukupno
+              : undefined;
             const ukupno = konacnoIskustvoZaVezu(
-              p.igracId === pobjednikId ? ishod?.ukupnoIskustvo?.poslije.ukupno : undefined,
+              typeof ukupnoMisija === 'number' ? ukupnoMisija + dnevniXpVeze : undefined,
               obracun?.poslije.ukupno,
+              dnevniXpVeze,
             );
             zapamtiIskustvoVeze(aktivneVeze.dohvatiSocket(p.igracId), ukupno);
             // izadji može obrisati mapiranje prije ovog async upisa; i dalje pošalji kraj

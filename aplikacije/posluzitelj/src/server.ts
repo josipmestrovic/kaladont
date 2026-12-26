@@ -82,6 +82,7 @@ import { registrirajTrening } from './trening/servis-treninga.js';
 import { registrirajTutorial } from './tutorial/servis-tutoriala.js';
 import { registrirajTutorialAnalitikaRute } from './analitika/tutorial-rute.js';
 import { registrirajIzazoviRute } from './izazovi/rute.js';
+import { registrirajTreningRute } from './trening/rute.js';
 import { registrirajIzazovSocket } from './izazovi/socket.js';
 import { ocistiStareGostIzazove, oznaciNedovrsenePokusajeTehnickimPrekidom } from './izazovi/pohrana.js';
 import { ocistiMisijeNeaktivnihGostiju, ocistiStareGostMetrikeMisija } from './misije/ciscenje-gosta.js';
@@ -351,6 +352,7 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
       await registrirajLjestviceRute(apiApp);
       await registrirajMisijeRute(apiApp);
       await registrirajIzazoviRute(apiApp);
+      await registrirajTreningRute(apiApp);
       await registrirajDostignucaRute(apiApp);
       await registrirajSanducicRute(apiApp);
       await registrirajPrijaveRute(apiApp);

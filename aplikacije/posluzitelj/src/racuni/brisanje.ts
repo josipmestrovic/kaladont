@@ -70,6 +70,8 @@ import {
   nagradeMilestoneIzazova,
   pokusajiIzazova,
   zavrseciIzazova,
+  zavrseciDnevnogIzazova,
+  dnevniCiljeviTreninga,
   zamjeneMisija,
 } from '../baza/shema.js';
 
@@ -206,6 +208,9 @@ async function obrisiRacunUTransakciji(
   await transakcija.delete(aktivnostIgracaDani).where(eq(aktivnostIgracaDani.igracId, igrac.id));
   await transakcija.delete(nizAktivnostiIgraca).where(eq(nizAktivnostiIgraca.igracId, igrac.id));
   // Soft-delete ne pokreće ON DELETE CASCADE — Izazov i audit sanacije brišemo eksplicitno.
+  // Dnevni reci prije pokušaja da brisanje nikad ne padne na FK.
+  await transakcija.delete(zavrseciDnevnogIzazova).where(eq(zavrseciDnevnogIzazova.igracId, igrac.id));
+  await transakcija.delete(dnevniCiljeviTreninga).where(eq(dnevniCiljeviTreninga.igracId, igrac.id));
   await transakcija.delete(nagradeMilestoneIzazova).where(eq(nagradeMilestoneIzazova.igracId, igrac.id));
   await transakcija.delete(zavrseciIzazova).where(eq(zavrseciIzazova.igracId, igrac.id));
   await transakcija.delete(pokusajiIzazova).where(eq(pokusajiIzazova.igracId, igrac.id));

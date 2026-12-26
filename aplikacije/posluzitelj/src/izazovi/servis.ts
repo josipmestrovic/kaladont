@@ -6,7 +6,9 @@ import { randomBytes } from 'node:crypto';
 import {
   definicijaIzazova,
   dostupnostIzazova,
+  izazovDanaZaDatum,
   jeIdIzazova,
+  lokalniDatumIso,
   NAZIVI_LEVELA_IZAZOVA,
   type IdIzazova,
   type KodGreske,
@@ -55,6 +57,7 @@ export async function rezervirajPokusajIzazova(ulaz: {
   challengeId: string;
   requestId: string;
   omogucen: boolean;
+  dnevni?: boolean;
   pokreniPartiju?: PokreniPartijuIzazova;
 }): Promise<RezultatRezervacijeIzazova | GreskaRezervacijeIzazova> {
   if (!ulaz.omogucen) {
@@ -83,7 +86,14 @@ export async function rezervirajPokusajIzazova(ulaz: {
   const definicija = definicijaIzazova(ulaz.challengeId);
   const zavrseni = await dohvatiZavrseneChallengeIds(ulaz.igracId);
   const { status, razlog } = dostupnostIzazova(definicija, zavrseni);
-  if (status === 'zakljucan') {
+  const sada = new Date();
+  const danas = lokalniDatumIso(sada);
+  const jeDanasnjiDnevni = izazovDanaZaDatum(danas).id === definicija.id;
+  if (ulaz.dnevni && !jeDanasnjiDnevni) {
+    return { ok: false, kod: 'NEVALJAN_PAYLOAD', poruka: 'Ovaj izazov nije današnji Izazov dana.' };
+  }
+  const zaobidiZakljucavanje = Boolean(ulaz.dnevni && jeDanasnjiDnevni && status === 'zakljucan');
+  if (status === 'zakljucan' && !zaobidiZakljucavanje) {
     const poruka = razlog?.vrsta === 'prethodni_level'
       ? `Najprije dovrši level ${razlog.level} (${NAZIVI_LEVELA_IZAZOVA[razlog.level]}).`
       : razlog?.vrsta === 'prethodni_izazovi_formata'
@@ -101,6 +111,8 @@ export async function rezervirajPokusajIzazova(ulaz: {
       definicija,
       accountTypeAtStart,
       seed: randomBytes(16).toString('hex'),
+      dnevniDatum: jeDanasnjiDnevni ? danas : null,
+      dnevniZaobilazakZakljucavanja: zaobidiZakljucavanje,
     });
   } catch (greska: unknown) {
     if (
