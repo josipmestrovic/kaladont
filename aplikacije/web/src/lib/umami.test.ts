@@ -149,6 +149,23 @@ describe('zabiljeziUmamiDogadjaj', () => {
     expect(track).toHaveBeenNthCalledWith(5, 'igra-zapoceta', { kontekst: 'javna', redni: '1', do_prve_s: '0-30' });
   });
 
+  it('šalje dijeljenje samo s vrstom, izvorom i načinom', () => {
+    const track = vi.fn();
+    vi.stubGlobal('window', { umami: { track } });
+    zabiljeziUmamiDogadjaj('dijeljenje', {
+      vrsta: 'ljestvica',
+      izvor: 'ljestvice',
+      nacin: 'native',
+    });
+    expect(track).toHaveBeenCalledWith('dijeljenje', {
+      vrsta: 'ljestvica',
+      izvor: 'ljestvice',
+      nacin: 'native',
+    });
+    const payload = track.mock.calls[0]?.[1] as Record<string, string>;
+    expect(Object.keys(payload).sort()).toEqual(['izvor', 'nacin', 'vrsta']);
+  });
+
   it('ne ruši UI kad tracker odbije Promise', async () => {
     const track = vi.fn(() => Promise.reject(new Error('mreza')));
     vi.stubGlobal('window', { umami: { track } });
