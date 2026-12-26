@@ -110,6 +110,8 @@
   /* Tamnije od tipkanog teksta, ali dovoljno svijetlo na tamnim inputima */
   --boja-tekst-placeholder: rgb(255 255 255 / 62%);
   --boja-zuta-krema: #f4c95d;
+  /* Završne riječi pozadine: #ffd8b0 na mintu #1d6f5c ≈ 4.51:1 */
+  --boja-pozadina-zavrsetak: #ffd8b0;
 
   /* Boje - semanticki slojevi */
   --boja-pozadina-podloga: var(--boja-mint);
@@ -231,6 +233,8 @@ html[data-tema='svijetla'] {
   --boja-akcent-tekst: var(--boja-crvena);
   --boja-isticanje-tekst: #8a6400;
   --boja-bot-oznaka: #e67e22;
+  /* Završne riječi pozadine: #c2410c na kremi #fdfaf2 ≈ 4.96:1 */
+  --boja-pozadina-zavrsetak: #c2410c;
 
   --boja-povrsina: #ffffff;
   --boja-povrsina-2: #fffdf5;
