@@ -192,6 +192,7 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | `registracija-uspjesna` | — | Nakon uspješnog kreiranja novog računa (`/dovrsi-registraciju` ili legacy `/racuni/registracija`); Google i e-mail dijele isti događaj. Ne šalje se na klik, posjet, početak registracije, potvrdu e-maila, Google callback ni prijavu postojećeg računa |
 | `privatna-soba-kreirana` | — | Nakon potvrde `soba:stvorena` |
 | `privatna-soba-link-kopiran` | — | Nakon uspješnog `clipboard.writeText` (bez linka/koda u payloadu) |
+| `dijeljenje` | `vrsta`, `izvor`, `nacin` | Nakon uspješnog native sharea ili kopiranja. Odustajanje (`AbortError`) se ne šalje. Payload nema tekst, mjesto, broj riječi, kod sobe ni `partijaId` |
 | `avatar-uredjivanje-otvoreno` | `izvor` | Svjesno otvaranje editora (`/profil/avatar`) |
 | `avatar-spremljen` | — | Nakon uspješnog PUT avatara |
 | `povratne-informacije-poslane` | — | Nakon uspješnog POST-a forme |
@@ -217,7 +218,9 @@ Dopuštene vrijednosti:
 
 - `mod`: `brza_igra`, `izazovi`, `trening`, `privatna_soba`
 - `odrediste`: `ljestvice`, `misije`, `kolekcija`, `dostignuca`, `profil`, `pravila`, `novosti`
-- `izvor`: `naslovnica`, `izbornik_profila`, `zavrsetak_partije`, `zavrsetak_izazova`, `zavrsetak_treninga`, `profil`, `footer`, `misije`, `ljestvice`, `postavke`, `prijava`, `registracija`, `potvrda_emaila`, `reset_lozinke`, `zaboravljena_lozinka`, `zahvala`, `avatar_editor`, `obavijest_misije`, `ostalo` (samo kad nema preciznijeg)
+- `izvor`: `naslovnica`, `izbornik_profila`, `zavrsetak_partije`, `zavrsetak_izazova`, `zavrsetak_treninga`, `profil`, `footer`, `misije`, `ljestvice`, `izazovi`, `postavke`, `prijava`, `registracija`, `potvrda_emaila`, `reset_lozinke`, `zaboravljena_lozinka`, `zahvala`, `avatar_editor`, `obavijest_misije`, `ostalo` (samo kad nema preciznijeg)
+- `vrsta` dijeljenja: `partija`, `ljestvica`, `izazovi_ukupno`, `izazov_pojedinacno` (kasniji PR-ovi: `profil`, `dostignuce`, `kolekcija`, `dnevni_izazov`)
+- `nacin` dijeljenja: `native`, `clipboard`, `legacy`
 - `ljudi_u_redu`: `1`, `2`, `3` (samo ljudi u tom redu, bez botova)
 - `online_ljudi`: `1`, `2-5`, `6-20`, `21plus` (kante; bez sirovog broja i bez identifikatora)
 - `cekanje_s`: `0-5`, `6-10`, `11-20`, `21plus`
@@ -225,7 +228,7 @@ Dopuštene vrijednosti:
 - `do_prve_s` / `od_tutoriala_s`: `0-30`, `31-60`, `61-180`, `181-600`, `601plus`; `od_tutoriala_s` može biti i `nepoznato`
 - `kontekst` igre: `javna`, `privatna`, `trening`, `izazov`
 
-**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `registracija-uspjesna`, `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `avatar-spremljen`, `povratne-informacije-poslane`, `igra-zapoceta`, `red-ulazak`, `red-odustani`, `red-online`, `red-popuni-botove` = potvrđena akcija.
+**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `registracija-uspjesna`, `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `dijeljenje`, `avatar-spremljen`, `povratne-informacije-poslane`, `igra-zapoceta`, `red-ulazak`, `red-odustani`, `red-online`, `red-popuni-botove` = potvrđena akcija.
 
 ### Onboarding lijevak (#323)
 

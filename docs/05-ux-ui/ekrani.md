@@ -140,11 +140,12 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 - Iznad plasmana je osobni XP obračun: `LVL`, dodijeljeni XP, grupirane stavke, streak bonus i traka do sljedeće razine. Sve stavke prikazuju se odmah, bez animacije. Eliminirani promatrač dobiva samo svoj obračun i može napustiti partiju dok se trajni upis dovršava pri kraju.
 - Ocjena igre (1–5) u javnoj partiji računa se iz učinka te partije (riječi, bodovi, eliminacije, XP); pobjeda ili jak učinak daje 5. Privatne sobe i trening nemaju ocjenu.
 - Tijekom partije nema plutajuće najave upravo otključanog dostignuća. Poslužitelj i dalje šalje `dostignuce:otkljucano`, a klijent taj signal 5 s koristi samo kao blokadu efemernih toastova. Nova dostignuća prikazuju se na završnom ekranu. Privatne sobe daju XP za riječi, eliminacije i kaladont i mogu dodijeliti dostignuća koja su dopuštena u privatnom modu; ne ulaze u ljestvice Brze igre.
-- Završni redoslijed je: **Završni poredak**, osobna ocjena igre, XP obračun, partijske pohvale (ako postoje), nova dostignuća, forma/niz pobjeda, Kaladont DNK, napredak titule Piskaralo (samo javna partija dok je odigrano manje od 10), kolekcija riječi (modal s 0–2 oznake duljine/rijetkosti uz odigrani oblik), akcije (Igraj opet / povratak), gost CTA, zatim **Prijavi riječ** i na dnu **Prijavi igrača**.
+- Završni redoslijed je: **Završni poredak**, osobna ocjena igre, XP obračun, partijske pohvale (ako postoje), nova dostignuća, forma/niz pobjeda, Kaladont DNK, napredak titule Piskaralo (samo javna partija dok je odigrano manje od 10), kolekcija riječi (modal s 0–2 oznake duljine/rijetkosti uz odigrani oblik), akcije (Igraj opet / povratak / Podijeli rezultat), gost CTA, zatim **Prijavi riječ** i na dnu **Prijavi igrača**.
 - Desetsekundni sažetak prije završnog poretka prikazuje se samo prvi put. Ako igrač nakon prikazanih rezultata ode na drugu stranicu i vrati se browser poviješću, ista partija odmah prikazuje završni poredak bez ponovnog odbrojavanja i zvuka završetka.
 - Prijava riječi je zatvoreni accordion; nakon otvaranja prikazuju se odigrane riječi i gumb „Prijavi riječ”.
-- Tipke: **Igraj opet** (u red), **Povratak**, a gostu od 4. javne partije i registracija za trajno čuvanje statistike.
-- **Kraj treninga** (kontekst `trening`): naslov „Kraj treninga”, obavijest da trening nije natjecateljska partija (bez bodova, ranga, forme, DNK-a). Registrirani vide XP obračun (riječi + pobjeda protiv botova po matrici težina×format) i nova dostignuća (Zagrijan / Utrenirani). Poredak ima oznaku Pobjeda/Poraz bez bodova; nema ocjene igre ni forme. Tipke: **Igraj novi trening** (`/zagrijavanje`) i **Povratak na odabir igre**.
+- Tipke: **Igraj opet** (u red), **Povratak**, **Podijeli rezultat**, a gostu od 4. javne partije i registracija za trajno čuvanje statistike.
+- **Podijeli rezultat** stoji uz završne akcije Brze igre, privatne sobe i Treninga. Tutorial nema taj gumb. Tekst je bezrodan (`Kaladont — pobjeda`, broj vlastitih riječi, `Izazovi me!`, `https://kaladont.hr`). Privatna soba ne dijeli kod sobe. Ako popis poteza još nije učitan nakon refresha, gumb je kratko onemogućen; ako `igracId` i dalje nedostaje, broj riječi se izostavlja. Povratna informacija (`Kopirano!` / `Podijeljeno!` / `Nije uspjelo`) ostaje na gumbu oko 2 s, bez toasta.
+- **Kraj treninga** (kontekst `trening`): naslov „Kraj treninga”, obavijest da trening nije natjecateljska partija (bez bodova, ranga, forme, DNK-a). Registrirani vide XP obračun (riječi + pobjeda protiv botova po matrici težina×format) i nova dostignuća (Zagrijan / Utrenirani). Poredak ima oznaku Pobjeda/Poraz bez bodova; nema ocjene igre ni forme. Tipke: **Igraj novi trening** (`/zagrijavanje`), **Povratak na odabir igre** i **Podijeli rezultat**.
 
 ## 5. Prijava riječi (`/partija/:id/povijest`)
 
@@ -195,13 +196,18 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 Jedna stranica s odabirima u URL-u. Pravila: [bodovanje-i-rangovi.md](../02-pravila-igre/bodovanje-i-rangovi.md). Stara `/ljestvica` preusmjerava ovamo. Zadano: **Brza igra → Dvoboj → Mjesečna → Top 10**.
 - Redoslijed: kategorija **Brza igra | Ukupni napredak | Najopasnije riječi**, metrika, filter **Dvoboj | Troboj**, razdoblja **Mjesečna | Svih vremena**. Gosti i registrirani ulaze pod istim pravilima. Ukupni napredak i Najopasnije riječi ostaju globalni.
 - <!-- HINT PR15: ulaz 5 dnevno / 10 dulje (PR11). -->
-- Osobna kartica: mjesto i vrijednost, ili progress do poretka. Zaključano **Svih vremena**: „Ljestvica svih vremena stiže {godina}.”
+- Osobna kartica: mjesto i vrijednost, ili progress do poretka. Kad je igrač rangiran (gost ili registrirani), kartica ima gumb **Podijeli** s točnim mjestom, metrikom, razdobljem i formatom te poveznicom `https://kaladont.hr/ljestvice`. Zaključano **Svih vremena**: „Ljestvica svih vremena stiže {godina}.”
 - Tablica: # · Igrač (avatar) · metrika · Igre; Top 10; vlastiti redak ispod ako je mjesto > 10. Proširivo **Kako funkcioniraju ljestvice?**. CTA registracije rangiranom gostu.
 - Naslovnica: dinamički status (najbolje mjesto ili broj Troboja do ulaska) preko `GET /ljestvice/sazetak`.
 - Greška učitavanja prikazuje poruku i gumb „Pokušaj ponovno”, nikad „nije odigrano”.
 - Na mobitelu tablica u retke s `data-label` oznakama bez vodoravnog pomicanja.
 - **Najopasnije riječi**: univerzalna lista riječi s ≥ 3 potvrđene eliminacije iz svih konteksta; Top 10 + **Prikaži sve** do 100; filter aktivnog rječnika; zadnja dva grafema istaknuta. Stari `/rijeci/top` (učestalost) ostaje u API-ju radi kompatibilnosti.
 - Nadimak vodi na javni profil samo za registrirane igrače; gost nema link.
+
+## 8a. Izazovi (`/izazovi`)
+
+- Katalog 60 izazova s ukupnim napretkom `X / 60`. Kad je završeno barem jedan izazov, uz napredak stoji gumb **Podijeli** s tekstom `Završeno X/60 izazova na Kaladontu` i poveznicom `https://kaladont.hr/izazovi`.
+- Nakon uspješno riješenog izazova završni ekran ima **Podijeli rezultat** (`Riješen izazov: razina · format · varijanta`). Neuspješan ili prekinut pokušaj nema share gumb.
 
 ## 9. Admin (`/admin`) — zaštićena uloga
 
