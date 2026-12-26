@@ -75,7 +75,7 @@ U kodu postoje i formati Dvoboj (2 igrača) i Četveroboj (4 igrača) te javni k
 
 ### Trening
 
-Samostalna igra protiv 1, 2 ili 3 bota, uvijek Klasični Kaladont. Težina bota: Početnik, Iskusni (zadano), Majstor ili Velemajstor. Nema tajmera poteza. Stranica je [/trening](https://kaladont.hr/trening); `/zagrijavanje` je stariji ulaz na isti način.
+Samostalna igra protiv 1, 2 ili 3 bota, uvijek Klasični Kaladont. Težina bota: Početnik, Iskusni, Majstor ili Velemajstor. Na `/trening` svaka težina ima kratki opis. Novi igrač vidi **Preporučeno: Početnik**; inače ostaje zadnji odabir, a stari ulaz bez profila i dalje pada na Iskusnog. Prvi ulazak pokazuje da nema tajmera poteza. Setup čita napredak Zagrijan/Utrenirani preko `GET /api/dostignuca`. Nema tajmera poteza. Stranica je [/trening](https://kaladont.hr/trening); `/zagrijavanje` je stariji ulaz na isti način. Nakon kraja treninga igrač može odigrati još jedan trening, nakon pobjede probati sljedeću težinu ili prijeći na Brzu igru. Dijeljenje rezultata ostaje.
 
 Ne ulazi u javne bodove, rang, Kaladont DNK, formu ni ljestvice Brze igre. Daje XP za prihvaćene riječi i, registriranom igraču, pobjedu protiv botova. Ta pobjeda ne množi se nizom riječi ni ocjenom igre:
 

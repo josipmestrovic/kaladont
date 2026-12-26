@@ -90,7 +90,8 @@ Postavke se učitavaju jednom pri pokretanju procesa. Ako trajni zapis još ne p
 - Registrirani čovjek dobiva XP za prihvaćene riječi, kolekciju i **pobjedu protiv botova** prema težini × formatu (Početnik 20/30/40 · Iskusni 50/75/100 · Majstor 100/150/200 · Velemajstor 200/300/400 za 1/2/3 bota; vidi [bodovanje-i-rangovi.md](./bodovanje-i-rangovi.md)). Isto vrijedi u Izazovima; bonus se ne množi drugim multiplikatorima.
 - Registrirani čovjek koji prirodno pobijedi dobiva napredak dostignuća **Zagrijan** (1/5/20/50/100 pobjeda) i **Utrenirani** (jedna zvjezdica po različitoj težini). Ne dodjeljuje se pri izlasku, porazu, tehničkom prekidu ili neaktivnosti. Gosti nemaju ta dostignuća.
 - Neaktivni trening upozorava nakon 4 minute i tehnički se zatvara nakon 5 minuta bez ljudskog prihvaćenog poteza ili izričitog nastavka. Otkucaji veze i potezi Računala ne resetiraju neaktivnost. Zatvaranje nije pobjeda ni poraz.
-- Završni ekran jasno navodi da trening nije natjecateljska partija (bez bodova/ranga/forme/DNK), ali prikazuje XP obračun i nova dostignuća kad postoje.
+- Setup `/trening` opisuje ponašanje bota po težini, novom igraču preporučuje Početnika i pokazuje napredak Zagrijan/Utrenirani. Hint da nema timera vrijedi do prvog starta.
+- Završni ekran jasno navodi da trening nije natjecateljska partija (bez bodova/ranga/forme/DNK), prikazuje ishod i XP obračun kad postoji, nova dostignuća, retry treninga i mekani CTA prema Brzoj igri. XP formula i dijeljenje rezultata ostaju isti.
 - Poslužitelj ograničava broj aktivnih treninga odvojeno od javnih partija; pri zauzeću prikazuje jasnu poruku.
 
 ## Provjera pod opterećenjem

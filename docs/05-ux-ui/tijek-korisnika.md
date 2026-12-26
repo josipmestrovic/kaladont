@@ -27,6 +27,7 @@ flowchart TD
 Ključna svojstva:
 
 - **Brza igra:** klik otvara popup s dva jednaka gumba (Dvoboj / Troboj), bez predodabira i bez biranja pravilnika. Čekaonica javlja da botovi popunjavaju slobodna mjesta.
+- **Trening:** `/trening` za novog igrača predodabire Početnika i pokazuje hint da nema timera do prvog starta. Nakon kraja treninga primarni korak je još jedan trening; mekani CTA vodi u Brzu igru (Troboj).
 - Gost ID stvara se tiho — igrač ne ispunjava ništa za to. Avatar nije uvjet za ulazak u red; gost ga može urediti kad god želi u `/profil/avatar`, istom editoru koji koriste i registrirani igrači.
 - „Igraj opet" vraća u red čekanja s istim identitetom.
 
