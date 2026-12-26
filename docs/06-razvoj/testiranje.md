@@ -328,7 +328,9 @@ Obvezni testovi i njihovi rizici:
 | `test/admin-statistika.test.ts` | 401/403/400/200 i izračun čekanja samo ljudima, raspodjela po broju botova, pobjede po sastavu i načini ispadanja botova na fiksturi. |
 | `web/src/lib/trening-onboarding.test.ts` | Novi gost vs prijavljeni; čekanje `/dostignuca`; ručni odabir; zamrzavanje predodabira nakon starta; hint do starta; sljedeća težina; deklinacije napretka; lokalni flag završenog treninga. |
 | `web/src/lib/profil-prazan.test.ts` | Prazan pregled pri 0 javnih igara; završeni izazovi ostaju na praznom pregledu; gost CTA nema/blagi/jaki; share gosta tek uz napredak; Što dalje; highlight do 3 dostignuća; gostov trening korak preko lokalnog flaga. |
+| `web/src/lib/dostignuca-prikaz.test.ts` | Pojas napretka 0→1★ i N★→(N+1)★; ≥ 80 % blizu; max Utrenirani 4★; filteri i namjerno preklapanje `otkljucano`/`u_tijeku`; pretraga; gost napomena. |
 | `e2e/profil.spec.ts` | Prazan profil, DNK poruka, Što dalje, gost bez bannera i share gumba, registrirani share, Zbirka, 375 px bez vodoravnog overflowa. |
+| `e2e/dostignuca.spec.ts` | `/dostignuca`: gost katalog, filteri, progressbar, hard refresh bez praznog bljeska, 375 px bez overflowa. |
 | `e2e/zagrijavanje.spec.ts` | Novi gost na `/trening` vidi Početnika, hint i preporuku; partija bez timera; kraj s ishodom, Share i CTA Brze igre; retry **Odigraj još jedan trening**. |
 
 ### Operativa lokalnog 0080 (read-only, 2026-12-01)

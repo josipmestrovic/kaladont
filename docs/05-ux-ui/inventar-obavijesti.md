@@ -154,7 +154,7 @@ Kritične validacije ne uklanjati. Desktop i mobitel već imaju različite tekst
 | TUT-01 | Tutorial spotlight koraci (`PORUKE.tutorial*`) | overlay | NIJE RUNTIME POTVRĐENO | zadržati |
 | DOST-UI | narančasta najava dostignuća tijekom partije | toast | MRTVA PUTANJA | dokumentacija je još tvrdila da postoji |
 
-`dostignuce:otkljucano` i dalje stiže s poslužitelja. Klijent sprema popis 5 s i koristi ga samo kao `dostignuceVidljivo`. Završni ekran i dalje prikazuje `kraj.novaDostignuca`.
+`dostignuce:otkljucano` i dalje stiže s poslužitelja. Klijent sprema popis 5 s i koristi ga samo kao `dostignuceVidljivo`. Završni ekran i dalje prikazuje `kraj.novaDostignuca` kroz zajedničku `ZavrsnoDostignuceKartica` (ikona, zvjezdice, **Nova razina N / M**). Nema novog toasta ni zasebnog konfetija za dostignuće. Na `/dostignuca` i Zbirci kartica s `novo` ima zlatni obrub; uz `prefers-reduced-motion` nema animacije.
 
 ### H. Namjerni popupovi i banneri izvan partije
 
