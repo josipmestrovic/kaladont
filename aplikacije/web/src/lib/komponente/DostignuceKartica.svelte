@@ -130,6 +130,7 @@
         <GumbPodijeli
           tekst={tekstShare}
           natpis="Podijeli"
+          ariaNatpis={`Podijeli dostignuće ${dostignuce.naziv}`}
           vrsta="dostignuce"
           izvor={izvorShare}
           kompaktan

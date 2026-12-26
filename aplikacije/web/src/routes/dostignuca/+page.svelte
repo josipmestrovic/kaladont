@@ -17,13 +17,18 @@
   let kategorija = $state<FilterKategorijeDostignuca>('sve');
   let status = $state<FilterStatusaDostignuca>('sva');
   let upit = $state('');
+  let dohvatUTijeku = $state(true);
 
   const profil = $derived<VlastitiProfil | null>(
     stanjeProfila.potpun ? (stanjeProfila.profil as VlastitiProfil | null) : null,
   );
-  const ucitava = $derived(!profil && stanjeProfila.status !== 'greska');
+  const ucitava = $derived(
+    !profil && (dohvatUTijeku || stanjeProfila.status !== 'greska'),
+  );
   const greska = $derived(
-    stanjeProfila.status === 'greska' ? 'Neuspjelo dohvaćanje dostignuća.' : null,
+    !profil && !dohvatUTijeku && stanjeProfila.status === 'greska'
+      ? 'Neuspjelo dohvaćanje dostignuća.'
+      : null,
   );
   const jeGost = $derived(profil?.vrsta === 'gost');
   const dostignuca = $derived(profil?.dostignuca.dostignuca ?? []);
@@ -40,7 +45,10 @@
   }
 
   onMount(() => {
-    void osigurajProfil();
+    dohvatUTijeku = true;
+    void osigurajProfil().finally(() => {
+      dohvatUTijeku = false;
+    });
   });
 </script>
 

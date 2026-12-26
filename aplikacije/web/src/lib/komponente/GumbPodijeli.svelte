@@ -12,6 +12,7 @@
     onemogucen = false,
     kompaktan = false,
     testId = 'gumb-podijeli',
+    ariaNatpis,
   }: {
     tekst: string;
     natpis?: string;
@@ -20,6 +21,7 @@
     onemogucen?: boolean;
     kompaktan?: boolean;
     testId?: string;
+    ariaNatpis?: string;
   } = $props();
 
   let uTijeku = $state(false);
@@ -36,6 +38,7 @@
           : natpis,
   );
   const onemogucenGumb = $derived(onemogucen || uTijeku || !tekst.trim());
+  const pristupacniNatpis = $derived(ariaNatpis ?? natpis);
 
   function ocistiTimer() {
     if (timer !== null) {
@@ -87,7 +90,7 @@
   class="gumb-podijeli"
   class:kompaktan
   data-testid={testId}
-  aria-label={natpis}
+  aria-label={pristupacniNatpis}
   aria-live="polite"
   disabled={onemogucenGumb}
   onclick={() => void naKlik()}
