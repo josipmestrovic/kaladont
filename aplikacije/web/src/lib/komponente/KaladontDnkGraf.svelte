@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { DnkProfil } from 'zajednicko';
+  import { BROJ_PARTIJA_ZA_KALIBRACIJU, type DnkProfil } from 'zajednicko';
+  import { tekstDnkOtkljucavanja, tekstPreostalihJavnihIgara } from '$lib/profil-prazan.js';
 
   interface Props {
     profil: DnkProfil;
@@ -7,6 +8,10 @@
   }
 
   let { profil, naslov }: Props = $props();
+  const pragDnk = BROJ_PARTIJA_ZA_KALIBRACIJU;
+  const postotakOtkljucavanja = $derived(
+    Math.min(100, (Math.max(0, profil.odigrano) / pragDnk) * 100),
+  );
 
   const srediste = 150;
   const radijus = 105;
@@ -37,7 +42,7 @@
       </div>
     </div>
     <span class:otkljucan={profil.otkljucan} class="dnk-status">
-      {profil.otkljucan ? `Odigrano: ${profil.odigrano}` : `${profil.odigrano} / 10`}
+      {profil.otkljucan ? `Odigrano: ${profil.odigrano}` : `${profil.odigrano} / ${pragDnk}`}
     </span>
   </div>
 
@@ -78,13 +83,20 @@
       <div class="zakljucani-graf" aria-hidden="true">✦</div>
       <div>
         <strong>DNK se tek oblikuje</strong>
-        <p>Otključava se nakon 10 javnih igara.</p>
-        <p class="dnk-napredak-tekst">{profil.odigrano} / 10</p>
-        <div class="dnk-traka-otkljucavanje" aria-label={`Napredak: ${profil.odigrano} od 10 javnih igara`}>
-          <span style={`width: ${Math.min(100, (profil.odigrano / 10) * 100)}%`}></span>
+        <p>{tekstDnkOtkljucavanja(pragDnk)}</p>
+        <p class="dnk-napredak-tekst">{profil.odigrano} / {pragDnk}</p>
+        <div
+          class="dnk-traka-otkljucavanje"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax={pragDnk}
+          aria-valuenow={profil.odigrano}
+          aria-label={`Napredak: ${profil.odigrano} od ${pragDnk} javnih igara`}
+        >
+          <span style={`width: ${postotakOtkljucavanja}%`}></span>
         </div>
         {#if profil.preostaloDoOtkljucavanja > 0}
-          <p>Još {profil.preostaloDoOtkljucavanja} {profil.preostaloDoOtkljucavanja === 1 ? 'igra' : 'igara'} do otključavanja.</p>
+          <p>{tekstPreostalihJavnihIgara(profil.preostaloDoOtkljucavanja)}</p>
         {/if}
       </div>
     </div>
@@ -261,8 +273,8 @@
   }
 
   .dnk-traka-otkljucavanje {
-    width: min(220px, 100%);
-    height: 8px;
+    width: min(280px, 100%);
+    height: 12px;
     margin-top: 8px;
     overflow: hidden;
     border-radius: 999px;
@@ -281,5 +293,7 @@
     .dnk-status { align-self: flex-start; }
     .dnk-sadrzaj { grid-template-columns: 1fr; gap: 12px; }
     .graf-omotac { max-width: 300px; }
+    .dnk-traka-otkljucavanje { width: 100%; }
+    .dnk-zakljucano { flex-direction: column; align-items: flex-start; }
   }
 </style>

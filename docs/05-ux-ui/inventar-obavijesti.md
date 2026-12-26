@@ -170,7 +170,7 @@ Kritične validacije ne uklanjati. Desktop i mobitel već imaju različite tekst
 | RED-01 | Čekamo slobodnog bota. / countdown / greške reda | inline | NIJE RUNTIME POTVRĐENO | zadržati |
 | LOB-01 | lobby `obavijest` privatne sobe | inline alert | NIJE RUNTIME POTVRĐENO | zadržati |
 | GOS-01 | Sačuvaj napredak / Sačuvaj svoj napredak | inline CTA | NIJE RUNTIME POTVRĐENO | nije toast |
-| GOS-02 | Igraš kao gost. … brisanjem kolačića. | inline | NIJE RUNTIME POTVRĐENO | zadržati |
+| GOS-02 | Igraš kao gost. … brisanjem kolačića. | inline | NIJE RUNTIME POTVRĐENO | zadržati; na `/profil` samo kad gost ima stvaran napredak ili barem 1 javnu igru |
 | GOS-03 | Ova statistika je spremljena lokalno… | inline | NIJE RUNTIME POTVRĐENO | zadržati |
 | CFM-01 | Jeste li sigurni da se želite odjaviti? | `confirm` | NIJE RUNTIME POTVRĐENO | kasnije zamijeniti dijalogom |
 | CFM-02 | Imaš nespremljene promjene avatara. Želiš li ipak otići? | `confirm` | NIJE RUNTIME POTVRĐENO | isto |

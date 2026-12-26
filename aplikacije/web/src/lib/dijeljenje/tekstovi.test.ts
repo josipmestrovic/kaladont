@@ -4,6 +4,7 @@ import {
   tekstDijeljenjaIzazovaUkupno,
   tekstDijeljenjaLjestvice,
   tekstDijeljenjaPartije,
+  tekstDijeljenjaProfila,
 } from './tekstovi.js';
 
 const UUID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -192,6 +193,36 @@ describe('tekstDijeljenjaIzazovaPojedinacno', () => {
   });
 });
 
+describe('tekstDijeljenjaProfila', () => {
+  it('registrirani dijele javni URL profila', () => {
+    expect(
+      tekstDijeljenjaProfila({
+        nadimak: 'Ana',
+        razina: 4,
+        rang: 'Piskaralo',
+        odigraneJavne: 3,
+        javniIgracId: 'abc-123',
+      }),
+    ).toBe(
+      ['Kaladont — profil igrača', 'Ana · LVL 4 · Piskaralo', 'https://kaladont.hr/profil/javni/abc-123'].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('gost dijeli sažetak i naslovnicu, bez javnog URL-a profila', () => {
+    const tekst = tekstDijeljenjaProfila({
+      nadimak: 'Gost',
+      razina: 2,
+      rang: 'Piskaralo',
+      odigraneJavne: 1,
+      javniIgracId: null,
+    });
+    expect(tekst).toBe(['Kaladont — igram kao gost', 'LVL 2 · 1 javna igra', 'https://kaladont.hr'].join('\n'));
+    expect(tekst).not.toContain('/profil/javni/');
+  });
+});
+
 describe('sigurnost share teksta', () => {
   it('nijedan kanonski tekst ne sadrži kod sobe ni partijaId', () => {
     const tekstovi = [
@@ -214,6 +245,13 @@ describe('sigurnost share teksta', () => {
         razina: 'Majstor',
         format: 'Četveroboj',
         varijanta: 'Završni izazov',
+      }),
+      tekstDijeljenjaProfila({
+        nadimak: 'Gost',
+        razina: 1,
+        rang: 'Piskaralo',
+        odigraneJavne: 0,
+        javniIgracId: null,
       }),
     ];
     for (const tekst of tekstovi) nemaOsjetljivihPodataka(tekst);

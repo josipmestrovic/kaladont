@@ -58,6 +58,15 @@ export interface UlazDijeljenjaIzazovaPojedinacno {
   varijanta: string;
 }
 
+export interface UlazDijeljenjaProfila {
+  nadimak: string;
+  razina: number;
+  rang: string;
+  odigraneJavne: number;
+  /** Javni ID registriranog igrača; `null` za gosta (nema javnog URL-a). */
+  javniIgracId: string | null;
+}
+
 export interface PayloadUmamiDijeljenja {
   vrsta: VrstaDijeljenja;
   izvor: UmamiIzvor;

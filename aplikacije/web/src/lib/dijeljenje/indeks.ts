@@ -5,6 +5,7 @@ export {
   POVEZNICA_POCETNA,
   TRAJANJE_POVRATNE_INFORMACIJE_MS,
   UKUPNO_IZAZOVA_ZA_DIJELJENJE,
+  poveznicaJavnogProfila,
 } from './konstante.js';
 export { oblikIzazova, oblikPobjeda, oblikPoBroju, oblikRijeci } from './gramatika.js';
 export {
@@ -12,6 +13,7 @@ export {
   tekstDijeljenjaIzazovaUkupno,
   tekstDijeljenjaLjestvice,
   tekstDijeljenjaPartije,
+  tekstDijeljenjaProfila,
 } from './tekstovi.js';
 export {
   brojMojihPrihvacenihRijeci,
@@ -34,5 +36,6 @@ export type {
   UlazDijeljenjaIzazovaUkupno,
   UlazDijeljenjaLjestvice,
   UlazDijeljenjaPartije,
+  UlazDijeljenjaProfila,
   VrstaDijeljenja,
 } from './tipovi.js';

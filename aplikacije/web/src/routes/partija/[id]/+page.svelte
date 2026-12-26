@@ -187,6 +187,7 @@
   import {
     nazivSljedeceTezineTreninga,
     sljedecaTezinaTreninga,
+    oznaciZavrseniTrening,
     tekstBonusaPobjedeTreninga,
   } from '$lib/trening-onboarding.js';
   import { sastaviRijecUnosa } from '$lib/mobilni-unos-vrijednost.js';
@@ -676,6 +677,10 @@
   /** Pobjeda se toasti samo ako smo ovu partiju vidjeli uživo, ne otvaranjem gotovog rezultata. */
   let pobjedaToastDozvoljen = false;
   const jeTrening = $derived(stanje.kontekst === 'trening' || stanje.kraj?.kontekst === 'trening');
+  $effect(() => {
+    if (!jeTrening || !stanje.kraj) return;
+    oznaciZavrseniTrening(typeof localStorage === 'undefined' ? null : localStorage);
+  });
   const jeTutorial = $derived(stanje.kontekst === 'tutorial' || stanje.kraj?.kontekst === 'tutorial');
   const prikaziGostRegistracijuNaZavrsetku = $derived(
     prikaziRegistracijuNaZavrsetku({

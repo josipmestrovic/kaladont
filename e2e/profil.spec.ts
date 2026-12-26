@@ -8,6 +8,15 @@ async function registrirajIgraca(page: import('@playwright/test').Page) {
   });
 }
 
+async function nemaHorizontalnogOverflowa(page: import('@playwright/test').Page, sirina: number) {
+  const mjere = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(mjere.scrollWidth).toBeLessThanOrEqual(sirina);
+  expect(mjere.scrollWidth).toBeLessThanOrEqual(mjere.clientWidth);
+}
+
 test('profil nema istaknuta dostignuća u zaglavlju, a Zbirka otvara dostignuća', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const igrac = await registrirajIgraca(page);
@@ -18,12 +27,14 @@ test('profil nema istaknuta dostignuća u zaglavlju, a Zbirka otvara dostignuća
   await page.goto('/profil');
   await expect(page.getByRole('region', { name: 'Istaknuta dostignuća' })).toHaveCount(0);
   await expect(page.locator('.profil-identitet')).toBeVisible();
+  await expect(page.getByTestId('gumb-podijeli')).toBeVisible();
   await page.getByRole('tab', { name: 'Zbirka' }).click();
   await page.locator('#zbirka-vidi-dostignuca').click();
   await expect(page.getByRole('heading', { name: 'Iskusnjara' })).toBeVisible();
 
   await page.goto(`/profil/javni/${igrac.igracId}`);
   await expect(page.getByRole('region', { name: 'Istaknuta dostignuća' })).toHaveCount(0);
+  await expect(page.getByTestId('gumb-podijeli')).toBeVisible();
 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.reload();
@@ -32,25 +43,31 @@ test('profil nema istaknuta dostignuća u zaglavlju, a Zbirka otvara dostignuća
   expect(avatar).not.toBeNull();
   expect(identitet).not.toBeNull();
   expect(identitet!.x).toBeGreaterThanOrEqual(avatar!.x + avatar!.width - 1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await nemaHorizontalnogOverflowa(page, 375);
 });
 
-test('Pregled je default; #statistika i #opcenito otvaraju Pregled; Troboj je naziv formata', async ({ page }) => {
+test('Pregled je default; #statistika i #opcenito otvaraju Pregled; prazan profil umjesto nula', async ({ page }) => {
   const igrac = await registrirajIgraca(page);
   await page.addInitScript((token) => {
     localStorage.setItem('kaladont_sesijski_token', token);
   }, igrac.sesijskiToken);
 
-  for (const sirina of [380, 1100] as const) {
+  for (const sirina of [375, 1100] as const) {
     await page.setViewportSize({ width: sirina, height: 900 });
     await page.goto('/profil');
     await expect(page.getByRole('tab', { name: 'Pregled' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#pregled')).toBeVisible();
+    await expect(page.getByTestId('profil-prazan-pregled')).toBeVisible();
+    await expect(page.getByTestId('profil-prazan-cta')).toHaveText('Odigraj prvu igru');
     await expect(page.getByRole('heading', { name: 'Kaladont DNK', level: 3 })).toBeVisible();
     await expect(page.locator('.dnk-kartica')).toHaveCount(1);
-    await expect(page.getByRole('heading', { name: 'Brza igra', level: 2 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Osobni rekordi', level: 2 })).toBeVisible();
+    await expect(page.getByText('Odigraj 10 javnih igara da otključaš Kaladont DNK')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Brza igra', level: 2 })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Osobni rekordi', level: 2 })).toHaveCount(0);
+    await expect(page.getByTestId('profil-sto-dalje')).toBeVisible();
     await expect(page.getByText('Brza igra (Troboj)')).toHaveCount(0);
+    await expect(page.getByTestId('profil-gost-cta')).toHaveCount(0);
+    await nemaHorizontalnogOverflowa(page, sirina);
 
     await page.goto('/profil#statistika');
     await expect(page.locator('#pregled')).toBeVisible();
@@ -62,6 +79,18 @@ test('Pregled je default; #statistika i #opcenito otvaraju Pregled; Troboj je na
     await page.goto('/profil');
     await expect(page.locator('#pregled')).toBeVisible();
   }
+});
+
+test('gost s 0 igara nema registracijski banner ni share gumb', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/profil');
+  await expect(page.getByTestId('profil-prazan-pregled')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('profil-prazan-cta')).toBeVisible();
+  await expect(page.getByTestId('profil-gost-cta')).toHaveCount(0);
+  await expect(page.getByText('Sačuvaj statistiku')).toHaveCount(0);
+  await expect(page.getByTestId('gumb-podijeli')).toHaveCount(0);
+  await expect(page.getByTestId('profil-sto-dalje')).toBeVisible();
+  await nemaHorizontalnogOverflowa(page, 375);
 });
 
 test('objašnjenje stila radi na vlastitom i javnom profilu te se zatvara prema očekivanju', async ({ page }) => {

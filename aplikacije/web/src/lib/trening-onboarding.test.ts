@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   KLJUC_POCETKA_TRENINGA,
+  KLJUC_ZAVRSENOG_TRENINGA,
   izvuciNapredakTreningaIzDostignuca,
   jeNoviIgracTreninga,
   jePrijavljeniIgracTreninga,
   nazivSljedeceTezineTreninga,
   oznaciPocetakTreninga,
+  oznaciZavrseniTrening,
   predodabraniProfilTreninga,
   sljedecaTezinaTreninga,
   tekstBonusaPobjedeTreninga,
@@ -16,6 +18,7 @@ import {
   trebaPrikazatiHintPrvogTreninga,
   trebaPrikazatiPreporukuPocetnika,
   ucitajZastavicuPocetkaTreninga,
+  ucitajZastavicuZavrsenogTreninga,
 } from './trening-onboarding.js';
 import { opisTezineTreninga } from './opisi-tezine-treninga.js';
 
@@ -249,6 +252,25 @@ describe('pohrana starta i bonus tekst', () => {
     expect(mem.get(KLJUC_POCETKA_TRENINGA)).toBe('1');
     expect(ucitajZastavicuPocetkaTreninga(pohrana)).toBe(true);
     expect(() => oznaciPocetakTreninga({
+      setItem: () => {
+        throw new Error('quota');
+      },
+    })).not.toThrow();
+  });
+
+  it('zastavica završenog treninga preživljava kvotu i čita se natrag', () => {
+    const mem = new Map<string, string>();
+    const pohrana = {
+      getItem: (kljuc: string) => mem.get(kljuc) ?? null,
+      setItem: (kljuc: string, vrijednost: string) => {
+        mem.set(kljuc, vrijednost);
+      },
+    };
+    expect(ucitajZastavicuZavrsenogTreninga(pohrana)).toBe(false);
+    oznaciZavrseniTrening(pohrana);
+    expect(mem.get(KLJUC_ZAVRSENOG_TRENINGA)).toBe('1');
+    expect(ucitajZastavicuZavrsenogTreninga(pohrana)).toBe(true);
+    expect(() => oznaciZavrseniTrening({
       setItem: () => {
         throw new Error('quota');
       },
