@@ -7,7 +7,6 @@
     PlasmanPartije,
   } from 'zajednicko';
   import {
-    dohvatiDefinicijuDostignuca,
     jeIdIzazova,
     NAZIVI_FORMATA_IZAZOVA,
     NAZIVI_LEVELA_IZAZOVA,
@@ -24,12 +23,11 @@
     tekstRazlogaNeuspjeha,
   } from '$lib/izazovi-klijent.js';
   import { izazovXpPrikaz } from '$lib/izazov-xp-prikaz.js';
-  import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
   import IskustvoPartije from '$lib/komponente/IskustvoPartije.svelte';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import NapredakMisijaPartije from '$lib/komponente/NapredakMisijaPartije.svelte';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
-  import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
+  import ZavrsnoDostignuceKartica from '$lib/komponente/ZavrsnoDostignuceKartica.svelte';
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
 
   let {
@@ -220,11 +218,6 @@
       if (!postojeci || d.novaRazina >= postojeci.novaRazina) mapa.set(d.id, d);
     }
     return [...mapa.values()];
-  }
-
-  function opisDostignuca(id: string): { naziv: string; opis: string } {
-    const def = dohvatiDefinicijuDostignuca(id);
-    return def ? { naziv: def.naziv, opis: def.opis } : { naziv: id, opis: 'Novo dostignuće.' };
   }
 
   /** Status uvjeta: met / prekseno / nije_ispunjeno */
@@ -507,21 +500,12 @@
       <h3 id="izazov-dostignuca-naslov">Nova dostignuća</h3>
       <div class="zavrsna-dostignuca-mrezica">
         {#each novaDostignuca as dostignuce (dostignuce.id)}
-          {@const detalji = opisDostignuca(dostignuce.id)}
-          <article class="zavrsno-dostignuce" aria-label={`${detalji.naziv}: novo otključano dostignuće`}>
-            <span class="zavrsno-dostignuce-ikona" aria-hidden="true"
-              ><img src={ikonaDostignuca(dostignuce.id)} alt="" /></span
-            >
-            <div class="zavrsno-dostignuce-sadrzaj">
-              <div class="zavrsno-dostignuce-zaglavlje">
-                <strong>{detalji.naziv}</strong>
-                <span class="zavrsno-dostignuce-status">Otključano</span>
-              </div>
-              <p>{detalji.opis}</p>
-              <OstvarenostGlobalno postotak={ostvarenost[`${dostignuce.id}:${dostignuce.novaRazina}`]} />
-              <small>Razina {dostignuce.novaRazina} / {dostignuce.maksimalnaRazina}</small>
-            </div>
-          </article>
+          <ZavrsnoDostignuceKartica
+            id={dostignuce.id}
+            novaRazina={dostignuce.novaRazina}
+            maksimalnaRazina={dostignuce.maksimalnaRazina}
+            ostvarenost={ostvarenost[`${dostignuce.id}:${dostignuce.novaRazina}`]}
+          />
         {/each}
       </div>
     </section>
@@ -801,40 +785,6 @@
   .zavrsna-dostignuca-mrezica {
     display: grid;
     gap: 10px;
-  }
-  .zavrsno-dostignuce {
-    display: flex;
-    gap: 12px;
-    padding: 12px;
-    border: 1px solid var(--boja-obrub);
-    border-radius: 8px;
-    background: var(--boja-povrsina-2);
-  }
-  .zavrsno-dostignuce-ikona img {
-    width: 40px;
-    height: 40px;
-    object-fit: contain;
-  }
-  .zavrsno-dostignuce-sadrzaj {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-  }
-  .zavrsno-dostignuce-zaglavlje {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  .zavrsno-dostignuce-status {
-    font-size: var(--tekst-mali);
-    font-weight: 700;
-    color: var(--boja-uspjeh-tekst);
-  }
-  .zavrsno-dostignuce p,
-  .zavrsno-dostignuce small {
-    margin: 0;
-    color: var(--boja-tekst-sekundarni);
   }
   .zavrsna-kolekcija-napredak {
     display: grid;

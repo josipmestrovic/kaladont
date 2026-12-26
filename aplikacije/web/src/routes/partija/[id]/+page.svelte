@@ -193,7 +193,6 @@
   import { sastaviRijecUnosa } from '$lib/mobilni-unos-vrijednost.js';
   import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
-  import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
   import { stvoriKontrolerSlanjaPoteza, TRAJANJE_CEKANJA_POTVRDE_MS } from '$lib/kontroler-slanja-poteza.js';
   import { trebaAutofokusPoteza } from '$lib/postavke-autofokus-poteza.js';
   import {
@@ -278,9 +277,9 @@
     uzrocnaRijecOsobnihMrtvihSlova,
   } from '$lib/soft-feedback-mrtvih-slova.js';
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
-  import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
+  import ZavrsnoDostignuceKartica from '$lib/komponente/ZavrsnoDostignuceKartica.svelte';
   import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, grafemi, iskustvoPobjedeProtivBotova, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, TUTORIAL_PRVI_POTEZ_PRIJEDLOZI, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, filtrirajSadrzajToastaNagrade, grafemi, iskustvoPobjedeProtivBotova, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, TUTORIAL_PRVI_POTEZ_PRIJEDLOZI, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
   import type { SadrzajToastaNagrade } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -1703,11 +1702,6 @@
 
   function oznakeZaRijecKolekcije(osnovnaRijec: string, oznake: OznakeNoveRijeci[] | undefined): OznakeNoveRijeci | null {
     return oznake?.find((stavka) => stavka.osnovnaRijec === osnovnaRijec) ?? null;
-  }
-
-  function opisDostignuca(id: string): { naziv: string; opis: string } {
-    const definicija = dohvatiDefinicijuDostignuca(id);
-    return definicija ? { naziv: definicija.naziv, opis: definicija.opis } : { naziv: id, opis: 'Novo dostignuće.' };
   }
 
   function eliminacijaIgraca(igracId: string): Eliminacija | undefined {
@@ -5937,19 +5931,12 @@
       <h3 id="zavrsna-dostignuca-naslov">{jeTrening ? 'Dostignuće treninga' : 'Dostignuća otključana u ovoj igri'}</h3>
       <div class="zavrsna-dostignuca-mrezica">
         {#each stanje.kraj.novaDostignuca as dostignuce (dostignuce.id)}
-          {@const detalji = opisDostignuca(dostignuce.id)}
-          <article class="zavrsno-dostignuce" aria-label={`${detalji.naziv}: novo otključano dostignuće`}>
-            <span class="zavrsno-dostignuce-ikona" aria-hidden="true"><img src={ikonaDostignuca(dostignuce.id)} alt="" /></span>
-            <div class="zavrsno-dostignuce-sadrzaj">
-              <div class="zavrsno-dostignuce-zaglavlje">
-                <strong>{detalji.naziv}</strong>
-                <span class="zavrsno-dostignuce-status">Otključano</span>
-              </div>
-              <p>{detalji.opis}</p>
-              <OstvarenostGlobalno postotak={ostvarenostZavrsetka[`${dostignuce.id}:${dostignuce.novaRazina}`]} />
-              <small>Razina {dostignuce.novaRazina} / {dostignuce.maksimalnaRazina}</small>
-            </div>
-          </article>
+          <ZavrsnoDostignuceKartica
+            id={dostignuce.id}
+            novaRazina={dostignuce.novaRazina}
+            maksimalnaRazina={dostignuce.maksimalnaRazina}
+            ostvarenost={ostvarenostZavrsetka[`${dostignuce.id}:${dostignuce.novaRazina}`]}
+          />
         {/each}
       </div>
     </section>
@@ -7416,61 +7403,6 @@
   :global(.dnk-promjena) {
     margin-top: 24px;
     margin-bottom: 0;
-  }
-  .zavrsno-dostignuce {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 12px 14px;
-    border: 1.5px solid var(--boja-zlato-obrub);
-    border-radius: var(--radijus-kontrola);
-    background: var(--boja-zlato-pozadina);
-    box-shadow: var(--sjena-suptilna);
-  }
-  .zavrsno-dostignuce-sadrzaj {
-    flex: 1;
-    min-width: 0;
-  }
-  .zavrsno-dostignuce-zaglavlje {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .zavrsno-dostignuce-ikona {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--boja-zlato-obrub) 18%, transparent);
-  }
-  .zavrsno-dostignuce-ikona img { width: 22px; height: 22px; object-fit: contain; }
-  .zavrsno-dostignuce-status {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 4px 8px;
-    border: 1px solid var(--boja-zlato-obrub);
-    border-radius: var(--radijus-kontrola);
-    background: transparent;
-    color: var(--boja-zlato-tekst);
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .zavrsno-dostignuce strong {
-    color: var(--boja-tekst-naslov);
-  }
-  .zavrsno-dostignuce p {
-    margin: 4px 0;
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-sitni);
-  }
-  .zavrsno-dostignuce small {
-    color: var(--boja-zlato-tekst);
-    font-weight: 700;
   }
   @media (max-width: 999px) {
     .zavrsni-dnk,
