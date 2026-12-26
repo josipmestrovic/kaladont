@@ -1,0 +1,14 @@
+{
+  "name": "Kaladont",
+  "user": "ubuntu",
+  "baseInstall": "bash -c 'for d in /agent/repos/kaladont /workspace \"$PWD\"; do if [ -f \"$d/.cursor/cloud-agent-base-install.sh\" ]; then exec bash \"$d/.cursor/cloud-agent-base-install.sh\"; fi; done; echo \"Nema Cloud Agent baseInstall skripte.\" >&2; exit 1'",
+  "install": "bash -c 'for d in /agent/repos/kaladont /workspace \"$PWD\"; do if [ -f \"$d/.cursor/cloud-agent-install.sh\" ]; then exec bash \"$d/.cursor/cloud-agent-install.sh\"; fi; done; echo \"Nema Cloud Agent install skripte.\" >&2; exit 1'",
+  "start": "bash -c 'for d in /agent/repos/kaladont /workspace \"$PWD\"; do if [ -f \"$d/.cursor/cloud-agent-start.sh\" ]; then exec bash \"$d/.cursor/cloud-agent-start.sh\"; fi; done; echo \"Nema Cloud Agent start skripte.\" >&2; exit 1'",
+  "chromeExecutablePath": "/usr/local/bin/google-chrome",
+  "ports": [
+    { "name": "web", "port": 5173 },
+    { "name": "posluzitelj", "port": 3000 },
+    { "name": "e2e-web", "port": 5174 },
+    { "name": "e2e-posluzitelj", "port": 3001 }
+  ]
+}
