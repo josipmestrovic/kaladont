@@ -114,6 +114,19 @@ export function predodabraniProfilTreninga(ulaz: {
   return ZADANI_PROFIL_TRENINGA;
 }
 
+/** Predodabir smije mijenjati težinu samo dok igrač nije birao, spremio ni pokrenuo trening. */
+export function smijePrimijenitiPredodabirTreninga(ulaz: {
+  rucniOdabir: boolean;
+  imaSpremljenePostavke: boolean;
+  treningPokrenut: boolean;
+  pokretanjeUTijeku: boolean;
+}): boolean {
+  return !ulaz.rucniOdabir
+    && !ulaz.imaSpremljenePostavke
+    && !ulaz.treningPokrenut
+    && !ulaz.pokretanjeUTijeku;
+}
+
 export function trebaPrikazatiHintPrvogTreninga(treningPokrenut: boolean): boolean {
   return !treningPokrenut;
 }

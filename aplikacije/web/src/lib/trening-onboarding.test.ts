@@ -12,6 +12,7 @@ import {
   tekstNapretkaUtreniranog,
   tekstNapretkaZagrijana,
   trebaCekatiDostignucaZaPredodabir,
+  smijePrimijenitiPredodabirTreninga,
   trebaPrikazatiHintPrvogTreninga,
   trebaPrikazatiPreporukuPocetnika,
   ucitajZastavicuPocetkaTreninga,
@@ -131,6 +132,41 @@ describe('predodabraniProfilTreninga', () => {
       noviIgrac: true,
       cekaDostignuca: false,
     })).toBe('pocetnik');
+  });
+});
+
+describe('smijePrimijenitiPredodabirTreninga', () => {
+  it('zamrzava predodabir nakon ručnog odabira, spremanja ili starta', () => {
+    expect(smijePrimijenitiPredodabirTreninga({
+      rucniOdabir: false,
+      imaSpremljenePostavke: false,
+      treningPokrenut: false,
+      pokretanjeUTijeku: false,
+    })).toBe(true);
+    expect(smijePrimijenitiPredodabirTreninga({
+      rucniOdabir: true,
+      imaSpremljenePostavke: false,
+      treningPokrenut: false,
+      pokretanjeUTijeku: false,
+    })).toBe(false);
+    expect(smijePrimijenitiPredodabirTreninga({
+      rucniOdabir: false,
+      imaSpremljenePostavke: true,
+      treningPokrenut: false,
+      pokretanjeUTijeku: false,
+    })).toBe(false);
+    expect(smijePrimijenitiPredodabirTreninga({
+      rucniOdabir: false,
+      imaSpremljenePostavke: false,
+      treningPokrenut: true,
+      pokretanjeUTijeku: false,
+    })).toBe(false);
+    expect(smijePrimijenitiPredodabirTreninga({
+      rucniOdabir: false,
+      imaSpremljenePostavke: false,
+      treningPokrenut: false,
+      pokretanjeUTijeku: true,
+    })).toBe(false);
   });
 });
 

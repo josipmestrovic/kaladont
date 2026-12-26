@@ -23,6 +23,7 @@
     tekstNapretkaUtreniranog,
     tekstNapretkaZagrijana,
     trebaCekatiDostignucaZaPredodabir,
+    smijePrimijenitiPredodabirTreninga,
     trebaPrikazatiHintPrvogTreninga,
     trebaPrikazatiPreporukuPocetnika,
     ucitajZastavicuPocetkaTreninga,
@@ -106,7 +107,12 @@
   });
 
   function primijeniPredodabir() {
-    if (rucniOdabir || imaSpremljenePostavke) return;
+    if (!smijePrimijenitiPredodabirTreninga({
+      rucniOdabir,
+      imaSpremljenePostavke,
+      treningPokrenut,
+      pokretanjeUTijeku,
+    })) return;
     profil = predodabraniProfilTreninga({
       spremljeniProfil: null,
       rucniOdabir,
@@ -120,6 +126,7 @@
     if (pokretanjeUTijeku) return;
     pokusajSpremitiPostavkeTreninga(localStorage, { profil, brojBotova });
     oznaciPocetakTreninga(localStorage);
+    imaSpremljenePostavke = true;
     treningPokrenut = true;
     zagrijGameplayZvukove();
     aktivirajAudio();
@@ -167,7 +174,10 @@
       primijeniPredodabir();
     }
     const kasni = await dohvat;
-    if (kasni) primijeniNapredakIzOdgovora(kasni);
+    if (kasni) {
+      primijeniNapredakIzOdgovora(kasni);
+      primijeniPredodabir();
+    }
   }
 
   onMount(() => {
