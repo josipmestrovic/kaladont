@@ -666,6 +666,13 @@
       "when": 1800200000000,
       "tag": "0094_milestone_izazova",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1800300000000,
+      "tag": "0095_misije_gost_metrici",
+      "breakpoints": true
     }
   ]
 }

@@ -34,6 +34,7 @@ import {
   obracunajMisijeZaIgraca,
   type IshodMisijaPayload,
 } from '../misije/obracun.js';
+import { dohvatiGostMetrikeMisija, spremiGostMetrikeMisija } from '../misije/gost-metrici.js';
 import {
   emitirajPromjeneSanducica,
   stvoriPorukeXpRazina,
@@ -64,6 +65,7 @@ export interface SettlementIzazova {
   izazivac: { zvjezdice: number; novaRazina: number };
   settlementState: StatusSpremanjaIzazova;
   ishodMisija: IshodMisijaPayload | null;
+  metrikeMisijaGosta: MetrikeMisijaIgre | null;
   novaDostignuca: { id: string; novaRazina: number; maksimalnaRazina: number }[];
   novoOtkljucaniIds: IdIzazova[];
   milestone: DodijeljeniMilestoneIzazova[];
@@ -77,6 +79,7 @@ function prazanSettlement(state: StatusSpremanjaIzazova = 'nije_potrebno'): Sett
     izazivac: { zvjezdice: 0, novaRazina: 0 },
     settlementState: state,
     ishodMisija: null,
+    metrikeMisijaGosta: null,
     novaDostignuca: [],
     novoOtkljucaniIds: [],
     milestone: [],
@@ -125,6 +128,7 @@ function citajSpremljeniSettlement(metrics: Record<string, unknown>): Settlement
     },
     settlementState: 'spremljeno',
     ishodMisija: null,
+    metrikeMisijaGosta: null,
     novaDostignuca: Array.isArray(o.novaDostignuca)
       ? o.novaDostignuca as SettlementIzazova['novaDostignuca']
       : [],
@@ -168,7 +172,12 @@ export async function obracunajSettlementIzazova(
 
   const metrics = (redak.metrics ?? {}) as Record<string, unknown>;
   if (redak.settlementState === 'spremljeno') {
-    return citajSpremljeniSettlement(metrics) ?? prazanSettlement('spremljeno');
+    const spremljen = citajSpremljeniSettlement(metrics) ?? prazanSettlement('spremljeno');
+    if (!spremljen.metrikeMisijaGosta) {
+      spremljen.metrikeMisijaGosta = await baza.transaction((tx) =>
+        dohvatiGostMetrikeMisija(tx, redak.igracId, 'izazov', redak.id));
+    }
+    return spremljen;
   }
 
   const snapshot = snapshotIzRetka(redak);
@@ -443,55 +452,60 @@ export async function obracunajSettlementIzazova(
     }
 
     let ishodMisija: IshodMisijaPayload | null = null;
+    let metrikeMisijaGosta: MetrikeMisijaIgre | null = null;
     const kvalificira = izazovKvalificiraZaMisiju({
       status: redak.status,
       reason: redak.reason,
       prihvaceneRijeci,
     });
 
-    if (jeRegistriran && kvalificira) {
-      const postojeći = await dohvatiIshodMisija(tx, redak.igracId, 'izazov', redak.id);
-      if (postojeći) {
-        ishodMisija = postojeći;
-      } else {
-        const mod = (snapshot.mod ?? 'dva_igraca') as ModPartije;
-        const pravila = (snapshot.pravila ?? ZADANI_PRAVILNIK) as PravilnikPartije;
-        const metrike: MetrikeMisijaIgre = {
-          izvorId: redak.id,
-          kontekst: 'izazov',
-          mod: mod === 'tri_igraca' || mod === 'cetiri_igraca' ? mod : 'dva_igraca',
-          igracId: redak.igracId,
-          zavrsenoU: terminalAt,
-          plasman: redak.status === 'uspjeh' ? 1 : 99,
-          nacinIspadanja: nacinIspadanjaZaMisiju(redak.status, redak.reason),
-          prihvaceneRijeci,
-          najduziNiz: 0,
-          dugeRijeci: typeof metrics.dugeRijeci === 'number' ? metrics.dugeRijeci : 0,
-          jakoDugeRijeci: 0,
-          rijetkeRijeci: typeof metrics.rijetkeRijeci === 'number' ? metrics.rijetkeRijeci : 0,
-          jakoRijetkeRijeci: 0,
-          dugeIRijetkeRijeci: 0,
-          eliminacije: 0,
-          kaladontIzvedbe: 0,
-          razlicitiPoceci: [],
-          pravila,
-          odabranaPravila: pravila,
-          spojeniDvoboj: false,
-          uspjesniDokazi: typeof metrics.uspjesniDokazi === 'number' ? metrics.uspjesniDokazi : 0,
-          kaladontSljedeciUzTriPlus: 0,
-        };
-        ishodMisija = await obracunajMisijeZaIgraca(
-          tx,
-          metrike,
-          iskustvoNakonKampanje,
-          iskustvoPrije,
-        );
-      }
-      if (ishodMisija?.noveObavijesti?.length) {
-        obavijesti.push(...ishodMisija.noveObavijesti);
-      }
-      if (ishodMisija?.novaDostignuca?.length) {
-        novaDostignuca.push(...ishodMisija.novaDostignuca);
+    if (kvalificira) {
+      const mod = (snapshot.mod ?? 'dva_igraca') as ModPartije;
+      const pravila = (snapshot.pravila ?? ZADANI_PRAVILNIK) as PravilnikPartije;
+      const metrike: MetrikeMisijaIgre = {
+        izvorId: redak.id,
+        kontekst: 'izazov',
+        mod: mod === 'tri_igraca' || mod === 'cetiri_igraca' ? mod : 'dva_igraca',
+        igracId: redak.igracId,
+        zavrsenoU: terminalAt,
+        plasman: redak.status === 'uspjeh' ? 1 : 99,
+        nacinIspadanja: nacinIspadanjaZaMisiju(redak.status, redak.reason),
+        prihvaceneRijeci,
+        najduziNiz: 0,
+        dugeRijeci: typeof metrics.dugeRijeci === 'number' ? metrics.dugeRijeci : 0,
+        jakoDugeRijeci: 0,
+        rijetkeRijeci: typeof metrics.rijetkeRijeci === 'number' ? metrics.rijetkeRijeci : 0,
+        jakoRijetkeRijeci: 0,
+        dugeIRijetkeRijeci: 0,
+        eliminacije: 0,
+        kaladontIzvedbe: 0,
+        razlicitiPoceci: [],
+        pravila,
+        odabranaPravila: pravila,
+        spojeniDvoboj: false,
+        uspjesniDokazi: typeof metrics.uspjesniDokazi === 'number' ? metrics.uspjesniDokazi : 0,
+        kaladontSljedeciUzTriPlus: 0,
+      };
+      if (jeRegistriran) {
+        const postojeći = await dohvatiIshodMisija(tx, redak.igracId, 'izazov', redak.id);
+        if (postojeći) {
+          ishodMisija = postojeći;
+        } else {
+          ishodMisija = await obracunajMisijeZaIgraca(
+            tx,
+            metrike,
+            iskustvoNakonKampanje,
+            iskustvoPrije,
+          );
+        }
+        if (ishodMisija?.noveObavijesti?.length) {
+          obavijesti.push(...ishodMisija.noveObavijesti);
+        }
+        if (ishodMisija?.novaDostignuca?.length) {
+          novaDostignuca.push(...ishodMisija.novaDostignuca);
+        }
+      } else if (igrac.vrsta === 'gost') {
+        metrikeMisijaGosta = await spremiGostMetrikeMisija(tx, metrike);
       }
     }
 
@@ -508,6 +522,7 @@ export async function obracunajSettlementIzazova(
       },
       settlementState: 'spremljeno',
       ishodMisija,
+      metrikeMisijaGosta,
       novaDostignuca,
       novoOtkljucaniIds,
       milestone,

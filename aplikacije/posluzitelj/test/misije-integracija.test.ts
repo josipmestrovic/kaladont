@@ -79,17 +79,28 @@ function fiksniRng(seed = 0.42): () => number {
 }
 
 describe('misije API i stanje', () => {
-  it('gost dobiva 403 REGISTRACIJA_POTREBNA', async () => {
+  it('gost dobiva stvarne dodjele bez zamjene', async () => {
     const gost = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
     const { token } = (await gost.json()) as { token: string };
     const odgovor = await fetch(`${adresa}/api/misije`, {
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(odgovor.status).toBe(403);
-    expect(await odgovor.json()).toEqual(expect.objectContaining({
-      ok: false,
-      kod: 'REGISTRACIJA_POTREBNA',
-    }));
+    expect(odgovor.status).toBe(200);
+    const stanje = (await odgovor.json()) as StanjeMisijaDto;
+    expect(stanje.ok).toBe(true);
+    expect(stanje.dnevne.aktivne).toHaveLength(1);
+    expect(stanje.tjedne.misije).toHaveLength(3);
+    expect(stanje.dnevne.aktivne[0]?.napredak).toBe(0);
+    const zamjena = await fetch(`${adresa}/api/misije/${stanje.dnevne.aktivne[0]!.dodjelaId}/zamijeni`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'idempotency-key': 'gost-zamjena-1',
+      },
+      body: JSON.stringify({ idempotencyKey: 'gost-zamjena-1' }),
+    });
+    expect(zamjena.status).toBe(403);
   });
 
   it('prvi GET daje 1 dnevnu i 3 tjedne te novosti', async () => {

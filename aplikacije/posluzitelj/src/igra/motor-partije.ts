@@ -2428,6 +2428,7 @@ export function stvoriUpraviteljPartija(
               novaDostignuca: [...poId.values()],
               kolekcija: covjek ? kolekcijaZaKraj(stanje, p.igracId) : undefined,
               promjeneMisija: covjek ? settlement?.ishodMisija?.promjeneMisija : undefined,
+              metrikeMisijaGosta: covjek ? settlement?.metrikeMisijaGosta ?? undefined : undefined,
               ukupnoIskustvo: covjek ? settlement?.ishodMisija?.ukupnoIskustvo : undefined,
               misijeStanjeVerzija: covjek ? settlement?.ishodMisija?.misijeStanjeVerzija : undefined,
               mod: stanje.mod,
@@ -2549,6 +2550,7 @@ export function stvoriUpraviteljPartija(
           await obradiDovrseneIgreTreninga(stanje);
           for (const p of plasmani) {
             const ishod = p.igracId === pobjednikId ? nagrada?.ishodMisija : null;
+            const metrikeGosta = p.igracId === pobjednikId ? nagrada?.metrikeMisijaGosta : null;
             const gamifikacija = gamifikacijaRijeci.get(p.igracId);
             const rijeciDostignuca = gamifikacija?.novaDostignuca ?? [];
             const novaDostignuca = [
@@ -2581,6 +2583,7 @@ export function stvoriUpraviteljPartija(
               novaDostignuca: [...poId.values()],
               kolekcija: covjek ? kolekcijaZaKraj(stanje, p.igracId) : undefined,
               promjeneMisija: ishod?.promjeneMisija,
+              metrikeMisijaGosta: metrikeGosta ?? undefined,
               ukupnoIskustvo: ishod?.ukupnoIskustvo,
               misijeStanjeVerzija: ishod?.misijeStanjeVerzija,
               mod: stanje.mod,
@@ -2799,6 +2802,7 @@ export function stvoriUpraviteljPartija(
               };
             })() : undefined,
             promjeneMisija: agregat?.promjeneMisija,
+            metrikeMisijaGosta: agregat?.metrikeMisijaGosta,
             ukupnoIskustvo: agregat?.ukupnoIskustvo,
             misijeStanjeVerzija: agregat?.misijeStanjeVerzija,
             mod: stanje.mod,

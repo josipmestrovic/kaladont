@@ -23,9 +23,6 @@ export async function registrirajMisijeRute(app: FastifyInstance): Promise<void>
   app.get('/misije', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev, odgovor) => {
     odgovor.header('Cache-Control', 'private, no-store');
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
-    if (igrac.vrsta === 'gost') {
-      return odgovor.code(403).send({ ok: false, kod: 'REGISTRACIJA_POTREBNA', greska: 'Misije su dostupne registriranim igračima.' });
-    }
     try {
       return await baza.transaction((tx) => izgradiStanjeMisijaDto(tx, igrac.id));
     } catch {

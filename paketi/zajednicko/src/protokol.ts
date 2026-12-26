@@ -576,6 +576,8 @@ export interface KrajPartije {
   };
   /** Osobne promjene misija ovog završetka; nema tuđih misija. */
   promjeneMisija?: PromjenaMisije[];
+  /** Gost: pune metrike igre za lokalni prikaz misija; nema serverskog XP-a. */
+  metrikeMisijaGosta?: import('./misije.js').MetrikeMisijaIgre;
   /** Konačno iskustvo nakon partijskog + misijskog XP-a. */
   ukupnoIskustvo?: UkupnoIskustvoIshoda;
   misijeStanjeVerzija?: number;

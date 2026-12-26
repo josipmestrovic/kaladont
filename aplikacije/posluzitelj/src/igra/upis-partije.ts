@@ -26,6 +26,7 @@ import {
   priznajTrecuSrecu,
 } from '../dostignuca/dodjela-pr13.js';
 import { dohvatiIshodMisija, obracunajMisijeZaIgraca } from '../misije/obracun.js';
+import { dohvatiGostMetrikeMisija, spremiGostMetrikeMisija } from '../misije/gost-metrici.js';
 import {
   emitirajPromjeneSanducica,
   obradiDovrsenuIgruSanducic,
@@ -847,6 +848,7 @@ interface AgregatZakljucka {
   botTip: BotTipPrezentacije | null;
   iskustvoPrijePartije: number;
   promjeneMisija?: PromjenaMisije[];
+  metrikeMisijaGosta?: MetrikeMisijaIgre;
   ukupnoIskustvo?: UkupnoIskustvoIshoda;
   misijeStanjeVerzija?: number;
   /** PR09: univerzalni rang nakon ove partije (ako je upisan). */
@@ -1064,6 +1066,12 @@ export async function zakljuciPartijuUBazi(
               agregat.ukupnoIskustvo = ishod.ukupnoIskustvo;
               agregat.misijeStanjeVerzija = ishod.misijeStanjeVerzija;
             }
+          } else if (stanjeIgraca.vrstaIgraca === 'gost' && stanjeIgraca.upravljac === 'covjek') {
+            const agregat = agregati.get(r.igracId);
+            const metrike = agregat
+              ? await dohvatiGostMetrikeMisija(tx, r.igracId, 'javna', partijaId)
+              : null;
+            if (agregat && metrike) agregat.metrikeMisijaGosta = metrike;
           }
         }
       }
@@ -1964,7 +1972,7 @@ export async function zakljuciPartijuUBazi(
       const pravilaStola = kontekstMisija?.pravila ?? ZADANI_PRAVILNIK;
       const spojeniDvoboj = kontekstMisija?.spojeniDvoboj ?? false;
       const igraciZaMisije = [...agregati.entries()]
-        .filter(([, a]) => a.upravljac === 'covjek' && (a.vrstaIgraca === 'registriran' || a.vrstaIgraca === 'admin'))
+        .filter(([, a]) => a.upravljac === 'covjek')
         .sort(([a], [b]) => a.localeCompare(b));
 
       for (const [igracId, agregat] of igraciZaMisije) {
@@ -2000,6 +2008,10 @@ export async function zakljuciPartijuUBazi(
           uspjesniDokazi: statistika?.uspjesniDokazi ?? 0,
           kaladontSljedeciUzTriPlus: statistika?.kaladontSljedeciUzTriPlus ?? 0,
         };
+        if (agregat.vrstaIgraca === 'gost') {
+          agregat.metrikeMisijaGosta = await spremiGostMetrikeMisija(tx, metrike);
+          continue;
+        }
         const [xpRed] = await tx.select({ iskustvoUkupno: igraci.iskustvoUkupno })
           .from(igraci).where(eq(igraci.id, igracId)).for('update');
         const nakonPartijeXp = xpRed?.iskustvoUkupno ?? agregat.iskustvoUkupno;
