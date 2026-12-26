@@ -68,6 +68,7 @@
     trebaObjasnjenjePopune,
   } from '$lib/red-cekaonica-prikaz.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { trebaPoslatiRedOdustani } from '$lib/red-umami-odustani.js';
 
   let { data } = $props();
   const igra = dohvatiStanjeIgre();
@@ -94,6 +95,7 @@
   let odbrojavanjeBota: ReturnType<typeof setInterval> | null = null;
   let umamiUlazakPoslan = false;
   let umamiOnlinePoslan = false;
+  let umamiOdustaniPoslan = false;
   let usaoUCekaonicuMs = 0;
   /** Odvojeno od countdowna: uspješan prijelaz ne smije vratiti „Čekamo još…”. */
   let prijelazNaPartiju = $state(false);
@@ -274,8 +276,36 @@
     azuriraj();
   }
 
+  function zabiljeziRedOdustaniAkoTreba(ulaz: {
+    razlog: 'odustani' | 'navigacija';
+    toPathname?: string | null;
+    willUnload?: boolean;
+    type?: string | null;
+  }): void {
+    if (!trebaPoslatiRedOdustani({
+      vecPoslano: umamiOdustaniPoslan,
+      napustaRadiPartije,
+      prijelazNaPartiju,
+      razlog: ulaz.razlog,
+      toPathname: ulaz.toPathname,
+      willUnload: ulaz.willUnload,
+      type: ulaz.type,
+    })) return;
+    umamiOdustaniPoslan = true;
+    zabiljeziUmamiDogadjaj('red-odustani', {
+      ljudi_u_redu: kantaLjudiURedu(brojLjudiURedu(stanje)),
+      online_ljudi: kantaOnlineLjudi(onlineLjudi ?? 1),
+    });
+  }
+
   // #208 A: napuštanje reda (Back / druga ruta) čisti session flag; refresh ne prolazi ovuda.
-  beforeNavigate(({ to }) => {
+  beforeNavigate(({ to, willUnload, type }) => {
+    zabiljeziRedOdustaniAkoTreba({
+      razlog: 'navigacija',
+      toPathname: to?.url.pathname,
+      willUnload,
+      type,
+    });
     if (napustaRadiPartije) return;
     if (to?.url.pathname === '/red') return;
     if (to?.url.pathname.startsWith('/partija/')) return;
@@ -603,10 +633,7 @@
     // Emitiraj izlaz odmah; dopusten ostaje true dok destroy ne pošalje (idempotentno).
     if (dopustenUlazakURed) {
       dohvatiSocket().emit('red:izadji');
-      zabiljeziUmamiDogadjaj('red-odustani', {
-        ljudi_u_redu: kantaLjudiURedu(brojLjudiURedu(stanje)),
-        online_ljudi: kantaOnlineLjudi(onlineLjudi ?? 1),
-      });
+      zabiljeziRedOdustaniAkoTreba({ razlog: 'odustani' });
     }
     dopustenUlazakURed = false;
     zaustaviSveZvukove();
