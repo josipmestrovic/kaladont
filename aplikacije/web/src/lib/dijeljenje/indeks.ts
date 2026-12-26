@@ -14,6 +14,7 @@ export {
   tekstDijeljenjaLjestvice,
   tekstDijeljenjaPartije,
   tekstDijeljenjaDostignuca,
+  tekstDijeljenjaKolekcije,
   tekstDijeljenjaProfila,
 } from './tekstovi.js';
 export {
@@ -38,6 +39,7 @@ export type {
   UlazDijeljenjaLjestvice,
   UlazDijeljenjaPartije,
   UlazDijeljenjaDostignuca,
+  UlazDijeljenjaKolekcije,
   UlazDijeljenjaProfila,
   VrstaDijeljenja,
 } from './tipovi.js';

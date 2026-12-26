@@ -8,7 +8,7 @@ export type IshodDijeljenja =
   | { status: 'otkazano' }
   | { status: 'neuspjeh' };
 
-/** Vrste dijeljenja; profil / dostignuće / kolekcija / dnevni izazov ostaju za kasnije PR-ove. */
+/** Vrste dijeljenja; dnevni izazov ostaje za kasniji PR. */
 export type VrstaDijeljenja =
   | 'partija'
   | 'ljestvica'
@@ -72,6 +72,13 @@ export interface UlazDijeljenjaDostignuca {
   razina: number;
   maksimalnaRazina: number;
   /** Javni ID prikazanog registriranog profila; `null` za gosta. */
+  javniIgracId: string | null;
+}
+
+export interface UlazDijeljenjaKolekcije {
+  razina: string;
+  brojRijeci: number;
+  /** Javni ID registriranog igrača; `null` za gosta (nema javnog URL-a). */
   javniIgracId: string | null;
 }
 
