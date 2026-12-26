@@ -152,6 +152,7 @@
     const id = ++zahtjevSazetkaId;
     ponistiDohvatStavki();
     ocistiDebounce();
+    upitZaDohvat = upit;
     dohvatUTijeku = true;
     greska = null;
     try {
