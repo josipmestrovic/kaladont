@@ -288,6 +288,7 @@
     <a href="/admin/analitika">Analitika</a>
     <a href="/admin/prijave">Prijave</a>
     <a href="/admin/rjecnik">Rječnik</a>
+    <a href="/admin/najopasnije-rijeci">Najopasnije riječi</a>
     <a href="/misljenja-korisnika">Mišljenja korisnika</a>
   </nav>
 {/if}
