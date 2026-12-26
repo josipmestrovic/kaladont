@@ -10,7 +10,7 @@
     jePrivatnaPartijaJosAktivna,
     trebaNapustitiPrivatnuSobuPriOdlasku,
   } from '$lib/privatna-soba-izlazak.js';
-  import { jeRegistriranKorisnik } from '$lib/identitet.js';
+  import { dohvatiAuthToken, jeRegistriranKorisnik } from '$lib/identitet.js';
   import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
   import { prikaziNapredakTituleNaZavrsetku } from '$lib/napredak-titule.js';
   import NapredakTituleZavrsetak from '$lib/komponente/NapredakTituleZavrsetak.svelte';
@@ -195,7 +195,10 @@
     oznaciZavrseniTrening,
     tekstBonusaPobjedeTreninga,
   } from '$lib/trening-onboarding.js';
-  import { oznaciLokalniDnevniCiljTreninga } from '$lib/trening-dnevni-cilj.js';
+  import {
+    oznaciLokalniDnevniCiljTreninga,
+    zapamtiIgracIdZaAktivnuSesiju,
+  } from '$lib/trening-dnevni-cilj.js';
   import { sastaviRijecUnosa } from '$lib/mobilni-unos-vrijednost.js';
   import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
@@ -686,8 +689,14 @@
     if (!jeTrening || !stanje.kraj) return;
     oznaciZavrseniTrening(typeof localStorage === 'undefined' ? null : localStorage);
     if (stanje.kraj.dnevniCiljTreninga?.ispunjen) {
+      const pohrana = typeof localStorage === 'undefined' ? null : localStorage;
+      zapamtiIgracIdZaAktivnuSesiju(
+        pohrana,
+        typeof localStorage === 'undefined' ? null : dohvatiAuthToken(),
+        stanje.mojIgracId,
+      );
       oznaciLokalniDnevniCiljTreninga(
-        typeof localStorage === 'undefined' ? null : localStorage,
+        pohrana,
         stanje.mojIgracId,
       );
     }

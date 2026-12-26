@@ -11,9 +11,10 @@
   import type { DnevniCiljTreningaDto } from 'zajednicko';
   import {
     dnevniCiljIspunjenZaPrikaz,
+    igracIdZaLokalniDnevniCilj,
     procitajLokalniDnevniCiljTreninga,
   } from '$lib/trening-dnevni-cilj.js';
-  import { jeRegistriranKorisnik } from '$lib/identitet.js';
+  import { dohvatiAuthToken, jeRegistriranKorisnik } from '$lib/identitet.js';
   import { opisTezineTreninga } from '$lib/opisi-tezine-treninga.js';
   import {
     TEKST_GOST_NAPOMENE_TRENINGA,
@@ -190,15 +191,25 @@
     }
   }
 
-  async function ucitajDnevniCilj(): Promise<void> {
+  function osvjeziLokalniDnevniCilj(): void {
+    const pohrana = typeof localStorage === 'undefined' ? null : localStorage;
     dnevniCiljLokalno = procitajLokalniDnevniCiljTreninga(
-      typeof localStorage === 'undefined' ? null : localStorage,
-      stanjeProfila.profil?.igracId,
+      pohrana,
+      igracIdZaLokalniDnevniCilj({
+        profilIgracId: stanjeProfila.profil?.igracId,
+        pohrana,
+        token: typeof localStorage === 'undefined' ? null : dohvatiAuthToken(),
+      }),
     );
+  }
+
+  async function ucitajDnevniCilj(): Promise<void> {
+    osvjeziLokalniDnevniCilj();
     try {
       dnevniCilj = await api<DnevniCiljTreningaDto & { ok?: boolean }>('/trening/dnevni-cilj');
     } catch {
       dnevniCilj = null;
+      osvjeziLokalniDnevniCilj();
     }
   }
 
@@ -217,10 +228,7 @@
     pokreniSlusateljeIgre();
     void osigurajProfil().then(() => {
       primijeniPredodabir();
-      dnevniCiljLokalno = procitajLokalniDnevniCiljTreninga(
-        typeof localStorage === 'undefined' ? null : localStorage,
-        stanjeProfila.profil?.igracId,
-      );
+      osvjeziLokalniDnevniCilj();
     });
     void ucitajDostignucaSTimeoutom();
     return kontroler.pretplatiSocket();

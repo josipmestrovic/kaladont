@@ -36,12 +36,31 @@ export async function dohvatiDnevniCiljTreninga(
   };
 }
 
+/** Serverski ishod: DTO za klijenta plus ukupni XP nakon zapisa za živu vezu. */
+export type IshodDnevnogCiljaTreninga = DnevniCiljTreningaDto & {
+  iskustvoUkupno: number;
+};
+
+export function javniDtoDnevnogCiljaTreninga(
+  ishod: DnevniCiljTreningaDto | IshodDnevnogCiljaTreninga | null | undefined,
+): DnevniCiljTreningaDto | undefined {
+  if (!ishod) return undefined;
+  return {
+    lokalniDatum: ishod.lokalniDatum,
+    ispunjen: ishod.ispunjen,
+    xpBonusa: ishod.xpBonusa,
+    upravoIspunjen: ishod.upravoIspunjen,
+    xpNominal: ishod.xpNominal,
+    xpAwarded: ishod.xpAwarded,
+  };
+}
+
 export async function zabiljeziDnevniCiljTreninga(ulaz: {
   igracId: string;
   treningId: string;
   zavrsenoU: Date;
   razlogIspadanja: string | null | undefined;
-}): Promise<DnevniCiljTreningaDto | null> {
+}): Promise<IshodDnevnogCiljaTreninga | DnevniCiljTreningaDto | null> {
   if (!treningKvalificiraZaDnevniCilj(ulaz.razlogIspadanja)) {
     return dohvatiDnevniCiljTreninga(ulaz.igracId, ulaz.zavrsenoU);
   }
@@ -79,7 +98,8 @@ export async function zabiljeziDnevniCiljTreninga(ulaz: {
           upravoIspunjen: false,
           xpNominal: 0,
           xpAwarded: 0,
-        } satisfies DnevniCiljTreningaDto,
+          iskustvoUkupno: igrac.iskustvoUkupno,
+        } satisfies IshodDnevnogCiljaTreninga,
         sanducic: 0,
         novaDostignuca: [] as { id: string; novaRazina: number; maksimalnaRazina: number }[],
       };
@@ -94,7 +114,8 @@ export async function zabiljeziDnevniCiljTreninga(ulaz: {
           upravoIspunjen: true,
           xpNominal: 0,
           xpAwarded: 0,
-        } satisfies DnevniCiljTreningaDto,
+          iskustvoUkupno: igrac.iskustvoUkupno,
+        } satisfies IshodDnevnogCiljaTreninga,
         sanducic: 0,
         novaDostignuca: [],
       };
@@ -124,7 +145,8 @@ export async function zabiljeziDnevniCiljTreninga(ulaz: {
         upravoIspunjen: true,
         xpNominal: XP_DNEVNI_CILJ_TRENINGA,
         xpAwarded: xp.awarded,
-      } satisfies DnevniCiljTreningaDto,
+        iskustvoUkupno: xp.iskustvoNakon,
+      } satisfies IshodDnevnogCiljaTreninga,
       sanducic: xp.sanducic,
       novaDostignuca: xp.novaDostignuca,
     };

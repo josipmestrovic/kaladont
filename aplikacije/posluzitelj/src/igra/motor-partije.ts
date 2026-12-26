@@ -10,7 +10,7 @@ import { konfiguracija } from '../konfiguracija.js';
 import { hashSlikeAvatara } from '../avatar/hash.js';
 import { nadopuniIskoristeneGrupe } from '../rjecnik/iskoristene-grupe.js';
 import { promijesajNiz } from './raspored-sjedala.js';
-import { konacnoIskustvoZaVezu, zapamtiIskustvoVeze } from './iskustvo-veze.js';
+import { iskustvoVezeNakonDnevnogCilja, konacnoIskustvoZaVezu, zapamtiIskustvoVeze } from './iskustvo-veze.js';
 import { javniRangIzPolja } from './javni-rang.js';
 import {
   validirajPotez,
@@ -108,7 +108,7 @@ import {
 import type { PotvrdaNaredbePoteza } from 'zajednicko';
 import { imaJavniProfil, primaProfilnuGamifikacijuUIgri } from './gamifikacija-racuna.js';
 import { zabiljeziPobjeduTreninga } from '../trening/upis-napretka.js';
-import { zabiljeziDnevniCiljTreninga } from '../trening/dnevni-cilj.js';
+import { javniDtoDnevnogCiljaTreninga, zabiljeziDnevniCiljTreninga } from '../trening/dnevni-cilj.js';
 import { mozdaObavijestiPrvuIgru, obradiDovrsenuIgruSanducic } from '../sanducic/okidaci.js';
 import { izracunajRokoveNeaktivnostiTreninga, stanjeNeaktivnostiTreninga, ZADANI_ROKOVI_NEAKTIVNOSTI_TRENINGA } from '../trening/neaktivnost.js';
 import { stvoriStvarniSat, type Sat, type SatHandle } from './sat.js';
@@ -2599,7 +2599,7 @@ export function stvoriUpraviteljPartija(
               ukupnoIskustvo: ishod?.ukupnoIskustvo,
               misijeStanjeVerzija: ishod?.misijeStanjeVerzija,
               dnevniCiljTreninga: p.igracId === covjekTreninga?.igracId
-                ? dnevniCiljTreninga ?? undefined
+                ? javniDtoDnevnogCiljaTreninga(dnevniCiljTreninga)
                 : undefined,
               mod: stanje.mod,
               pravila: stanje.pravila,
@@ -2618,6 +2618,12 @@ export function stvoriUpraviteljPartija(
               obracun?.poslije.ukupno,
               dnevniXpVeze,
             );
+            const ukupnoIzBaze = p.igracId === covjekTreninga?.igracId
+              && dnevniCiljTreninga
+              && 'iskustvoUkupno' in dnevniCiljTreninga
+              ? dnevniCiljTreninga.iskustvoUkupno
+              : undefined;
+            ukupno = iskustvoVezeNakonDnevnogCilja(ukupno, ukupnoIzBaze);
             if (ukupno === undefined && dnevniXpVeze > 0) {
               const bazaXp = obracun?.poslije.ukupno ?? stanje.iskustvoPrije.get(p.igracId);
               if (typeof bazaXp === 'number' && Number.isFinite(bazaXp)) {

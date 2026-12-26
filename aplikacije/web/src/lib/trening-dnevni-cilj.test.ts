@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   dnevniCiljIspunjenZaPrikaz,
+  igracIdZaLokalniDnevniCilj,
   oznaciLokalniDnevniCiljTreninga,
+  procitajIgracIdZaAktivnuSesiju,
   procitajLokalniDnevniCiljTreninga,
+  zapamtiIgracIdZaAktivnuSesiju,
 } from './trening-dnevni-cilj.js';
 
 function laznaPohrana(pocetno: Record<string, string> = {}) {
@@ -55,5 +58,44 @@ describe('trening dnevni cilj lokalno', () => {
         lokalno: false,
       }),
     ).toBe(true);
+  });
+
+  it('čita lokalni trag i kad profil nije dostupan, ako je sesija već vezala igrača', () => {
+    const pohrana = laznaPohrana();
+    const danas = new Date('2026-12-26T12:00:00.000Z');
+    zapamtiIgracIdZaAktivnuSesiju(pohrana, 'sesija.a', 'igrac-a');
+    oznaciLokalniDnevniCiljTreninga(pohrana, 'igrac-a', danas);
+
+    expect(procitajIgracIdZaAktivnuSesiju(pohrana, 'sesija.a')).toBe('igrac-a');
+    expect(procitajIgracIdZaAktivnuSesiju(pohrana, 'sesija.b')).toBeNull();
+    expect(
+      igracIdZaLokalniDnevniCilj({
+        profilIgracId: null,
+        pohrana,
+        token: 'sesija.a',
+      }),
+    ).toBe('igrac-a');
+    expect(
+      procitajLokalniDnevniCiljTreninga(
+        pohrana,
+        igracIdZaLokalniDnevniCilj({
+          profilIgracId: null,
+          pohrana,
+          token: 'sesija.a',
+        }),
+        danas,
+      ),
+    ).toBe(true);
+    expect(
+      procitajLokalniDnevniCiljTreninga(
+        pohrana,
+        igracIdZaLokalniDnevniCilj({
+          profilIgracId: null,
+          pohrana,
+          token: 'sesija.b',
+        }),
+        danas,
+      ),
+    ).toBe(false);
   });
 });
