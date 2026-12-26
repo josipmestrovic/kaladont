@@ -1,6 +1,7 @@
 import { apiUrl } from './api-url.js';
 import { dohvatiAuthToken, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
 import { migrirajGostMisije, noviIdempotencyKey } from './misije-klijent.js';
+import { api } from './api.js';
 import { obrisiGostMisijePohranu, procitajGostMisijePohranu } from './misije-gost-pohrana.js';
 import { osvjeziSocketIdentitet } from './socket.js';
 import { oznaciTutorialOdradenim, tutorialOdradenIzPohrane } from './tutorial-stanje.js';
@@ -17,9 +18,22 @@ export async function osigurajMigracijuGostMisija(): Promise<boolean> {
   }
 }
 
+async function migrirajGostIzazovDana(): Promise<void> {
+  try {
+    await api('/izazovi/migriraj-dnevni-gosta', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+  } catch {
+    // Registracija je već uspjela; sljedeći posjet može ponoviti.
+  }
+}
+
 async function uskladiGostMisijeNakonSesije(postojeciRacun: boolean): Promise<void> {
   if (!postojeciRacun) {
     await osigurajMigracijuGostMisija();
+    await migrirajGostIzazovDana();
     return;
   }
   const pohrana = procitajGostMisijePohranu();
@@ -32,6 +46,7 @@ async function uskladiGostMisijeNakonSesije(postojeciRacun: boolean): Promise<vo
       const tijelo = (await profil.json()) as { igracId?: string };
       if (tijelo.igracId && tijelo.igracId === pohrana.igracId) {
         await osigurajMigracijuGostMisija();
+        await migrirajGostIzazovDana();
         return;
       }
     }

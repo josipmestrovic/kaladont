@@ -9,6 +9,7 @@ export {
 } from './konstante.js';
 export { oblikIzazova, oblikPobjeda, oblikPoBroju, oblikRijeci } from './gramatika.js';
 export {
+  tekstDijeljenjaDnevnogIzazova,
   tekstDijeljenjaIzazovaPojedinacno,
   tekstDijeljenjaIzazovaUkupno,
   tekstDijeljenjaLjestvice,
@@ -34,6 +35,7 @@ export type {
   PayloadUmamiDijeljenja,
   PotezZaDijeljenje,
   RazdobljeDijeljenjaLjestvice,
+  UlazDijeljenjaDnevnogIzazova,
   UlazDijeljenjaIzazovaPojedinacno,
   UlazDijeljenjaIzazovaUkupno,
   UlazDijeljenjaLjestvice,

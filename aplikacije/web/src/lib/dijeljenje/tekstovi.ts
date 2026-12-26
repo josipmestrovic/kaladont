@@ -8,6 +8,7 @@ import { oblikPoBroju, oblikRijeci } from './gramatika.js';
 import type {
   KontekstDijeljenjaPartije,
   RazdobljeDijeljenjaLjestvice,
+  UlazDijeljenjaDnevnogIzazova,
   UlazDijeljenjaIzazovaPojedinacno,
   UlazDijeljenjaIzazovaUkupno,
   UlazDijeljenjaLjestvice,
@@ -80,6 +81,14 @@ export function tekstDijeljenjaIzazovaUkupno(ulaz: UlazDijeljenjaIzazovaUkupno):
 export function tekstDijeljenjaIzazovaPojedinacno(ulaz: UlazDijeljenjaIzazovaPojedinacno): string {
   return spojiRedove([
     `Završio sam Izazov ${ulaz.varijanta} na kaladont.hr`,
+    POVEZNICA_IZAZOVI,
+  ]);
+}
+
+export function tekstDijeljenjaDnevnogIzazova(ulaz: UlazDijeljenjaDnevnogIzazova): string {
+  return spojiRedove([
+    `Odigrao sam Izazov dana: ${ulaz.razina} · ${ulaz.format} · ${ulaz.varijanta}`,
+    'Izazovi me',
     POVEZNICA_IZAZOVI,
   ]);
 }

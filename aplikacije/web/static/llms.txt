@@ -75,7 +75,7 @@ U kodu postoje i formati Dvoboj (2 igrača) i Četveroboj (4 igrača) te javni k
 
 ### Trening
 
-Samostalna igra protiv 1, 2 ili 3 bota, uvijek Klasični Kaladont. Težina bota: Početnik, Iskusni, Majstor ili Velemajstor. Na `/trening` svaka težina ima kratki opis. Novi igrač vidi **Preporučeno: Početnik**; inače ostaje zadnji odabir, a stari ulaz bez profila i dalje pada na Iskusnog. Prvi ulazak pokazuje da nema tajmera poteza. Setup čita napredak Zagrijan/Utrenirani preko `GET /api/dostignuca`. Nema tajmera poteza. Stranica je [/trening](https://kaladont.hr/trening); `/zagrijavanje` je stariji ulaz na isti način. Nakon kraja treninga igrač može odigrati još jedan trening, nakon pobjede probati sljedeću težinu ili prijeći na Brzu igru. Dijeljenje rezultata ostaje.
+Samostalna igra protiv 1, 2 ili 3 bota, uvijek Klasični Kaladont. Težina bota: Početnik, Iskusni, Majstor ili Velemajstor. Na `/trening` svaka težina ima kratki opis. Novi igrač vidi **Preporučeno: Početnik**; inače ostaje zadnji odabir, a stari ulaz bez profila i dalje pada na Iskusnog. Prvi ulazak pokazuje da nema tajmera poteza. Setup čita napredak Zagrijan/Utrenirani preko `GET /api/dostignuca` i dnevni cilj „Odigraj 1 trening danas” (`+50 XP` za registriranog). Nema tajmera poteza. Stranica je [/trening](https://kaladont.hr/trening); `/zagrijavanje` je stariji ulaz na isti način. Nakon kraja treninga igrač može odigrati još jedan trening, nakon pobjede probati sljedeću težinu ili prijeći na Brzu igru. Dijeljenje rezultata ostaje.
 
 Ne ulazi u javne bodove, rang, Kaladont DNK, formu ni ljestvice Brze igre. Daje XP za prihvaćene riječi i, registriranom igraču, pobjedu protiv botova. Ta pobjeda ne množi se nizom riječi ni ocjenom igre:
 
@@ -93,6 +93,7 @@ Ne ulazi u javne bodove, rang, Kaladont DNK, formu ni ljestvice Brze igre. Daje 
 - Duga riječ: pobijedi i odigraj onoliko riječi od najmanje 10 slova kolika je razina (1 do 4).
 - Bez pogreške: pobijedi bez pogrešne riječi, 30 s.
 - Završni: brzi rok te razine, bez pogreške i s dugim riječima. Otvara se kad su ostale četiri varijante istog formata završene.
+- Izazov dana: jedan featured izazov po danu (Europe/Zagreb) iz izazova s dodatnim uvjetom. Registrirani dobiva 200 XP jednom dnevno. Start iz slota na `/izazovi` i kartice na naslovnici smije zaobići zaključavanje; kampanjski napredak mape ostaje sekvencijalan.
 
 Prva razina je otvorena. Sljedeća se otvara tek kad je cijela prethodna (15 izazova) završena. Katalogni XP (ukupno 106540, pojedinačno otprilike od 108 do 7018) dodjeljuje se pri prvom uspjehu i ne ponavlja se. Na 15, 30, 45 i 60 jedinstvenih završetaka ide bonus 250, 600, 1200 i 2500 XP. Riječi u pokušaju i dalje daju obični profilni XP. Neuspjeh može biti neispunjen cilj, eliminacija, nevaljana riječ, odustajanje ili prekid veze.
 
@@ -155,7 +156,7 @@ Pregled vlastite kolekcije, filteri i napredak do sljedeće razine: [/kolekcija]
 
 ## Dostignuća
 
-Svako dostignuće ima do pet zvjezdica, po jednu na svakom pragu. Vidljiva u igri uključuju, među ostalima: Iskusnjara (razine 10/20/40/70/100), Rijetkolovac, Dugometraš, Jezik u plamenu (niz 3/5/7/10/15), pohvale za najdulji niz i najviše XP-a, Kaladont!, KA-zna (biti izbačen kaladontom), Lovac na glave, Slijepa ulica, Završna riječ, Zagrijan i Utrenirani (pobjede u Treningu), Izazivač, misije, privatne igre, Top 10 na dnevnoj, tjednoj i mjesečnoj ljestvici, prijavu riječi i povratne informacije.
+Svako dostignuće ima do pet zvjezdica, po jednu na svakom pragu. Vidljiva u igri uključuju, među ostalima: Iskusnjara (razine 10/20/40/70/100), Rijetkolovac, Dugometraš, Jezik u plamenu (niz 3/5/7/10/15), pohvale za najdulji niz i najviše XP-a, Kaladont!, KA-zna (biti izbačen kaladontom), Lovac na glave, Slijepa ulica, Završna riječ, Zagrijan i Utrenirani (pobjede u Treningu), Izazivač, Dnevni izazivač (1/5/15/30/50 dana s Izazovom dana), misije, privatne igre, Top 10 na dnevnoj, tjednoj i mjesečnoj ljestvici, prijavu riječi i povratne informacije.
 
 Četiri definicije ostaju u katalogu, ali se ne prikazuju i ne dodjeljuju dok jedini javni red ne pokriva njihove formate: Dvostruka kruna, Na dvije fronte, Imam nastavak i Stara škola.
 
@@ -183,7 +184,7 @@ Blog na https://kaladont.hr/blog donosi tekstove o Kaladontu. Svaka objava ima v
 
 ## Glavne stranice
 
-- [Naslovnica](https://kaladont.hr/): Pokretanje Brze igre, Treninga, Izazova i Privatnih soba.
+- [Naslovnica](https://kaladont.hr/): Pokretanje Brze igre, Treninga, Izazova i Privatnih soba. Kartica Izazov dana.
 - [Pravila igre Kaladont](https://kaladont.hr/pravila-kaladonta): Sažetak pravila, ispadanja i primjeri slova.
 - [Pristupačnost](https://kaladont.hr/pravila-kaladonta/pristupacnost): Font, čitanje naglas i igra bez tajmera.
 - [O igri](https://kaladont.hr/o-igri): Pregled formata, rječnika i licenci.

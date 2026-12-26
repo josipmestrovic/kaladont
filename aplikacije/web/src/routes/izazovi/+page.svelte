@@ -8,6 +8,7 @@
     IdIzazova,
     LevelIzazova,
     OdgovorKatalogaIzazova,
+    IzazovDanaDto,
     PocetakPartije,
     PotvrdaIzazova,
     RundaOtvorena,
@@ -45,6 +46,8 @@
   } from '$lib/izazovi-klijent.js';
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import KarticaIzazovDana from '$lib/komponente/KarticaIzazovDana.svelte';
+  import { stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import MapaIzazova from '$lib/komponente/izazovi/MapaIzazova.svelte';
   import PregledIzazova from '$lib/komponente/izazovi/PregledIzazova.svelte';
   import { tekstDijeljenjaIzazovaUkupno } from '$lib/dijeljenje/indeks.js';
@@ -113,6 +116,9 @@
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   const aktivni = $derived(odgovor?.napredak.aktivniPokusaj ?? null);
+  const dnevni = $derived(odgovor?.dnevni ?? null);
+  const jeGost = $derived(stanjeProfila.profil?.vrsta === 'gost');
+  let startDnevni = $state(false);
   const omogucen = $derived(odgovor?.omogucen === true);
   const leveli = $derived(odgovor?.napredak.leveli ?? []);
   const prikazani = $derived(leveli[indeksKlizaca] ?? null);
@@ -345,15 +351,33 @@
     pregledKartica = null;
   }
 
+  function otvoriDnevniPregled(dto: IzazovDanaDto) {
+    const stavka = odgovor?.katalog.find((s) => s.id === dto.challengeId);
+    if (!stavka) return;
+    pregledKartica = stavka;
+    startDnevni = true;
+  }
+
+  function igrajDnevni() {
+    if (!dnevni || startUTijeku) return;
+    otvoriDnevniPregled(dnevni);
+  }
+
   function zapocniIzPregleda() {
     const kartica = pregledKartica;
     if (!kartica) return;
+    const dnevniStart = startDnevni && dnevni?.challengeId === kartica.id;
     pregledKartica = null;
+    if (dnevniStart) {
+      zapocni(kartica.id, true);
+      return;
+    }
     pokreniKarticu(kartica);
   }
 
-  function zapocni(challengeId: IdIzazova) {
+  function zapocni(challengeId: IdIzazova, dnevniStart = false) {
     if (startUTijeku) return;
+    startDnevni = dnevniStart;
     if (!omogucen) {
       startPoruka = 'Izazovi još nisu dostupni.';
       return;
@@ -416,7 +440,11 @@
       startUTijeku = false;
       startPoruka = porukaZaKodIzazova(ishod.kod, ishod.poruka);
     };
-    socket.emit('izazov:zapocni', { challengeId, requestId: noviRequestIdIzazova() }, potvrda);
+    socket.emit(
+      'izazov:zapocni',
+      { challengeId, requestId: noviRequestIdIzazova(), ...(startDnevni ? { dnevni: true } : {}) },
+      potvrda,
+    );
   }
 
   function nastaviAktivni() {
@@ -454,6 +482,10 @@
       emitirajIzlazakIzPrivatneSobe((dogadaj) => dohvatiSocket().emit(dogadaj));
     }
     void ucitaj().then(() => {
+      if ($page.url.searchParams.get('dnevni') === '1' && odgovor?.dnevni) {
+        otvoriDnevniPregled(odgovor.dnevni);
+        return;
+      }
       const zatrazeni = $page.url.searchParams.get('zapocni');
       if (zatrazeni && odgovor) {
         const stavka = odgovor.katalog.find((s) => s.id === zatrazeni);
@@ -612,7 +644,11 @@
       </div>
     </section>
 
-    <div class="izazov-dnevni-slot" data-testid="izazov-dnevni-slot" hidden></div>
+    <div class="izazov-dnevni-slot" data-testid="izazov-dnevni-slot">
+      {#if dnevni && omogucen}
+        <KarticaIzazovDana {dnevni} {jeGost} onIgraj={igrajDnevni} />
+      {/if}
+    </div>
 
     <section
       class="level-klizac"

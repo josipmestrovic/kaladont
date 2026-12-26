@@ -195,6 +195,7 @@
     oznaciZavrseniTrening,
     tekstBonusaPobjedeTreninga,
   } from '$lib/trening-onboarding.js';
+  import { oznaciLokalniDnevniCiljTreninga } from '$lib/trening-dnevni-cilj.js';
   import { sastaviRijecUnosa } from '$lib/mobilni-unos-vrijednost.js';
   import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
@@ -684,6 +685,9 @@
   $effect(() => {
     if (!jeTrening || !stanje.kraj) return;
     oznaciZavrseniTrening(typeof localStorage === 'undefined' ? null : localStorage);
+    if (stanje.kraj.dnevniCiljTreninga?.ispunjen) {
+      oznaciLokalniDnevniCiljTreninga(typeof localStorage === 'undefined' ? null : localStorage);
+    }
   });
   const jeTutorial = $derived(stanje.kontekst === 'tutorial' || stanje.kraj?.kontekst === 'tutorial');
   const prikaziGostRegistracijuNaZavrsetku = $derived(
@@ -5771,9 +5775,27 @@
       {treningPobjeda ? 'Pobjeda' : 'Poraz'}
     </p>
     {#if IskustvoPartijeKomponenta && stanje.kraj.mojeIskustvo}
-      <IskustvoPartijeKomponenta obracun={stanje.kraj.mojeIskustvo} ukupnoIskustvo={stanje.kraj.ukupnoIskustvo ?? null} />
+      <IskustvoPartijeKomponenta
+        obracun={stanje.kraj.mojeIskustvo}
+        ukupnoIskustvo={stanje.kraj.ukupnoIskustvo ?? null}
+        dnevniXp={stanje.kraj.dnevniCiljTreninga?.xpAwarded ?? null}
+        dnevniXpNominal={stanje.kraj.dnevniCiljTreninga?.xpNominal ?? null}
+        dnevniXpNatpis="XP dnevnog cilja treninga"
+      />
     {:else if IskustvoPartijeKomponenta && stanje.kraj.ukupnoIskustvo}
-      <IskustvoPartijeKomponenta ukupnoIskustvo={stanje.kraj.ukupnoIskustvo} />
+      <IskustvoPartijeKomponenta
+        ukupnoIskustvo={stanje.kraj.ukupnoIskustvo}
+        dnevniXp={stanje.kraj.dnevniCiljTreninga?.xpAwarded ?? null}
+        dnevniXpNominal={stanje.kraj.dnevniCiljTreninga?.xpNominal ?? null}
+        dnevniXpNatpis="XP dnevnog cilja treninga"
+      />
+    {:else if IskustvoPartijeKomponenta && (stanje.kraj.dnevniCiljTreninga?.xpAwarded ?? 0) > 0}
+      <IskustvoPartijeKomponenta
+        dnevniXp={stanje.kraj.dnevniCiljTreninga?.xpAwarded ?? null}
+        dnevniXpNominal={stanje.kraj.dnevniCiljTreninga?.xpNominal ?? null}
+        dnevniXpNatpis="XP dnevnog cilja treninga"
+        forsirajUkupno={stanje.kraj.dnevniCiljTreninga?.xpAwarded ?? 0}
+      />
     {:else if stanje.kraj.mojeIskustvo || stanje.kraj.ukupnoIskustvo}
       <section class="zavrsni-chunk-mjesto" aria-busy={zavrsniChunkUcitavanje} aria-live="polite">
         {#if zavrsniChunkGreske.iskustvo}
@@ -5787,6 +5809,17 @@
     <p class="privatna-obavijest" data-testid="trening-bonus-xp">
       {tekstBonusaPobjedeTreninga({ pobjeda: treningPobjeda, bonusXp: treningBonusXp })}
     </p>
+    {#if stanje.kraj.dnevniCiljTreninga?.ispunjen}
+      <p class="privatna-obavijest" data-testid="trening-dnevni-cilj-kraj">
+        {#if stanje.kraj.dnevniCiljTreninga.upravoIspunjen && stanje.kraj.dnevniCiljTreninga.xpAwarded > 0}
+          Dnevni cilj treninga ispunjen · +{stanje.kraj.dnevniCiljTreninga.xpAwarded} XP
+        {:else if stanje.kraj.dnevniCiljTreninga.upravoIspunjen}
+          Dnevni cilj treninga ispunjen
+        {:else}
+          Današnji trening je već odrađen
+        {/if}
+      </p>
+    {/if}
     <p class="privatna-obavijest" data-testid="trening-obavijest">
       Trening nije natjecateljska igra: XP, kolekcija i dostignuća riječi se bilježe, ali bez bodova, ranga, forme i ljestvice.
     </p>

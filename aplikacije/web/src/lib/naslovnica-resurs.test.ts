@@ -31,6 +31,7 @@ function bazaSazetka(igracId: string, nadimak = 'Gost'): OdgovorNaslovnicaSazetk
       odigraneJavne: 0,
     },
     izazovi: { omogucen: true, zavrseno: 0, ukupno: 45 },
+    dnevniIzazov: null,
     misije: {
       dnevneAktivne: 1,
       tjedneAktivne: 0,

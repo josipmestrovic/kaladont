@@ -37,6 +37,7 @@ function sazetakDjelomicno(
       odigraneJavne: 0,
     },
     izazovi: null,
+    dnevniIzazov: null,
     misije: null,
     kolekcija: null,
     dostignuca: null,

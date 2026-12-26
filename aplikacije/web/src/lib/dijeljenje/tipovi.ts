@@ -58,6 +58,12 @@ export interface UlazDijeljenjaIzazovaPojedinacno {
   varijanta: string;
 }
 
+export interface UlazDijeljenjaDnevnogIzazova {
+  razina: string;
+  format: string;
+  varijanta: string;
+}
+
 export interface UlazDijeljenjaProfila {
   nadimak: string;
   razina: number;

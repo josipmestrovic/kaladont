@@ -17,7 +17,7 @@ test('gost na /dostignuca vidi katalog, filtere i progress bez praznog bljeska',
   await expect(page.getByRole('heading', { name: 'Dostignuća', level: 1 })).toBeVisible();
   await expect(page.getByTestId('dostignuca-gost-napomena')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Iskusnjara' }).first()).toBeVisible();
-  await expect(page.getByTestId('dostignuca-popis').locator('article')).toHaveCount(29);
+  await expect(page.getByTestId('dostignuca-popis').locator('article')).toHaveCount(30);
   await expect(page.getByRole('progressbar').first()).toBeVisible();
   await expect(page.getByText('Sljedeća zvjezdica na LVL 10').first()).toBeVisible();
 

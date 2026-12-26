@@ -8,6 +8,11 @@
     type ProfilBotaIzazova,
   } from 'zajednicko';
   import { api } from '$lib/api.js';
+  import type { DnevniCiljTreningaDto } from 'zajednicko';
+  import {
+    dnevniCiljIspunjenZaPrikaz,
+    procitajLokalniDnevniCiljTreninga,
+  } from '$lib/trening-dnevni-cilj.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { opisTezineTreninga } from '$lib/opisi-tezine-treninga.js';
   import {
@@ -62,6 +67,11 @@
   let dostignucaRijesena = $state(false);
   let zagrijan = $state<StavkaDostignucaTreninga | null>(null);
   let utrenirani = $state<StavkaDostignucaTreninga | null>(null);
+  let dnevniCilj = $state<DnevniCiljTreningaDto | null>(null);
+  let dnevniCiljLokalno = $state(false);
+  const dnevniCiljIspunjen = $derived(
+    dnevniCiljIspunjenZaPrikaz({ serverski: dnevniCilj, lokalno: dnevniCiljLokalno }),
+  );
   const bonusPobjede = $derived(iskustvoPobjedeProtivBotova(profil, brojBotova));
   const prijavljen = $derived(
     jePrijavljeniIgracTreninga(stanjeProfila.profil?.vrsta ?? null, jeRegistriranKorisnik()),
@@ -180,6 +190,17 @@
     }
   }
 
+  async function ucitajDnevniCilj(): Promise<void> {
+    dnevniCiljLokalno = procitajLokalniDnevniCiljTreninga(
+      typeof localStorage === 'undefined' ? null : localStorage,
+    );
+    try {
+      dnevniCilj = await api<DnevniCiljTreningaDto & { ok?: boolean }>('/trening/dnevni-cilj');
+    } catch {
+      dnevniCilj = null;
+    }
+  }
+
   onMount(() => {
     const spremljeno = ucitajPostavkeTreninga(localStorage);
     if (spremljeno) {
@@ -189,6 +210,7 @@
     }
     treningPokrenut = ucitajZastavicuPocetkaTreninga(localStorage);
     primijeniPredodabir();
+    void ucitajDnevniCilj();
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
@@ -305,6 +327,18 @@
         <p>{tekstNapretkaUtreniranog(utrenirani.vrijednost)}</p>
       </section>
     {/if}
+
+    <section class="dnevni-cilj" data-testid="trening-dnevni-cilj" aria-label="Dnevni cilj treninga">
+      <p class="dnevni-cilj-naslov">Odigraj 1 trening danas</p>
+      {#if dnevniCiljIspunjen}
+        <p class="dnevni-cilj-status" data-testid="trening-dnevni-cilj-status">Danas odrađeno</p>
+      {:else}
+        <p class="dnevni-cilj-status" data-testid="trening-dnevni-cilj-status">Još nije odrađeno</p>
+      {/if}
+      {#if prijavljen}
+        <p class="dnevni-cilj-xp">+50 XP</p>
+      {/if}
+    </section>
 
     {#if prikaziGostNapomenu}
       <p class="gost-napomena" data-testid="trening-gost-napomena">{TEKST_GOST_NAPOMENE_TRENINGA}</p>
@@ -513,6 +547,23 @@
     padding-left: 1.2rem;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
+  }
+
+  .dnevni-cilj {
+    display: grid;
+    gap: 4px;
+    padding: 12px 14px;
+    border: 1px solid var(--boja-obrub);
+    border-radius: 10px;
+  }
+  .dnevni-cilj-naslov,
+  .dnevni-cilj-status,
+  .dnevni-cilj-xp {
+    margin: 0;
+  }
+  .dnevni-cilj-status,
+  .dnevni-cilj-xp {
+    color: var(--boja-tekst-sekundarni);
   }
 
   .odabir-gumb {
