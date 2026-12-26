@@ -166,13 +166,14 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 ## 7. Profil (`/profil`) — vlastiti i javni
 
 - Stil igre prikazuje se odmah ispod XP-trake u bloku identiteta, na desktopu i mobitelu. Stil je „agresivan” iznad prosjeka 0,8 eliminacije po partiji, „uravnotežen” od 0,2 do uključivo 0,8, a „dobrica” ispod 0,2; bez partija je „neodređen”. Agresivan igrač traži priliku odigrati riječ koja će eliminirati sljedećeg igrača; uravnotežen nekad eliminira druge, ali mu to nije glavni prioritet; dobrica ne voli kad drugi ispadaju zbog njegove riječi. Stil „agresivan” je crven, „uravnotežen” neutralan, a „dobrica” zelen. Klik na podcrtani naziv stila ili gumb s upitnikom otvara objašnjenje iznad naziva; gumb X, klik izvan objašnjenja, pomicanje stranice ili Escape zatvaraju ga. **Prosječna ocjena igre** prikazuje se u statističkoj kartici „Ostalo” za oba načina.
-- Zaglavlje profila prikazuje avatar, nadimak, rang, razinu i XP. Dok je igrač Piskaralo (manje od 10 javnih partija), vlastiti profil ispod ranga piše „Sada si Piskaralo, fali ti još N igara da otključaš titulu” s hrvatskom deklinacijom (1 igra, 2–4 igre, 5–10 igara). Javni profil tuđeg igrača tu rečenicu ne prikazuje. Istaknuta dostignuća nisu u zaglavlju; kartice su u tabu Dostignuća.
-- Gostu se prikazuju iste dostupne statistike, rekordi, dostignuća i kolekcija kao registriranom igraču; zaseban poziv na registraciju ostaje ispod zaglavlja. Gostu se ne prikazuje registracijski staž i javni profil gosta ne postoji. Na mobitelu istaknuta dostignuća ostaju uz avatar, a ime, XP i stil igre prikazuju se ispod gornjeg reda. Prosječna ocjena dostupna je u „Ostalo” statistike. Vlastiti profil ne ponavlja akcije Postavke i Odjavi se.
-- Vlastiti profil prvo otvara karticu **Općenito** (jedan DNK radar, ukupne i po-format brojke), zatim **Statistika** s tabovima **Četveroboj / Troboj / Dvoboj**. Sažetak formata: `Odigrane`, `Pobjede`, `Porazi`. Tab **Aktivnost** / povijest partija samo administratoru.
+- Zaglavlje profila prikazuje avatar, nadimak, rang, razinu i XP. Dok je igrač Piskaralo (manje od 10 javnih partija), vlastiti profil ispod ranga piše „Sada si Piskaralo, fali ti još N igara da otključaš titulu” s hrvatskom deklinacijom (1 igra, 2–4 igre, 5–10 igara). Javni profil tuđeg igrača tu rečenicu ne prikazuje. U zaglavlju je gumb **Podijeli profil** (native share ili kopiranje teksta). Registrirani dijele javni URL `/profil/javni/:igracId`; gost s napretkom dijeli sažetak i `https://kaladont.hr`, bez lažnog javnog URL-a. Gost bez napretka nema share gumb. Na uskom ekranu gumb se prelama ispod identiteta.
+- Kad igrač ima otključana dostignuća, ispod zaglavlja stoji uska traka **Istaknuta dostignuća** (najviše 3; prvo nedavna s oznakom Novo). Klik otvara tab Zbirka na `#zbirka-dostignuca`. Puni popis ostaje u Zbirci. Nema zasebne `/dostignuca` stranice u ovom koraku.
+- Gostu se prikazuju iste dostupne statistike, rekordi, dostignuća i kolekcija kao registriranom igraču. Gostu se ne prikazuje registracijski staž i javni profil gosta ne postoji. Na mobitelu ime, XP i stil igre ostaju uz avatar. Prosječna ocjena dostupna je u „Ostalo” statistike. Vlastiti profil ne ponavlja akcije Postavke i Odjavi se.
+- Vlastiti i javni profil otvaraju tab **Pregled**, zatim **Zbirka**. Tab **Aktivnost** / povijest partija samo administratoru.
 - Odjeljak „Riječi i streak” zajednički je za javne formate; privatne sobe se ne računaju.
 - Registrirani imaju javni profil `/profil/javni/:igracId` (bez emaila). Gosti nemaju javni profil.
 - <!-- HINT PR15: jedan DNK (PR10), ne zasebni naslovi po formatu. -->
-- Kaladont DNK je **jedan radar**; otključava se nakon 10 javnih ukupno. U „Ostalo” statistike ostaju po formatu.
+- Kaladont DNK je **jedan radar**; otključava se nakon 10 javnih ukupno. Dok je zaključan, kartica pokazuje traku napretka, poruku „Odigraj 10 javnih igara da otključaš Kaladont DNK” i koliko javnih igara još ostaje. U „Ostalo” statistike ostaju po formatu.
   - `Otkriveno jako rijetkih riječi` — frekvencija `0`;
   - `Otkriveno srednje rijetkih riječi` — frekvencija `1–9`;
   - `Otkriveno rijetkih riječi` — frekvencija `10–99`;
@@ -182,7 +183,9 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 - Pragovi u tim nazivima dolaze iz centralne konfiguracije i moraju se prikazati stvarnim vrijednostima ako se kasnije promijene.
 - Najduža riječ je ona s najviše grafema; kod izjednačenja ostaje prva. Najrjeđa riječ je zadnja odigrana riječ iz najboljeg dosegnutog frekvencijskog tiera; riječ iz slabijeg tiera ne prepisuje je. Obje se prikazuju kao običan tekst ispod statističkih kartica, a ne kao kartice, kako duge riječi ne bi probile okvir.
 - Prikazuje paginiranu povijest partija (prvih 10 partija + gumb "Učitaj još").
-- Gosti vide žuto/krem upozorenje s pozivom/CTA gumbom za registraciju kako bi sačuvali statistiku. Registrirani korisnici ovaj okvir ne vide.
+- Ako igrač nema javnih igara (`odigraneJavne === 0`), Pregled umjesto nula prikazuje prazan blok. Vlastiti profil nudi **Odigraj prvu igru** (`/?igraj=1`) i DNK traku; tuđi javni profil samo mirnu poruku. Trening, izazov i privatna igra ne pune javne brojke, ali XP i dostignuća ostaju vidljivi.
+- Vlastiti profil dok je igrač nov prikazuje **Što dalje**: Odigraj prvu igru, Probaj izazov, Završi trening. Sekcija nestaje nakon 10 javnih igara i sva tri koraka. Za gosta je trening gotov nakon lokalno zabilježenog kraja trening partije; za registriranog nakon Zagrijan razine ≥ 1.
+- Gost bez stvarnog napretka ne vidi žuti registracijski banner. Čim ima napredak ili 1–5 javnih igara, vidi blaži CTA **Sačuvaj napredak**. Od 6 javnih igara CTA je **Sačuvaj svoj napredak**. Registrirani taj okvir ne vide. Header izbornik i dalje nudi **Registriraj se**.
 
 ## 7a. Postavke (`/postavke`)
 

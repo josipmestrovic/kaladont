@@ -35,7 +35,7 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 | PopupBrzaIgra | dva jednaka gumba Dvoboj / Troboj, live online brojač, bez predodabira formata |
 | EliminacijaKartica | poruka + tko dobiva bod + gumb Prijavi |
 | SoftFeedbackMrtvihSlova | in-game miran tekst i gumb **Prijavi riječ** nakon vlastitog ispadanja na mrtva slova; samo prve 3 javne partije, bez izmjene završnog panela prijave |
-| GumbPodijeli | sekundarni gumb za dijeljenje: native share, zatim clipboard, zatim legacy copy. Status `Kopirano!` / `Podijeljeno!` / `Nije uspjelo` ostaje na gumbu oko 2 s. Odustajanje od native sheeta nije greška. Nema toasta. |
+| GumbPodijeli | sekundarni gumb za dijeljenje: native share, zatim clipboard, zatim legacy copy. Status `Kopirano!` / `Podijeljeno!` / `Nije uspjelo` ostaje na gumbu oko 2 s. Odustajanje od native sheeta nije greška. Nema toasta. Na profilu natpis je **Podijeli profil**. |
 
 ## Organizmi
 

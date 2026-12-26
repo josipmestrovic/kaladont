@@ -121,7 +121,7 @@ Rang je prikazni status, ne utječe na uparivanje. Prije 10 javnih igara ukupno 
 
 Dok si Piskaralo, vlastiti profil i završni ekran javne partije kažu koliko javnih igara još fali do titule: „Sada si Piskaralo, fali ti još N igara da otključaš titulu”. Šest ranih mikro-toastova (prvi potez, prva pobjeda, tri riječi zaredom, pet partija, prva eliminacija, drugi dan zaredom) prikazuje se jednom po pregledniku i ne sprema se u bazu.
 
-Nakon Brze igre, privatne sobe ili Treninga igrač može podijeliti rezultat. Tutorial nema dijeljenje. Privatna soba u tekstu ne šalje kod sobe.
+Nakon Brze igre, privatne sobe ili Treninga igrač može podijeliti rezultat. Tutorial nema dijeljenje. Privatna soba u tekstu ne šalje kod sobe. Registrirani igrač može podijeliti javni profil; gost dijeli sažetak i poveznicu na naslovnicu, jer javni profil gosta ne postoji.
 
 Pragovi na skali 100 × ponderirani postotak: Prvopisac (0), Riječarac (30), Jezičar (40), Lektor (47), Književnik (50), Jezikoslovac (55), Doktor riječi (60), Jezični maestro (67), Gospodar rječnika (74), Kaladont (80).
 
@@ -145,7 +145,7 @@ Najbolji niz prihvaćenih riječi u toj partiji množi te stavke: 3 → ×1,1; 4
 
 ## Kaladont DNK
 
-Jedan radar za sve javne formate, otključan nakon 10 javnih igara. Šest osi od 0 do 100: Vještina (ponderirani postotak pobjeda), Taktika (izazvane eliminacije), Fokus (najdulji niz riječi), Brzina (prosjek trajanja prihvaćenog poteza; 4 s ili brže je vrh, 15 s ili sporije je dno), Duge riječi i Rijetke riječi. Privatna igra, Trening i Izazovi ne ulaze u DNK.
+Jedan radar za sve javne formate, otključan nakon 10 javnih igara. Dok je zaključan, profil pokazuje traku napretka i koliko javnih igara još fali. Šest osi od 0 do 100: Vještina (ponderirani postotak pobjeda), Taktika (izazvane eliminacije), Fokus (najdulji niz riječi), Brzina (prosjek trajanja prihvaćenog poteza; 4 s ili brže je vrh, 15 s ili sporije je dno), Duge riječi i Rijetke riječi. Privatna igra, Trening i Izazovi ne ulaze u DNK.
 
 ## Kolekcija
 

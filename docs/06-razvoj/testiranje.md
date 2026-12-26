@@ -57,7 +57,7 @@ Izvještaji: `test-results/lokalni-ci/<runid>/`. Lock sprječava paralelne runov
 
 Obični `pnpm test` / `pnpm test:e2e` i dalje postoje za ručni razvoj; agent za automatizirane provjere koristi `ci:*`.
 
-Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web test -- src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. Dijeljenje: `pnpm --filter web test -- src/lib/dijeljenje/gramatika.test.ts src/lib/dijeljenje/tekstovi.test.ts src/lib/dijeljenje/izvrsi.test.ts src/lib/dijeljenje/sastavi-partiju.test.ts src/lib/dijeljenje/umami-payload.test.ts src/lib/umami.test.ts`. Pozadina naslovnice: `pnpm --filter web test -- src/lib/pozadinski-kaladont/rjecnik.test.ts src/lib/pozadinski-kaladont/simulator.test.ts src/lib/komponente/padajuce-rijeci-raspored.test.ts`. Generator fonda: [pozadinski-kaladont.md](pozadinski-kaladont.md). E2E čekaonice ostaje uz izričito odobrenje.
+Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web test -- src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. Dijeljenje: `pnpm --filter web test -- src/lib/dijeljenje/gramatika.test.ts src/lib/dijeljenje/tekstovi.test.ts src/lib/dijeljenje/izvrsi.test.ts src/lib/dijeljenje/sastavi-partiju.test.ts src/lib/dijeljenje/umami-payload.test.ts src/lib/umami.test.ts src/lib/profil-prazan.test.ts`. Pozadina naslovnice: `pnpm --filter web test -- src/lib/pozadinski-kaladont/rjecnik.test.ts src/lib/pozadinski-kaladont/simulator.test.ts src/lib/komponente/padajuce-rijeci-raspored.test.ts`. Generator fonda: [pozadinski-kaladont.md](pozadinski-kaladont.md). E2E čekaonice ostaje uz izričito odobrenje.
 
 ## Trenutačno i ciljano stanje
 
@@ -326,7 +326,9 @@ Obvezni testovi i njihovi rizici:
 | `web/src/lib/bot-razmislja.test.ts` | „Bot razmišlja…” samo dok je bot na potezu u aktivnoj fazi; čekanje čovjeka ostaje „Čekaš red” / „Čekaš svoj red”. |
 | `web/src/lib/first-time-hint.test.ts` | Hint samo za javnu Brzu igru uz eksplicitni `odigraneJavne === 0`; fail-closed bez potpunog profila i dok osvježenje za tu partiju nije gotovo; sažetak naslovnice sam ne otvara hint; tutorial/trening/privatna/izazov i završne faze bez hinta. |
 | `test/admin-statistika.test.ts` | 401/403/400/200 i izračun čekanja samo ljudima, raspodjela po broju botova, pobjede po sastavu i načini ispadanja botova na fiksturi. |
-| `web/src/lib/trening-onboarding.test.ts` | Novi gost vs prijavljeni; čekanje `/dostignuca`; ručni odabir; zamrzavanje predodabira nakon starta; hint do starta; sljedeća težina; deklinacije napretka. |
+| `web/src/lib/trening-onboarding.test.ts` | Novi gost vs prijavljeni; čekanje `/dostignuca`; ručni odabir; zamrzavanje predodabira nakon starta; hint do starta; sljedeća težina; deklinacije napretka; lokalni flag završenog treninga. |
+| `web/src/lib/profil-prazan.test.ts` | Prazan pregled pri 0 javnih igara; gost CTA nema/blagi/jaki; share gosta tek uz napredak; Što dalje; highlight do 3 dostignuća; gostov trening korak preko lokalnog flaga. |
+| `e2e/profil.spec.ts` | Prazan profil, DNK poruka, Što dalje, gost bez bannera i share gumba, registrirani share, Zbirka, 375 px bez vodoravnog overflowa. |
 | `e2e/zagrijavanje.spec.ts` | Novi gost na `/trening` vidi Početnika, hint i preporuku; partija bez timera; kraj s ishodom, Share i CTA Brze igre; retry **Odigraj još jedan trening**. |
 
 ### Operativa lokalnog 0080 (read-only, 2026-12-01)
