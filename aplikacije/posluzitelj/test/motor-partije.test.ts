@@ -115,17 +115,27 @@ function odgodi(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function cekajZavrsenuPartiju(partijaId: string, timeoutMs = 2_000): Promise<void> {
+/**
+ * Čeka stvarni DB status `zavrsena`, ne kratki zidni rok.
+ * Završni upis prvo čeka in-flight početni upis (do 2000 ms), zatim transakciju;
+ * uz toleranciju prekida i mogući retry prvi pokušaj upisa 2000 ms na CI-u
+ * povremeno istekne iako partija uredno završi. Tvrdnja pobjednika ostaje ista.
+ */
+async function cekajZavrsenuPartiju(partijaId: string, timeoutMs = 10_000): Promise<void> {
   const istek = Date.now() + timeoutMs;
+  let zadnjiStatus: string | undefined;
   while (Date.now() < istek) {
     const [partija] = await baza
       .select({ status: partije.status })
       .from(partije)
       .where(eq(partije.id, partijaId));
-    if (partija?.status === 'zavrsena') return;
+    zadnjiStatus = partija?.status;
+    if (zadnjiStatus === 'zavrsena') return;
     await odgodi(20);
   }
-  throw new Error(`Partija ${partijaId} nije završena unutar ${timeoutMs} ms.`);
+  throw new Error(
+    `Partija ${partijaId} nije završena unutar ${timeoutMs} ms (status: ${zadnjiStatus ?? 'nema retka'}).`,
+  );
 }
 
 async function pokreniPartiju(
