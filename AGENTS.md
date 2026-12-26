@@ -31,6 +31,10 @@ Agent diže i održava lokalni razvojni server. Cilj: korisnik lokalno uvijek vi
 ### 1.0b. Cloud coding agenti
 
 - Cloud coding agenti se pokreću s modelom `grok-4.7` i najjačim postavkama (`context: 500k`, `reasoning_effort: xhigh`), bez `fast` načina (`fast: false`).
+- Cloud Agent okolina je u `.cursor/environment.json`. `baseInstall` instalira PostgreSQL 16, `install` radi `pnpm install --frozen-lockfile`, Playwright Chromium+WebKit, dummy `.env` / `.env.ci-local`, migracije i hrLex u `kaladont_dev`, a `start` na bootu diže PostgreSQL i ponovno primijeni migracije. Checkout na Cloud VM-u je `/workspace` ili `/agent/repos/kaladont`.
+- `start` **ne** diže `pnpm dev`. Agent i dalje sam pokreće `pnpm dev` na aktivnoj grani prema §1.0a i javlja granu, putanju, SHA i URL.
+- Lokalne Cloud vrijednosti su dummy i samo na loopbacku: `kaladont` / `kaladont_dev` za razvoj, `kaladont_ci_local` za `pnpm ci:*`. Nikad staging, produkcija ni stvarne tajne.
+- Windows ostaje primarna lokalna okolina. Cloud koraci ne mijenjaju §1.0, §1.0a ni Windows postupak u `docs/06-razvoj/postavljanje-okoline.md`.
 
 ### 1.0c. Obavezni Plan mode i revizija plana
 
@@ -170,5 +174,6 @@ Na kraju svakog PR-a, u opisu PR-a, agent mora dokumentirati: (a) donesene odluk
 - [Testiranje i CI naredbe](docs/06-razvoj/testiranje.md)
 - [CI/CD](docs/07-operacije/ci-cd.md)
 - [Pravila igre](docs/02-pravila-igre/pravila-igre.md)
+- Cloud Agent okolina: `.cursor/environment.json`
 
 Aktualni kod i `.github/workflows/ci.yml` određuju stvarno tehničko ponašanje; odobrene produktne odluke određuju cilj. Ako se razlikuju, prijaviti razliku i predložiti ciljanu korekciju. Nove operativne naredbe dokumentirati uz implementaciju.

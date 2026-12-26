@@ -33,6 +33,9 @@ kaladont/
 ├── .github/
 │   ├── workflows/              # CI, GHCR, staging, promocija produkcije
 │   └── copilot-instructions.md
+├── .cursor/
+│   ├── environment.json        # Cloud Agent okolina
+│   └── cloud-agent-*.sh        # baseInstall / install / start
 ├── Dockerfile                  # runtime + jednokratni alati
 ├── docker-compose.staging.yml  # Caddy + aplikacija + baza (staging)
 ├── docker-compose.prod.yml     # Caddy + aplikacija + baza (produkcija)
