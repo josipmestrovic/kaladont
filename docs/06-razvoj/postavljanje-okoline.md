@@ -10,11 +10,11 @@ Cloud Agent VM je Ubuntu 24.04. Konfiguracija je u [`.cursor/environment.json`](
 | --- | --- |
 | `baseInstall` | `postgresql-16` i klijent; PostgreSQL major mora biti 16 |
 | `install` | `pnpm install --frozen-lockfile`, build `zajednicko`, Playwright Chromium+WebKit, dummy `.env` i `.env.ci-local`, migracije, hrLex uvoz u `kaladont_dev`, seed botova |
-| `start` | diže PostgreSQL, čeka `pg_isready`, osigurava uloge/`kaladont_dev`, migracije; hrLex uvoz samo ako je `count(*)` iz `rijeci` < 1000 |
+| `start` | diže PostgreSQL, čeka `pg_isready`, osigurava uloge/`kaladont_dev`, migracije; hrLex uvoz samo ako je `count(*)` iz `rijeci` < 1 000 000 |
 
 Checkout je `/workspace` ili `/agent/repos/kaladont`. Vrijednosti u `.env` i `.env.ci-local` su dummy i vrijede samo na loopbacku. `kaladont_ci_local` služi isključivo za `pnpm ci:*` i ne smije dirati `kaladont_dev`.
 
-`start` ne pokreće `pnpm dev`. Agent ga diže na aktivnoj grani i javlja `http://localhost:5173/`. Windows lokalni postupak ispod ostaje izvor istine za Josipovo računalo.
+`start` ne pokreće `pnpm dev`. Agent ga diže na aktivnoj grani i javlja `http://localhost:5173/`. Budući da `start` radi detached, prije DB rada pričekati `pg_isready` ili `Cloud Agent environment ready` u `/tmp/cursor/start-user/start-user.log`. Windows lokalni postupak ispod ostaje izvor istine za Josipovo računalo.
 
 > **Status produkcije:** Docker slika, Compose/Caddy konfiguracije, CI smoke test i GHCR objava postoje; staging je ručno online. Automatski staging deploy, produkcijski VPS/deploy i backup automatika još nisu implementirani. Ovaj dokument vodi samo do lokalnog Windows razvoja. Budući rad na produkciji smije početi tek nakon production-readiness kontrolne liste iz [Operacije for dummies](../07-operacije/operacije-for-dummies.md); ciljani model definira [ADR-014](../03-arhitektura/odluke/014-operativni-model-mvp-a.md).
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Zajedničke pomoćne funkcije za Cloud Agent setup. Sourceati iz ostalih skripti.
 
-KALADONT_PRAG_RIJECI=1000
+# Isti prag kao produkcijski `provjeri-rjecnik`: puni hrLex, ne djelomični uvoz.
+KALADONT_PRAG_RIJECI=1000000
 KALADONT_DEV_URL='postgresql://kaladont:kaladont@127.0.0.1:5432/kaladont_dev'
 KALADONT_CI_URL='postgresql://kaladont_ci_local:kaladont_ci_local@127.0.0.1:5432/postgres'
 
