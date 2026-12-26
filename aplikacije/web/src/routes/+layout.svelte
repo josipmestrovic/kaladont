@@ -26,6 +26,10 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import DijalogZauzeteSobe from '$lib/komponente/DijalogZauzeteSobe.svelte';
   import {
+    ponistiNastavakNakonSobe,
+    zatvoriDijalogZauzeteSobe,
+  } from '$lib/zauzeta-privatna-soba.js';
+  import {
     dohvatiAuthToken,
     inicijalizirajGostSesiju,
     jeAuthKljucPohrane,
@@ -213,6 +217,10 @@
       return;
     }
     const novaPutanja = putanja(to);
+    if (to.url.pathname === '/izazovi') {
+      zatvoriDijalogZauzeteSobe();
+      ponistiNastavakNakonSobe();
+    }
     postaviPutanjuSanducica(to.url.pathname);
     if (typeof localStorage !== 'undefined') {
       trebaPreskocitiTutorialZbogPutanje(to.url.pathname, localStorage);

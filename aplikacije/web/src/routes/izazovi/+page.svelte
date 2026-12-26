@@ -23,8 +23,14 @@
   import { dohvatiSocket } from '$lib/socket.js';
   import {
     obavijestOZauzetojSobi,
+    ponistiNastavakNakonSobe,
     zabiljeziNastavakNakonSobe,
+    zatvoriDijalogZauzeteSobe,
   } from '$lib/zauzeta-privatna-soba.js';
+  import {
+    emitirajIzlazakIzPrivatneSobe,
+    trebaNapustitiPrivatnuSobuPriOdlasku,
+  } from '$lib/privatna-soba-izlazak.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
   import { aktivirajAudio, zagrijGameplayZvukove } from '$lib/audio-manager.js';
   import { idiNaPartiju, preloadKodaRutePartije } from '$lib/navigacija-partija.js';
@@ -476,6 +482,22 @@
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
     aktivirajAudio();
+    zatvoriDijalogZauzeteSobe();
+    ponistiNastavakNakonSobe();
+    const privatna = Boolean(igra.jePrivatna || igra.kraj?.jePrivatna);
+    const zivaPrivatnaPartija = Boolean(
+      privatna && igra.partijaId && !igra.kraj && igra.statusSpremanja === 'nije_zavrsena',
+    );
+    if (
+      trebaNapustitiPrivatnuSobuPriOdlasku({
+        jePrivatna: privatna,
+        zivaPrivatnaPartija,
+        kodSobe: igra.kraj?.kodSobe ?? igra.kodSobe,
+        odredistePathname: '/izazovi',
+      })
+    ) {
+      emitirajIzlazakIzPrivatneSobe((dogadaj) => dohvatiSocket().emit(dogadaj));
+    }
     void ucitaj().then(() => {
       const zatrazeni = $page.url.searchParams.get('zapocni');
       if (zatrazeni && odgovor) {
