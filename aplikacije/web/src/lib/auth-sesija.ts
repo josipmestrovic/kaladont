@@ -1,8 +1,45 @@
 import { apiUrl } from './api-url.js';
 import { dohvatiAuthToken, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
+import { migrirajGostMisije, noviIdempotencyKey } from './misije-klijent.js';
+import { obrisiGostMisijePohranu, procitajGostMisijePohranu } from './misije-gost-pohrana.js';
 import { osvjeziSocketIdentitet } from './socket.js';
 import { oznaciTutorialOdradenim, tutorialOdradenIzPohrane } from './tutorial-stanje.js';
 import { zabiljeziUmamiDogadjaj } from './umami.js';
+
+export async function osigurajMigracijuGostMisija(): Promise<boolean> {
+  try {
+    await migrirajGostMisije(noviIdempotencyKey());
+    obrisiGostMisijePohranu();
+    return true;
+  } catch {
+    // Lokalni zapis ostaje za retry; registracija je već uspjela.
+    return false;
+  }
+}
+
+async function uskladiGostMisijeNakonSesije(postojeciRacun: boolean): Promise<void> {
+  if (!postojeciRacun) {
+    await osigurajMigracijuGostMisija();
+    return;
+  }
+  const pohrana = procitajGostMisijePohranu();
+  if (!pohrana) return;
+  try {
+    const profil = await fetch(apiUrl('/profil'), {
+      headers: { authorization: `Bearer ${dohvatiAuthToken()}` },
+    });
+    if (profil.ok) {
+      const tijelo = (await profil.json()) as { igracId?: string };
+      if (tijelo.igracId && tijelo.igracId === pohrana.igracId) {
+        await osigurajMigracijuGostMisija();
+        return;
+      }
+    }
+  } catch {
+    // Ako profil nije dostupan, lokalni zapis se briše kao prijava u drugi račun.
+  }
+  obrisiGostMisijePohranu();
+}
 
 async function opozoviZakasnjeniSesijskiToken(
   sesijskiToken: string,
@@ -59,6 +96,7 @@ export async function primijeniAutentificiranuSesiju(
       return false;
     }
     window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+    await uskladiGostMisijeNakonSesije(postojeciRacun);
     if (!postojeciRacun && typeof localStorage !== 'undefined' && tutorialOdradenIzPohrane(localStorage)) {
       zabiljeziUmamiDogadjaj('tutorial-racun');
     }

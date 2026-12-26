@@ -122,6 +122,10 @@ Admin (sesija `vrsta=admin`): `GET /api/admin/prijave?status=nova&tip=…`, `POS
 
 `GET /api/naslovnica/sazetak` zahtijeva identifikaciju (`gost` ili registrirani). Jedan odgovor za prikaz naslovnice i Headera: tanki profil (nadimak, avatar, XP/level, rang, `odigraneJavne` = N2+N3+N4 završenih javnih partija), sažetak izazova, broj aktivnih misija + novosti (ili `misije: null` za gosta), broj otključanih riječi, zvjezdice dostignuća, status ljestvice te sandučić (broj nepročitanih, `zaNajavu`, prva stranica nepročitanih). `odigraneJavne` ne uključuje tutorial, trening, privatne sobe ni izazove. `Cache-Control: private, no-store`. Detaljne stranice i dalje koriste postojeće endpointe (`/profil`, `/izazovi`, `/misije`, `/profil/kolekcija`, `/profil/kolekcija/stavke`, `/dostignuca`, `/ljestvice/sazetak`, `/sanducic…`).
 
+## Misije
+
+`GET /api/misije` zahtijeva identifikaciju. Gost dobiva stvarne dodjele (napredak 0 na poslužitelju) bez XP-a. `POST /api/misije/pregled`, zamjena i ishod ostaju 403 za gosta. `POST /api/misije/migriraj-gosta` samo za registrirani/admin račun: idempotentni replay serverskih `misije_gost_metrici`, dodjela XP-a, brisanje iskorištenih metrika; receipt ostaje. Klijentski `localStorage` nije autoritet. `Cache-Control: private, no-store`.
+
 ## Kolekcija riječi
 
 `GET /api/profil/kolekcija`, `…/rijeci` i `…/nedavno` ostaju za Zbirku (gost ili registrirani; javni profil samo registrirani/admin). Nova stranica `/kolekcija` čita sažetak i `GET /api/profil/kolekcija/stavke`.

@@ -1256,6 +1256,31 @@ export const sanducicPrekretnice = pgTable('sanducic_prekretnice', {
   primaryKey({ columns: [tablica.igracId, tablica.kljuc] }),
 ]);
 
+/** Pune metrike gostujuće igre; jedini autoritet kasnije migracije na registrirani račun. */
+export const misijeGostMetrici = pgTable('misije_gost_metrici', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),
+  kontekstIzvora: kontekstIzvoraMisije('kontekst_izvora').notNull(),
+  izvorId: uuid('izvor_id').notNull(),
+  zavrsenoU: timestamp('zavrseno_u', { withTimezone: true }).notNull(),
+  metrike: jsonb('metrike').notNull(),
+  stvorenoU: timestamp('stvoreno_u', { withTimezone: true }).notNull().defaultNow(),
+}, (tablica) => [
+  uniqueIndex('uq_misije_gost_metrici_izvor').on(tablica.igracId, tablica.kontekstIzvora, tablica.izvorId),
+  index('idx_misije_gost_metrici_zavrseno').on(tablica.zavrsenoU),
+]);
+
+/** Idempotentni receipt migracije gostujućih misija; ostaje i nakon brisanja iskorištenih metrika. */
+export const misijeMigracijeGosta = pgTable('misije_migracije_gosta', {
+  igracId: uuid('igrac_id').primaryKey().references(() => igraci.id, { onDelete: 'cascade' }),
+  idempotencyKey: text('idempotency_key').notNull(),
+  xpStvarno: integer('xp_stvarno').notNull().default(0),
+  migriranoU: timestamp('migrirano_u', { withTimezone: true }).notNull(),
+}, (tablica) => [
+  uniqueIndex('uq_misije_migracije_gosta_kljuc').on(tablica.igracId, tablica.idempotencyKey),
+  check('chk_misije_migracije_gosta_xp', sql`${tablica.xpStvarno} >= 0`),
+]);
+
 export const ishodiMisijaIgara = pgTable('ishodi_misija_igara', {
   id: uuid('id').primaryKey().defaultRandom(),
   igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),

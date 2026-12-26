@@ -5937,6 +5937,12 @@
       promjene={stanje.kraj.promjeneMisija}
       izvor={jeTrening ? 'zavrsetak_treninga' : 'zavrsetak_partije'}
     />
+  {:else if stanje.kraj.metrikeMisijaGosta}
+    <section class="gost-misije-kraj" aria-labelledby="gost-misije-kraj-naslov">
+      <h3 id="gost-misije-kraj-naslov">Misije</h3>
+      <p>Napredak je spremljen na ovom uređaju. Registriraj se da sačuvaš napredak i preuzmeš XP.</p>
+      <p><a href="/misije">Pogledaj misije</a></p>
+    </section>
   {/if}
   {#if stanje.kraj.pohvale && stanje.kraj.pohvale.length > 0}
     <section class="pohvale-igre" aria-labelledby="pohvale-igre-naslov">

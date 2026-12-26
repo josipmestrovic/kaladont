@@ -19,7 +19,7 @@ Službena pravila: [docs/02-pravila-igre/pravila-igre.md](docs/02-pravila-igre/p
 
 ## Značajke
 
-- Računi (gost, registracija, potvrda emaila, profil), rangovi, javne ljestvice, XP, dostignuća, dnevne i tjedne misije
+- Računi (gost, registracija, potvrda emaila, profil), rangovi, javne ljestvice, XP, dostignuća, dnevne i tjedne misije (gost vidi misije; XP nakon registracije)
 - Kolekcija riječi (`/kolekcija`), Kaladont DNK, editor avatara, sandučić/obavijesti
 - Povijest partije, prijave grešaka u rječniku, admin alatke
 - Izazovi (`/izazovi`): mapa po razini, pregled prije starta, milestone nagrade 15/30/45/60

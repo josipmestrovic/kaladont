@@ -73,6 +73,17 @@ export function oznaciPregledMisija(skupina: 'dnevna' | 'tjedna'): Promise<Stanj
   });
 }
 
+export function migrirajGostMisije(idempotencyKey: string): Promise<StanjeMisijaDto & {
+  xpStvarnoDodijeljeno: number;
+  vecMigrirano: boolean;
+}> {
+  return misijeFetch('/misije/migriraj-gosta', {
+    method: 'POST',
+    headers: { 'idempotency-key': idempotencyKey },
+    body: JSON.stringify({ idempotencyKey }),
+  });
+}
+
 export function porukaZaKodMisije(kod: string | null, fallback: string): string {
   switch (kod) {
     case 'MISIJA_DOVRSENA':

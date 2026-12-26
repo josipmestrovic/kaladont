@@ -10,17 +10,25 @@
     porukaZaKodMisije,
     zamijeniMisiju,
   } from '$lib/misije-klijent.js';
+  import { osigurajMigracijuGostMisija } from '$lib/auth-sesija.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import KarticaMisije from '$lib/komponente/KarticaMisije.svelte';
   import {
     dostupniXp,
     dnevniBrojac,
     formatirajXp,
-    relativnoDo,
+    tekstNoveDnevne,
+    tekstResetTjedna,
     tekstSlobodnihMjesta,
     tekstZamjenaPreostalo,
     tjedniBrojac,
   } from '$lib/misije-prikaz.js';
+  import {
+    primijeniGostPohranuNaStanje,
+    spremiGostMisijePohranu,
+    uskladiGostPohranuSaStanjem,
+  } from '$lib/misije-gost-pohrana.js';
+  import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let stanje = $state<StanjeMisijaDto | null>(null);
@@ -72,13 +80,26 @@
       greska = null;
     }
     try {
-      let novo = await dohvatiStanjeMisija();
-      // Posjet /misije gasi „nove” zastavice (toast više nije potreban).
-      if (novo.novosti.dnevne) {
-        try { novo = await oznaciPregledMisija('dnevna'); } catch { /* best-effort */ }
+      if (registriran) {
+        await osigurajMigracijuGostMisija();
       }
-      if (novo.novosti.tjedne) {
-        try { novo = await oznaciPregledMisija('tjedna'); } catch { /* best-effort */ }
+      let novo = await dohvatiStanjeMisija();
+      if (!registriran) {
+        await osigurajProfil();
+        const igracId = stanjeProfila.profil?.igracId;
+        if (igracId) {
+          const pohrana = uskladiGostPohranuSaStanjem(igracId, novo);
+          spremiGostMisijePohranu(pohrana);
+          novo = primijeniGostPohranuNaStanje(novo, pohrana);
+        }
+      } else {
+        // Posjet /misije gasi „nove” zastavice (toast više nije potreban).
+        if (novo.novosti.dnevne) {
+          try { novo = await oznaciPregledMisija('dnevna'); } catch { /* best-effort */ }
+        }
+        if (novo.novosti.tjedne) {
+          try { novo = await oznaciPregledMisija('tjedna'); } catch { /* best-effort */ }
+        }
       }
       primijeniStanje(novo, ova);
       if (ova === generacija) greska = null;
@@ -182,8 +203,7 @@
 
   onMount(() => {
     registriran = jeRegistriranKorisnik();
-    if (registriran) void ucitaj();
-    else ucitava = false;
+    void ucitaj();
 
     minuteTimer = setInterval(() => {
       sadaZaPrikaz = Date.now();
@@ -198,23 +218,17 @@
       zamjenaUTijeku = null;
       pendingIdempotency = null;
       registriran = jeRegistriranKorisnik();
-      if (registriran) void ucitaj();
-      else {
-        ucitava = false;
-        greska = null;
-      }
+      void ucitaj();
     };
     const naVidljivost = () => {
-      if (document.visibilityState === 'visible' && jeRegistriranKorisnik()) {
+      if (document.visibilityState === 'visible') {
         sadaZaPrikaz = Date.now();
         zatraziOsvjezenje();
       }
     };
     const naFokus = () => {
-      if (jeRegistriranKorisnik()) {
-        sadaZaPrikaz = Date.now();
-        zatraziOsvjezenje();
-      }
+      sadaZaPrikaz = Date.now();
+      zatraziOsvjezenje();
     };
 
     window.addEventListener('kaladont:identitet-promijenjen', naIdentitet);
@@ -272,29 +286,30 @@
     <p>Ispuni zadatke, skupljaj XP i napreduj.</p>
   </header>
 
-  {#if !registriran}
-    <section class="gost" aria-labelledby="gost-naslov">
-      <h2 id="gost-naslov">Misije za registrirane igrače</h2>
-      <p>Dnevne i tjedne misije prate tvoj napredak i dodjeljuju XP. Prijavi se ili otvori račun.</p>
-      <div class="gost-akcije">
-        <a
-          href="/prijava"
-          class="gumb"
-          onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'misije' })}
-        >Prijavi se</a>
-        <a
-          href="/registracija"
-          class="gumb sekundarni"
-          onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'misije' })}
-        >Registriraj se</a>
-      </div>
-    </section>
-  {:else if ucitava && !stanje}
+  {#if ucitava && !stanje}
     <p class="ucitavanje" role="status">Učitavanje misija…</p>
   {:else if greska && !stanje}
     <p class="greska" role="alert">{greska}</p>
     <button type="button" class="gumb" onclick={() => ucitaj()}>Pokušaj ponovno</button>
   {:else if stanje && dnevni && tjedni && xpDostupno !== null}
+    {#if !registriran}
+      <section class="gost" aria-labelledby="gost-naslov">
+        <h2 id="gost-naslov">Napredak je spremljen na ovom uređaju</h2>
+        <p>Registriraj se da sačuvaš napredak i preuzmeš XP. Prijava u postojeći račun ne prenosi gostujući napredak misija.</p>
+        <div class="gost-akcije">
+          <a
+            href="/registracija"
+            class="gumb"
+            onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'misije' })}
+          >Registriraj se da sačuvaš napredak i preuzmeš XP</a>
+          <a
+            href="/prijava"
+            class="gumb sekundarni"
+            onclick={() => zabiljeziUmamiDogadjaj('prijava-klik', { izvor: 'misije' })}
+          >Prijavi se</a>
+        </div>
+      </section>
+    {/if}
     {#if stanje.obracunUTijeku}
       <p class="upozorenje" role="status">Napredak se još sprema.</p>
     {/if}
@@ -330,11 +345,13 @@
           <p class="meta">Sva mjesta su popunjena. Dovrši jednu kako bi u idućoj ponoći bilo mjesta za novu.</p>
         {:else}
           <p class="meta">
-            Nova misija {relativnoDo(stanje.dnevne.sljedeciDotokU, sada)}
+            {tekstNoveDnevne(stanje.dnevne.sljedeciDotokU, sada)}
             <span class="meta-tocno">({formatirajVrijeme(stanje.dnevne.sljedeciDotokU)})</span>
           </p>
         {/if}
-        <p class="meta">{tekstZamjenaPreostalo(stanje.zamjene.dnevna.preostalo)}</p>
+        {#if registriran}
+          <p class="meta">{tekstZamjenaPreostalo(stanje.zamjene.dnevna.preostalo)}</p>
+        {/if}
       </div>
 
       <div class="mreza mreza-dnevne">
@@ -342,6 +359,7 @@
           {#if misija}
             <KarticaMisije
               {misija}
+              gost={!registriran}
               zamjenaBlokirana={zamjenaUTijeku === 'dnevna' || stanje.zamjene.dnevna.preostalo === 0}
               onZamijeni={otvoriPotvrdu}
             />
@@ -361,7 +379,7 @@
         {/each}
         {#if brojPraznihDnevnih > 0}
           <div class="prazno-kompaktno" aria-label="Informacije o slobodnim dnevnim mjestima">
-            <span>Nova misija {relativnoDo(stanje.dnevne.sljedeciDotokU, sada)}</span>
+            <span>{tekstNoveDnevne(stanje.dnevne.sljedeciDotokU, sada)}</span>
             <span aria-hidden="true">·</span>
             <span>{tekstSlobodnihMjesta(brojPraznihDnevnih)}</span>
           </div>
@@ -373,7 +391,7 @@
           <h3>Danas dovršeno</h3>
           <ul>
             {#each stanje.dnevne.danasDovrsene as misija (misija.dodjelaId)}
-              <li>
+              <li class="danas-dovrsena">
                 <span class="danas-tekst">
                   <strong>{misija.naziv}</strong>
                   <span class="danas-opis">{misija.opis}</span>
@@ -395,10 +413,12 @@
       </div>
       <div class="sekcija-meta">
         <p class="meta">
-          Nove misije {relativnoDo(stanje.tjedne.krajIso, sada)}
+          {tekstResetTjedna(stanje.tjedne.krajIso, sada)}
           <span class="meta-tocno">({formatirajVrijeme(stanje.tjedne.krajIso)})</span>
         </p>
-        <p class="meta">{tekstZamjenaPreostalo(stanje.zamjene.tjedna.preostalo)}</p>
+        {#if registriran}
+          <p class="meta">{tekstZamjenaPreostalo(stanje.zamjene.tjedna.preostalo)}</p>
+        {/if}
       </div>
       {#if tjedni.zavrseno === 3}
         <p class="meta">Tjedne misije su završene. Nove stižu u ponedjeljak u 00:00.</p>
@@ -407,6 +427,7 @@
         {#each tjedneKartice as misija (misija.dodjelaId)}
           <KarticaMisije
             {misija}
+            gost={!registriran}
             zamjenaBlokirana={zamjenaUTijeku === 'tjedna' || stanje.zamjene.tjedna.preostalo === 0}
             onZamijeni={otvoriPotvrdu}
           />
@@ -647,6 +668,12 @@
     justify-content: space-between;
     gap: 12px;
     color: var(--boja-tekst-sekundarni);
+  }
+  .danas-dovrsena {
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--boja-mint) 55%, var(--boja-obrub));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--boja-mint) 10%, var(--boja-povrsina-2));
   }
   .danas-tekst {
     display: grid;

@@ -165,6 +165,8 @@ Pregled vlastitih dostignuća, filteri i napredak do sljedeće zvjezdice: [/dost
 
 Do 3 dnevne i 3 tjedne misije. Dnevna donosi 200 XP, tjedna 2000 XP. Paket miješa različite obitelji zadataka (igre, riječi, nizovi, duge i rijetke riječi, eliminacije, kaladont, Trening, Izazovi). Tjedni paket uključuje barem jednu lakšu tjednu misiju. Predlošci vezani uz Dvoboj, Četveroboj, KA-zna ili Dokaži nastavak označeni su neaktivnima i ne dijele se u nove pakete dok ti javni redovi nisu otvoreni. Misije javne igre ne napreduju iz privatne sobe.
 
+Gost na `/misije` vidi svoje stvarne dnevne i tjedne misije. Napredak se lokalno prikazuje iz serverskih metrika spremljenih nakon igre; XP se dodjeljuje tek nakon registracije, idempotentnom migracijom istih metrika. Prijava u postojeći račun ne prenosi gostujući napredak. Gost ne može mijenjati misije.
+
 ## Ljestvice
 
 Vremenske ljestvice javne Brze igre, odvojeno za Dvoboj i Troboj, po hrvatskom vremenu (`Europe/Zagreb`): prosjek bodova, niz pobjeda, najbrži igrači i niz riječi. Razdoblja: mjesečno i svih vremena. Za ulazak treba 10 javnih igara. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 20 prihvaćenih poteza. Prikaz je Top 10.

@@ -13,6 +13,7 @@ import { baza } from '../baza/klijent.js';
 import { dostignucaIgraca, igraci, napredakDostignucaIgraca, otkljucaneGrupeIgraca, pobjedeTreninga } from '../baza/shema.js';
 import { emitirajNovostiDostignuca } from '../dostignuca/obavijesti.js';
 import { dohvatiIshodMisija, obracunajMisijeZaIgraca, type IshodMisijaPayload } from '../misije/obracun.js';
+import { dohvatiGostMetrikeMisija, spremiGostMetrikeMisija } from '../misije/gost-metrici.js';
 import { emitirajPromjeneSanducica, stvoriPorukeZvjezdica } from '../sanducic/okidaci.js';
 
 const PRAGOVI_ZAGRIJANOG = [1, 5, 20, 50, 100] as const;
@@ -25,6 +26,7 @@ export type RezultatTreningPobjede = {
   novaRazinaUtrenirani: number;
   maksimalnaRazinaUtrenirani: number;
   ishodMisija: IshodMisijaPayload | null;
+  metrikeMisijaGosta: MetrikeMisijaIgre | null;
 };
 
 export async function zabiljeziPobjeduTreninga(
@@ -64,6 +66,9 @@ export async function zabiljeziPobjeduTreninga(
 
     if (!pobjeda) {
       const ishodMisija = jeRegistriran ? await dohvatiIshodMisija(tx, igracId, 'trening', treningId) : null;
+      const metrikeMisijaGosta = jeRegistriran
+        ? null
+        : await dohvatiGostMetrikeMisija(tx, igracId, 'trening', treningId);
       const [napredak] = await tx.select({ treningPobjede: napredakDostignucaIgraca.treningPobjede })
         .from(napredakDostignucaIgraca).where(eq(napredakDostignucaIgraca.igracId, igracId));
       return {
@@ -73,6 +78,7 @@ export async function zabiljeziPobjeduTreninga(
         novaRazinaUtrenirani: 0,
         maksimalnaRazinaUtrenirani: PRAGOVI_UTRENIRANI.length,
         ishodMisija,
+        metrikeMisijaGosta,
         obavijesti: [] as ObavijestOtkljucanogDostignuca[],
         sanducicZvjezdica: 0,
       };
@@ -204,6 +210,9 @@ export async function zabiljeziPobjeduTreninga(
     const ishodMisija = jeRegistriran
       ? await obracunajMisijeZaIgraca(tx, potpuneMetrike, iskustvoNakonPartije, iskustvoPrijePartije)
       : null;
+    const metrikeMisijaGosta = jeRegistriran
+      ? null
+      : await spremiGostMetrikeMisija(tx, potpuneMetrike);
 
     return {
       pobjede: napredak.treningPobjede,
@@ -212,6 +221,7 @@ export async function zabiljeziPobjeduTreninga(
       novaRazinaUtrenirani,
       maksimalnaRazinaUtrenirani: PRAGOVI_UTRENIRANI.length,
       ishodMisija,
+      metrikeMisijaGosta,
       obavijesti: ishodMisija?.noveObavijesti ?? [],
       sanducicZvjezdica,
     };
@@ -232,6 +242,7 @@ export async function zabiljeziPobjeduTreninga(
     novaRazinaUtrenirani: rezultat.novaRazinaUtrenirani,
     maksimalnaRazinaUtrenirani: rezultat.maksimalnaRazinaUtrenirani,
     ishodMisija: rezultat.ishodMisija,
+    metrikeMisijaGosta: rezultat.metrikeMisijaGosta,
   };
 }
 

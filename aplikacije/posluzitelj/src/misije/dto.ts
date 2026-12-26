@@ -35,6 +35,9 @@ function mapirajMisiju(
     metrika: snapshot.metrika as MisijaDto['metrika'],
     kontekst: snapshot.kontekst,
     mod: snapshot.mod,
+    pragMetrike: snapshot.pragMetrike,
+    modovi: snapshot.modovi ?? null,
+    pravilnik: snapshot.pravilnik ?? null,
     napredak: red.napredak,
     cilj: red.cilj,
     podciljevi: snapshot.podciljevi?.map((p) => ({
