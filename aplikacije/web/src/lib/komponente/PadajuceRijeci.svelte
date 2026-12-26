@@ -9,16 +9,24 @@
   const MIN_ZONA = 140;
   const ODGO_DESNE_KOLONE_MS = 2000;
 
+  function izracunajProstor(sirina: number) {
+    const zona = (sirina - SIRINA_SREDISTA) / 2;
+    return {
+      dovoljnoProstora: zona >= MIN_ZONA,
+      uskaZona: zona < 200,
+    };
+  }
+
+  const pocetniProstor = izracunajProstor(typeof window !== 'undefined' ? window.innerWidth : 1440);
   let pauzirano = $state(false);
-  let uskaZona = $state(false);
-  let dovoljnoProstora = $state(true);
+  let uskaZona = $state(pocetniProstor.uskaZona);
+  let dovoljnoProstora = $state(pocetniProstor.dovoljnoProstora);
   let korijenEl = $state<HTMLDivElement | null>(null);
 
   function osvjeziProstor() {
-    const sirina = window.innerWidth;
-    const zona = (sirina - SIRINA_SREDISTA) / 2;
-    dovoljnoProstora = zona >= MIN_ZONA;
-    uskaZona = zona < 200;
+    const prostor = izracunajProstor(window.innerWidth);
+    dovoljnoProstora = prostor.dovoljnoProstora;
+    uskaZona = prostor.uskaZona;
   }
 
   function primijeniPauzu(skriveno: boolean) {

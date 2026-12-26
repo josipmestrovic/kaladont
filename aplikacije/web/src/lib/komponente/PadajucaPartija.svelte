@@ -117,8 +117,12 @@
     aktivna: boolean,
   ): PadajucaRijec {
     const baza = uskaZona ? slucajni(14, 20) : slucajni(15, 24);
+    const zonaSirina = zonaEl?.clientWidth ?? (uskaZona ? 110 : 180);
+    const kaladontStane = Math.max(18, Math.floor((zonaSirina - 8) / 4.1));
     const velicina =
-      potez.vrstaZavrsetka === 'kaladont' ? (uskaZona ? 24 : 28) : baza;
+      potez.vrstaZavrsetka === 'kaladont'
+        ? Math.min(uskaZona ? 22 : 28, Math.max(kaladontStane, uskaZona ? 21 : 25))
+        : baza;
     const putanja = putanjaPx;
     return {
       id: ++idElementa,
@@ -400,6 +404,7 @@
     overflow: hidden;
     pointer-events: none;
     z-index: 0;
+    container-type: inline-size;
     mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%);
   }
 
@@ -451,6 +456,10 @@
   .rijec--mrtva,
   .rijec--kaladont {
     color: var(--boja-pozadina-zavrsetak);
+  }
+
+  .rijec--kaladont {
+    font-size: min(var(--velicina), 22cqi);
   }
 
   .rijec--kaladont .rijec-njihanje {
