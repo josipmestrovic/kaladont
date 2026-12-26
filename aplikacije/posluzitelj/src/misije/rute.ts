@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { baza } from '../baza/klijent.js';
 import { zahtijevajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
 import { izgradiStanjeMisijaDto, oznaciPregledMisija } from './dto.js';
+import { migrirajGostMisije } from './migracija-gosta.js';
 import { dohvatiIshodMisija } from './obracun.js';
 import { zamijeniMisiju } from './zamjena.js';
 
@@ -18,6 +19,10 @@ const ShemaIshodaParams = z.object({
   kontekst: z.enum(['javna', 'trening', 'izazov']),
   izvorId: z.string().uuid(),
 });
+
+const ShemaMigracije = z.object({
+  idempotencyKey: z.string().min(8).max(128),
+}).strict();
 
 export async function registrirajMisijeRute(app: FastifyInstance): Promise<void> {
   app.get('/misije', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev, odgovor) => {
@@ -75,6 +80,35 @@ export async function registrirajMisijeRute(app: FastifyInstance): Promise<void>
         return odgovor.code(status).send({ ok: false, kod: rezultat.greska.kod, greska: rezultat.greska.kod });
       }
       return rezultat.stanje;
+    } catch {
+      return odgovor.code(503).send({ ok: false, kod: 'MISIJE_NEDOSTUPNE', greska: 'Misije trenutačno nisu dostupne.' });
+    }
+  });
+
+  app.post('/misije/migriraj-gosta', {
+    preHandler: zahtijevajIdentifikaciju,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'private, no-store');
+    const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
+    if (igrac.vrsta === 'gost') {
+      return odgovor.code(403).send({ ok: false, kod: 'REGISTRACIJA_POTREBNA', greska: 'Migracija misija zahtijeva registrirani račun.' });
+    }
+    const headerKey = typeof zahtjev.headers['idempotency-key'] === 'string'
+      ? zahtjev.headers['idempotency-key']
+      : undefined;
+    const body = ShemaMigracije.safeParse(zahtjev.body ?? {});
+    const idempotencyKey = headerKey ?? (body.success ? body.data.idempotencyKey : undefined);
+    if (!idempotencyKey) {
+      return odgovor.code(400).send({ ok: false, kod: 'NEVALJAN_ZAHTJEV', greska: 'Nedostaje idempotency key.' });
+    }
+    try {
+      const rezultat = await baza.transaction((tx) => migrirajGostMisije(tx, igrac.id, idempotencyKey));
+      return {
+        ...rezultat.stanje,
+        xpStvarnoDodijeljeno: rezultat.xpStvarnoDodijeljeno,
+        vecMigrirano: rezultat.vecMigrirano,
+      };
     } catch {
       return odgovor.code(503).send({ ok: false, kod: 'MISIJE_NEDOSTUPNE', greska: 'Misije trenutačno nisu dostupne.' });
     }

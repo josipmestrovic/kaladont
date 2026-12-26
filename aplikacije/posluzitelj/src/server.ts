@@ -84,6 +84,7 @@ import { registrirajTutorialAnalitikaRute } from './analitika/tutorial-rute.js';
 import { registrirajIzazoviRute } from './izazovi/rute.js';
 import { registrirajIzazovSocket } from './izazovi/socket.js';
 import { ocistiStareGostIzazove, oznaciNedovrsenePokusajeTehnickimPrekidom } from './izazovi/pohrana.js';
+import { ocistiMisijeNeaktivnihGostiju, ocistiStareGostMetrikeMisija } from './misije/ciscenje-gosta.js';
 import { ocistiStarePokusajeIzazova } from './izazovi/analitika.js';
 import { stvoriVoditeljIzazova, type IshodKrajaIzazova } from './izazovi/voditelj.js';
 import type { SettlementIzazova } from './izazovi/obracun.js';
@@ -880,6 +881,19 @@ export async function izgradiPosluzitelj(opcije: OpcijePosluzitelja = {}): Promi
     void ocistiStareGostIzazove().catch((greska) => app.log.error({ greska }, 'Čišćenje gostujućih Izazova nije uspjelo'));
   }, 24 * 60 * 60 * 1000);
   cistacGostIzazova.unref();
+
+  void ocistiStareGostMetrikeMisija().then((broj) => {
+    if (broj > 0) app.log.info({ broj }, 'Obrisane su stare gostujuće metrike misija');
+  }).catch((greska) => app.log.error({ greska }, 'Čišćenje gostujućih metrika misija nije uspjelo'));
+  void ocistiMisijeNeaktivnihGostiju().catch((greska) =>
+    app.log.error({ greska }, 'Čišćenje misija neaktivnih gostiju nije uspjelo'));
+  const cistacGostMisija = setInterval(() => {
+    void ocistiStareGostMetrikeMisija().catch((greska) =>
+      app.log.error({ greska }, 'Čišćenje gostujućih metrika misija nije uspjelo'));
+    void ocistiMisijeNeaktivnihGostiju().catch((greska) =>
+      app.log.error({ greska }, 'Čišćenje misija neaktivnih gostiju nije uspjelo'));
+  }, 24 * 60 * 60 * 1000);
+  cistacGostMisija.unref();
 
   void ocistiStarePokusajeIzazova().then((broj) => {
     if (broj.obrisano > 0 || broj.zadrzanoZbogZavrsaka > 0) {

@@ -41,6 +41,8 @@ import {
   eliminacijePoRijeci,
   igraci,
   ishodiMisijaIgara,
+  misijeGostMetrici,
+  misijeMigracijeGosta,
   migracijaNadimakSanacija0080,
   napredakDostignucaIgraca,
   nagradeMisija,
@@ -194,6 +196,8 @@ async function obrisiRacunUTransakciji(
   await transakcija.delete(doprinosiMisijama).where(eq(doprinosiMisijama.igracId, igrac.id));
   await transakcija.delete(nagradeMisija).where(eq(nagradeMisija.igracId, igrac.id));
   await transakcija.delete(ishodiMisijaIgara).where(eq(ishodiMisijaIgara.igracId, igrac.id));
+  await transakcija.delete(misijeGostMetrici).where(eq(misijeGostMetrici.igracId, igrac.id));
+  await transakcija.delete(misijeMigracijeGosta).where(eq(misijeMigracijeGosta.igracId, igrac.id));
   await transakcija.delete(zamjeneMisija).where(eq(zamjeneMisija.igracId, igrac.id));
   await transakcija.delete(dodjeleMisija).where(eq(dodjeleMisija.igracId, igrac.id));
   await transakcija.delete(dotokDnevnihMisija).where(eq(dotokDnevnihMisija.igracId, igrac.id));

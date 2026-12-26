@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import type { DefinicijaMisije, StanjeMisijaDto } from 'zajednicko';
+import type { DefinicijaMisije, MetrikeMisijaIgre, StanjeMisijaDto } from 'zajednicko';
 import { DEFINICIJE_MISIJA } from 'zajednicko';
 import { izgradiPosluzitelj } from '../src/server.js';
 import { baza } from '../src/baza/klijent.js';
@@ -13,11 +13,14 @@ import {
   dotokDnevnihMisija,
   igraci,
   ishodiMisijaIgara,
+  misijeGostMetrici,
+  misijeMigracijeGosta,
   nagradeMisija,
   stanjeMisijaIgraca,
   zamjeneMisija,
 } from '../src/baza/shema.js';
 import { izgradiStanjeMisijaDto, oznaciPregledMisija } from '../src/misije/dto.js';
+import { spremiGostMetrikeMisija } from '../src/misije/gost-metrici.js';
 import { obracunajMisijeZaIgraca } from '../src/misije/obracun.js';
 import { osigurajStanjeMisija } from '../src/misije/stanje.js';
 import { zamijeniMisiju } from '../src/misije/zamjena.js';
@@ -50,6 +53,8 @@ async function ocistiMisije(igracId: string) {
   await baza.delete(doprinosiMisijama).where(eq(doprinosiMisijama.igracId, igracId));
   await baza.delete(nagradeMisija).where(eq(nagradeMisija.igracId, igracId));
   await baza.delete(ishodiMisijaIgara).where(eq(ishodiMisijaIgara.igracId, igracId));
+  await baza.delete(misijeGostMetrici).where(eq(misijeGostMetrici.igracId, igracId));
+  await baza.delete(misijeMigracijeGosta).where(eq(misijeMigracijeGosta.igracId, igracId));
   await baza.delete(zamjeneMisija).where(eq(zamjeneMisija.igracId, igracId));
   await baza.delete(dodjeleMisija).where(eq(dodjeleMisija.igracId, igracId));
   await baza.delete(dotokDnevnihMisija).where(eq(dotokDnevnihMisija.igracId, igracId));
@@ -101,6 +106,108 @@ describe('misije API i stanje', () => {
       body: JSON.stringify({ idempotencyKey: 'gost-zamjena-1' }),
     });
     expect(zamjena.status).toBe(403);
+  });
+
+  it('migracija gosta replaya samo serverske metrike i idempotentna je', async () => {
+    const gost = await fetch(`${adresa}/api/racuni/gost-sesija`, { method: 'POST' });
+    const gostTijelo = (await gost.json()) as { token: string; igracId?: string };
+    const gostToken = gostTijelo.token;
+    const stanjeGosta = await fetch(`${adresa}/api/misije`, {
+      headers: { authorization: `Bearer ${gostToken}` },
+    });
+    expect(stanjeGosta.status).toBe(200);
+    const prije = (await stanjeGosta.json()) as StanjeMisijaDto;
+    const dnevna = prije.dnevne.aktivne[0]!;
+    const profil = await fetch(`${adresa}/api/profil`, {
+      headers: { authorization: `Bearer ${gostToken}` },
+    });
+    const profilTijelo = (await profil.json()) as { igracId: string };
+    const igracId = profilTijelo.igracId;
+
+    const metrike: MetrikeMisijaIgre = {
+      izvorId: randomUUID(),
+      kontekst: dnevna.kontekst === 'trening' ? 'trening' : dnevna.kontekst === 'izazov' ? 'izazov' : 'javna',
+      mod: dnevna.mod === 'dva_igraca' ? 'dva_igraca' : 'tri_igraca',
+      igracId,
+      zavrsenoU: new Date(),
+      plasman: 1,
+      nacinIspadanja: 'pobjednik',
+      prihvaceneRijeci: Math.max(dnevna.cilj, 10),
+      najduziNiz: Math.max(dnevna.cilj, 5),
+      dugeRijeci: Math.max(dnevna.cilj, 2),
+      jakoDugeRijeci: Math.max(dnevna.cilj, 1),
+      rijetkeRijeci: Math.max(dnevna.cilj, 1),
+      jakoRijetkeRijeci: Math.max(dnevna.cilj, 1),
+      dugeIRijetkeRijeci: Math.max(dnevna.cilj, 1),
+      eliminacije: Math.max(dnevna.cilj, 2),
+      kaladontIzvedbe: Math.max(dnevna.cilj, 1),
+      razlicitiPoceci: ['ka', 'lo', 'ma', 'ne', 'pr'],
+      pravila: dnevna.pravilnik ?? 'klasicni',
+      odabranaPravila: dnevna.pravilnik ?? 'klasicni',
+      spojeniDvoboj: false,
+      uspjesniDokazi: 1,
+      kaladontSljedeciUzTriPlus: 1,
+    };
+    await baza.transaction((tx) => spremiGostMetrikeMisija(tx, metrike));
+
+    const email = `misije-mig-${Date.now()}@example.com`;
+    emailovi.push(email);
+    const registracija = await fetch(`${adresa}/api/racuni/registracija`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${gostToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        email,
+        lozinka: 'lozinka123',
+        potvrdaDob16: true,
+        prihvacamUvjete: true,
+        nadimak: `Mig${Math.random().toString(36).slice(2, 7)}`,
+      }),
+    });
+    expect(registracija.status).toBe(200);
+    const racun = (await registracija.json()) as { sesijskiToken: string; igracId: string };
+    expect(racun.igracId).toBe(igracId);
+
+    const lazniKlijent = {
+      idempotencyKey: 'migracija-gosta-1',
+      pohrana: { dodjele: { [dnevna.dodjelaId]: { napredak: 999 } } },
+    };
+    const prva = await fetch(`${adresa}/api/misije/migriraj-gosta`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${racun.sesijskiToken}`,
+        'content-type': 'application/json',
+        'idempotency-key': 'migracija-gosta-1',
+      },
+      body: JSON.stringify({ idempotencyKey: 'migracija-gosta-1' }),
+    });
+    expect(prva.status).toBe(200);
+    const poslije = (await prva.json()) as StanjeMisijaDto & { xpStvarnoDodijeljeno: number; vecMigrirano: boolean };
+    expect(poslije.vecMigrirano).toBe(false);
+    const dnevnaPoslije = [...poslije.dnevne.aktivne, ...poslije.dnevne.danasDovrsene]
+      .find((m) => m.dodjelaId === dnevna.dodjelaId);
+    expect(dnevnaPoslije?.napredak).toBeGreaterThan(0);
+    expect(dnevnaPoslije?.napredak).toBeLessThanOrEqual(dnevna.cilj);
+    expect(lazniKlijent.pohrana.dodjele[dnevna.dodjelaId]?.napredak).toBe(999);
+
+    const druga = await fetch(`${adresa}/api/misije/migriraj-gosta`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${racun.sesijskiToken}`,
+        'content-type': 'application/json',
+        'idempotency-key': 'migracija-gosta-1',
+      },
+      body: JSON.stringify({ idempotencyKey: 'migracija-gosta-1' }),
+    });
+    expect(druga.status).toBe(200);
+    const ponovo = (await druga.json()) as { xpStvarnoDodijeljeno: number; vecMigrirano: boolean };
+    expect(ponovo.vecMigrirano).toBe(true);
+    expect(ponovo.xpStvarnoDodijeljeno).toBe(poslije.xpStvarnoDodijeljeno);
+
+    const preostale = await baza.select().from(misijeGostMetrici).where(eq(misijeGostMetrici.igracId, igracId));
+    expect(preostale).toHaveLength(0);
   });
 
   it('prvi GET daje 1 dnevnu i 3 tjedne te novosti', async () => {
