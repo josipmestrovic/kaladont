@@ -22,7 +22,8 @@ Službena pravila: [docs/02-pravila-igre/pravila-igre.md](docs/02-pravila-igre/p
 - Računi (gost, registracija, potvrda emaila, profil), rangovi, javne ljestvice, XP, dostignuća, dnevne i tjedne misije (gost vidi misije; XP nakon registracije)
 - Kolekcija riječi (`/kolekcija`), Kaladont DNK, editor avatara, sandučić/obavijesti
 - Povijest partije, prijave grešaka u rječniku, admin alatke
-- Izazovi (`/izazovi`): mapa po razini, pregled prije starta, milestone nagrade 15/30/45/60
+- Izazovi (`/izazovi`): mapa po razini, pregled prije starta, milestone nagrade 15/30/45/60, Izazov dana (+200 XP)
+- Trening: dnevni cilj „Odigraj 1 trening danas” (+50 XP)
 - Dijeljenje rezultata partije, mjesta na ljestvici, izazova i profila (native share ili kopiranje teksta)
 - Rječnik izveden iz [hrLex 1.3](http://hdl.handle.net/11356/1232) (CLARIN.SI, CC BY-SA 4.0)
 

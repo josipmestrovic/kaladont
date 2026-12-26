@@ -7,7 +7,7 @@ Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez
 
 ## Izazovi
 
-`GET /api/izazovi` je read-only. Vraća katalog, napredak, zvjezdice Izazivača i `milestoneNagrade`. Ne dodjeljuje XP. `GET /api/izazovi/pokusaji/:id` vraća pokušaj i settlement, uključujući `novoOtkljucaniIds` i `milestone`.
+`GET /api/izazovi` je read-only. Vraća katalog, napredak, zvjezdice Izazivača, `milestoneNagrade` i `dnevni` (Izazov dana). Ne dodjeljuje XP. `GET /api/izazovi/pokusaji/:id` vraća pokušaj i settlement, uključujući `novoOtkljucaniIds`, `milestone` i `dnevniXp`. `POST /api/izazovi/migriraj-dnevni-gosta` samo za registrirani/admin: idempotentna isplata 200 XP za današnji gostujući završetak; brojač dostignuća se ne uvećava drugi put.
 
 ## Pravilo
 
@@ -120,7 +120,11 @@ Admin (sesija `vrsta=admin`): `GET /api/admin/prijave?status=nova&tip=…`, `POS
 
 ## Naslovnica (BFF sažetak)
 
-`GET /api/naslovnica/sazetak` zahtijeva identifikaciju (`gost` ili registrirani). Jedan odgovor za prikaz naslovnice i Headera: tanki profil (nadimak, avatar, XP/level, rang, `odigraneJavne` = N2+N3+N4 završenih javnih partija), sažetak izazova, broj aktivnih misija + novosti (ili `misije: null` za gosta), broj otključanih riječi, zvjezdice dostignuća, status ljestvice te sandučić (broj nepročitanih, `zaNajavu`, prva stranica nepročitanih). `odigraneJavne` ne uključuje tutorial, trening, privatne sobe ni izazove. `Cache-Control: private, no-store`. Detaljne stranice i dalje koriste postojeće endpointe (`/profil`, `/izazovi`, `/misije`, `/profil/kolekcija`, `/profil/kolekcija/stavke`, `/dostignuca`, `/ljestvice/sazetak`, `/sanducic…`).
+`GET /api/naslovnica/sazetak` zahtijeva identifikaciju (`gost` ili registrirani). Jedan odgovor za prikaz naslovnice i Headera: tanki profil (nadimak, avatar, XP/level, rang, `odigraneJavne` = N2+N3+N4 završenih javnih partija), sažetak izazova, `dnevniIzazov` (featured izazov dana), broj aktivnih misija + novosti (ili `misije: null` za gosta), broj otključanih riječi, zvjezdice dostignuća, status ljestvice te sandučić (broj nepročitanih, `zaNajavu`, prva stranica nepročitanih). `odigraneJavne` ne uključuje tutorial, trening, privatne sobe ni izazove. `Cache-Control: private, no-store`. Detaljne stranice i dalje koriste postojeće endpointe (`/profil`, `/izazovi`, `/misije`, `/profil/kolekcija`, `/profil/kolekcija/stavke`, `/dostignuca`, `/ljestvice/sazetak`, `/sanducic…`).
+
+## Trening
+
+`GET /api/trening/dnevni-cilj` zahtijeva identifikaciju. Vraća današnji status cilja „Odigraj 1 trening danas” (`Europe/Zagreb`). Dodjela +50 XP ide na prirodnom kraju treninga, ne na ovom GET-u.
 
 ## Misije
 

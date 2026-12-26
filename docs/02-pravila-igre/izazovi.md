@@ -21,7 +21,11 @@ Jedinstveni aktivni završeci (`IZ-L…`) donose bonus XP i oznaku:
 
 Dodjela je idempotentna (`nagrade_milestone_izazova`). Radi se na settlementu izazova, unutar transakcije. `GET /api/izazovi` samo čita stanje. Migracija `0094` jednokratno dodjeljuje pragove igračima koji su već imali dovoljno završetaka.
 
-Izazov dana nije dio ovog kataloga.
+## Izazov dana
+
+Jedan featured izazov po kalendarskom danu u `Europe/Zagreb`. Bira se deterministički iz 48 izazova s dodatnim uvjetom (bez varijante Obični). Start iz slota Izazova dana smije zaobići sekvencijalno zaključavanje; takav uspjeh **ne** upisuje kampanjski završetak, katalogni XP, otključavanje ni milestone. Ako je izazov već dostupan na mapi, vrijede uobičajena kampanjska pravila plus dnevni bonus.
+
+Registrirani igrač dobiva **200 XP** jednom dnevno pri prvom uspjehu. Dodjela je idempotentna (`zavrseci_dnevnog_izazova`, PK igrač+datum). Gost igra isti izazov i vidi kvačicu, bez 200 XP. Registracija istog `igraci.id` isti dan isplaćuje 200 XP; brojač dostignuća **Dnevni izazivač** (1/5/15/30/50) uvećava se samo na prvom insertu reda, ne na replayu.
 
 ## Završetak
 
