@@ -3,6 +3,7 @@ import type { KolekcijaSazetak } from './komponente/kolekcija-sazetak.js';
 import {
   ariaTekstNapretkaKolekcije,
   jePraznaKolekcija,
+  nazivVrsteKolekcije,
   oznakaRijetkosti,
   postotakNapretkaKolekcije,
   prikaziGostRegistracijuKolekcije,
@@ -66,5 +67,7 @@ describe('kolekcija-prikaz', () => {
     ).toBe('kategorija=imenica&rijetkost=jako_rijetka&duljina=duga&q=stol&sort=abecedno&limit=40&cursor=abc');
     expect(oznakaRijetkosti('jako_rijetka')).toBe('Jako rijetka');
     expect(oznakaRijetkosti(null)).toBeNull();
+    expect(nazivVrsteKolekcije('vlastito_ime')).toBe('Vlastito ime');
+    expect(nazivVrsteKolekcije('imenica')).toBe('Imenice');
   });
 });

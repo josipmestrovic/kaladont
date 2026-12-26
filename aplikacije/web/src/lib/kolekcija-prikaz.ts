@@ -129,6 +129,7 @@ export function oznakaRijetkosti(rijetkost: RijetkostStavkeKolekcije | null): st
 
 export function nazivVrsteKolekcije(vrsta: string): string {
   if (vrsta === 'pridjev' || vrsta === 'prilog') return 'Pridjev / prilog';
+  if (vrsta === 'vlastito_ime') return 'Vlastito ime';
   const kljuc = vrsta as FilterKategorijeKolekcije;
   return NAZIVI_KATEGORIJA_KOLEKCIJE[kljuc] ?? vrsta;
 }

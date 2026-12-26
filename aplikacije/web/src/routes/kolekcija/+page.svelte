@@ -62,6 +62,7 @@
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let abortStavki: AbortController | null = null;
   let zahtjevStavkiId = 0;
+  let zahtjevSazetkaId = 0;
 
   const profil = $derived<VlastitiProfil | null>(
     stanjeProfila.potpun ? (stanjeProfila.profil as VlastitiProfil | null) : null,
@@ -140,7 +141,17 @@
     }
   }
 
+  function ponistiDohvatStavki() {
+    abortStavki?.abort();
+    abortStavki = null;
+    zahtjevStavkiId += 1;
+    dohvatStavkiUTijeku = false;
+  }
+
   async function ucitajSve() {
+    const id = ++zahtjevSazetkaId;
+    ponistiDohvatStavki();
+    ocistiDebounce();
     dohvatUTijeku = true;
     greska = null;
     try {
@@ -149,6 +160,7 @@
         dohvatiKolekcijuSazetak('/profil/kolekcija'),
         api<{ rijeci: NedavnaRijec[] }>('/profil/kolekcija/nedavno').catch(() => ({ rijeci: [] as NedavnaRijec[] })),
       ]);
+      if (id !== zahtjevSazetkaId) return;
       kolekcija = sazetak;
       nedavno = nedavne.rijeci ?? [];
       if (!jePraznaKolekcija(sazetak.ukupnoOtkljucano)) {
@@ -157,11 +169,10 @@
         stavke = [];
       }
     } catch (e) {
-      if (!jePrekinutZahtjev(e)) {
-        greska = e instanceof Error ? e.message : 'Kolekciju nije moguće učitati.';
-      }
+      if (id !== zahtjevSazetkaId || jePrekinutZahtjev(e)) return;
+      greska = e instanceof Error ? e.message : 'Kolekciju nije moguće učitati.';
     } finally {
-      dohvatUTijeku = false;
+      if (id === zahtjevSazetkaId) dohvatUTijeku = false;
     }
   }
 
@@ -175,7 +186,8 @@
 
   onDestroy(() => {
     ocistiDebounce();
-    abortStavki?.abort();
+    ponistiDohvatStavki();
+    zahtjevSazetkaId += 1;
   });
 </script>
 
