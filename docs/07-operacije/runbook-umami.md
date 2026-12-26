@@ -206,7 +206,7 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | `tutorial-nakon` | `akcija` | CTA nakon tutoriala |
 | `tutorial-prva-igra` | `kontekst`, `od_tutoriala_s` | Prva stvarna igra nakon odrađenog tutoriala; `od_tutoriala_s` je kanta od lokalnog kraja tutoriala ili `nepoznato` |
 | `tutorial-racun` | — | Gost koji je završio tutorial napravio je račun |
-| `igra-zapoceta` | `kontekst`, `redni`, `do_prve_s` | Potvrđeni početak stvarne igre (`javna` / `privatna` / `trening` / `izazov`), ne Client Ready `priprema`. Šalje se i ako gameplay ignorira kasniji `partija:pocetak` nakon snimke s `turnToken`. `do_prve_s` samo uz `redni=1`. **Ne šalje `partijaId`** (nula PII). Ponovni paket iste partije ne šalje novi event. Tutorial se ne broji |
+| `igra-zapoceta` | `kontekst`, `redni`, `do_prve_s` | Potvrđeni početak stvarne igre (`javna` / `privatna` / `trening` / `izazov`), ne Client Ready `priprema`. Šalje se s `partija:pocetak`, i ako gameplay taj paket ignorira nakon snimke s `turnToken`. Snimka `partija:stanje` sama ne šalje event (refresh/reconnect usred partije). `do_prve_s` samo uz `redni=1`. **Ne šalje `partijaId`** (nula PII). Ponovni paket iste partije ne šalje novi event. Tutorial se ne broji |
 | `red-ulazak` | `ljudi_u_redu`, `online_ljudi` | Nakon uspješnog ulaska u javni red |
 | `red-odustani` | `ljudi_u_redu`, `online_ljudi` | Jednom nakon uspješnog `red-ulazak`, na klik Odustani ili odlazak s `/red` na drugu rutu (npr. naslovnica, profil). Ne šalje se prije ulaska, na match (`/partija/...`) ni na refresh koji ostaje na `/red` |
 | `red-online` | `online_ljudi` | Najviše jednom po mountu čekaonice, kad je online broj poznat |

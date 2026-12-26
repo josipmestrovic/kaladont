@@ -447,13 +447,7 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
   primijeniFazuIzSnimke(p);
   stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
-  zabiljeziPocetakStvarneIgreUmami({
-    partijaId: p.partijaId,
-    kontekst: stanje.kontekst,
-    fazaPocetka: p.runda > 0 ? 'odbrojavanje' : stanje.fazaPocetka,
-    pocetakIso: p.istekIzboraIso ?? stanje.pocetakPartijeIso,
-    tutorialOdraden: typeof localStorage !== 'undefined' && tutorialOdradenIzPohrane(localStorage),
-  });
+  // Snimka obnavlja prikaz; početak igre bilježi samo potvrđeni `partija:pocetak`.
   stanje.jePrivatna = Boolean(p.jePrivatna);
   stanje.kodSobe = p.kodSobe ?? null;
   stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;

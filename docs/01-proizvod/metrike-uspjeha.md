@@ -25,7 +25,7 @@ Nema A/B testova. Sesija = `sessionStorage` kartice. D1 formula ostaje ista; za 
 | --- | --- | --- |
 | **Tutorial completion rate** | Završeni (`win`/`loss`/`surrender`) / započeti. Umami: `tutorial-zavrsen` / `tutorial-pokrenut` | `GET /api/admin/analitika/tutorial` → `stopaZavrsetka`; Umami Events |
 | **Time-to-first-game** | Od prvog ulaza u karticu do prve stvarne igre (`igra-zapoceta`, `redni=1`, kanta `do_prve_s`). Pomoćno: od kraja tutoriala do prve stvarne igre | Umami Properties; interno `vrijemeDoPrveIgre` (prosjek/medijan/P90) |
-| **2. partija u istoj sesiji** | `igra-zapoceta` s `redni=2` / s `redni=1`. Tutorial se ne broji. Reconnect iste partije ne šalje novi događaj. Payload **ne** sadrži `partijaId` | Umami Events |
+| **2. partija u istoj sesiji** | `igra-zapoceta` s `redni=2` / s `redni=1`. Tutorial se ne broji. Reconnect, refresh i snimka `partija:stanje` ne šalju novi događaj. Payload **ne** sadrži `partijaId` | Umami Events |
 | **D1 po kohorti** | Postojeća D1: prvi dan završene igre D, povratak D+1, samo zrele kohorte | `/admin/analitika` → Igrači i rast, kontekst **Javna** |
 | **Queue abandonment** | `napustanje / terminalniPokusaji`. Umami `red-odustani / red-ulazak` je približno (nema pouzdani prekid veze) | `/admin/analitika` → Čekaonica; Umami |
 
