@@ -402,8 +402,45 @@ export async function obracunajSettlementIzazova(
       izvorId: redak.id,
     });
     milestone = milestoneIshod.nove;
+    const razinaPrijeMilestone = stanjeIskustva(iskustvoNakonKampanje).razina;
     iskustvoNakonKampanje = milestoneIshod.iskustvoNakon;
     sanducic += milestoneIshod.sanducic;
+    if (milestoneIshod.nove.some((n) => n.awardedXp > 0)) {
+      const iskusnjara = DEFINICIJE_DOSTIGNUCA.find((d) => d.id === 'iskusnjara');
+      if (iskusnjara) {
+        const prijeZv = izracunajRazinuDostignuca(iskusnjara, razinaPrijeMilestone);
+        const poslijeZv = izracunajRazinuDostignuca(
+          iskusnjara,
+          stanjeIskustva(iskustvoNakonKampanje).razina,
+        );
+        if (poslijeZv > prijeZv) {
+          await tx.insert(dostignucaIgraca).values({
+            igracId: redak.igracId,
+            dostignuceId: 'iskusnjara',
+            razina: poslijeZv,
+            prvoOtkljucano: terminalAt,
+            zadnjeOtkljucavanje: terminalAt,
+          }).onConflictDoUpdate({
+            target: [dostignucaIgraca.igracId, dostignucaIgraca.dostignuceId],
+            set: { razina: poslijeZv, zadnjeOtkljucavanje: terminalAt },
+          });
+          sanducic += await stvoriPorukeZvjezdica({
+            igracId: redak.igracId,
+            dostignuceId: 'iskusnjara',
+            staraRazina: prijeZv,
+            novaRazina: poslijeZv,
+            tx,
+            izvorTip: 'izazov_milestone',
+            izvorId: redak.id,
+          });
+          novaDostignuca.push({
+            id: 'iskusnjara',
+            novaRazina: poslijeZv,
+            maksimalnaRazina: iskusnjara.pragovi.length,
+          });
+        }
+      }
+    }
 
     let ishodMisija: IshodMisijaPayload | null = null;
     const kvalificira = izazovKvalificiraZaMisiju({

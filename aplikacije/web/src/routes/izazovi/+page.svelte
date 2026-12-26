@@ -28,6 +28,7 @@
   } from '$lib/zauzeta-privatna-soba.js';
   import {
     emitirajIzlazakIzPrivatneSobe,
+    jePrivatnaPartijaJosAktivna,
     trebaNapustitiPrivatnuSobuPriOdlasku,
   } from '$lib/privatna-soba-izlazak.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
@@ -436,9 +437,12 @@
     zatvoriDijalogZauzeteSobe();
     ponistiNastavakNakonSobe();
     const privatna = Boolean(igra.jePrivatna || igra.kraj?.jePrivatna);
-    const zivaPrivatnaPartija = Boolean(
-      privatna && igra.partijaId && !igra.kraj && igra.statusSpremanja === 'nije_zavrsena',
-    );
+    const zivaPrivatnaPartija = jePrivatnaPartijaJosAktivna({
+      jePrivatna: privatna,
+      partijaId: igra.partijaId,
+      imaKraj: Boolean(igra.kraj),
+      statusSpremanja: igra.statusSpremanja,
+    });
     if (
       trebaNapustitiPrivatnuSobuPriOdlasku({
         jePrivatna: privatna,

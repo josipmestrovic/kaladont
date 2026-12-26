@@ -7,6 +7,7 @@
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
   import {
     emitirajIzlazakIzPrivatneSobe,
+    jePrivatnaPartijaJosAktivna,
     trebaNapustitiPrivatnuSobuPriOdlasku,
   } from '$lib/privatna-soba-izlazak.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
@@ -1475,9 +1476,12 @@
 
   function napustiPrivatnuSobuAkoTreba(odredistePathname: string | null): void {
     const privatna = Boolean(stanje.kraj?.jePrivatna || stanje.jePrivatna);
-    const zivaPrivatnaPartija = Boolean(
-      privatna && stanje.partijaId && !stanje.kraj && stanje.statusSpremanja === 'nije_zavrsena',
-    );
+    const zivaPrivatnaPartija = jePrivatnaPartijaJosAktivna({
+      jePrivatna: privatna,
+      partijaId: stanje.partijaId,
+      imaKraj: Boolean(stanje.kraj),
+      statusSpremanja: stanje.statusSpremanja,
+    });
     if (
       !trebaNapustitiPrivatnuSobuPriOdlasku({
         jePrivatna: privatna,

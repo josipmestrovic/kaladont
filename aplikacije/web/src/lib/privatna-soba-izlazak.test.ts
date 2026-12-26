@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { trebaNapustitiPrivatnuSobuPriOdlasku } from './privatna-soba-izlazak.js';
+import {
+  jePrivatnaPartijaJosAktivna,
+  trebaNapustitiPrivatnuSobuPriOdlasku,
+} from './privatna-soba-izlazak.js';
+
+describe('jePrivatnaPartijaJosAktivna', () => {
+  it('drži članstvo dok rezultati još nisu stigli', () => {
+    expect(
+      jePrivatnaPartijaJosAktivna({
+        jePrivatna: true,
+        partijaId: 'p1',
+        imaKraj: false,
+        statusSpremanja: 'spremanje_rezultata',
+      }),
+    ).toBe(true);
+    expect(
+      jePrivatnaPartijaJosAktivna({
+        jePrivatna: true,
+        partijaId: 'p1',
+        imaKraj: true,
+        statusSpremanja: 'rezultati_spremljeni',
+      }),
+    ).toBe(false);
+  });
+});
 
 describe('trebaNapustitiPrivatnuSobuPriOdlasku', () => {
   it('ne dira javnu ni živu privatnu partiju', () => {

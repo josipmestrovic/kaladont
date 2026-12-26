@@ -10,6 +10,7 @@ export type IzazovXpPrikaz = {
   xpIzazovaNominal: number;
   xpMisija: number;
   xpMisijaNominal: number;
+  xpMilestone: number;
   ukupno: number;
   /** Konačni snapshot nakon svih potvrđenih nagrada; null ako nije pouzdan. */
   konacno: StanjeIskustva | null;
@@ -39,7 +40,12 @@ export function izazovXpPrikaz(kraj: KrajPartije): IzazovXpPrikaz {
     settlement?.missionXp.nominal ?? kraj.ukupnoIskustvo?.misijskiXpNominalno ?? 0,
   );
 
-  const ukupno = xpIgre + xpIzazova + xpMisija;
+  const xpMilestone = (settlement?.milestone ?? []).reduce(
+    (zbroj, m) => zbroj + Math.max(0, m.awardedXp),
+    0,
+  );
+
+  const ukupno = xpIgre + xpIzazova + xpMisija + xpMilestone;
 
   const ukupnoIskustvo: UkupnoIskustvoIshoda | null | undefined = kraj.ukupnoIskustvo;
   const konacno = ukupnoIskustvo?.poslije ?? null;
@@ -51,6 +57,7 @@ export function izazovXpPrikaz(kraj: KrajPartije): IzazovXpPrikaz {
     xpIzazovaNominal,
     xpMisija,
     xpMisijaNominal,
+    xpMilestone,
     ukupno,
     konacno,
     prije,

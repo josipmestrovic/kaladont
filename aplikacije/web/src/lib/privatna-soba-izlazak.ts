@@ -3,6 +3,17 @@
  * prema ruti koja nije isti lobby. Živa privatna partija se ne dira.
  */
 
+/** Živa partija i prozor spremanja rezultata prije `kraj` ne smiju skinuti članstvo. */
+export function jePrivatnaPartijaJosAktivna(ulaz: {
+  jePrivatna: boolean;
+  partijaId: string | null | undefined;
+  imaKraj: boolean;
+  statusSpremanja: string | null | undefined;
+}): boolean {
+  if (!ulaz.jePrivatna || !ulaz.partijaId || ulaz.imaKraj) return false;
+  return ulaz.statusSpremanja !== 'rezultati_spremljeni';
+}
+
 export function trebaNapustitiPrivatnuSobuPriOdlasku(ulaz: {
   jePrivatna: boolean;
   zivaPrivatnaPartija: boolean;
