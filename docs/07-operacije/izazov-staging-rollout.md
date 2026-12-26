@@ -18,7 +18,7 @@ Suženi enablement: **flag on samo na stagingu**. Produkcija ostaje `IZAZOV_OMOG
 1. Na stagingu postavi `IZAZOV_OMOGUCEN=false` (Compose override ili `.env`) i restartaj aplikaciju.
 2. Novi startovi se odbijaju (`IZAZOV_NEDOSTUPAN`).
 3. Aktivni pokušaji: neka se uredno dovrše, ili pri sljedećem bootu postaju `tehnicki_prekinuto` (postojeći job).
-4. **Ne** brisati `zavrseci_izazova` ni dodijeljeni XP.
+4. **Ne** brisati `zavrseci_izazova`, `nagrade_milestone_izazova` ni dodijeljeni XP.
 
 Produkcijski rollback nije potreban dok je flag off.
 
@@ -27,6 +27,8 @@ Produkcijski rollback nije potreban dok je flag off.
 Fokus na ugovore novog kataloga (ne „svih 60 odmah“):
 
 - [ ] Naslovnica → Izazovi; 4 level togglea; L1 ima 12 dostupnih (varijante 1–4 × 3 formata); finale `…-05` zaključano
+- [ ] Mapa: progress razine i formata, **Počni ovdje**, pregled prije starta, milestone oznake
+- [ ] Nakon privatnih rezultata odlazak na `/izazovi` ne ostavlja dijalog zauzete sobe
 - [ ] `?level=4` na svježoj sesiji → fallback + obavijest; sadržaj L1
 - [ ] Start `IZ-L1-DV-01`; panel uvjeta (level · format · varijanta); **Tvoj potez** statičan (30 s)
 - [ ] Brzi (`IZ-L1-*-02`): ljudski rok 15 s, bot i dalje ~30 s na svom potezu
