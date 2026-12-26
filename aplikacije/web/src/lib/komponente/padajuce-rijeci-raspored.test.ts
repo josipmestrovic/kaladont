@@ -3,6 +3,7 @@ import {
   MIN_RAZMAK_ULAZA_PX,
   PRAG_DUGE_PAUZE_MS,
   nastaviSat,
+  odgodaDokUlazSlobodanMs,
   odgodaNakonPauze,
   osvjeziSat,
   pauzirajSat,
@@ -49,12 +50,15 @@ describe('raspored bočnih riječi', () => {
     expect(ulazSlobodan([-40, 90])).toBe(false);
     expect(ulazSlobodan([MIN_RAZMAK_ULAZA_PX, 400])).toBe(true);
     expect(procijenjeniY(4000, 30)).toBe(-40 + 120);
+    expect(procijenjeniY(4000, 30)).toBeGreaterThanOrEqual(MIN_RAZMAK_ULAZA_PX);
+    expect(odgodaDokUlazSlobodanMs([40], 30)).toBeGreaterThan(0);
+    expect(odgodaDokUlazSlobodanMs([80], 30)).toBe(0);
   });
 
   it('pet zakazanih timeouta tijekom pauze ne smije spawnati na povratku', () => {
     const sat = stvoriSatKolone(0);
     let spawnano = 0;
-    let zadnjiSpawn = 0;
+    const zadnjiSpawn = 0;
     osvjeziSat(sat, 0);
     pauzirajSat(sat, 0);
     for (let i = 0; i < 5; i += 1) {

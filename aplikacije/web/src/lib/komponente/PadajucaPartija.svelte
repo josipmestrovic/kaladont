@@ -12,6 +12,7 @@
   import { odgodaSljedeceRijeciMs, trajanjePadanjaSekundi } from './padajuce-rijeci-tempo.js';
   import {
     nastaviSat,
+    odgodaDokUlazSlobodanMs,
     odgodaNakonPauze,
     osvjeziSat,
     pauzirajSat,
@@ -196,20 +197,25 @@
     zakaziSljedeci(sPauzom ? intervalMs * (1.5 + Math.random() * 0.5) : intervalMs);
   }
 
-  function ulazJeSlobodan(): boolean {
+  function polozajiRijeci(): number[] {
     const satMs = osvjeziSat(sat, sadaZidni());
-    const polozaji = rijeci.map((rijec) =>
-      procijenjeniY(satMs - rijec.spawnSatMs, brzinaPxPoSekundi),
-    );
-    return ulazSlobodan(polozaji);
+    return rijeci.map((rijec) => procijenjeniY(satMs - rijec.spawnSatMs, brzinaPxPoSekundi));
+  }
+
+  function ulazJeSlobodan(): boolean {
+    return ulazSlobodan(polozajiRijeci());
   }
 
   function dodajPotez() {
     if (!aktivan || lokalnoPauzirano) return;
 
     const satMs = osvjeziSat(sat, sadaZidni());
-    if (!smijeSpawnati(satMs, vrijemeZadnjeRijeciSat, intervalMs) || !ulazJeSlobodan()) {
+    if (!smijeSpawnati(satMs, vrijemeZadnjeRijeciSat, intervalMs)) {
       zakaziSljedeci(intervalMs);
+      return;
+    }
+    if (!ulazJeSlobodan()) {
+      zakaziSljedeci(odgodaDokUlazSlobodanMs(polozajiRijeci(), brzinaPxPoSekundi));
       return;
     }
 
@@ -313,7 +319,7 @@
 
     document.addEventListener('visibilitychange', naVidljivost);
     window.addEventListener('pagehide', pauzirajKolonu);
-    window.addEventListener('pageshow', nastaviKolonu);
+    window.addEventListener('pageshow', naVidljivost);
     naVidljivost();
 
     const naResize = () => {
@@ -338,7 +344,7 @@
       aktivan = false;
       document.removeEventListener('visibilitychange', naVidljivost);
       window.removeEventListener('pagehide', pauzirajKolonu);
-      window.removeEventListener('pageshow', nastaviKolonu);
+      window.removeEventListener('pageshow', naVidljivost);
       window.removeEventListener('resize', naResize);
       observer?.disconnect();
       ocistiTimere();
@@ -381,6 +387,7 @@
               <span
                 class="grafem grafem--pocetak"
                 class:grafem--povezan={
+                  rijec.vrstaZavrsetka !== 'mrtva_rijec' &&
                   prethodna !== null &&
                   prethodna.idPartije === rijec.idPartije &&
                   prethodna.nastavak === rijec.pocetak
@@ -456,6 +463,11 @@
   .rijec--mrtva,
   .rijec--kaladont {
     color: var(--boja-pozadina-zavrsetak);
+  }
+
+  .rijec--mrtva .grafem--pocetak,
+  .rijec--mrtva .grafem--sredina {
+    color: inherit;
   }
 
   .rijec--kaladont {

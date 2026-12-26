@@ -2,7 +2,8 @@
 import { INTERVAL_BOCNIH_RIJECI_MS } from './padajuce-rijeci-tempo.js';
 
 export const PRAG_DUGE_PAUZE_MS = 8000;
-export const MIN_RAZMAK_ULAZA_PX = 120;
+/** Nakon 4 s pri 30 px/s riječ s -40 dolazi na 80 px; 72 px ostavlja razmak i čuva ritam. */
+export const MIN_RAZMAK_ULAZA_PX = 72;
 
 export interface SatKolone {
   satMs: number;
@@ -75,4 +76,16 @@ export function procijenjeniY(
   pocetniY = -40,
 ): number {
   return pocetniY + (starostMs / 1000) * brzinaPxPoSekundi;
+}
+
+/** Koliko još čekati da najbliža riječ napusti ulaz. */
+export function odgodaDokUlazSlobodanMs(
+  polozajiY: readonly number[],
+  brzinaPxPoSekundi: number,
+  minRazmakPx: number = MIN_RAZMAK_ULAZA_PX,
+): number {
+  const blokira = polozajiY.filter((y) => y < minRazmakPx);
+  if (blokira.length === 0) return 0;
+  const najnizi = Math.min(...blokira);
+  return Math.max(50, Math.ceil(((minRazmakPx - najnizi) / brzinaPxPoSekundi) * 1000));
 }
