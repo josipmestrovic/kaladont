@@ -106,7 +106,7 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
 
   const sporedna = page.getByRole('navigation', { name: 'Napredak i pomoć' });
   await expect(sporedna.getByTestId('naslovnica-misije')).toHaveAttribute('href', '/misije');
-  await expect(sporedna.getByTestId('naslovnica-kolekcija')).toHaveAttribute('href', '/profil#rijeci');
+  await expect(sporedna.getByTestId('naslovnica-kolekcija')).toHaveAttribute('href', '/kolekcija');
   await expect(sporedna.getByTestId('naslovnica-kolekcija-labela')).toContainText(
     'Odigraj prvu partiju i započni kolekciju',
     { timeout: 20_000 },
@@ -438,6 +438,16 @@ test('na drugim stranicama header prikazuje povratnu strelicu', async ({ page })
   await expect(pocetna.locator('img.header-ikona')).toBeVisible();
   await pocetna.click();
   await expect(page).toHaveURL('/');
+});
+
+test('naslovnica otvara stranicu kolekcije', async ({ page }) => {
+  await page.goto('/');
+  const kolekcija = page.getByTestId('naslovnica-kolekcija');
+  await expect(kolekcija).toBeVisible({ timeout: 20_000 });
+  await expect(kolekcija).toHaveAttribute('href', '/kolekcija');
+  await kolekcija.click();
+  await expect(page).toHaveURL(/\/kolekcija$/);
+  await expect(page.getByRole('heading', { name: 'Kolekcija riječi', level: 1 })).toBeVisible({ timeout: 20_000 });
 });
 
 test('naslovnica otvara stranicu dostignuća', async ({ page }) => {

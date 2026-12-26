@@ -140,6 +140,11 @@ async function provjeriZbirku(page: import('@playwright/test').Page, putanja: st
   await expect(page).toHaveURL(/#zbirka$/);
   await expect(page.locator('#zbirka-vidi-dostignuca')).toBeVisible();
   await expect(page.locator('#zbirka-vidi-kolekcija')).toBeVisible();
+  if (putanja.startsWith('/profil/javni/')) {
+    await expect(page.getByTestId('zbirka-otvori-kolekcija')).toHaveCount(0);
+  } else {
+    await expect(page.getByTestId('zbirka-otvori-kolekcija')).toHaveAttribute('href', '/kolekcija');
+  }
 
   const prijeSkrola = await page.evaluate(() => window.scrollY);
   await page.locator('#zbirka-vidi-dostignuca').click();

@@ -70,6 +70,16 @@ test('stranice s queryjem, hashom, ljestvicom i javnim profilom rade nakon refre
   expect(drugiOdgovor.headers()['content-type']).toContain('text/html');
 });
 
+test('stranica /kolekcija ostaje HTML nakon refresha', async ({ page }) => {
+  await page.goto('/kolekcija');
+  await expect(page).toHaveURL(/\/kolekcija$/);
+  await expect(page.getByRole('heading', { name: 'Kolekcija riječi', level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/kolekcija$/);
+  await expect(page.getByRole('heading', { name: 'Kolekcija riječi', level: 1 })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('API ruta ne postoji.');
+});
+
 test('stranica /dostignuca ostaje HTML nakon refresha', async ({ page }) => {
   await page.goto('/dostignuca');
   await expect(page).toHaveURL(/\/dostignuca$/);
