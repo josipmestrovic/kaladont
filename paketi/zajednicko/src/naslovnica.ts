@@ -35,6 +35,19 @@ export interface NaslovnicaIzazoviSazetak {
   ukupno: number;
 }
 
+export interface NaslovnicaDnevniIzazovSazetak {
+  lokalniDatum: string;
+  challengeId: string;
+  naziv: string;
+  opisCilja: string;
+  level: 1 | 2 | 3 | 4;
+  format: 'DV' | 'TR' | 'CE';
+  varijanta: string;
+  xpBonusa: number;
+  dovrsenDanas: boolean;
+  statusKataloga: 'zakljucan' | 'dostupan' | 'zavrsen';
+}
+
 export interface NaslovnicaMisijeSazetak {
   dnevneAktivne: number;
   tjedneAktivne: number;
@@ -65,6 +78,8 @@ export interface OdgovorNaslovnicaSazetka {
   profil: NaslovnicaProfilSazetak;
   /** `null` = podservis nije uspio; klijent zadržava prethodni prikaz. */
   izazovi: NaslovnicaIzazoviSazetak | null;
+  /** `null` kad izazovi nisu dostupni ili podservis padne. */
+  dnevniIzazov: NaslovnicaDnevniIzazovSazetak | null;
   /**
    * `null` za gosta (misije nedostupne) ili kad podservis padne za registriranog.
    * Gost vs greška: klijent razlikuje po `profil.vrsta`.

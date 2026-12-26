@@ -589,6 +589,8 @@ export interface KrajPartije {
   kodSobe?: string;
   /** PR04: rezultat settlementa Izazova (nakon commit-a). */
   izazovSettlement?: import('./izazovi.js').SettlementIzazovaDto;
+  /** Wave 2 PR 12: dnevni cilj treninga nakon prirodnog kraja. */
+  dnevniCiljTreninga?: import('./dnevni-cilj-treninga.js').DnevniCiljTreningaDto;
 }
 
 export interface NovoDostignuceTijekomPartije {
@@ -738,6 +740,8 @@ export type PotvrdaTutoriala = PotvrdaTreninga;
 export interface PayloadIzazovZapocni {
   challengeId: import('./izazovi.js').IdIzazova;
   requestId: string;
+  /** true = start iz slota Izazova dana; dopušta zaobilaženje zaključavanja samo za današnji featured ID. */
+  dnevni?: boolean;
 }
 
 export type PotvrdaIzazova = (ishod:

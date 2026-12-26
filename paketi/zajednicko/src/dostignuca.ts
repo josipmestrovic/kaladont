@@ -57,10 +57,13 @@ export type BrojacDostignuca =
   /** HINT PR13: pobjede KA-ZNA u kojima je igrač izbacio autora „ka”; 1 / igra. */
   | 'staraSkolaPobjede'
   /** PR04: zvjezdice Izazivača (0–5) iz milestone skupova završenih izazova; samo servis. */
-  | 'izazivacZvjezdice';
+  | 'izazivacZvjezdice'
+  /** Wave 2 PR 12: broj različitih dana s uspješnim Izazovom dana; samo servis. */
+  | 'dnevniIzazoviZavrseni';
 
 export const ID_DOSTIGNUCA_STALNO_SI_TU = 'stalno_si_tu';
 export const ID_DOSTIGNUCA_IZAZIVAC = 'izazivac';
+export const ID_DOSTIGNUCA_DNEVNI_IZAZIVAC = 'dnevni_izazivac';
 export const ID_DOSTIGNUCA_COVJEK_NA_MISIJI = 'covjek_na_misiji';
 export const ID_DOSTIGNUCA_PRIVATNIK = 'privatnik';
 export const ID_DOSTIGNUCA_TJEDAN_POD_KONTROLOM = 'tjedan_pod_kontrolom';
@@ -101,6 +104,7 @@ export const BROJACI_VAN_PARTIJSKE_DELTA: ReadonlySet<BrojacDostignuca> = new Se
   'kaladontSljedeci',
   'staraSkolaPobjede',
   'izazivacZvjezdice',
+  'dnevniIzazoviZavrseni',
 ]);
 
 export interface DefinicijaDostignuca {
@@ -315,6 +319,15 @@ export const DEFINICIJE_DOSTIGNUCA: readonly DefinicijaDostignuca[] = [
     pragovi: [1, 2, 3, 4, 5],
     vrijediUPrivatnoj: false,
     brojac: 'izazivacZvjezdice',
+  },
+  {
+    id: ID_DOSTIGNUCA_DNEVNI_IZAZIVAC,
+    naziv: 'Dnevni izazivač',
+    opis: 'Završavaj Izazov dana u različitim danima.',
+    kategorija: 'igra',
+    pragovi: [1, 5, 15, 30, 50],
+    vrijediUPrivatnoj: false,
+    brojac: 'dnevniIzazoviZavrseni',
   },
 ] as const;
 

@@ -516,6 +516,7 @@ export interface SettlementIzazovaDto {
   novaDostignuca: { id: string; novaRazina: number; maksimalnaRazina: number }[];
   novoOtkljucaniIds: IdIzazova[];
   milestone: { prag: 15 | 30 | 45 | 60; awardedXp: number }[];
+  dnevniXp?: { nominal: number; awarded: number; upravoDodijeljen: boolean };
 }
 
 export interface OdgovorKatalogaIzazova {
@@ -524,6 +525,7 @@ export interface OdgovorKatalogaIzazova {
   definitionVersion: number;
   katalog: StavkaKatalogaIzazovaDto[];
   napredak: NapredakIzazovaDto;
+  dnevni: import('./izazov-dana.js').IzazovDanaDto | null;
 }
 
 export function izgradiAgregateLevela(
