@@ -626,6 +626,7 @@
   let obecanjePotezaPrijava: Promise<void> | null = null;
   let ucitaniPoteziZaDijeljenjePartijaId = $state<string | null>(null);
   let ucitavanjeDijeljenjaPartijaId = $state<string | null>(null);
+  let ucitavanjeDijeljenjaZahtjev = 0;
   let greskaPotezaPrijava = $state<string | null>(null);
   let ostvarenostZavrsetka = $state<Record<string, number | null>>({});
   let ucitavanjePovijesti = $state(false);
@@ -1891,7 +1892,7 @@
     return lista.filter((potez) => potez.igracId === stanje.mojIgracId).length;
   }
 
-  async function ucitajSvePotezeZaDijeljenje(id: string, pokusaj = 0): Promise<void> {
+  async function ucitajSvePotezeZaDijeljenje(id: string, pokusaj = 0, zahtjev = ucitavanjeDijeljenjaZahtjev): Promise<void> {
     const svi: { id: number; igracId: string | null; rijec: string | null }[] = [];
     let cursor: string | null = null;
     for (let stranica = 0; stranica < 20; stranica += 1) {
@@ -1901,7 +1902,7 @@
         imaJos: boolean;
         sljedeciCursor: string | null;
       } = await api(`/partije/${id}/potezi?limit=500&smjer=asc${parametarCursora}`);
-      if (partijaId !== id) return;
+      if (partijaId !== id || zahtjev !== ucitavanjeDijeljenjaZahtjev) return;
       svi.push(...odgovor.potezi);
       if (!odgovor.imaJos || !odgovor.sljedeciCursor) {
         const saServera = svi
@@ -1920,10 +1921,11 @@
           && (serverBroj === null || serverBroj < lokalniBroj)
         ) {
           await new Promise((resolve) => setTimeout(resolve, 800));
-          if (partijaId !== id) return;
-          await ucitajSvePotezeZaDijeljenje(id, 1);
+          if (partijaId !== id || zahtjev !== ucitavanjeDijeljenjaZahtjev) return;
+          await ucitajSvePotezeZaDijeljenje(id, 1, zahtjev);
           return;
         }
+        if (partijaId !== id || zahtjev !== ucitavanjeDijeljenjaZahtjev) return;
         if (saServera.length > 0) {
           poteziZaDijeljenje = saServera;
           spremiPotezeZaDijeljenje(id, poteziZaDijeljenje);
@@ -1938,7 +1940,7 @@
       }
       cursor = odgovor.sljedeciCursor;
     }
-    if (partijaId !== id) return;
+    if (partijaId !== id || zahtjev !== ucitavanjeDijeljenjaZahtjev) return;
     poteziZaDijeljenjePotpuni = false;
   }
 
@@ -3354,16 +3356,20 @@
     if (ucitaniPoteziZaDijeljenjePartijaId === id || ucitavanjeDijeljenjaPartijaId === id) return;
     // Jednom po partiji: popis se smije promijeniti bez novog GET-a.
     ucitavanjeDijeljenjaPartijaId = id;
+    const zahtjev = ++ucitavanjeDijeljenjaZahtjev;
     untrack(() => {
       ucitajPotezeZaDijeljenje(id);
       if (brojMojihRijeciZaDijeljenje === null) ucitajBrojMojihRijeci(id);
       void ucitajPotezeZaPrijavu(false);
-      void ucitajSvePotezeZaDijeljenje(id)
+      void ucitajSvePotezeZaDijeljenje(id, 0, zahtjev)
         .catch(() => {
-          if (partijaId === id) poteziZaDijeljenjePotpuni = false;
+          if (partijaId === id && zahtjev === ucitavanjeDijeljenjaZahtjev) {
+            poteziZaDijeljenjePotpuni = false;
+          }
         })
         .finally(() => {
-          if (ucitavanjeDijeljenjaPartijaId === id) ucitavanjeDijeljenjaPartijaId = null;
+          if (zahtjev !== ucitavanjeDijeljenjaZahtjev) return;
+          ucitavanjeDijeljenjaPartijaId = null;
           if (partijaId === id) ucitaniPoteziZaDijeljenjePartijaId = id;
         });
     });
