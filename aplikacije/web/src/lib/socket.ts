@@ -184,7 +184,8 @@ export function dohvatiSocket(): KaladontSocket {
     tokenPriStvaranjuSocketa = dohvatiAuthToken();
     socket = io(ADRESA_POSLUZITELJA, {
       autoConnect: false,
-      transports: ['polling', 'websocket'],
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
     });
     postaviSlusatelje(socket);
     postaviSlusateljPromjeneAuthPohrane();

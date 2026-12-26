@@ -15,6 +15,8 @@ interface PodaciVeze {
 
 Poslužitelj razrješava identitet (ili stvara novog gosta) i veže socket uz `igracId`. Po identitetu je dopuštena **jedna aktivna veza** — nova zamjenjuje staru (RS-18).
 
+Klijentski singleton `dohvatiSocket()` otvara Socket.IO vezu WebSocket-first (`transports: ['websocket', 'polling']`, `tryAllTransports: true`). Polling ostaje uključen kao fallback ako WebSocket transport ne uspije. Timeout pokušaja spajanja nije zadan u klijentu i ostaje Socket.IO zadanih **20 s**. Aplikacijske auth greške (`SESIJA_ISTEKLA`, `NEVALJAN_TOKEN`, `DRUGA_KARTICA`) nisu razlog za promjenu transporta. Na `socket.io-client@4.8.3` brzi pad WebSocketa odmah prelazi na polling preko `tryAllTransports`, dok WebSocket koji tiho visi bez odgovora pogađa zadani 20 s Manager timeout bez prelaska na polling; zato je transport commit samostalno revertabilan nakon staging QA-a.
+
 ## Događaji: klijent → poslužitelj
 
 | Događaj | Payload | Opis |
