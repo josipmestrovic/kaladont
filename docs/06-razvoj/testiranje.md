@@ -327,7 +327,7 @@ Obvezni testovi i njihovi rizici:
 | `web/src/lib/first-time-hint.test.ts` | Hint samo za javnu Brzu igru uz eksplicitni `odigraneJavne === 0`; fail-closed bez potpunog profila i dok osvježenje za tu partiju nije gotovo; sažetak naslovnice sam ne otvara hint; tutorial/trening/privatna/izazov i završne faze bez hinta. |
 | `test/admin-statistika.test.ts` | 401/403/400/200 i izračun čekanja samo ljudima, raspodjela po broju botova, pobjede po sastavu i načini ispadanja botova na fiksturi. |
 | `web/src/lib/trening-onboarding.test.ts` | Novi gost vs prijavljeni; čekanje `/dostignuca`; ručni odabir; zamrzavanje predodabira nakon starta; hint do starta; sljedeća težina; deklinacije napretka; lokalni flag završenog treninga. |
-| `web/src/lib/profil-prazan.test.ts` | Prazan pregled pri 0 javnih igara; gost CTA nema/blagi/jaki; share gosta tek uz napredak; Što dalje; highlight do 3 dostignuća; gostov trening korak preko lokalnog flaga. |
+| `web/src/lib/profil-prazan.test.ts` | Prazan pregled pri 0 javnih igara; završeni izazovi ostaju na praznom pregledu; gost CTA nema/blagi/jaki; share gosta tek uz napredak; Što dalje; highlight do 3 dostignuća; gostov trening korak preko lokalnog flaga. |
 | `e2e/profil.spec.ts` | Prazan profil, DNK poruka, Što dalje, gost bez bannera i share gumba, registrirani share, Zbirka, 375 px bez vodoravnog overflowa. |
 | `e2e/zagrijavanje.spec.ts` | Novi gost na `/trening` vidi Početnika, hint i preporuku; partija bez timera; kraj s ishodom, Share i CTA Brze igre; retry **Odigraj još jedan trening**. |
 

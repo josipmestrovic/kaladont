@@ -95,17 +95,25 @@
       : Boolean((profil as JavniProfil | null)?.mozeVidjetiAktivnost),
   );
 
-  function zapisiHash(stanje: StanjeProfilaPogleda, povijest: 'push' | 'replace') {
+  function zapisiHash(
+    stanje: StanjeProfilaPogleda,
+    povijest: 'push' | 'replace',
+    izKartica = false,
+  ) {
     if (typeof window === 'undefined') return;
     const hash = hashZaStanje(stanje);
     if (window.location.hash === hash) return;
     const url = `${window.location.pathname}${window.location.search}${hash}`;
     const trenutno = get(page).state;
-    if (povijest === 'push') pushState(url, { ...trenutno, zbirkaIzKartica: true });
+    if (povijest === 'push') pushState(url, { ...trenutno, zbirkaIzKartica: izKartica });
     else replaceState(url, trenutno);
   }
 
-  function postaviStanje(stanje: StanjeProfilaPogleda, povijest: 'push' | 'replace' | 'ne') {
+  function postaviStanje(
+    stanje: StanjeProfilaPogleda,
+    povijest: 'push' | 'replace' | 'ne',
+    izKartica = false,
+  ) {
     if (stanje.pogled === 'povijest' && !prikaziAktivnost) return;
     aktivniPogled = stanje.pogled;
     detaljZbirke = stanje.pogled === 'zbirka' ? stanje.detaljZbirke : 'kartice';
@@ -113,6 +121,7 @@
     if (povijest !== 'ne') zapisiHash(
       { pogled: stanje.pogled, detaljZbirke: stanje.pogled === 'zbirka' ? stanje.detaljZbirke : 'kartice' },
       povijest,
+      izKartica,
     );
   }
 
@@ -131,7 +140,7 @@
   }
 
   function otvoriDetalj(detalj: 'dostignuca' | 'kolekcija') {
-    postaviStanje({ pogled: 'zbirka', detaljZbirke: detalj }, 'push');
+    postaviStanje({ pogled: 'zbirka', detaljZbirke: detalj }, 'push', true);
     void fokusirajNaslovDetalja();
   }
 
@@ -158,7 +167,8 @@
   }
 
   async function otvoriIstaknutaDostignuca() {
-    postaviStanje({ pogled: 'zbirka', detaljZbirke: 'dostignuca' }, 'push');
+    const izKartica = aktivniPogled === 'zbirka' && detaljZbirke === 'kartice';
+    postaviStanje({ pogled: 'zbirka', detaljZbirke: 'dostignuca' }, 'push', izKartica);
     await skrolajNaDetaljZbirke();
     document.getElementById('naslov-zbirka-detalj')?.focus({ preventScroll: true });
   }

@@ -4,6 +4,7 @@
   import {
     imaStvarniNapredak,
     koraciStoDalje,
+    prikaziNapredakIzazovaNaPregledu,
     prikaziPrazanPregled,
     prikaziStoDalje,
   } from '$lib/profil-prazan.js';
@@ -48,6 +49,7 @@
   });
   const prazan = $derived(prikaziPrazanPregled(profil));
   const napredakIzvanJavnih = $derived(imaStvarniNapredak(profil));
+  const izazoviNaPregledu = $derived(prikaziNapredakIzazovaNaPregledu(profil));
   const koraci = $derived(koraciStoDalje({ profil, jeGost, treningZavrsenLokalno }));
   const stoDalje = $derived(prikaziStoDalje({ vlasnik, profil, jeGost, treningZavrsenLokalno }));
 </script>
@@ -56,6 +58,9 @@
   {#if prazan}
     <ProfilPrazanPregled {vlasnik} imaNapredakIzvanJavnih={napredakIzvanJavnih} />
     <KaladontDnkGraf profil={profil.dnk} naslov="Kaladont DNK" />
+    {#if izazoviNaPregledu}
+      <NapredakIzazova napredak={napredakIzazova} />
+    {/if}
     {#if stoDalje}
       <ProfilStoDalje {koraci} />
     {/if}

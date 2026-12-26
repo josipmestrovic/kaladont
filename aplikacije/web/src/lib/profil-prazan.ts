@@ -51,6 +51,12 @@ export function prikaziPrazanPregled(profil: JavniDioProfila): boolean {
   return brojJavnihPartijaProfila(profil) === 0;
 }
 
+/** Na praznom pregledu i dalje pokaži izazove ako ih je igrač već završio. */
+export function prikaziNapredakIzazovaNaPregledu(profil: JavniDioProfila): boolean {
+  if (!prikaziPrazanPregled(profil)) return true;
+  return (profil.napredakIzazova?.zavrseniIzazovi ?? 0) > 0;
+}
+
 export function razinaCtaGostaNaProfilu(ulaz: {
   jeGost: boolean;
   profil: JavniDioProfila;

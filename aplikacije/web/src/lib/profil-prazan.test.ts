@@ -6,6 +6,7 @@ import {
   imaStvarniNapredak,
   koraciStoDalje,
   odaberiIstaknutaDostignuca,
+  prikaziNapredakIzazovaNaPregledu,
   prikaziPrazanPregled,
   prikaziShareProfila,
   prikaziStoDalje,
@@ -145,6 +146,23 @@ describe('prazan profil i napredak', () => {
     const p = profil({ odigraneJavne: 1, dnk: dnk(1) });
     expect(prikaziPrazanPregled(p)).toBe(false);
     expect(imaStvarniNapredak(p)).toBe(true);
+  });
+
+  it('prazan pregled i dalje pokazuje završene izazove', () => {
+    expect(prikaziNapredakIzazovaNaPregledu(profil())).toBe(false);
+    expect(
+      prikaziNapredakIzazovaNaPregledu(
+        profil({
+          napredakIzazova: {
+            trenutniLevel: 1,
+            zavrseniIzazovi: 2,
+            zvjezdice: 0,
+            napredakDoSljedeceg: { zavrseno: 2, ukupno: 15 },
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(prikaziNapredakIzazovaNaPregledu(profil({ odigraneJavne: 1, dnk: dnk(1) }))).toBe(true);
   });
 });
 
