@@ -167,7 +167,7 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 
 - Stil igre prikazuje se odmah ispod XP-trake u bloku identiteta, na desktopu i mobitelu. Stil je „agresivan” iznad prosjeka 0,8 eliminacije po partiji, „uravnotežen” od 0,2 do uključivo 0,8, a „dobrica” ispod 0,2; bez partija je „neodređen”. Agresivan igrač traži priliku odigrati riječ koja će eliminirati sljedećeg igrača; uravnotežen nekad eliminira druge, ali mu to nije glavni prioritet; dobrica ne voli kad drugi ispadaju zbog njegove riječi. Stil „agresivan” je crven, „uravnotežen” neutralan, a „dobrica” zelen. Klik na podcrtani naziv stila ili gumb s upitnikom otvara objašnjenje iznad naziva; gumb X, klik izvan objašnjenja, pomicanje stranice ili Escape zatvaraju ga. **Prosječna ocjena igre** prikazuje se u statističkoj kartici „Ostalo” za oba načina.
 - Zaglavlje profila prikazuje avatar, nadimak, rang, razinu i XP. Dok je igrač Piskaralo (manje od 10 javnih partija), vlastiti profil ispod ranga piše „Sada si Piskaralo, fali ti još N igara da otključaš titulu” s hrvatskom deklinacijom (1 igra, 2–4 igre, 5–10 igara). Javni profil tuđeg igrača tu rečenicu ne prikazuje. U zaglavlju je gumb **Podijeli profil** (native share ili kopiranje teksta). Registrirani dijele javni URL `/profil/javni/:igracId`; gost s napretkom dijeli sažetak i `https://kaladont.hr`, bez lažnog javnog URL-a. Gost bez napretka nema share gumb. Na uskom ekranu gumb se prelama ispod identiteta.
-- Kad igrač ima otključana dostignuća, ispod zaglavlja stoji uska traka **Istaknuta dostignuća** (najviše 3; prvo nedavna s oznakom Novo). Klik otvara tab Zbirka na `#zbirka-dostignuca`. Puni popis ostaje u Zbirci. Nema zasebne `/dostignuca` stranice u ovom koraku.
+- Kad igrač ima otključana dostignuća, ispod zaglavlja stoji uska traka **Istaknuta dostignuća** (najviše 3; prvo nedavna s oznakom Novo). Klik otvara tab Zbirka na `#zbirka-dostignuca`. Puni popis ostaje u Zbirci. Na vlastitom profilu Zbirka nudi i poveznicu **Otvori sva dostignuća** na `/dostignuca`. Javni profil tu poveznicu nema.
 - Gostu se prikazuju iste dostupne statistike, rekordi, dostignuća i kolekcija kao registriranom igraču. Gostu se ne prikazuje registracijski staž i javni profil gosta ne postoji. Na mobitelu ime, XP i stil igre ostaju uz avatar. Prosječna ocjena dostupna je u „Ostalo” statistike. Vlastiti profil ne ponavlja akcije Postavke i Odjavi se.
 - Vlastiti i javni profil otvaraju tab **Pregled**, zatim **Zbirka**. Tab **Aktivnost** / povijest partija samo administratoru.
 - Odjeljak „Riječi i streak” zajednički je za javne formate; privatne sobe se ne računaju.
@@ -187,6 +187,14 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 - Klik na istaknuto dostignuće s Pregleda otvara popis dostignuća; **← Zbirka** tada vodi na kartice Zbirke, ne natrag na Pregled.
 - Vlastiti profil dok je igrač nov prikazuje **Što dalje**: Odigraj prvu igru, Probaj izazov, Završi trening. Sekcija nestaje nakon 10 javnih igara i sva tri koraka. Za gosta je trening gotov nakon lokalno zabilježenog kraja trening partije; za registriranog nakon Zagrijan razine ≥ 1.
 - Gost bez stvarnog napretka ne vidi žuti registracijski banner. Čim ima napredak ili 1–5 javnih igara, vidi blaži CTA **Sačuvaj napredak**. Od 6 javnih igara CTA je **Sačuvaj svoj napredak**. Registrirani taj okvir ne vide. Header izbornik i dalje nudi **Registriraj se**.
+
+## 7b. Dostignuća (`/dostignuca`)
+
+- Zasebna stranica vlastitog napretka: sažetak zvjezdica, sekcija **Blizu otključavanja** (≥ 80 % pojasa do sljedeće zvjezdice), filteri kategorije (`napredak`, `rijeci`, `vjestina`, `kaladont`, `igra`) i statusa (**Sva** / **Otključano** / **U tijeku** / **Zaključano**) te pretraga po nazivu. Filteri **Otključano** i **U tijeku** namjerno se preklapaju za djelomično otključana dostignuća; **Sva** ne duplicira kartice.
+- Svaka kartica ima `role="progressbar"` (0–100 % pojasa od prethodnog praga), tekst **Sljedeća zvjezdica na X** ili **Maksimalna razina (N★)** i, za otključano, **Podijeli**. Registrirani dijele javni URL prikazanog profila; gost dijeli naslovnicu.
+- Gost vidi isti vidljivi katalog i svoj napredak. Misije, Stalno si tu i Glas zajednice nose napomenu da napreduju nakon registracije. Nema novog žutog registracijskog bannera.
+- Naslovnički prečac **Dostignuća** vodi na `/dostignuca`. Stari `/profil#dostignuca` i `#zbirka-dostignuca` i dalje otvaraju popis u Zbirci. Hard refresh čeka puni profil i ne prikazuje prazan filter prije podataka.
+- Stranica je `noindex, follow`, nije u sitemapu i nije u glavnoj navigaciji.
 
 ## 7a. Postavke (`/postavke`)
 

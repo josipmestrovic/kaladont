@@ -157,6 +157,8 @@ Svako dostignuće ima do pet zvjezdica, po jednu na svakom pragu. Vidljiva u igr
 
 Četiri definicije ostaju u katalogu, ali se ne prikazuju i ne dodjeljuju dok jedini javni red ne pokriva njihove formate: Dvostruka kruna, Na dvije fronte, Imam nastavak i Stara škola.
 
+Pregled vlastitih dostignuća, filteri i napredak do sljedeće zvjezdice: [/dostignuca](https://kaladont.hr/dostignuca). Stranica nije u indeksu tražilice.
+
 ## Misije
 
 Do 3 dnevne i 3 tjedne misije. Dnevna donosi 200 XP, tjedna 2000 XP. Paket miješa različite obitelji zadataka (igre, riječi, nizovi, duge i rijetke riječi, eliminacije, kaladont, Trening, Izazovi). Tjedni paket uključuje barem jednu lakšu tjednu misiju. Predlošci vezani uz Dvoboj, Četveroboj, KA-zna ili Dokaži nastavak označeni su neaktivnima i ne dijele se u nove pakete dok ti javni redovi nisu otvoreni. Misije javne igre ne napreduju iz privatne sobe.
@@ -187,6 +189,7 @@ Blog na https://kaladont.hr/blog donosi tekstove o Kaladontu. Svaka objava ima v
 - [Izazovi](https://kaladont.hr/izazovi): Tematski zadaci i izazovi za igrače. Završeni izazovi i uspješan pokušaj mogu se podijeliti.
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
 - [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.
+- [Dostignuća](https://kaladont.hr/dostignuca): Vlastiti pregled zvjezdica, filtera i napretka.
 - [Nova privatna soba](https://kaladont.hr/soba/kreiraj): Odabir pravilnika, tajmera i vrsta riječi.
 
 Indeks tražilice na produkciji pokriva naslovnicu, `/pravila-kaladonta`, `/novosti` i `/blog` zajedno s pojedinačnim objavama. Ostale stranice šalju `noindex, follow`.

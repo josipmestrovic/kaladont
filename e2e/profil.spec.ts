@@ -31,10 +31,12 @@ test('profil nema istaknuta dostignuća u zaglavlju, a Zbirka otvara dostignuća
   await page.getByRole('tab', { name: 'Zbirka' }).click();
   await page.locator('#zbirka-vidi-dostignuca').click();
   await expect(page.getByRole('heading', { name: 'Iskusnjara' })).toBeVisible();
+  await expect(page.getByTestId('profil-otvori-sva-dostignuca')).toBeVisible();
 
   await page.goto(`/profil/javni/${igrac.igracId}`);
   await expect(page.getByRole('region', { name: 'Istaknuta dostignuća' })).toHaveCount(0);
   await expect(page.getByTestId('gumb-podijeli')).toBeVisible();
+  await expect(page.getByTestId('profil-otvori-sva-dostignuca')).toHaveCount(0);
 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.reload();
@@ -145,6 +147,7 @@ async function provjeriZbirku(page: import('@playwright/test').Page, putanja: st
   await expect(zbirka).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#naslov-zbirka-detalj')).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Iskusnjara' })).toBeVisible();
+  await expect(page.getByRole('progressbar').first()).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(prijeSkrola);
 
   await page.getByRole('button', { name: '← Zbirka' }).click();

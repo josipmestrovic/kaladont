@@ -70,6 +70,16 @@ test('stranice s queryjem, hashom, ljestvicom i javnim profilom rade nakon refre
   expect(drugiOdgovor.headers()['content-type']).toContain('text/html');
 });
 
+test('stranica /dostignuca ostaje HTML nakon refresha', async ({ page }) => {
+  await page.goto('/dostignuca');
+  await expect(page).toHaveURL(/\/dostignuca$/);
+  await expect(page.getByRole('heading', { name: 'Dostignuća', level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/dostignuca$/);
+  await expect(page.getByRole('heading', { name: 'Dostignuća', level: 1 })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('API ruta ne postoji.');
+});
+
 test('nepoznata API ruta vraća JSON 404, a reset stranica ostaje HTML', async ({ page }) => {
   const apiOdgovor = await page.request.get('/api/ne-postoji', { headers: { accept: 'text/html' } });
   expect(apiOdgovor.status()).toBe(404);

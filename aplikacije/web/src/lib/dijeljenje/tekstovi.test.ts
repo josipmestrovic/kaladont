@@ -4,6 +4,7 @@ import {
   tekstDijeljenjaIzazovaUkupno,
   tekstDijeljenjaLjestvice,
   tekstDijeljenjaPartije,
+  tekstDijeljenjaDostignuca,
   tekstDijeljenjaProfila,
 } from './tekstovi.js';
 
@@ -193,6 +194,32 @@ describe('tekstDijeljenjaIzazovaPojedinacno', () => {
   });
 });
 
+describe('tekstDijeljenjaDostignuca', () => {
+  it('registrirani dijele javni URL prikazanog profila', () => {
+    expect(
+      tekstDijeljenjaDostignuca({
+        naziv: 'Kaladont!',
+        razina: 2,
+        maksimalnaRazina: 5,
+        javniIgracId: 'abc-123',
+      }),
+    ).toBe(
+      ['Kaladont — dostignuće', 'Kaladont! · 2/5★', 'https://kaladont.hr/profil/javni/abc-123'].join('\n'),
+    );
+  });
+
+  it('gost dijeli sažetak i naslovnicu, bez javnog URL-a profila', () => {
+    const tekst = tekstDijeljenjaDostignuca({
+      naziv: 'Iskusnjara',
+      razina: 1,
+      maksimalnaRazina: 5,
+      javniIgracId: null,
+    });
+    expect(tekst).toBe(['Kaladont — dostignuće', 'Iskusnjara · 1/5★', 'https://kaladont.hr'].join('\n'));
+    expect(tekst).not.toContain('/profil/javni/');
+  });
+});
+
 describe('tekstDijeljenjaProfila', () => {
   it('registrirani dijele javni URL profila', () => {
     expect(
@@ -251,6 +278,12 @@ describe('sigurnost share teksta', () => {
         razina: 1,
         rang: 'Piskaralo',
         odigraneJavne: 0,
+        javniIgracId: null,
+      }),
+      tekstDijeljenjaDostignuca({
+        naziv: 'Iskusnjara',
+        razina: 1,
+        maksimalnaRazina: 5,
         javniIgracId: null,
       }),
     ];

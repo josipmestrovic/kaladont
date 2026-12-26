@@ -66,7 +66,12 @@
     >
       <span style={`width: ${postotakZvjezdica}%`}></span>
     </div>
-    <button id="zbirka-vidi-dostignuca" type="button" onclick={() => onDetalj('dostignuca')}>Vidi sve →</button>
+    <div class="zbirka-akcije">
+      <button id="zbirka-vidi-dostignuca" type="button" onclick={() => onDetalj('dostignuca')}>Vidi sve →</button>
+      {#if !javni}
+        <a href="/dostignuca" data-testid="zbirka-otvori-dostignuca">Otvori sva dostignuća</a>
+      {/if}
+    </div>
   </section>
 
   <section class="zbirka-kartica" aria-labelledby="zbirka-kolekcija-naslov">
@@ -117,6 +122,14 @@
     background: var(--boja-obrub);
   }
   .traka span { display: block; height: 100%; background: var(--boja-isticanje-slova); }
+  .zbirka-akcije {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+  }
+  .zbirka-akcije a { font-weight: 700; }
   button {
     justify-self: end;
     padding: 8px 12px;

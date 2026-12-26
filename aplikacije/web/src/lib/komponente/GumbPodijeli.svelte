@@ -10,12 +10,18 @@
     vrsta,
     izvor,
     onemogucen = false,
+    kompaktan = false,
+    testId = 'gumb-podijeli',
+    ariaNatpis,
   }: {
     tekst: string;
     natpis?: string;
     vrsta: VrstaDijeljenja;
     izvor: UmamiIzvor;
     onemogucen?: boolean;
+    kompaktan?: boolean;
+    testId?: string;
+    ariaNatpis?: string;
   } = $props();
 
   let uTijeku = $state(false);
@@ -32,6 +38,7 @@
           : natpis,
   );
   const onemogucenGumb = $derived(onemogucen || uTijeku || !tekst.trim());
+  const pristupacniNatpis = $derived(ariaNatpis ?? natpis);
 
   function ocistiTimer() {
     if (timer !== null) {
@@ -81,8 +88,9 @@
 <button
   type="button"
   class="gumb-podijeli"
-  data-testid="gumb-podijeli"
-  aria-label={natpis}
+  class:kompaktan
+  data-testid={testId}
+  aria-label={pristupacniNatpis}
   aria-live="polite"
   disabled={onemogucenGumb}
   onclick={() => void naKlik()}
@@ -108,5 +116,10 @@
   .gumb-podijeli:disabled {
     opacity: 0.65;
     cursor: not-allowed;
+  }
+
+  .gumb-podijeli.kompaktan {
+    padding: 8px 14px;
+    font-size: var(--tekst-sitni);
   }
 </style>

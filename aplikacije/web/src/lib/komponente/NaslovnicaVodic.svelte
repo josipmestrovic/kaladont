@@ -155,7 +155,7 @@
     <h2 id="vodic-dostignuca">Dostignuća</h2>
     <p>
       Svako dostignuće ima do pet zvjezdica, ukupno ih je 144.
-      <a href="/profil#dostignuca">Pogledaj listu dostignuća</a>.
+      <a href="/dostignuca">Pogledaj listu dostignuća</a>.
     </p>
     <p>Raspoređena su u pet skupina: napredak, riječi, vještina, kaladont i igra. Na kartici piše što točno broji.</p>
     <p>

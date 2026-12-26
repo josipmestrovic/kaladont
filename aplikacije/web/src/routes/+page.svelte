@@ -536,7 +536,7 @@
             </span>
           </a>
           <a
-            href="/profil#dostignuca"
+            href="/dostignuca"
             class="sporedni-precac"
             data-testid="naslovnica-dostignuca"
             aria-label={`Dostignuća, ${dostignucaAria}`}

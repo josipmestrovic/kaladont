@@ -8,10 +8,14 @@
     profil,
     vlasnik = false,
     bezNaslova = false,
+    jeGost = false,
+    javniIgracIdZaShare = null,
   }: {
     profil: JavniDioProfila;
     vlasnik?: boolean;
     bezNaslova?: boolean;
+    jeGost?: boolean;
+    javniIgracIdZaShare?: string | null;
   } = $props();
 
   let filter = $state<Filter>('sva');
@@ -61,6 +65,12 @@
     <span style={`width: ${postotakZvjezdica}%`}></span>
   </div>
 
+  {#if vlasnik}
+    <p class="sva-dostignuca">
+      <a href="/dostignuca" data-testid="profil-otvori-sva-dostignuca">Otvori sva dostignuća</a>
+    </p>
+  {/if}
+
   <div class="filteri" role="group" aria-label="Filter dostignuća">
     <button type="button" class:aktivan={filter === 'sva'} onclick={() => (filter = 'sva')}>Sva</button>
     <button type="button" class:aktivan={filter === 'otkljucana'} onclick={() => (filter = 'otkljucana')}>Otključana</button>
@@ -76,6 +86,10 @@
           {dostignuce}
           trenutniNiz={trenutniNiz(dostignuce)}
           prikaziNovo={vlasnik}
+          {jeGost}
+          prikaziShare={dostignuce.razina > 0}
+          {javniIgracIdZaShare}
+          izvorShare="profil"
         />
       {/each}
     </div>
@@ -120,6 +134,8 @@
     gap: 12px;
   }
   .prazno { margin: 0; color: var(--boja-tekst-sekundarni); }
+  .sva-dostignuca { margin: 0; }
+  .sva-dostignuca a { font-weight: 700; }
   .sr-only {
     position: absolute;
     width: 1px;

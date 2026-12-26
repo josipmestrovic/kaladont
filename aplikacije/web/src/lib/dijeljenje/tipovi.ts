@@ -67,6 +67,14 @@ export interface UlazDijeljenjaProfila {
   javniIgracId: string | null;
 }
 
+export interface UlazDijeljenjaDostignuca {
+  naziv: string;
+  razina: number;
+  maksimalnaRazina: number;
+  /** Javni ID prikazanog registriranog profila; `null` za gosta. */
+  javniIgracId: string | null;
+}
+
 export interface PayloadUmamiDijeljenja {
   vrsta: VrstaDijeljenja;
   izvor: UmamiIzvor;

@@ -117,7 +117,7 @@ test('naslovnica prikazuje navigaciju i header samo s profilom', async ({ page }
   );
   await expect(sporedna.getByTestId('naslovnica-dostignuca')).toHaveAttribute(
     'href',
-    '/profil#dostignuca',
+    '/dostignuca',
   );
   await expect(sporedna.getByTestId('naslovnica-dostignuca-labela')).toContainText(
     'Odigraj prvu partiju i skupljaj zvjezdice',
@@ -440,17 +440,18 @@ test('na drugim stranicama header prikazuje povratnu strelicu', async ({ page })
   await expect(page).toHaveURL('/');
 });
 
-test('naslovnica otvara dostignuća deep link na profilu', async ({ page }) => {
+test('naslovnica otvara stranicu dostignuća', async ({ page }) => {
   await page.goto('/');
   const dostignuca = page.getByTestId('naslovnica-dostignuca');
   await expect(dostignuca).toBeVisible({ timeout: 20_000 });
-  await expect(dostignuca).toHaveAttribute('href', '/profil#dostignuca');
+  await expect(dostignuca).toHaveAttribute('href', '/dostignuca');
   await expect(page.getByTestId('naslovnica-dostignuca-labela')).toContainText(
     'Odigraj prvu partiju i skupljaj zvjezdice',
   );
   await expect(dostignuca).toHaveAttribute('title', /\d+\/\d+ zvjezdica/);
   await dostignuca.click();
-  await expect(page).toHaveURL(/\/profil#dostignuca/);
+  await expect(page).toHaveURL(/\/dostignuca$/);
+  await expect(page.getByRole('heading', { name: 'Dostignuća', level: 1 })).toBeVisible({ timeout: 20_000 });
 });
 
 for (const { sirina, visina } of [
