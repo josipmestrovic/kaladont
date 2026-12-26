@@ -151,6 +151,8 @@ Jedan radar za sve javne formate, otključan nakon 10 javnih igara. Dok je zaklj
 
 Svaka nova leksemska obitelj otključava se u zbirci. Stupnjevi pridjeva i priloga spajaju se u jednu jedinicu. Vlastita imena se ne broje. Razine kolekcije: Početnik (0), Prvi koraci (10), Sakupljač (25), Tragač (50), Poznavatelj (100), Lovac na riječi (250), Kolekcionar (500), Veliki kolekcionar (1000), Majstor riječi (2500), Legenda rječnika (10000).
 
+Pregled vlastite kolekcije, filteri i napredak do sljedeće razine: [/kolekcija](https://kaladont.hr/kolekcija). Stranica nije u indeksu tražilice.
+
 ## Dostignuća
 
 Svako dostignuće ima do pet zvjezdica, po jednu na svakom pragu. Vidljiva u igri uključuju, među ostalima: Iskusnjara (razine 10/20/40/70/100), Rijetkolovac, Dugometraš, Jezik u plamenu (niz 3/5/7/10/15), pohvale za najdulji niz i najviše XP-a, Kaladont!, KA-zna (biti izbačen kaladontom), Lovac na glave, Slijepa ulica, Završna riječ, Zagrijan i Utrenirani (pobjede u Treningu), Izazivač, misije, privatne igre, Top 10 na dnevnoj, tjednoj i mjesečnoj ljestvici, prijavu riječi i povratne informacije.
@@ -190,6 +192,7 @@ Blog na https://kaladont.hr/blog donosi tekstove o Kaladontu. Svaka objava ima v
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
 - [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.
 - [Dostignuća](https://kaladont.hr/dostignuca): Vlastiti pregled zvjezdica, filtera i napretka.
+- [Kolekcija](https://kaladont.hr/kolekcija): Vlastiti pregled otključanih riječi, filtera i razine.
 - [Nova privatna soba](https://kaladont.hr/soba/kreiraj): Odabir pravilnika, tajmera i vrsta riječi.
 
 Indeks tražilice na produkciji pokriva naslovnicu, `/pravila-kaladonta`, `/novosti` i `/blog` zajedno s pojedinačnim objavama. Ostale stranice šalju `noindex, follow`.

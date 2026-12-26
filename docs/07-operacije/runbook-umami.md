@@ -218,8 +218,8 @@ Dopuštene vrijednosti:
 
 - `mod`: `brza_igra`, `izazovi`, `trening`, `privatna_soba`
 - `odrediste`: `ljestvice`, `misije`, `kolekcija`, `dostignuca`, `profil`, `pravila`, `novosti`
-- `izvor`: `naslovnica`, `izbornik_profila`, `zavrsetak_partije`, `zavrsetak_izazova`, `zavrsetak_treninga`, `profil`, `dostignuca`, `footer`, `misije`, `ljestvice`, `izazovi`, `postavke`, `prijava`, `registracija`, `potvrda_emaila`, `reset_lozinke`, `zaboravljena_lozinka`, `zahvala`, `avatar_editor`, `obavijest_misije`, `ostalo` (samo kad nema preciznijeg)
-- `vrsta` dijeljenja: `partija`, `ljestvica`, `izazovi_ukupno`, `izazov_pojedinacno`, `profil`, `dostignuce` (kasniji PR-ovi: `kolekcija`, `dnevni_izazov`)
+- `izvor`: `naslovnica`, `izbornik_profila`, `zavrsetak_partije`, `zavrsetak_izazova`, `zavrsetak_treninga`, `profil`, `dostignuca`, `kolekcija`, `footer`, `misije`, `ljestvice`, `izazovi`, `postavke`, `prijava`, `registracija`, `potvrda_emaila`, `reset_lozinke`, `zaboravljena_lozinka`, `zahvala`, `avatar_editor`, `obavijest_misije`, `ostalo` (samo kad nema preciznijeg)
+- `vrsta` dijeljenja: `partija`, `ljestvica`, `izazovi_ukupno`, `izazov_pojedinacno`, `profil`, `dostignuce`, `kolekcija` (kasniji PR: `dnevni_izazov`)
 - `nacin` dijeljenja: `native`, `clipboard`, `legacy`
 - `ljudi_u_redu`: `1`, `2`, `3` (samo ljudi u tom redu, bez botova)
 - `online_ljudi`: `1`, `2-5`, `6-20`, `21plus` (kante; bez sirovog broja i bez identifikatora)
