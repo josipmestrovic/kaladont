@@ -71,6 +71,11 @@
   import { postaviTutorialGateAktivan, stanjeTutorialGatea } from '$lib/tutorial-gate-stanje.svelte.js';
   import { oznaciPocetakSesijeAkoTreba } from '$lib/umami-sesija-igre.js';
   import { stanjeVeze } from '$lib/stanje-veze.svelte.js';
+  import {
+    nagradaIliInfoSmijeBitiVidljiva,
+    vezaJeKriticna,
+  } from '$lib/prioritet-obavijesti.js';
+  import { pauzirajUspjehZbogKriticne, nastaviUspjehNakonKriticne } from '$lib/uspjeh-obavijest.svelte.js';
   import type { Component } from 'svelte';
 
   let { children, data } = $props();
@@ -91,6 +96,10 @@
     privatniSadrzajTrebaOsvjeziti
     || stanjeVeze.stanje === 'druga_kartica',
   );
+  const kriticnaVezaAktivna = $derived(
+    identitetPromijenjenUDrugojKartici || vezaJeKriticna(stanjeVeze),
+  );
+  const infoSmijeBitiVidljiv = $derived(nagradaIliInfoSmijeBitiVidljiva(kriticnaVezaAktivna));
 
   function putanja(dogadaj: { url: URL }): string {
     return `${dogadaj.url.pathname}${dogadaj.url.search}${dogadaj.url.hash}`;
@@ -205,6 +214,11 @@
       else if (akcija?.vrsta === 'href' && akcija.zamijeni) location.replace(akcija.href);
       else if (akcija?.vrsta === 'href') location.href = akcija.href;
     }
+  });
+
+  $effect(() => {
+    if (kriticnaVezaAktivna) pauzirajUspjehZbogKriticne();
+    else nastaviUspjehNakonKriticne();
   });
 
   afterNavigate(({ to, type }) => {
@@ -425,7 +439,9 @@
   <div class="status-obavijesti">
     <VezaObavijest />
     {#if !identitetPromijenjenUDrugojKartici}
-      <UspjehObavijest />
+      {#if infoSmijeBitiVidljiv}
+        <UspjehObavijest />
+      {/if}
       {#if CitanjeNaglasKomponenta}
         <CitanjeNaglasKomponenta />
       {/if}
@@ -498,7 +514,7 @@
 
   .status-obavijesti {
     position: fixed;
-    z-index: 20;
+    z-index: 1300;
     top: 12px;
     left: 50%;
     display: grid;

@@ -41,6 +41,7 @@
     brojDodavanje = $bindable(0),
     limitDodavanjeDosegnut = $bindable(false),
     onPrijaviOdbijenu,
+    sakrijZahvaluToast = false,
   }: {
     partijaId: string;
     potezi: Potez[];
@@ -59,6 +60,8 @@
     brojDodavanje?: number;
     limitDodavanjeDosegnut?: boolean;
     onPrijaviOdbijenu?: (rijec: string) => Promise<IshodPrijaveOdbijene>;
+    /** Tijekom aktivnog stola zahvala ostaje bez 7 s tosta (#349). */
+    sakrijZahvaluToast?: boolean;
   } = $props();
 
   onMount(() => {
@@ -134,7 +137,7 @@
       });
       prijavljeniPotezi = new Set(prijavljeniPotezi).add(potez.id);
       brojBrisanje += 1;
-      pokaziUspjeh(PORUKA_ZAHVALE, TRAJANJE_ZAHVALE_MS);
+      if (!sakrijZahvaluToast) pokaziUspjeh(PORUKA_ZAHVALE, TRAJANJE_ZAHVALE_MS);
     } catch (greskaPrijava) {
       const poruka = greskaPrijava instanceof Error ? greskaPrijava.message : 'Prijava nije uspjela.';
       if (jeGreskaLimita(poruka)) {

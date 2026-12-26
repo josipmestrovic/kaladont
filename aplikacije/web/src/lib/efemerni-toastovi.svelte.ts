@@ -2,6 +2,7 @@ import {
   TRAJANJE_EFEMERNOG_TOASTA_MS,
   TEKSTOVI_EFEMERNIH_TOASTOVA,
   dodajURedEfemernih,
+  PAUZA_NAKON_TOASTA_NAGRADE_MS,
   efemerniToastBlokiran,
   kandidatiNakonPrihvata,
   kandidatiNakonZavrsetka,
@@ -34,6 +35,16 @@ let veteran: VeteranSnimka = { spreman: false };
 let korekcijaPartije: KorekcijaAktualnePartije | null = null;
 /** Dok stranica ne javi aktualne blokade, toast se ne prikazuje. */
 let blokiran = true;
+let pauzaNakonNagrade = false;
+let timerPauzeNakonNagrade: ReturnType<typeof setTimeout> | null = null;
+let prethodnaNagradaVidljiva = false;
+let zadnjaBlokada: {
+  firstTimeHint: boolean;
+  toastNagradeVidljiv: boolean;
+  uMobilnomFokusu: boolean;
+  greskaVidljiva: boolean;
+  kriticnaVidljiva?: boolean;
+} | null = null;
 
 export function dohvatiEfemerniToast() {
   return {
@@ -102,9 +113,22 @@ export function postaviBlokaduEfemernogToasta(ulaz: {
   toastNagradeVidljiv: boolean;
   uMobilnomFokusu: boolean;
   greskaVidljiva: boolean;
-  dostignuceVidljivo: boolean;
+  kriticnaVidljiva?: boolean;
 }): void {
-  blokiran = efemerniToastBlokiran(ulaz);
+  zadnjaBlokada = ulaz;
+  if (prethodnaNagradaVidljiva && !ulaz.toastNagradeVidljiv) {
+    pauzaNakonNagrade = true;
+    if (timerPauzeNakonNagrade !== null) clearTimeout(timerPauzeNakonNagrade);
+    timerPauzeNakonNagrade = setTimeout(() => {
+      timerPauzeNakonNagrade = null;
+      pauzaNakonNagrade = false;
+      if (!zadnjaBlokada) return;
+      blokiran = efemerniToastBlokiran({ ...zadnjaBlokada, pauzaNakonNagrade: false });
+      if (!blokiran) prikaziSljedeciAkoSlobodno();
+    }, PAUZA_NAKON_TOASTA_NAGRADE_MS);
+  }
+  prethodnaNagradaVidljiva = ulaz.toastNagradeVidljiv;
+  blokiran = efemerniToastBlokiran({ ...ulaz, pauzaNakonNagrade });
   if (!blokiran) prikaziSljedeciAkoSlobodno();
 }
 
@@ -187,6 +211,13 @@ export function obnoviCekajuceEfemerneToastove(): void {
 
 export function resetirajEfemerneToastoveZaPartiju(): void {
   ocistiTimer();
+  if (timerPauzeNakonNagrade !== null) {
+    clearTimeout(timerPauzeNakonNagrade);
+    timerPauzeNakonNagrade = null;
+  }
+  pauzaNakonNagrade = false;
+  prethodnaNagradaVidljiva = false;
+  zadnjaBlokada = null;
   // Nova partija još nije javila blokade; ne prikazuj dok ih stranica ne postavi.
   blokiran = true;
   veteran = { spreman: false };

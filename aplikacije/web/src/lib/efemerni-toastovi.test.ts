@@ -477,19 +477,19 @@ describe('red i blokada', () => {
     ]);
   });
 
-  it('čeka hint, nagradu, fokus, grešku i dostignuće', () => {
+  it('čeka hint, nagradu, fokus, grešku, kritičnu i pauzu nakon nagrade', () => {
     const mirno = {
       firstTimeHint: false,
       toastNagradeVidljiv: false,
       uMobilnomFokusu: false,
       greskaVidljiva: false,
-      dostignuceVidljivo: false,
     };
     expect(efemerniToastBlokiran(mirno)).toBe(false);
     expect(efemerniToastBlokiran({ ...mirno, firstTimeHint: true })).toBe(true);
     expect(efemerniToastBlokiran({ ...mirno, toastNagradeVidljiv: true })).toBe(true);
     expect(efemerniToastBlokiran({ ...mirno, uMobilnomFokusu: true })).toBe(true);
     expect(efemerniToastBlokiran({ ...mirno, greskaVidljiva: true })).toBe(true);
-    expect(efemerniToastBlokiran({ ...mirno, dostignuceVidljivo: true })).toBe(true);
+    expect(efemerniToastBlokiran({ ...mirno, kriticnaVidljiva: true })).toBe(true);
+    expect(efemerniToastBlokiran({ ...mirno, pauzaNakonNagrade: true })).toBe(true);
   });
 });

@@ -247,15 +247,21 @@
   import {
     istekToastaNagrade,
     nastaviToastNagradeNakonFokusa,
+    nastaviToastNagradeNakonKriticne,
     pauzirajToastNagradeZaFokus,
+    pauzirajToastNagradeZaKriticnu,
     postaviSpojeniToastNagrade,
     praznoStanjeToastaNagrade,
     prijaviFeedbackToastaNagrade,
     primijeniPotiskivanjeNaToastNagrade,
+    skratiToastNagradeZaTipkanje,
     toastNagradeJeVidljiv,
+    zatvoriToastNagrade,
     zabiljeziDogadajToastaBezPrikaza,
     type StanjeKontroleraToastaNagrade,
   } from '$lib/toast-nagrade-poteza.js';
+  import { povuciZaZatvaranje } from '$lib/povuci-za-zatvaranje.js';
+  import { vezaJeKriticna } from '$lib/prioritet-obavijesti.js';
   import {
     kljucToastaPobjede,
     korakRedaCekanjaToasta,
@@ -288,7 +294,7 @@
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import ZavrsnoDostignuceKartica from '$lib/komponente/ZavrsnoDostignuceKartica.svelte';
   import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
-  import { bonusPobjednickogNiza, filtrirajSadrzajToastaNagrade, grafemi, iskustvoPobjedeProtivBotova, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, TUTORIAL_PRVI_POTEZ_PRIJEDLOZI, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, filtrirajSadrzajToastaNagrade, grafemi, iskustvoPobjedeProtivBotova, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, trajanjeToastaNagrade, TUTORIAL_PRVI_POTEZ_PRIJEDLOZI, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
   import type { SadrzajToastaNagrade } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -1708,6 +1714,8 @@
         uMobilnomFokusu,
         Date.now(),
         vidjeniDogadajiToastaNagrade,
+        undefined,
+        vezaJeKriticna(stanjeVeze),
       ),
     );
   }
@@ -1725,9 +1733,31 @@
     }
   });
 
+  let prethodnaKriticnaZaToast = false;
+  $effect(() => {
+    const kriticna = vezaJeKriticna(stanjeVeze);
+    if (kriticna === prethodnaKriticnaZaToast) return;
+    prethodnaKriticnaZaToast = kriticna;
+    if (!toastNagrade.sadrzaj) return;
+    const sada = Date.now();
+    primijeniToastNagrade(
+      kriticna
+        ? pauzirajToastNagradeZaKriticnu(toastNagrade, sada)
+        : nastaviToastNagradeNakonKriticne(toastNagrade, sada),
+    );
+  });
+
+  let prethodniLokalniPotezZaToast = false;
+  $effect(() => {
+    const naPotezu = lokalniNaPotezuZaPredIstek;
+    if (naPotezu && !prethodniLokalniPotezZaToast && toastNagradeJeVidljiv(toastNagrade)) {
+      primijeniToastNagrade(skratiToastNagradeZaTipkanje(toastNagrade, Date.now()));
+    }
+    prethodniLokalniPotezZaToast = naPotezu;
+  });
+
   $effect(() => {
     // Legacy pauza toasta pri mobilnom fokusu — bezopasna na desktopu (C07 ne koristi za enqueue).
-    if (jePotiskivanjeProlaznihEfekata()) return;
     const fokus = uMobilnomFokusu;
     if (fokus === prethodniMobilniFokusZaToast) return;
     prethodniMobilniFokusZaToast = fokus;
@@ -1821,7 +1851,9 @@
           if (brojPrijavaDodavanje >= 3) limitDodavanjeDosegnut = true;
         }
         zapamtiPrijavljeneOdbijene();
-        if (obavijest && ishod.brojiLimit) pokaziUspjeh(PORUKA_ZAHVALE_ODBIJENE, 7000);
+        if (obavijest && ishod.brojiLimit && gameplayZavrsen) {
+          pokaziUspjeh(PORUKA_ZAHVALE_ODBIJENE, 7000);
+        }
       } else if (ishod.vrsta === 'limit') {
         limitDodavanjeDosegnut = true;
       }
@@ -3666,7 +3698,7 @@
       toastNagradeVidljiv: toastNagradeJeVidljiv(toastNagrade),
       uMobilnomFokusu,
       greskaVidljiva: mobilnaGreska != null,
-      dostignuceVidljivo: stanje.novaDostignucaTijekomPartije.length > 0,
+      kriticnaVidljiva: vezaJeKriticna(stanjeVeze),
     });
   });
 
@@ -5466,6 +5498,7 @@
             bind:brojDodavanje={brojPrijavaDodavanje}
             bind:limitDodavanjeDosegnut
             onPrijaviOdbijenu={(rijec: string) => prijaviOdbijenuRijec(rijec, true)}
+            sakrijZahvaluToast={!gameplayZavrsen}
             ucitavanje={ucitavanjePotezaPrijava}
             greska={greskaPotezaPrijava}
             imaJos={imaJosPotezaPrijava}
@@ -5684,6 +5717,9 @@
     role="status"
     aria-live="polite"
     data-testid="toast-nagrade-poteza"
+    use:povuciZaZatvaranje={{
+      onZatvori: () => primijeniToastNagrade(zatvoriToastNagrade()),
+    }}
   >
     {#each toastNagrade.sadrzaj.retci as redak (`${redak.vrsta}-${redak.tekst}`)}
       <p
@@ -5695,11 +5731,17 @@
         class:toast-nagrade-pobjeda={redak.vrsta === 'pobjeda'}
       >{redak.tekst}</p>
     {/each}
+    <button
+      type="button"
+      class="toast-nagrade-zatvori"
+      aria-label="Zatvori obavijest"
+      onclick={() => primijeniToastNagrade(zatvoriToastNagrade())}
+    >×</button>
     {#key `${toastNagrade.dogadajId}-${toastNagrade.istekMs}`}
       <OdbrojavanjeObavijesti
         trajanjeMs={Math.max(
           1,
-          (toastNagrade.istekMs ?? Date.now() + TRAJANJE_TOASTA_NAGRADE_MS) - Date.now(),
+          (toastNagrade.istekMs ?? Date.now() + trajanjeToastaNagrade(toastNagrade.sadrzaj)) - Date.now(),
         )}
       />
     {/key}
@@ -6854,6 +6896,7 @@
                 bind:brojDodavanje={brojPrijavaDodavanje}
                 bind:limitDodavanjeDosegnut
                 onPrijaviOdbijenu={(rijec: string) => prijaviOdbijenuRijec(rijec, true)}
+                sakrijZahvaluToast={!gameplayZavrsen}
                 ucitavanje={ucitavanjePotezaPrijava}
                 greska={greskaPotezaPrijava}
                 imaJos={imaJosPotezaPrijava}
@@ -7091,13 +7134,14 @@
     position: fixed;
     top: max(12px, env(safe-area-inset-top, 0px));
     left: 50%;
-    transform: translateX(-50%);
+    transform: translateX(calc(-50% + var(--toast-swipe-x, 0px)));
     z-index: 1050;
-    /* KT1: ne blokiraj input/modal; C07 uklanja mobilne gameplay toaste. */
-    pointer-events: none;
+    /* Kartica hvata swipe/križić; pointerdown preventDefault čuva fokus unosa. */
+    pointer-events: auto;
+    touch-action: pan-y;
     width: min(520px, calc(100vw - 24px));
-    padding: 10px 14px;
-    overflow: hidden;
+    padding: 10px 44px 10px 14px;
+    overflow: visible;
     border-radius: 10px;
     background: var(--boja-povrsina);
     color: var(--boja-isticanje-tekst);
@@ -7110,6 +7154,22 @@
   }
   .toast-nagrade-poteza p + p {
     margin-top: 4px;
+  }
+  .toast-nagrade-zatvori {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
   }
   .toast-nagrade-kaladont,
   .toast-nagrade-kolekcija,

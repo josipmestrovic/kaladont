@@ -4,6 +4,7 @@
   import { page } from '$app/stores';
   import { dohvatiStanjeVeze, otpustiBannerIstekaSesije, type StanjeVeze } from '$lib/socket.js';
   import { dohvatiStanjeIgre } from '$lib/stanje-igre.svelte.js';
+  import { ariaLiveZaVezu } from '$lib/prioritet-obavijesti.js';
   import { jePartijaPoznatoZavrsena } from '$lib/zavrsene-partije.js';
 
   const stanjeVeze = dohvatiStanjeVeze();
@@ -107,7 +108,17 @@
 </script>
 
 {#if trebaPrikazati}
-  <aside bind:this={obavijest} class="veza-obavijest" class:kriticno={prikaziIstekSesije || stanjeVeze.stanje === 'druga_kartica'} role="status" aria-live="polite">
+  <aside
+    bind:this={obavijest}
+    class="veza-obavijest"
+    class:kriticno={prikaziIstekSesije || stanjeVeze.stanje === 'druga_kartica'}
+    role="status"
+    aria-live={ariaLiveZaVezu({
+      stanje: stanjeVeze.stanje,
+      istekSesije: prikaziIstekSesije,
+      partijaNedostupna: stvarnaPartijaNedostupna,
+    })}
+  >
     <div>
       <strong>{naslov}</strong>
       <span>{opis}</span>
