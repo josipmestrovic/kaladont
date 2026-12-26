@@ -1458,7 +1458,7 @@ test('mobilne ljestvice prikazuju oznake i dugačke nazive bez pomicanja', async
         ok: true,
         imaJos: false,
         rijeci: [
-          { mjesto: 1, rijec: 'najduzarijecbezrazmaka', brojEliminacija: 12 },
+          { mjesto: 1, rijec: 'najduzarijecbezrazmaka', brojEliminacija: 12, objasnjenje: null },
         ],
       },
     }),

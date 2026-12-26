@@ -288,4 +288,61 @@ test('najopasnije riječi nemaju panel objašnjenja', async ({ page }) => {
   await expect(page.locator('.opis-ljestvice')).toHaveCount(0);
   await expect(page.getByText('Kako se računa poredak?')).toHaveCount(0);
   await expect(page.getByText('prosjek bodova')).toHaveCount(0);
+  await expect(page.getByTestId('opis-najopasnijih-rijeci')).toContainText('ostali bez poteza');
+});
+
+test('prazan state vodi u brzu igru, top 10 ima share, vlastiti red je istaknut', async ({ page }) => {
+  await page.route(/\/api\/ljestvice\?/, (ruta) => {
+    const tijelo = odgovorLjestvice('prosjek_bodova', 'JA-NA-LJESTVICI');
+    tijelo.redci[0] = { ...tijelo.redci[0]!, jeJa: true, igracId: 'ja' };
+    tijelo.mojRedak = tijelo.redci[0]!;
+    tijelo.mojaPozicija = {
+      status: 'rangiran',
+      mjesto: 1,
+      odigraneIgre: 12,
+      minimumIgara: 10,
+      nedostajeIgara: 0,
+    };
+    return ruta.fulfill({ json: tijelo });
+  });
+  await page.goto('/ljestvice?kategorija=igraci&metrika=prosjek_bodova');
+  await expect(page.getByRole('button', { name: 'Podijeli svoje mjesto' })).toBeVisible();
+  await expect(page.locator('tr.moj-redak')).toBeVisible();
+
+  await page.unroute(/\/api\/ljestvice\?/);
+  await page.route(/\/api\/ljestvice\?/, (ruta) => {
+    const tijelo = odgovorLjestvice('prosjek_bodova', 'TUDJI');
+    tijelo.mojaPozicija = {
+      status: 'nedovoljan_broj_igara',
+      mjesto: null,
+      odigraneIgre: 0,
+      minimumIgara: 10,
+      nedostajeIgara: 10,
+    };
+    return ruta.fulfill({ json: tijelo });
+  });
+  await page.goto('/ljestvice?kategorija=igraci&metrika=prosjek_bodova');
+  await expect(page.getByText('Odigraj 10 Brzih igara da uđeš na mjesečnu ljestvicu')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Odigraj brzu igru' })).toHaveAttribute('href', '/?igraj=1');
+});
+
+test('najopasnije riječi prikazuju objašnjenje kad postoji', async ({ page }) => {
+  await page.route(/\/api\/rijeci\/najopasnije/, (ruta) =>
+    ruta.fulfill({
+      json: {
+        ok: true,
+        imaJos: false,
+        rijeci: [
+          {
+            mjesto: 1,
+            rijec: 'njegovatelj',
+            brojEliminacija: 12,
+            objasnjenje: 'Osoba koja profesionalno brine o drugima.',
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/ljestvice?kategorija=najopasnije');
+  await expect(page.getByText('Osoba koja profesionalno brine o drugima.')).toBeVisible();
 });

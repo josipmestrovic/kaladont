@@ -110,13 +110,17 @@ Jednokratna zamjena fonda V5: `pnpm --filter posluzitelj zamijeni-fond-botova` i
 
 Stari `GET /api/ljestvica` ostaje privremeno radi kompatibilnosti (`mod=dva_igraca|1v1|tri_igraca` ili zadano Četveroboj; ulazni prag **5**; `limit` i dalje 10|100).
 
+`GET /api/rijeci/najopasnije?limit=10|100` je javan. Svaka stavka ima `mjesto`, `rijec`, `brojEliminacija` i `objasnjenje` (`string | null`). Odgovor: `Cache-Control: public, max-age=0, must-revalidate`. Rang ostaje u procesnom cacheu do 30 s; objašnjenja se čitaju iz `objasnjenja_rijeci` nakon cachea. Admin izmjena odmah invalidira cache.
+
+Admin (sesija `vrsta=admin`): `GET /api/admin/najopasnije-objasnjenja?filter=sve|bez|llm_nacrt|admin&q=` vraća trenutnih top 100 i sve spremljene retke izvan top 100 (`mjesto: null`, `brojEliminacija: null`). Pretraga i filteri pokrivaju cijelu tablicu, pa admin može pronaći, urediti ili obrisati objašnjenje i za riječ koja je naknadno dodana ili ispala iz top 100. `PUT /api/admin/najopasnije-objasnjenja/:rijec` `{ objasnjenje }` i `DELETE` iste putanje; prazan ili HTML tekst vraća `400`.
+
 ## Prijava riječi i igrača
 
 `POST /api/prijave` zahtijeva identificiranog sudionika partije (`u_tijeku` ili `zavrsena`) i tijelo `{ partijaId, tip: 'za_brisanje'|'za_dodavanje', potezId?, rijec? }`. Za `za_brisanje` treba `potezId` ili `rijec` (lookup u potezima partije); za `za_dodavanje` obavezna je `rijec`. Limit je **3 + 3** po tipu i partiji. Duplikat vraća `409`, limit `429`. Bez email obavijesti.
 
 `POST /api/prijave-igraca` — tijelo `{ partijaId, prijavljeniIgracId, razlog }` (UI šalje `pogrdan_nadimak`). Partija `u_tijeku` ili `zavrsena`; admin lista ne vraća `prijaviteljId`.
 
-Admin (sesija `vrsta=admin`): `GET /api/admin/prijave?status=nova&tip=…`, `POST …/obrisi-rijec|dodaj-rijec|dismiss`; `GET /api/admin/prijave-igraca`, `POST …/obrisi-racun|dismiss`. Izmjene rječnika zovu `ponovoUcitaj()`.
+Admin (sesija `vrsta=admin`): `GET /api/admin/prijave?status=nova&tip=…`, `POST …/obrisi-rijec|dodaj-rijec|dismiss`; `GET /api/admin/prijave-igraca`, `POST …/obrisi-racun|dismiss`. Izmjene rječnika zovu `ponovoUcitaj()`. Objašnjenja najopasnijih riječi: vidi odjeljak Vremenske ljestvice.
 
 ## Naslovnica (BFF sažetak)
 

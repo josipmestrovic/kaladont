@@ -219,12 +219,12 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 Jedna stranica s odabirima u URL-u. Pravila: [bodovanje-i-rangovi.md](../02-pravila-igre/bodovanje-i-rangovi.md). Stara `/ljestvica` preusmjerava ovamo. Zadano: **Brza igra → Dvoboj → Mjesečna → Top 10**.
 - Redoslijed: kategorija **Brza igra | Ukupni napredak | Najopasnije riječi**, metrika, filter **Dvoboj | Troboj**, razdoblja **Mjesečna | Svih vremena**. Gosti i registrirani ulaze pod istim pravilima. Ukupni napredak i Najopasnije riječi ostaju globalni.
 - <!-- HINT PR15: ulaz 5 dnevno / 10 dulje (PR11). -->
-- Osobna kartica: mjesto i vrijednost, ili progress do poretka. Kad je igrač rangiran (gost ili registrirani), kartica ima gumb **Podijeli** s točnim mjestom, metrikom, razdobljem i formatom te poveznicom `https://kaladont.hr/ljestvice`. Zaključano **Svih vremena**: „Ljestvica svih vremena stiže {godina}.”
+- Osobna kartica: mjesto i vrijednost, ili jači empty state iz stvarnog praga (`Odigraj N Brzih igara da uđeš na mjesečnu ljestvicu`, prilagođeno preostalom broju, metrici i razdoblju) + CTA **Odigraj brzu igru** (`/?igraj=1`). Kad je igrač rangiran u Top 10 (gost ili registrirani), kartica ima gumb **Podijeli svoje mjesto** s točnim mjestom, metrikom, razdobljem i formatom te poveznicom `https://kaladont.hr/ljestvice`. Vlastiti redak (`jeJa` / `mojRedak`) je vizualno istaknut. Zaključano **Svih vremena**: „Ljestvica svih vremena stiže {godina}.”
 - Tablica: # · Igrač (avatar) · metrika · Igre; Top 10; vlastiti redak ispod ako je mjesto > 10. Proširivo **Kako funkcioniraju ljestvice?**. CTA registracije rangiranom gostu.
 - Naslovnica: dinamički status (najbolje mjesto ili broj Troboja do ulaska) preko `GET /ljestvice/sazetak`.
 - Greška učitavanja prikazuje poruku i gumb „Pokušaj ponovno”, nikad „nije odigrano”.
 - Na mobitelu tablica u retke s `data-label` oznakama bez vodoravnog pomicanja.
-- **Najopasnije riječi**: univerzalna lista riječi s ≥ 3 potvrđene eliminacije iz svih konteksta; Top 10 + **Prikaži sve** do 100; filter aktivnog rječnika; zadnja dva grafema istaknuta. Stari `/rijeci/top` (učestalost) ostaje u API-ju radi kompatibilnosti.
+- **Najopasnije riječi**: univerzalna lista riječi s ≥ 3 potvrđene eliminacije iz svih konteksta; Top 10 + **Prikaži sve** do 100; filter aktivnog rječnika; zadnja dva grafema istaknuta. Podnaslov objašnjava da su to riječi nakon kojih su igrači najčešće ostali bez poteza i ispali iz runde. Uz riječ se prikazuje kratko objašnjenje kad postoji. Stari `/rijeci/top` (učestalost) ostaje u API-ju radi kompatibilnosti.
 - Nadimak vodi na javni profil samo za registrirane igrače; gost nema link.
 
 ## 8a. Izazovi (`/izazovi`)
@@ -240,6 +240,7 @@ Jedna stranica s odabirima u URL-u. Pravila: [bodovanje-i-rangovi.md](../02-prav
 
 - **Prijave:** tablica s filtrima po statusu; klik otvara povijest partije s označenim spornim potezom; akcije: dodaj riječ / deaktiviraj riječ / dodaj iznimku digrafa / odbij — sve uz obaveznu napomenu.
 - **Rječnik:** pretraga riječi, stanje (aktivna/neaktivna), povijest izmjena.
+- **Najopasnije riječi** (`/admin/najopasnije-rijeci`): top 100 plus spremljena objašnjenja izvan tog popisa; filter sve / bez objašnjenja / LLM nacrt / Admin; pretraga; live spremanje, dodavanje i brisanje bez restarta poslužitelja.
 - **Statistika čekanja i botova** (`GET /admin/statistike/cekanje?dani=1|7|30|90`): živo stanje zastavica, fonda botova (slobodni/rezervirani/u partiji/iscrpljenja), brojači bota i treninga od pokretanja; tablica po danu i modu s prosjekom, medijanom i P95 čekanja ljudi te raspodjelom partija po broju botova (0/1/2/3); pobjede ljudi po sastavu stola; načini ispadanja botova. Tablice koriste `tablica-mobilni-retci` s hrvatskim `data-label`. Javni profil bota administratoru vraća `jeBot: true`; običan korisnik tu oznaku ne dobiva.
 
 ## 10. Statične stranice
