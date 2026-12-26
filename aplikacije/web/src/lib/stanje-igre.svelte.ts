@@ -54,6 +54,10 @@ import { jePotiskivanjeProlaznihEfekata } from './prolazni-efekti-gameplay.js';
 import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 import { zakrpaNaknadnogKreditaEliminacije } from './odluka-toastova-nagrade.js';
 import { tutorialOdradenIzPohrane } from './tutorial-stanje.js';
+import {
+  oznaciTutorialPrvuIgruAkoTreba,
+  pripremiDogadjajIgreZapocete,
+} from './umami-sesija-igre.js';
 import { zabiljeziUmamiDogadjaj } from './umami.js';
 
 interface StanjeIgre {
@@ -764,15 +768,22 @@ export function pokreniSlusateljeIgre(): void {
     stanje.pravila = p.pravila ?? null;
     stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
     stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
+    if (odluka === 'nova_partija') {
+      const dogadajIgre = pripremiDogadjajIgreZapocete({
+        partijaId: p.partijaId,
+        kontekst: stanje.kontekst,
+      });
+      if (dogadajIgre) {
+        zabiljeziUmamiDogadjaj('igra-zapoceta', dogadajIgre);
+      }
+    }
     if (
       odluka === 'nova_partija'
       && stanje.kontekst !== 'tutorial'
       && typeof localStorage !== 'undefined'
       && tutorialOdradenIzPohrane(localStorage)
-      && typeof sessionStorage !== 'undefined'
-      && sessionStorage.getItem('kaladont_tutorial_prva_igra') !== '1'
+      && oznaciTutorialPrvuIgruAkoTreba()
     ) {
-      sessionStorage.setItem('kaladont_tutorial_prva_igra', '1');
       const kontekst = stanje.kontekst;
       if (kontekst === 'javna' || kontekst === 'privatna' || kontekst === 'trening' || kontekst === 'izazov') {
         zabiljeziUmamiDogadjaj('tutorial-prva-igra', { kontekst });

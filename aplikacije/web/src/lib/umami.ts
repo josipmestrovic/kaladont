@@ -85,6 +85,7 @@ export type UmamiPayloadi = {
   'tutorial-auth': { vrsta: 'login' | 'signup'; mjesto: 'pre_tutorial' | 'post_tutorial' };
   'tutorial-nakon': { akcija: 'see_modes' | 'continue_play' | 'close' };
   'tutorial-prva-igra': { kontekst: 'javna' | 'privatna' | 'trening' | 'izazov' };
+  'igra-zapoceta': { kontekst: 'javna' | 'privatna' | 'trening' | 'izazov'; redni: '1' | '2' | '3plus' };
   'tutorial-racun': undefined;
   'red-ulazak': { ljudi_u_redu: '1' | '2' | '3'; online_ljudi: '1' | '2-5' | '6-20' | '21plus' };
   'red-odustani': { ljudi_u_redu: '1' | '2' | '3'; online_ljudi: '1' | '2-5' | '6-20' | '21plus' };
