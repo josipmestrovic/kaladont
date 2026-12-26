@@ -132,7 +132,7 @@ describe('gostujuća pohrana misija', () => {
 
   it('tjedni reset briše tjedni napredak, a dnevni ostaje', () => {
     const s = stanje();
-    let pohrana = uskladiGostPohranuSaStanjem('igrac-1', s, null);
+    const pohrana = uskladiGostPohranuSaStanjem('igrac-1', s, null);
     pohrana.dodjele.d1 = {
       predlozakId: 'D01', vrsta: 'dnevna', napredak: 1, cilj: 2, podstanje: {}, dovrsenaLokalno: false,
     };
