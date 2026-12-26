@@ -7,12 +7,14 @@ import {
 } from '../src/dostignuca.js';
 
 describe('dostignuca', () => {
-  it('ima trideset i tri dostignuća i 164 zvjezdice (#194 Utrenirani)', () => {
-    expect(DEFINICIJE_DOSTIGNUCA).toHaveLength(33);
+  it('ima trideset i četiri dostignuća i 169 zvjezdica (Dnevni izazivač)', () => {
+    expect(DEFINICIJE_DOSTIGNUCA).toHaveLength(34);
     expect(DEFINICIJE_DOSTIGNUCA.every((definicija) =>
       definicija.id === 'utrenirani' ? definicija.pragovi.length === 4 : definicija.pragovi.length === 5,
     )).toBe(true);
-    expect(UKUPNO_ZVJEZDICA_DOSTIGNUCA).toBe(164);
+    expect(UKUPNO_ZVJEZDICA_DOSTIGNUCA).toBe(169);
+    const dnevni = DEFINICIJE_DOSTIGNUCA.find((d) => d.id === 'dnevni_izazivac');
+    expect(dnevni?.pragovi).toEqual([1, 5, 15, 30, 50]);
   });
 
   it('ne otključava servisna dostignuća kroz izracunajNovaDostignuca', () => {
@@ -37,6 +39,8 @@ describe('dostignuca', () => {
         igreSDokazom: 50,
         kaladontSljedeci: 50,
         staraSkolaPobjede: 50,
+        dnevniIzazoviZavrseni: 50,
+        izazivacZvjezdice: 5,
       },
       1,
       true,
@@ -60,6 +64,8 @@ describe('dostignuca', () => {
     expect(idovi).not.toContain('imam_nastavak');
     expect(idovi).not.toContain('salji_dalje');
     expect(idovi).not.toContain('stara_skola');
+    expect(idovi).not.toContain('izazivac');
+    expect(idovi).not.toContain('dnevni_izazivac');
   });
 
   it('preskače više razina i vraća najvišu novu razinu', () => {

@@ -53,6 +53,7 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 - Font za disleksiju i čitanje naglas nalaze se u **Postavkama** za goste i registrirane korisnike. Font mijenja tipografiju cijelog sučelja; čitanje naglas izgovara novu riječ na stolu Web Speech API-jem uz `hr-HR`. Postavke se spremaju lokalno u pregledniku. Uključeno čitanje naglas prikazuje globalnu obavijest koju korisnik može potvrditi.
 - Pravila (`/pravila-kaladonta/pristupacnost`) objašnjavaju govornu mogućnost i vode na upute za Android, iPhone/iPad, Windows, Mac i Linux. Ista tema opisuje disleksiju i moguću vrijednost jezične igre bez terapijskih tvrdnji.
 - Zaseban red poveznica Prijavi se / Registriraj se ispod navigacije ne prikazuje se; te su akcije dio jedinstvene navigacije gosta.
+- Ispod XP sažetka stoji kompaktna kartica **Izazov dana** (naziv, uvjet, status, CTA Igraj). Dnevne misije ostaju na `/misije`; dnevni cilj treninga nije na naslovnici.
 - Gost s **0–3** završene javne partije (Dvoboj + Troboj + Četveroboj; bez tutoriala, treninga, privatnih soba i izazova) na punoj naslovnici **nema** glavni registracijski CTA ni uvod s linkom **registrirati**. Diskretni **Prijavi se** / **Registriraj se** u header izborniku i **Prijavi se ovdje** / **Napravi račun** na tutorial gateu ostaju. Gost s 0 XP i dalje može otvoriti accordion **Pravila**.
 - Gost s **4–5** javnih partija vidi blagi CTA: naslov **Sačuvaj napredak**, tekst „Već imaš nekoliko partija. Registracijom napredak ostaje i na drugim uređajima.” i gumb **Registriraj se**.
 - Gost s **6+** javnih partija vidi jaki CTA **Sačuvaj svoj napredak** s **Nastavi s Googleom** i **Registriraj se e-mailom**. „Nakon 5. partije” znači 6+, bez preklapanja na 5.
@@ -70,10 +71,11 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 
 ## 2d. Trening (`/trening` → `/zagrijavanje`)
 
+- Setup na `/trening` prikazuje dnevni cilj **Odigraj 1 trening danas** (kvačica kad je ispunjen; registrirani vidi `+50 XP`). Gost vidi kvačicu bez XP-a.
 - Setup na `/trening`: igrač bira **težinu** i **broj botova** (1–3). Pravilnik je uvijek Klasični ([ADR-019](../03-arhitektura/odluke/019-trening-samo-klasicni.md)); nema odabira KA-zna / Dokaži nastavak. Svaka težina ima kratki opis ponašanja bota. Novi igrač (nema lokalnih postavki ni zastavice starta, i gost ili `Zagrijan` = 0 nakon `GET /api/dostignuca`) vidi badge **Preporučeno: Početnik** i predodabir Početnika. Spremljeni odabir se ne gazi. Prijavljeni povratnik bez lokalnih postavki čeka `GET /api/dostignuca` (ili ~700 ms) u neutralnom stanju bez badgea; ručni odabir težine više se ne prepisuje. Setup prikazuje napredak **Zagrijan** i **Utrenirani** iz lakšeg `GET /api/dostignuca`. Gost vidi nježnu napomenu da registrirani račun čuva XP i dostignuća. Hint **„Ovo je trening — nema timera poteza.”** stoji do prvog klika **Pokreni trening**, ne gasi se samim posjetom stranice. Nema novih toastova.
 - `/zagrijavanje` odmah šalje `trening:zapocni` s `pravila=klasicni`, prikazuje pripremu s težinom, napomenu o treningu i gumb **Odustani**. Nakon `partija:pocetak` vodi na `/partija/:id`.
 - Greška (zauzet poslužitelj, isključen trening, aktivna partija ili soba) prikazuje poruku i **Pokušaj ponovno**; igrač koji već ima partiju preusmjerava se na nju.
-- Protivnici su privremeni botovi po odabranom profilu (fiksna imena/avatari). Nema timera poteza; natjecateljski XP/rang/forma nisu dio treninga (kolekcija/XP riječi i Zagrijan po postojećim pravilima).
+- Protivnici su privremeni botovi po odabranom profilu (fiksna imena/avatari). Nema timera poteza; natjecateljski XP/rang/forma nisu dio treninga (kolekcija/XP riječi i Zagrijan po postojećim pravilima). Prirodni kraj (pobjeda ili poraz) ispunjava dnevni cilj; izlazak usred partije ne. Završetak javlja kad je cilj upravo ispunjen.
 
 ## 2b. Povratne informacije (`/povratne-informacije` i `/zahvala-za-informacije`)
 
@@ -230,9 +232,9 @@ Jedna stranica s odabirima u URL-u. Pravila: [bodovanje-i-rangovi.md](../02-prav
 - Katalog 60 izazova s ukupnim napretkom `X / 60`, zvjezdicama Izazivača i milestone oznakama 15/30/45/60. Kad je završen barem jedan izazov, uz napredak stoji gumb **Podijeli** s tekstom `Završeno X/60 izazova na Kaladontu` i poveznicom `https://kaladont.hr/izazovi`.
 - Odabrana razina ima progress traku `završeno/15`. Svaki format ima `završeno/5` i traku. Na mobitelu je vertikalna stepenasta staza čvorova; od 720 px formati stoje u tri stupca. Novi igrač vidi **Počni ovdje** na `IZ-L1-DV-01`. Ispod slidera stoji sljedeći unlock.
 - Klik na dostupni čvor i `?zapocni=` otvaraju pregled: vrijeme po potezu, uvjeti, očekivano trajanje, XP i **Započni**.
-- Nakon uspjeha završni ekran prikazuje XP (ukupno i izvori: igra, izazov, misije i milestone nagrada kad je dodijeljena), status uvjeta, novo otključane izazove iz settlementa, **Igraj sljedeći izazov** i **Podijeli rezultat** (`Završio sam Izazov [naziv] na kaladont.hr`). Pri bliskom porazu stoji **Skoro!**. Neuspjeh nema share gumb.
+- Nakon uspjeha završni ekran prikazuje XP (ukupno i izvori: igra, izazov, misije, milestone i Izazov dana kad je dodijeljen), status uvjeta, novo otključane izazove iz settlementa, **Igraj sljedeći izazov** i **Podijeli rezultat**. Za Izazov dana tekst je `Odigrao sam Izazov dana: …` / `Izazovi me` / `/izazovi`; inače `Završio sam Izazov [naziv] na kaladont.hr`. Pri bliskom porazu stoji **Skoro!**. Neuspjeh nema share gumb.
 - Odlazak sa završenih privatnih rezultata na rutu koja nije isti lobby šalje `soba:izadji`. `/izazovi` zatvara zaostali dijalog privatne sobe. Živa privatna partija se ne napušta ovim putem.
-- Prazan slot `izazov-dnevni-slot` ostaje za kasniji Izazov dana.
+- Slot `izazov-dnevni-slot` prikazuje današnji **Izazov dana**, status i `+200 XP` za registriranog. Start iz slota smije otvoriti i zaključani featured izazov; isti čvor na mapi ostaje zaključan.
 
 ## 9. Admin (`/admin`) — zaštićena uloga
 

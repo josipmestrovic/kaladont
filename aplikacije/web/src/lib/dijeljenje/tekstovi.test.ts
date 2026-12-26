@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  tekstDijeljenjaDnevnogIzazova,
   tekstDijeljenjaIzazovaPojedinacno,
   tekstDijeljenjaIzazovaUkupno,
   tekstDijeljenjaLjestvice,
@@ -178,6 +179,24 @@ describe('tekstDijeljenjaIzazovaUkupno', () => {
       ['Završeno 8/60 izazova na Kaladontu', 'https://kaladont.hr/izazovi'].join('\n'),
     );
     expect(tekstDijeljenjaIzazovaUkupno({ zavrseno: 21, ukupno: 60 })).toContain('21/60 izazova');
+  });
+});
+
+describe('tekstDijeljenjaDnevnogIzazova', () => {
+  it('šalje rezultat dana, poziv i poveznicu /izazovi', () => {
+    expect(
+      tekstDijeljenjaDnevnogIzazova({
+        razina: 'Majstor',
+        format: 'Troboj',
+        varijanta: 'Bez pogreške',
+      }),
+    ).toBe(
+      [
+        'Odigrao sam Izazov dana: Majstor · Troboj · Bez pogreške',
+        'Izazovi me',
+        'https://kaladont.hr/izazovi',
+      ].join('\n'),
+    );
   });
 });
 

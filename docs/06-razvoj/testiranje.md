@@ -61,7 +61,7 @@ Obični `pnpm test` / `pnpm test:e2e` i dalje postoje za ručni razvoj; agent za
 
 ## Trenutačno i ciljano stanje
 
-Izazovi: `paketi/zajednicko/test/izazovi-milestone.test.ts`, `aplikacije/posluzitelj/test/izazov-settlement.test.ts`, web unit `izazov-mapa`, `izazov-trajanje`, `izazov-near-miss`, `privatna-soba-izlazak`. E2E: `e2e/izazovi.spec.ts`, `e2e/izazovi-mobilni.spec.ts`, `e2e/izazovi-privatna-soba.spec.ts`.
+Izazovi: `paketi/zajednicko/test/izazovi-milestone.test.ts`, `paketi/zajednicko/test/izazov-dana.test.ts`, `aplikacije/posluzitelj/test/izazov-settlement.test.ts`, `aplikacije/posluzitelj/test/izazov-dana-settlement.test.ts`, web unit `izazov-mapa`, `izazov-trajanje`, `izazov-near-miss`, `privatna-soba-izlazak`. E2E: `e2e/izazovi.spec.ts`, `e2e/izazovi-mobilni.spec.ts`, `e2e/izazovi-privatna-soba.spec.ts`. Dnevni cilj treninga: `paketi/zajednicko/test/dnevni-cilj-treninga.test.ts`, `aplikacije/posluzitelj/test/trening-dnevni-cilj.test.ts`.
 
 Misije: `paketi/zajednicko/test/misije-metrika.test.ts`, `aplikacije/posluzitelj/test/misije-integracija.test.ts` (`pnpm ci:test -- misije-integracija`), web unit `misije-prikaz` i `misije-gost-pohrana`. E2E: `e2e/misije.spec.ts` (`pnpm ci:e2e -- e2e/misije.spec.ts --project=desktop-chrome`).
 

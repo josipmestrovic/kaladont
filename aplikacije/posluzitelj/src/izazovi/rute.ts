@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { konfiguracija } from '../konfiguracija.js';
 import { zahtijevajAdmina, zahtijevajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
 import { dohvatiPokusajPoId, izgradiOdgovorKataloga } from './pohrana.js';
+import { migrirajGostIzazovDana } from './dnevni.js';
 
 function izazovOmogucen(): boolean {
   return konfiguracija.IZAZOV_OMOGUCEN === 'true';
@@ -45,6 +46,7 @@ export async function registrirajIzazoviRute(app: FastifyInstance): Promise<void
         novaDostignuca?: { id: string; novaRazina: number; maksimalnaRazina: number }[];
         novoOtkljucaniIds?: string[];
         milestone?: { prag: 15 | 30 | 45 | 60; awardedXp: number }[];
+        dnevniXp?: { nominal: number; awarded: number; upravoDodijeljen: boolean };
       };
     };
     const s = metrics.settlement;
@@ -72,8 +74,19 @@ export async function registrirajIzazoviRute(app: FastifyInstance): Promise<void
         izazivac: s?.izazivac ?? { zvjezdice: 0, novaRazina: 0 },
         novoOtkljucaniIds: s?.novoOtkljucaniIds ?? [],
         milestone: s?.milestone ?? [],
+        dnevniXp: s?.dnevniXp ?? { nominal: 0, awarded: 0, upravoDodijeljen: false },
       },
     };
+  });
+
+  app.post('/izazovi/migriraj-dnevni-gosta', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'private, no-store');
+    const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
+    if (igrac.vrsta === 'gost') {
+      return odgovor.code(403).send({ ok: false, kod: 'REGISTRACIJA_POTREBNA', greska: 'Migracija Izazova dana zahtijeva registrirani račun.' });
+    }
+    const rezultat = await migrirajGostIzazovDana(igrac.id);
+    return { ok: true, ...rezultat };
   });
 
   // Admin-only smoke za flag (opcionalno; ne izlaže tuđi napredak).

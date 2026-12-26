@@ -10,6 +10,7 @@ const stanje = vi.hoisted(() => ({
 
 vi.mock('./identitet.js', () => ({
   dohvatiAuthToken: () => stanje.token,
+  jeRegistriranKorisnik: () => !stanje.token.startsWith('gost.'),
   spremiSesijskiToken: (token: string) => {
     stanje.token = token;
     stanje.spremi(token);

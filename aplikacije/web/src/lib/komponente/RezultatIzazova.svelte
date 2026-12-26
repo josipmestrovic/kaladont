@@ -15,7 +15,7 @@
     tekstZavrsnogSazetka,
   } from 'zajednicko';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
-  import { tekstDijeljenjaIzazovaPojedinacno } from '$lib/dijeljenje/indeks.js';
+  import { tekstDijeljenjaDnevnogIzazova, tekstDijeljenjaIzazovaPojedinacno } from '$lib/dijeljenje/indeks.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import {
     dohvatiKatalogIzazova,
@@ -78,13 +78,20 @@
   const mapaHref = $derived(
     levelOdigranog != null ? `/izazovi?level=${levelOdigranog}` : '/izazovi',
   );
+  const jeDnevniZavrsetak = $derived(Boolean(settlement?.dnevniXp?.upravoDodijeljen) || (xp.xpDnevniNominal > 0));
   const tekstDijeljenjaIzazova = $derived(
     uspjeh && definicija
-      ? tekstDijeljenjaIzazovaPojedinacno({
-          razina: NAZIVI_LEVELA_IZAZOVA[definicija.level],
-          format: NAZIVI_FORMATA_IZAZOVA[definicija.format],
-          varijanta: definicija.naziv,
-        })
+      ? (jeDnevniZavrsetak
+        ? tekstDijeljenjaDnevnogIzazova({
+            razina: NAZIVI_LEVELA_IZAZOVA[definicija.level],
+            format: NAZIVI_FORMATA_IZAZOVA[definicija.format],
+            varijanta: definicija.naziv,
+          })
+        : tekstDijeljenjaIzazovaPojedinacno({
+            razina: NAZIVI_LEVELA_IZAZOVA[definicija.level],
+            format: NAZIVI_FORMATA_IZAZOVA[definicija.format],
+            varijanta: definicija.naziv,
+          }))
       : '',
   );
   const novoOtkljucani = $derived(
@@ -382,7 +389,7 @@
         <GumbPodijeli
           tekst={tekstDijeljenjaIzazova}
           natpis="Podijeli rezultat"
-          vrsta="izazov_pojedinacno"
+          vrsta={jeDnevniZavrsetak ? 'dnevni_izazov' : 'izazov_pojedinacno'}
           izvor="zavrsetak_izazova"
         />
       {/if}
@@ -412,7 +419,7 @@
         <GumbPodijeli
           tekst={tekstDijeljenjaIzazova}
           natpis="Podijeli rezultat"
-          vrsta="izazov_pojedinacno"
+          vrsta={jeDnevniZavrsetak ? 'dnevni_izazov' : 'izazov_pojedinacno'}
           izvor="zavrsetak_izazova"
         />
       {/if}
@@ -515,6 +522,8 @@
         kampanjskiXp={settlement ? xp.xpIzazova : null}
         kampanjskiXpNominal={settlement ? xp.xpIzazovaNominal : null}
         milestoneXp={settlement ? xp.xpMilestone : null}
+        dnevniXp={settlement ? xp.xpDnevni : null}
+        dnevniXpNominal={settlement ? xp.xpDnevniNominal : null}
         konacnoStanje={xp.konacno}
         prijeStanje={xp.prije}
         forsirajUkupno={xp.ukupno}

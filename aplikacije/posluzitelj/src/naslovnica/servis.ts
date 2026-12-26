@@ -9,6 +9,7 @@ import {
   kolekcijskiKljucGrupe,
   stanjeIskustva,
   type AvatarConfigV1,
+  type NaslovnicaDnevniIzazovSazetak,
   type OdgovorNaslovnicaSazetka,
 } from 'zajednicko';
 import { and, eq } from 'drizzle-orm';
@@ -22,6 +23,7 @@ import {
   statistikeModaIgraca,
 } from '../baza/shema.js';
 import { dohvatiZavrseneChallengeIds } from '../izazovi/pohrana.js';
+import { izgradiDtoIzazovaDana } from '../izazovi/dnevni.js';
 import { konfiguracija } from '../konfiguracija.js';
 import { izgradiOdgovorSazetkaLjestvice } from '../ljestvice/sazetak.js';
 import { javniRangIzPolja } from '../igra/javni-rang.js';
@@ -98,6 +100,25 @@ async function dohvatiSazetakIzazova(
     omogucen: true,
     zavrseno: Math.min(Math.max(0, zavrseno), ukupno),
     ukupno,
+  };
+}
+
+async function dohvatiSazetakDnevnogIzazova(
+  igracId: string,
+): Promise<NaslovnicaDnevniIzazovSazetak | null> {
+  if (!izazovOmogucen()) return null;
+  const dnevni = await izgradiDtoIzazovaDana(igracId);
+  return {
+    lokalniDatum: dnevni.lokalniDatum,
+    challengeId: dnevni.challengeId,
+    naziv: dnevni.naziv,
+    opisCilja: dnevni.opisCilja,
+    level: dnevni.level,
+    format: dnevni.format,
+    varijanta: dnevni.varijanta,
+    xpBonusa: dnevni.xpBonusa,
+    dovrsenDanas: dnevni.dovrsenDanas,
+    statusKataloga: dnevni.statusKataloga,
   };
 }
 
@@ -185,6 +206,7 @@ export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<Odgo
   const [
     avatarSlikaHash,
     izazovi,
+    dnevniIzazov,
     misije,
     ukupnoOtkljucano,
     dostignuca,
@@ -195,6 +217,7 @@ export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<Odgo
   ] = await Promise.all([
       osigurajHashSlikeAvatara(igrac.avatarConfig),
       iliNull(() => dohvatiSazetakIzazova(igrac.id)),
+      iliNull(() => dohvatiSazetakDnevnogIzazova(igrac.id)),
       iliNull(() => dohvatiSazetakMisija(igrac)),
       iliNull(() => dohvatiBrojOtkljucanihKolekcije(igrac.id)),
       iliNull(() => dohvatiSazetakZvjezdica(igrac.id, igrac.iskustvoUkupno)),
@@ -238,6 +261,7 @@ export async function izgradiNaslovnicaSazetak(igrac: IgracSesije): Promise<Odgo
     igracId: igrac.id,
     profil,
     izazovi,
+    dnevniIzazov,
     misije: misijeOdgovor,
     kolekcija: ukupnoOtkljucano === null ? null : { ukupnoOtkljucano },
     dostignuca,

@@ -673,6 +673,13 @@
       "when": 1800300000000,
       "tag": "0095_misije_gost_metrici",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1800400000000,
+      "tag": "0096_dnevni_izazov_i_cilj_treninga",
+      "breakpoints": true
     }
   ]
 }

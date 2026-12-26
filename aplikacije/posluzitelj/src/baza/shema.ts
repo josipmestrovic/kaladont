@@ -539,6 +539,8 @@ export const napredakDostignucaIgraca = pgTable('napredak_dostignuca_igraca', {
   staraSkolaPobjede: integer('stara_skola_pobjede').notNull().default(0),
   /** PR04: zvjezdice Izazivača (0–5) iz milestone skupova. */
   izazivacZvjezdice: integer('izazivac_zvjezdice').notNull().default(0),
+  /** Wave 2 PR 12: broj različitih dana s uspješnim Izazovom dana. */
+  dnevniIzazoviZavrseni: integer('dnevni_izazovi_zavrseni').notNull().default(0),
   anketaIspunjena: boolean('anketa_ispunjena').notNull().default(false),
   azurirano: timestamp('azurirano', { withTimezone: true }).notNull().defaultNow(),
 }, (tablica) => [primaryKey({ columns: [tablica.igracId] })]);
@@ -1483,6 +1485,9 @@ export const pokusajiIzazova = pgTable('pokusaji_izazova', {
   seed: text('seed'),
   settlementState: statusSpremanjaIzazova('settlement_state').notNull().default('nije_potrebno'),
   accountTypeAtStart: vrstaRacunaIzazova('account_type_at_start').notNull(),
+  /** Datum Izazova dana zaključan na startu (Europe/Zagreb); null ako pokušaj nije featured. */
+  dnevniDatum: date('dnevni_datum'),
+  dnevniZaobilazakZakljucavanja: boolean('dnevni_zaobilazak_zakljucavanja').notNull().default(false),
 }, (tablica) => [
   uniqueIndex('uq_pokusaji_izazova_igrac_request').on(tablica.igracId, tablica.requestId),
   uniqueIndex('uq_pokusaji_izazova_aktivan_igrac')
@@ -1530,6 +1535,44 @@ export const nagradeMilestoneIzazova = pgTable('nagrade_milestone_izazova', {
   check('chk_nagrade_milestone_izazova_prag', sql`${tablica.prag} in (15, 30, 45, 60)`),
   check(
     'chk_nagrade_milestone_izazova_xp',
+    sql`${tablica.nominalXp} >= 0 and ${tablica.awardedXp} >= 0 and ${tablica.awardedXp} <= ${tablica.nominalXp}`,
+  ),
+]);
+
+/** Jedan uspješan Izazov dana po igraču i zagrebačkom datumu. Unique red je receipt za XP i replay. */
+export const zavrseciDnevnogIzazova = pgTable('zavrseci_dnevnog_izazova', {
+  igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),
+  lokalniDatum: date('lokalni_datum').notNull(),
+  challengeId: text('challenge_id').notNull(),
+  attemptId: uuid('attempt_id').notNull().references(() => pokusajiIzazova.id, { onDelete: 'cascade' }),
+  nominalXp: integer('nominal_xp').notNull(),
+  awardedXp: integer('awarded_xp').notNull(),
+  accountTypeAtCompletion: vrstaRacunaIzazova('account_type_at_completion').notNull(),
+  zavrsenoAt: timestamp('zavrseno_at', { withTimezone: true }).notNull(),
+  migriranoU: timestamp('migrirano_u', { withTimezone: true }),
+}, (tablica) => [
+  primaryKey({ columns: [tablica.igracId, tablica.lokalniDatum], name: 'zavrseci_dnevnog_izazova_pkey' }),
+  index('idx_zavrseci_dnevnog_izazova_datum').on(tablica.lokalniDatum),
+  check(
+    'chk_zavrseci_dnevnog_izazova_xp',
+    sql`${tablica.nominalXp} >= 0 and ${tablica.awardedXp} >= 0 and ${tablica.awardedXp} <= ${tablica.nominalXp}`,
+  ),
+]);
+
+/** Jedan dnevni cilj treninga po igraču i zagrebačkom datumu. */
+export const dnevniCiljeviTreninga = pgTable('dnevni_ciljevi_treninga', {
+  igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),
+  lokalniDatum: date('lokalni_datum').notNull(),
+  treningId: uuid('trening_id').notNull(),
+  nominalXp: integer('nominal_xp').notNull(),
+  awardedXp: integer('awarded_xp').notNull(),
+  accountTypeAtCompletion: vrstaRacunaIzazova('account_type_at_completion').notNull(),
+  zavrsenoAt: timestamp('zavrseno_at', { withTimezone: true }).notNull(),
+}, (tablica) => [
+  primaryKey({ columns: [tablica.igracId, tablica.lokalniDatum], name: 'dnevni_ciljevi_treninga_pkey' }),
+  index('idx_dnevni_ciljevi_treninga_datum').on(tablica.lokalniDatum),
+  check(
+    'chk_dnevni_ciljevi_treninga_xp',
     sql`${tablica.nominalXp} >= 0 and ${tablica.awardedXp} >= 0 and ${tablica.awardedXp} <= ${tablica.nominalXp}`,
   ),
 ]);

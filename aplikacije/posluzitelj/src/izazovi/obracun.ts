@@ -17,6 +17,7 @@ import {
   type ModPartije,
   type ObavijestOtkljucanogDostignuca,
   type PravilnikPartije,
+  type DnevniXpSettlement,
   type RazlogNeuspjehaIzazova,
   type StatusSpremanjaIzazova,
 } from 'zajednicko';
@@ -45,6 +46,7 @@ import {
   dodijeliMilestoneNagradeIzazova,
   type DodijeljeniMilestoneIzazova,
 } from './milestone.js';
+import { dodijeliIzazovDanaAkoVrijedi, prazanDnevniXp } from './dnevni.js';
 
 const MISIJA_RAZLOZI = new Set<RazlogNeuspjehaIzazova>([
   'eliminiran',
@@ -69,6 +71,7 @@ export interface SettlementIzazova {
   novaDostignuca: { id: string; novaRazina: number; maksimalnaRazina: number }[];
   novoOtkljucaniIds: IdIzazova[];
   milestone: DodijeljeniMilestoneIzazova[];
+  dnevniXp: DnevniXpSettlement;
 }
 
 function prazanSettlement(state: StatusSpremanjaIzazova = 'nije_potrebno'): SettlementIzazova {
@@ -83,6 +86,7 @@ function prazanSettlement(state: StatusSpremanjaIzazova = 'nije_potrebno'): Sett
     novaDostignuca: [],
     novoOtkljucaniIds: [],
     milestone: [],
+    dnevniXp: prazanDnevniXp(),
   };
 }
 
@@ -140,6 +144,15 @@ function citajSpremljeniSettlement(metrics: Record<string, unknown>): Settlement
         m && (m.prag === 15 || m.prag === 30 || m.prag === 45 || m.prag === 60)
       )
       : [],
+    dnevniXp: (() => {
+      const d = o.dnevniXp as DnevniXpSettlement | undefined;
+      if (!d) return prazanDnevniXp();
+      return {
+        nominal: Number(d.nominal) || 0,
+        awarded: Number(d.awarded) || 0,
+        upravoDodijeljen: Boolean(d.upravoDodijeljen),
+      };
+    })(),
   };
 }
 
@@ -230,6 +243,7 @@ export async function obracunajSettlementIzazova(
     const obavijesti: ObavijestOtkljucanogDostignuca[] = [];
     let novoOtkljucaniIds: IdIzazova[] = [];
     let milestone: DodijeljeniMilestoneIzazova[] = [];
+    let dnevniXp: DnevniXpSettlement = prazanDnevniXp();
 
     const zavrseniPrijeRedovi = await tx
       .select({ challengeId: zavrseciIzazova.challengeId })
@@ -237,7 +251,9 @@ export async function obracunajSettlementIzazova(
       .where(eq(zavrseciIzazova.igracId, redak.igracId));
     const zavrseniPrije = new Set(zavrseniPrijeRedovi.map((r) => r.challengeId));
 
-    if (redak.status === 'uspjeh') {
+    const zaobidiKampanju = Boolean(redak.dnevniZaobilazakZakljucavanja);
+
+    if (redak.status === 'uspjeh' && !zaobidiKampanju) {
       const room = Math.max(0, MAKSIMALNO_ISKUSTVO - igrac.iskustvoUkupno);
       const awardedXp = Math.min(nominalXp, room);
       challengeXp = { nominal: nominalXp, awarded: awardedXp };
@@ -398,6 +414,25 @@ export async function obracunajSettlementIzazova(
       izazivacZvjezdice = napredak?.izazivacZvjezdice ?? 0;
     }
 
+    if (redak.status === 'uspjeh') {
+      const dnevniIshod = await dodijeliIzazovDanaAkoVrijedi({
+        tx,
+        igracId: redak.igracId,
+        challengeId: redak.challengeId,
+        attemptId: redak.id,
+        startedAt: redak.startedAt,
+        dnevniDatum: redak.dnevniDatum,
+        status: redak.status,
+        vrstaIgraca: igrac.vrsta,
+        iskustvoUkupno: iskustvoNakonKampanje,
+        vrijeme: terminalAt,
+      });
+      dnevniXp = dnevniIshod.dnevniXp;
+      iskustvoNakonKampanje = dnevniIshod.iskustvoNakon;
+      sanducic += dnevniIshod.sanducic;
+      novaDostignuca.push(...dnevniIshod.novaDostignuca);
+    }
+
     const zavrseniPoslijeRedovi = await tx
       .select({ challengeId: zavrseciIzazova.challengeId })
       .from(zavrseciIzazova)
@@ -526,6 +561,7 @@ export async function obracunajSettlementIzazova(
       novaDostignuca,
       novoOtkljucaniIds,
       milestone,
+      dnevniXp,
     };
 
     const settlementZaMetrics = {
@@ -536,6 +572,7 @@ export async function obracunajSettlementIzazova(
       novaDostignuca: settlement.novaDostignuca,
       novoOtkljucaniIds: settlement.novoOtkljucaniIds,
       milestone: settlement.milestone,
+      dnevniXp: settlement.dnevniXp,
     };
 
     await tx.update(pokusajiIzazova).set({

@@ -9,6 +9,10 @@
     kampanjskiXpNominal = null,
     /** Izazovi: awarded milestone XP ovog settlementa. */
     milestoneXp = null,
+    /** Izazovi / trening: awarded dnevni bonus ovog završetka. */
+    dnevniXp = null,
+    dnevniXpNominal = null,
+    dnevniXpNatpis = 'XP Izazova dana',
     /** Izazovi: eksplicitni konačni snapshot (poslije svih nagrada). */
     konacnoStanje = null,
     prijeStanje = null,
@@ -19,6 +23,9 @@
     kampanjskiXp?: number | null;
     kampanjskiXpNominal?: number | null;
     milestoneXp?: number | null;
+    dnevniXp?: number | null;
+    dnevniXpNominal?: number | null;
+    dnevniXpNatpis?: string;
     konacnoStanje?: StanjeIskustva | null;
     prijeStanje?: StanjeIskustva | null;
     forsirajUkupno?: number | null;
@@ -36,28 +43,32 @@
   const xpMisija = $derived(ukupnoIskustvo?.misijskiXpStvarno ?? 0);
   const xpKampanja = $derived(Math.max(0, kampanjskiXp ?? 0));
   const xpMilestone = $derived(Math.max(0, milestoneXp ?? 0));
+  const xpDnevni = $derived(Math.max(0, dnevniXp ?? 0));
   const konacno = $derived(konacnoStanje ?? ukupnoIskustvo?.poslije ?? obracun?.poslije ?? null);
   const prije = $derived(prijeStanje ?? ukupnoIskustvo?.prije ?? obracun?.prije ?? null);
   const prikazOsvojenog = $derived((() => {
     if (forsirajUkupno != null) return forsirajUkupno;
-    if (izazovniMod) return xpOdIgre + xpKampanja + xpMisija + xpMilestone;
-    if (!ukupnoIskustvo) return xpOdIgre;
+    if (izazovniMod) return xpOdIgre + xpKampanja + xpMisija + xpMilestone + xpDnevni;
+    if (!ukupnoIskustvo) return xpOdIgre + xpDnevni;
     if (obracun && obracun.osvojenoIskustvo > (ukupnoIskustvo.partijskiXpStvarno ?? 0)) {
-      return obracun.osvojenoIskustvo + xpMisija;
+      return obracun.osvojenoIskustvo + xpMisija + xpDnevni;
     }
-    return ukupnoIskustvo.ukupnoXpStvarno;
+    return ukupnoIskustvo.ukupnoXpStvarno + xpDnevni;
   })());
   const postotak = $derived(
     !konacno || konacno.doIduce === null ? 100 : (konacno.uRazini / konacno.doIduce) * 100,
   );
   const imaSadrzaj = $derived(
-    Boolean(konacno) && (obracun || ukupnoIskustvo || izazovniMod || forsirajUkupno != null),
+    (Boolean(konacno) && (obracun || ukupnoIskustvo || izazovniMod || forsirajUkupno != null))
+      || xpDnevni > 0,
   );
   const prikaziIzvore = $derived(
     xpOdIgre > 0
       || xpMisija > 0
       || xpKampanja > 0
       || xpMilestone > 0
+      || xpDnevni > 0
+      || (dnevniXpNominal != null && dnevniXpNominal > 0)
       || (kampanjskiXpNominal != null && kampanjskiXpNominal > 0)
       || Boolean(ukupnoIskustvo && ukupnoIskustvo.misijskiXpNominalno > 0),
   );
@@ -113,6 +124,12 @@
             <strong>+{xpMilestone} XP</strong>
           </li>
         {/if}
+        {#if xpDnevni > 0 || (dnevniXpNominal != null && dnevniXpNominal > 0)}
+          <li data-testid="iskustvo-xp-dnevni">
+            <span>{dnevniXpNatpis}</span>
+            <strong>+{xpDnevni} XP</strong>
+          </li>
+        {/if}
       </ul>
     {/if}
     {#if obracun}
@@ -126,7 +143,7 @@
       </ul>
     {/if}
   </section>
-{:else if izazovniMod && (xpOdIgre > 0 || xpKampanja > 0 || xpMisija > 0 || xpMilestone > 0)}
+{:else if izazovniMod && (xpOdIgre > 0 || xpKampanja > 0 || xpMisija > 0 || xpMilestone > 0 || xpDnevni > 0)}
   <section class="iskustvo-partije" aria-label="Osvojeno iskustvo" data-testid="iskustvo-partije">
     <header>
       <strong data-testid="iskustvo-ukupno-xp">+{prikazOsvojenog} XP</strong>
@@ -147,6 +164,9 @@
       {/if}
       {#if xpMilestone > 0}
         <li data-testid="iskustvo-xp-milestone"><span>XP milestone nagrade</span><strong>+{xpMilestone} XP</strong></li>
+      {/if}
+      {#if xpDnevni > 0}
+        <li data-testid="iskustvo-xp-dnevni"><span>{dnevniXpNatpis}</span><strong>+{xpDnevni} XP</strong></li>
       {/if}
     </ul>
   </section>

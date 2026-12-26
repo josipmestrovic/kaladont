@@ -1,6 +1,7 @@
 import { apiUrl } from './api-url.js';
-import { dohvatiAuthToken, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
+import { dohvatiAuthToken, jeRegistriranKorisnik, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
 import { migrirajGostMisije, noviIdempotencyKey } from './misije-klijent.js';
+import { api } from './api.js';
 import { obrisiGostMisijePohranu, procitajGostMisijePohranu } from './misije-gost-pohrana.js';
 import { osvjeziSocketIdentitet } from './socket.js';
 import { oznaciTutorialOdradenim, tutorialOdradenIzPohrane } from './tutorial-stanje.js';
@@ -17,11 +18,56 @@ export async function osigurajMigracijuGostMisija(): Promise<boolean> {
   }
 }
 
+type OdgovorMigracijeDnevnogGosta = {
+  ok?: boolean;
+  xpStvarnoDodijeljeno?: number;
+  vecMigrirano?: boolean;
+};
+
+async function osvjeziPrikazNakonDnevneMigracije(): Promise<void> {
+  try {
+    const [{ invalidirajProfil, osigurajProfil }, naslovnica] = await Promise.all([
+      import('./stanje-profila.svelte.js'),
+      import('./stanje-naslovnica.svelte.js'),
+    ]);
+    invalidirajProfil();
+    naslovnica.invalidirajNaslovnicaSazetak();
+    await Promise.all([
+      osigurajProfil({ forsaj: true }),
+      naslovnica.osigurajNaslovnicaSazetak({ forsaj: true }),
+    ]);
+  } catch {
+    // Prikaz se osvježi na sljedećem dohvatu profila ili sažetka.
+  }
+}
+
+/** Idempotentna isplata 200 XP za današnji gostujući Izazov dana. Sigurno za retry. */
+export async function osigurajMigracijuGostIzazovaDana(): Promise<boolean> {
+  if (!jeRegistriranKorisnik()) return false;
+  try {
+    const odgovor = await api<OdgovorMigracijeDnevnogGosta>('/izazovi/migriraj-dnevni-gosta', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    if ((odgovor.xpStvarnoDodijeljeno ?? 0) > 0) {
+      await osvjeziPrikazNakonDnevneMigracije();
+    }
+    return true;
+  } catch {
+    // Registracija je već uspjela; sljedeći posjet ponavlja isplatu.
+    return false;
+  }
+}
+
 async function uskladiGostMisijeNakonSesije(postojeciRacun: boolean): Promise<void> {
   if (!postojeciRacun) {
     await osigurajMigracijuGostMisija();
+    await osigurajMigracijuGostIzazovaDana();
     return;
   }
+  // Dnevni XP ne ovisi o lokalnom zapisu misija; retry i nakon prijave.
+  await osigurajMigracijuGostIzazovaDana();
   const pohrana = procitajGostMisijePohranu();
   if (!pohrana) return;
   try {

@@ -13,6 +13,8 @@
   } from '$lib/naslovnica-izazovi.js';
   import BrzePostavke from '$lib/komponente/BrzePostavke.svelte';
   import NaslovnicaNapredak from '$lib/komponente/NaslovnicaNapredak.svelte';
+  import KarticaIzazovDana from '$lib/komponente/KarticaIzazovDana.svelte';
+  import type { IzazovDanaDto } from 'zajednicko';
   import SeoGlava from '$lib/komponente/SeoGlava.svelte';
   import {
     ariaBadgaDostignuca,
@@ -92,6 +94,22 @@
   const misijeBroj = $derived(misijeAktivne.ukupnoAktivnih);
   const misijeJedinica = $derived(jedinicaAktivnihMisija(misijeBroj));
   const godinaCopyright = new Date().getFullYear();
+  const dnevniIzazov = $derived(naslovnica.sazetak?.dnevniIzazov ?? null);
+  const dnevniKartica = $derived.by((): IzazovDanaDto | null => {
+    if (!dnevniIzazov) return null;
+    return {
+      lokalniDatum: dnevniIzazov.lokalniDatum,
+      challengeId: dnevniIzazov.challengeId as IzazovDanaDto['challengeId'],
+      naziv: dnevniIzazov.naziv,
+      level: dnevniIzazov.level,
+      format: dnevniIzazov.format,
+      varijanta: dnevniIzazov.varijanta as IzazovDanaDto['varijanta'],
+      opisCilja: dnevniIzazov.opisCilja,
+      xpBonusa: 200,
+      dovrsenDanas: dnevniIzazov.dovrsenDanas,
+      statusKataloga: dnevniIzazov.statusKataloga,
+    };
+  });
 
   const FOCUS_REFRESH_MS = 45_000;
   let zadnjiFocusRefresh = 0;
@@ -341,6 +359,9 @@
       <div class="profil-red">
         <NaslovnicaNapredak />
       </div>
+      {#if dnevniKartica}
+        <KarticaIzazovDana dnevni={dnevniKartica} {jeGost} kompaktno />
+      {/if}
       <nav class="glavna-navigacija" aria-label="Glavna navigacija">
         <button
           type="button"

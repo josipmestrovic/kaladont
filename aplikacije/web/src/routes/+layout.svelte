@@ -33,7 +33,9 @@
     dohvatiAuthToken,
     inicijalizirajGostSesiju,
     jeAuthKljucPohrane,
+    jeRegistriranKorisnik,
   } from '$lib/identitet.js';
+  import { osigurajMigracijuGostIzazovaDana } from '$lib/auth-sesija.js';
   import { pokreniEvidencijuAktivnogDana } from '$lib/aktivnost-dana.js';
   import { pokreniSanducic, postaviPutanjuSanducica } from '$lib/stanje-sanducica.svelte.js';
   import {
@@ -337,6 +339,9 @@
     let zaustaviSanducic = () => {};
     const naNaslovnici = $page.url.pathname === '/';
     const sesija = inicijalizirajGostSesiju();
+    if (jeRegistriranKorisnik()) {
+      void osigurajMigracijuGostIzazovaDana();
+    }
     let prethodniAuthToken = dohvatiAuthToken();
     const naPromjenuAuthPohrane = (dogadaj: StorageEvent) => {
       if (!jeAuthKljucPohrane(dogadaj.key)) return;

@@ -26,6 +26,18 @@ export function konacnoIskustvoZaVezu(
   return ukupnoNakonRijeci + dodatak;
 }
 
+/**
+ * Nakon dnevnog cilja treninga baza već sadrži XP riječi, pobjede, misija i bonusa.
+ * Taj zbroj ima prednost pred snimkom s početka partije.
+ */
+export function iskustvoVezeNakonDnevnogCilja(
+  izracunato: number | undefined,
+  iskustvoIzBaze: number | undefined,
+): number | undefined {
+  if (typeof iskustvoIzBaze === 'number' && Number.isFinite(iskustvoIzBaze)) return iskustvoIzBaze;
+  return izracunato;
+}
+
 /** Lobby čita samo aktivnu vezu. Bez nje ostaje vrijednost već na članu. */
 export function iskustvoClanaNakonPartije(
   postojece: number | undefined,
