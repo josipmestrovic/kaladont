@@ -121,6 +121,8 @@ Rang je prikazni status, ne utječe na uparivanje. Prije 10 javnih igara ukupno 
 
 Dok si Piskaralo, vlastiti profil i završni ekran javne partije kažu koliko javnih igara još fali do titule: „Sada si Piskaralo, fali ti još N igara da otključaš titulu”. Šest ranih mikro-toastova (prvi potez, prva pobjeda, tri riječi zaredom, pet partija, prva eliminacija, drugi dan zaredom) prikazuje se jednom po pregledniku i ne sprema se u bazu.
 
+Nakon Brze igre, privatne sobe ili Treninga igrač može podijeliti rezultat. Tutorial nema dijeljenje. Privatna soba u tekstu ne šalje kod sobe.
+
 Pragovi na skali 100 × ponderirani postotak: Prvopisac (0), Riječarac (30), Jezičar (40), Lektor (47), Književnik (50), Jezikoslovac (55), Doktor riječi (60), Jezični maestro (67), Gospodar rječnika (74), Kaladont (80).
 
 Forma gleda do 10 zadnjih javnih igara. Ispod 5 igara još se prikupljaju podaci. Niz pobjeda pali vatru na profilu; pragovi ovise o formatu (u Brzoj igri razine su na 3, 6 i 10 pobjeda zaredom).
@@ -181,8 +183,8 @@ Blog na https://kaladont.hr/blog donosi tekstove o Kaladontu. Svaka objava ima v
 - [O igri](https://kaladont.hr/o-igri): Pregled formata, rječnika i licenci.
 - [Novosti i izdanja](https://kaladont.hr/novosti): Pregled novih mogućnosti, poboljšanja i povijesti izdanja.
 - [Blog](https://kaladont.hr/blog): Tekstovi o Kaladontu.
-- [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima.
-- [Izazovi](https://kaladont.hr/izazovi): Tematski zadaci i izazovi za igrače.
+- [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima. Rangirani igrač može podijeliti svoje mjesto.
+- [Izazovi](https://kaladont.hr/izazovi): Tematski zadaci i izazovi za igrače. Završeni izazovi i uspješan pokušaj mogu se podijeliti.
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
 - [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.
 - [Nova privatna soba](https://kaladont.hr/soba/kreiraj): Odabir pravilnika, tajmera i vrsta riječi.

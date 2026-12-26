@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import {
+  tekstDijeljenjaIzazovaPojedinacno,
+  tekstDijeljenjaIzazovaUkupno,
+  tekstDijeljenjaLjestvice,
+  tekstDijeljenjaPartije,
+} from './tekstovi.js';
+
+const UUID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const KOD_SOBE = 'ABC234';
+const PARTIJA_ID = 'partija-tajni-id-xyz';
+
+function nemaOsjetljivihPodataka(tekst: string): void {
+  expect(tekst).not.toMatch(
+    /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i,
+  );
+  expect(tekst).not.toContain('/soba/');
+  expect(tekst).not.toContain(UUID);
+  expect(tekst).not.toContain(KOD_SOBE);
+  expect(tekst).not.toContain(PARTIJA_ID);
+}
+
+describe('tekstDijeljenjaPartije', () => {
+  it('slaže pobjedu, broj riječi i Kaladont', () => {
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'javna',
+        mod: 'tri_igraca',
+        pobjeda: true,
+        mjesto: 1,
+        brojRijeci: 7,
+        kaladont: true,
+      }),
+    ).toBe(
+      ['Kaladont — pobjeda', 'Brza igra · 7 riječi · Kaladont!', '', 'Izazovi me!', 'https://kaladont.hr'].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('koristi 1 riječ i 2. mjesto u Troboju', () => {
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'javna',
+        mod: 'tri_igraca',
+        pobjeda: false,
+        mjesto: 2,
+        brojRijeci: 1,
+        kaladont: false,
+      }),
+    ).toBe(
+      ['Kaladont — 2. mjesto', 'Brza igra · 1 riječ', '', 'Izazovi me!', 'https://kaladont.hr'].join('\n'),
+    );
+  });
+
+  it('u Dvoboju i Treningu koristi poraz', () => {
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'javna',
+        mod: 'dva_igraca',
+        pobjeda: false,
+        mjesto: 2,
+        brojRijeci: 3,
+        kaladont: false,
+      }),
+    ).toContain('Kaladont — poraz');
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'trening',
+        mod: 'tri_igraca',
+        pobjeda: false,
+        mjesto: 2,
+        brojRijeci: 4,
+        kaladont: false,
+      }),
+    ).toBe(
+      ['Kaladont — poraz', 'Trening · 4 riječi', '', 'Izazovi me!', 'https://kaladont.hr'].join('\n'),
+    );
+  });
+
+  it('privatna soba vodi na početnu bez koda sobe', () => {
+    const tekst = tekstDijeljenjaPartije({
+      kontekst: 'privatna',
+      mod: 'cetiri_igraca',
+      pobjeda: true,
+      mjesto: 1,
+      brojRijeci: 5,
+      kaladont: false,
+    });
+    expect(tekst).toBe(
+      ['Kaladont — pobjeda', 'Privatna soba · 5 riječi', '', 'Izazovi me!', 'https://kaladont.hr'].join(
+        '\n',
+      ),
+    );
+    nemaOsjetljivihPodataka(tekst);
+  });
+
+  it('izostavlja broj riječi kad nije pouzdan, a 0 ostavlja kad je pouzdan', () => {
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'javna',
+        mod: 'dva_igraca',
+        pobjeda: true,
+        mjesto: 1,
+        brojRijeci: null,
+        kaladont: false,
+      }),
+    ).toBe(['Kaladont — pobjeda', 'Brza igra', '', 'Izazovi me!', 'https://kaladont.hr'].join('\n'));
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'javna',
+        mod: 'dva_igraca',
+        pobjeda: false,
+        mjesto: 2,
+        brojRijeci: 0,
+        kaladont: false,
+      }),
+    ).toContain('0 riječi');
+  });
+
+  it('množi 21 riječ i 22 riječi', () => {
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'javna',
+        mod: 'dva_igraca',
+        pobjeda: true,
+        mjesto: 1,
+        brojRijeci: 21,
+        kaladont: false,
+      }),
+    ).toContain('21 riječ');
+    expect(
+      tekstDijeljenjaPartije({
+        kontekst: 'javna',
+        mod: 'dva_igraca',
+        pobjeda: true,
+        mjesto: 1,
+        brojRijeci: 22,
+        kaladont: false,
+      }),
+    ).toContain('22 riječi');
+  });
+});
+
+describe('tekstDijeljenjaLjestvice', () => {
+  it('koristi točno mjesto i javno razdoblje', () => {
+    expect(
+      tekstDijeljenjaLjestvice({
+        mjesto: 23,
+        nazivMetrike: 'Prosjek bodova',
+        razdoblje: 'mjesecno',
+        format: 'Dvoboj',
+      }),
+    ).toBe(['Kaladont — #23 ovaj mjesec', 'Prosjek bodova · Dvoboj', 'https://kaladont.hr/ljestvice'].join('\n'));
+  });
+
+  it('za napredak izostavlja razdoblje i format', () => {
+    expect(
+      tekstDijeljenjaLjestvice({
+        mjesto: 4,
+        nazivMetrike: 'Iskustvo',
+        razdoblje: null,
+        format: null,
+      }),
+    ).toBe(['Kaladont — #4 · Iskustvo', 'Iskustvo', 'https://kaladont.hr/ljestvice'].join('\n'));
+  });
+});
+
+describe('tekstDijeljenjaIzazovaUkupno', () => {
+  it('uvijek koristi genitiv množine uz oblik X/Y', () => {
+    expect(tekstDijeljenjaIzazovaUkupno({ zavrseno: 1, ukupno: 60 })).toBe(
+      ['Završeno 1/60 izazova na Kaladontu', 'https://kaladont.hr/izazovi'].join('\n'),
+    );
+    expect(tekstDijeljenjaIzazovaUkupno({ zavrseno: 8, ukupno: 60 })).toBe(
+      ['Završeno 8/60 izazova na Kaladontu', 'https://kaladont.hr/izazovi'].join('\n'),
+    );
+    expect(tekstDijeljenjaIzazovaUkupno({ zavrseno: 21, ukupno: 60 })).toContain('21/60 izazova');
+  });
+});
+
+describe('tekstDijeljenjaIzazovaPojedinacno', () => {
+  it('navodi razinu, format i varijantu', () => {
+    expect(
+      tekstDijeljenjaIzazovaPojedinacno({
+        razina: 'Početnik',
+        format: 'Dvoboj',
+        varijanta: 'Obični',
+      }),
+    ).toBe(
+      ['Riješen izazov: Početnik · Dvoboj · Obični', 'https://kaladont.hr/izazovi'].join('\n'),
+    );
+  });
+});
+
+describe('sigurnost share teksta', () => {
+  it('nijedan kanonski tekst ne sadrži kod sobe ni partijaId', () => {
+    const tekstovi = [
+      tekstDijeljenjaPartije({
+        kontekst: 'privatna',
+        mod: 'cetiri_igraca',
+        pobjeda: true,
+        mjesto: 1,
+        brojRijeci: 2,
+        kaladont: false,
+      }),
+      tekstDijeljenjaLjestvice({
+        mjesto: 1,
+        nazivMetrike: 'Niz pobjeda',
+        razdoblje: 'svih_vremena',
+        format: 'Troboj',
+      }),
+      tekstDijeljenjaIzazovaUkupno({ zavrseno: 12, ukupno: 60 }),
+      tekstDijeljenjaIzazovaPojedinacno({
+        razina: 'Majstor',
+        format: 'Četveroboj',
+        varijanta: 'Završni izazov',
+      }),
+    ];
+    for (const tekst of tekstovi) nemaOsjetljivihPodataka(tekst);
+  });
+});

@@ -21,6 +21,7 @@ export type UmamiIzvor =
   | 'footer'
   | 'misije'
   | 'ljestvice'
+  | 'izazovi'
   | 'postavke'
   | 'prijava'
   | 'registracija'
@@ -98,6 +99,19 @@ export type UmamiPayloadi = {
   'red-odustani': { ljudi_u_redu: '1' | '2' | '3'; online_ljudi: '1' | '2-5' | '6-20' | '21plus' };
   'red-online': { online_ljudi: '1' | '2-5' | '6-20' | '21plus' };
   'red-popuni-botove': { ljudi_u_redu: '1'; cekanje_s: '0-5' | '6-10' | '11-20' | '21plus' };
+  dijeljenje: {
+    vrsta:
+      | 'partija'
+      | 'ljestvica'
+      | 'izazovi_ukupno'
+      | 'izazov_pojedinacno'
+      | 'profil'
+      | 'dostignuce'
+      | 'kolekcija'
+      | 'dnevni_izazov';
+    izvor: UmamiIzvor;
+    nacin: 'native' | 'clipboard' | 'legacy';
+  };
 };
 
 export type UmamiDogadjaj = keyof UmamiPayloadi;

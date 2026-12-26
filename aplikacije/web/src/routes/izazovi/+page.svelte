@@ -39,6 +39,8 @@
   } from '$lib/izazovi-klijent.js';
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
   import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
+  import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import { tekstDijeljenjaIzazovaUkupno } from '$lib/dijeljenje/indeks.js';
 
   const IKONA_FORMATA: Record<FormatIzazova, string> = {
     DV: '/ikone/izazovi-dvoboj-ljudski-igrac-i-jedan-bot.webp',
@@ -149,6 +151,11 @@
   const aktivniAgregat = $derived(leveli.find((L) => L.level === prikazaniLevel) ?? null);
   const ukupnoZavrseno = $derived(odgovor?.napredak.zavrseniChallengeIds.length ?? 0);
   const ukupnoPostotak = $derived(Math.round((ukupnoZavrseno / UKUPNO_IZAZOVA) * 100));
+  const tekstDijeljenjaUkupnihIzazova = $derived(
+    ukupnoZavrseno > 0
+      ? tekstDijeljenjaIzazovaUkupno({ zavrseno: ukupnoZavrseno, ukupno: UKUPNO_IZAZOVA })
+      : '',
+  );
 
   const karticePoFormatu = $derived(((): {
     format: FormatIzazova;
@@ -606,6 +613,15 @@
         >
           <span class="meta-traka-ispuna" style={`width: ${ukupnoPostotak}%`}></span>
         </div>
+        {#if tekstDijeljenjaUkupnihIzazova}
+          <div class="meta-dijeljenje">
+            <GumbPodijeli
+              tekst={tekstDijeljenjaUkupnihIzazova}
+              vrsta="izazovi_ukupno"
+              izvor="izazovi"
+            />
+          </div>
+        {/if}
       </div>
     </section>
 
@@ -843,6 +859,10 @@
     background: var(--boja-zuta-krema);
     min-width: 0;
     transition: width 0.25s ease;
+  }
+
+  .meta-dijeljenje {
+    margin-top: 12px;
   }
 
   .banner-info,

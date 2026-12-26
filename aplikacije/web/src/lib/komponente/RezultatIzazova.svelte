@@ -9,10 +9,14 @@
   import {
     dohvatiDefinicijuDostignuca,
     jeIdIzazova,
+    NAZIVI_FORMATA_IZAZOVA,
+    NAZIVI_LEVELA_IZAZOVA,
     pokusajDefinicijuIzazova,
     PRAG_DUGE_RIJECI_IZAZOVA,
     tekstZavrsnogSazetka,
   } from 'zajednicko';
+  import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import { tekstDijeljenjaIzazovaPojedinacno } from '$lib/dijeljenje/indeks.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import {
     dohvatiKatalogIzazova,
@@ -74,6 +78,15 @@
   const levelOdigranog = $derived(((): LevelIzazova | null => definicija?.level ?? null)());
   const mapaHref = $derived(
     levelOdigranog != null ? `/izazovi?level=${levelOdigranog}` : '/izazovi',
+  );
+  const tekstDijeljenjaIzazova = $derived(
+    uspjeh && definicija
+      ? tekstDijeljenjaIzazovaPojedinacno({
+          razina: NAZIVI_LEVELA_IZAZOVA[definicija.level],
+          format: NAZIVI_FORMATA_IZAZOVA[definicija.format],
+          varijanta: definicija.naziv,
+        })
+      : '',
   );
 
   const sortPlasmani = $derived(
@@ -320,6 +333,14 @@
           onclick={naNavigaciju}>Igraj ponovno</a
         >
       {/if}
+      {#if tekstDijeljenjaIzazova}
+        <GumbPodijeli
+          tekst={tekstDijeljenjaIzazova}
+          natpis="Podijeli rezultat"
+          vrsta="izazov_pojedinacno"
+          izvor="zavrsetak_izazova"
+        />
+      {/if}
     {:else if challengeId && levelOdigranog != null && !uspjeh}
       <a
         class="igraj-opet-gumb"
@@ -341,6 +362,14 @@
           data-testid="izazov-ponovo"
           onclick={naNavigaciju}>Igraj ponovno</a
         >
+      {/if}
+      {#if tekstDijeljenjaIzazova}
+        <GumbPodijeli
+          tekst={tekstDijeljenjaIzazova}
+          natpis="Podijeli rezultat"
+          vrsta="izazov_pojedinacno"
+          izvor="zavrsetak_izazova"
+        />
       {/if}
     {/if}
   </div>
