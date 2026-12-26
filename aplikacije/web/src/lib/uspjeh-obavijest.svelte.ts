@@ -33,7 +33,6 @@ export function pokaziUspjeh(tekst: string, trajanjeMs = 3000): void {
   const sada = Date.now();
   // Isti tekst unutar 1 s ne restarta prikaz; samo dopuni ako je ostalo manje od 1 s.
   if (poruka === tekst && sada - zadnjiPokazMs < 1_000) {
-    zadnjiTekst = tekst;
     if (!pauzirano && preostaloMs < 1_000) pokreniTimer(1_000);
     return;
   }
