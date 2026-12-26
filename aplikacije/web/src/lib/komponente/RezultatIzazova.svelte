@@ -514,6 +514,7 @@
         ukupnoIskustvo={kraj.ukupnoIskustvo ?? null}
         kampanjskiXp={settlement ? xp.xpIzazova : null}
         kampanjskiXpNominal={settlement ? xp.xpIzazovaNominal : null}
+        milestoneXp={settlement ? xp.xpMilestone : null}
         konacnoStanje={xp.konacno}
         prijeStanje={xp.prije}
         forsirajUkupno={xp.ukupno}

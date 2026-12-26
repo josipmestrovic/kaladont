@@ -229,7 +229,7 @@ Jedna stranica s odabirima u URL-u. Pravila: [bodovanje-i-rangovi.md](../02-prav
 - Katalog 60 izazova s ukupnim napretkom `X / 60`, zvjezdicama Izazivača i milestone oznakama 15/30/45/60. Kad je završen barem jedan izazov, uz napredak stoji gumb **Podijeli** s tekstom `Završeno X/60 izazova na Kaladontu` i poveznicom `https://kaladont.hr/izazovi`.
 - Odabrana razina ima progress traku `završeno/15`. Svaki format ima `završeno/5` i traku. Na mobitelu je vertikalna stepenasta staza čvorova; od 720 px formati stoje u tri stupca. Novi igrač vidi **Počni ovdje** na `IZ-L1-DV-01`. Ispod slidera stoji sljedeći unlock.
 - Klik na dostupni čvor i `?zapocni=` otvaraju pregled: vrijeme po potezu, uvjeti, očekivano trajanje, XP i **Započni**.
-- Nakon uspjeha završni ekran prikazuje XP, status uvjeta, novo otključane izazove iz settlementa, **Igraj sljedeći izazov** i **Podijeli rezultat** (`Završio sam Izazov [naziv] na kaladont.hr`). Pri bliskom porazu stoji **Skoro!**. Neuspjeh nema share gumb.
+- Nakon uspjeha završni ekran prikazuje XP (ukupno i izvori: igra, izazov, misije i milestone nagrada kad je dodijeljena), status uvjeta, novo otključane izazove iz settlementa, **Igraj sljedeći izazov** i **Podijeli rezultat** (`Završio sam Izazov [naziv] na kaladont.hr`). Pri bliskom porazu stoji **Skoro!**. Neuspjeh nema share gumb.
 - Odlazak sa završenih privatnih rezultata na rutu koja nije isti lobby šalje `soba:izadji`. `/izazovi` zatvara zaostali dijalog privatne sobe. Živa privatna partija se ne napušta ovim putem.
 - Prazan slot `izazov-dnevni-slot` ostaje za kasniji Izazov dana.
 

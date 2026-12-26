@@ -25,4 +25,4 @@ Izazov dana nije dio ovog kataloga.
 
 ## Završetak
 
-Settlement šalje `novoOtkljucaniIds` i eventualne milestone nagrade. Ponovljeni uspjeh istog izazova ne dodjeljuje katalogni XP ponovno.
+Settlement šalje `novoOtkljucaniIds` i eventualne milestone nagrade. Završni XP obračun uračunava milestone XP u ukupni zbroj i prikazuje ga kao zaseban izvor. Ponovljeni uspjeh istog izazova ne dodjeljuje katalogni XP ponovno.
