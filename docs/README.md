@@ -51,6 +51,7 @@ Folderi su numerirani redoslijedom čitanja. Novi suradnik kreće od `01-proizvo
 | [vizualni-identitet.md](05-ux-ui/vizualni-identitet.md) | Retro identitet, paleta, tipografija, ton |
 | [tijek-korisnika.md](05-ux-ui/tijek-korisnika.md)       | Korisnički tokovi kroz aplikaciju         |
 | [ekrani.md](05-ux-ui/ekrani.md)                         | Specifikacija svih ekrana                 |
+| [inventar-obavijesti.md](05-ux-ui/inventar-obavijesti.md) | Katalog igračkih popupova, toastova i obavijesti (#264) |
 | [zvukovi.md](05-ux-ui/zvukovi.md)                       | UX ugovor za suptilne zvukove bez glazbe  |
 
 ### 06 — Razvoj

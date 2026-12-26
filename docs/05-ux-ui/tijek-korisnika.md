@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 - Registracija nije prepreka prije igre. Glavni registracijski CTA na naslovnici i završnom ekranu javne partije pojavljuje se tek od **4.** završene javne partije (4–5 blagi, 6+ jaki). Za 0–3 javne partije i nakon tutoriala gost nema taj poziv. Diskretna prijava i registracija u headeru i na tutorial gateu ostaju. Tutorial, trening, privatne sobe i izazovi ne ulaze u broj javnih partija.
-- Dok igrač ima manje od 10 javnih partija, vlastiti profil i završni ekran javne partije pokazuju preostali broj igara do izlaska iz titule Piskaralo. Rani mikro-toastovi su jednokratni i ostaju samo u pregledniku.
+- Dok igrač ima manje od 10 javnih partija, vlastiti profil i završni ekran javne partije pokazuju preostali broj igara do izlaska iz titule Piskaralo. Rani mikro-toastovi su jednokratni i ostaju samo u pregledniku. Katalog svih igračkih obavijesti: [inventar-obavijesti.md](inventar-obavijesti.md).
 - Registracija je `UPDATE` gostova zapisa — statistika, kalibracija i povijest ostaju (RS-20).
 - Prijava na drugom uređaju: email + lozinka ili poznati Google `sub`. Ista email adresa nije dokaz za automatsko povezivanje računa.
 - Nakon uspješne registracije otvara se naslovnica sa zajedničkim prijelazom lokalne sesije i Socket.IO identiteta. Google ime i profilna fotografija ne prenose se. Umami bilježi `registracija-uspjesna` tek kad je novi račun stvarno kreiran, zajednički za Google i e-mail.
