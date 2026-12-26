@@ -319,6 +319,20 @@ describe('kontroler toast-a nagrade', () => {
     expect(potisnuto.istekMs).toBe(stanje.istekMs);
   });
 
+  it('eliminacija tijekom kritične veze ostaje sakrivena dok veza ne prođe', () => {
+    const stanje = postaviSpojeniToastNagrade(
+      praznoStanjeToastaNagrade(),
+      { retci: [{ vrsta: 'eliminacija', tekst: 'Bravo, izazvao si eliminaciju! +25 XP' }] },
+      'elim:1',
+      1_000,
+      undefined,
+      true,
+    );
+    expect(toastNagradeJeVidljiv(stanje)).toBe(false);
+    expect(stanje.sakrivenZbogKriticne).toBe(true);
+    expect(stanje.sadrzaj?.retci[0]?.vrsta).toBe('eliminacija');
+  });
+
   it('kritična obavijest sakrije nagradu i nakon nje nastavi preostalo vrijeme', () => {
     const t0 = 2_000;
     let stanje = prijaviFeedbackToastaNagrade(

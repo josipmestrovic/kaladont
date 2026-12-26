@@ -341,7 +341,11 @@ export function spojiUzastopneNagradePoteza(
 
   const svi = [...postojeći.retci, ...novi.retci];
   const kaladont = [...svi].reverse().find((redak) => redak.vrsta === 'kaladont') ?? null;
-  const kategorija = [...svi].reverse().find((redak) => redak.vrsta === 'kategorija') ?? null;
+  const kategorije = svi.filter((redak) => redak.vrsta === 'kategorija');
+  const kategorija = kategorije.at(-1) ?? null;
+  const xpRanijihKategorija = kategorije
+    .slice(0, -1)
+    .reduce((zbroj, redak) => zbroj + xpIzRetkaToasta(redak.tekst), 0);
   const eliminacija = spojiRetkeToastaNagrade(
     postojeći.retci.filter((redak) => redak.vrsta === 'eliminacija'),
     novi.retci.filter((redak) => redak.vrsta === 'eliminacija'),
@@ -357,13 +361,16 @@ export function spojiUzastopneNagradePoteza(
       : null;
 
   const potezRetci = svi.filter((redak) => redak.vrsta === 'potez');
-  const zbrojXp = potezRetci.reduce((zbroj, redak) => zbroj + xpIzRetkaToasta(redak.tekst), 0);
+  const zbrojXp =
+    potezRetci.reduce((zbroj, redak) => zbroj + xpIzRetkaToasta(redak.tekst), 0) + xpRanijihKategorija;
   const visePoteza =
-    potezRetci.length >= 2 || potezRetci.some((redak) => jeSazetakXpPoteza(redak.tekst));
+    potezRetci.length >= 2 ||
+    potezRetci.some((redak) => jeSazetakXpPoteza(redak.tekst)) ||
+    xpRanijihKategorija > 0;
   let potez: RedakToastaNagrade | null = null;
   if (zbrojXp > 0 && !kaladont) {
     if (visePoteza || kategorija) {
-      // Više uzastopnih XP ili kategorija + kasniji običan XP: jedan sažetak.
+      // Više uzastopnih XP, ranija kategorija ili kategorija + kasniji običan XP: jedan sažetak.
       potez = { vrsta: 'potez', tekst: tekstSazetkaXpPoteza(zbrojXp) };
     } else {
       potez = { vrsta: 'potez', tekst: potezRetci[potezRetci.length - 1]!.tekst };

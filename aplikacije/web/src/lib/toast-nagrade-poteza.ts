@@ -156,12 +156,24 @@ export function postaviSpojeniToastNagrade(
   dogadajId: string,
   sadaMs: number,
   trajanjeMs?: number,
+  kriticnaAktivna = false,
 ): StanjeKontroleraToastaNagrade {
   if (!sadrzaj || sadrzaj.retci.length === 0) return stanje;
-  const baza = toastNagradeJeVidljiv(stanje) || stanje.sadrzaj ? stanje.sadrzaj : null;
+  const baza = stanje.sadrzaj;
   const spojeno = spojiSadrzajToastaNagrade(baza, sadrzaj);
   if (!spojeno) return stanje;
   const trajanje = trajanjeZaSadrzaj(spojeno, trajanjeMs);
+  if (kriticnaAktivna) {
+    return {
+      sadrzaj: spojeno,
+      dogadajId,
+      sakrivenZbogFokusa: false,
+      sakrivenZbogKriticne: true,
+      istekMs: null,
+      pauziranoPreostaloMs: trajanje,
+      osvjezenTijekomFokusa: true,
+    };
+  }
   return {
     sadrzaj: spojeno,
     dogadajId,

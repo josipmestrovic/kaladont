@@ -89,8 +89,11 @@ test('Označi sve pročitano i deep-link ?id= rade uz filter vrsta', async ({ pa
   await expect(page.getByRole('heading', { name: 'Obavijesti' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(tekst)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Nepročitano', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Sistem', exact: true }).click();
+  await expect(page).toHaveURL(/vrsta=sistem/);
+  await expect(page).not.toHaveURL(/[?&]id=/);
+  await expect(page.getByText(tekst)).toBeVisible();
 
-  await page.goto('/obavijesti');
   await expect(page.getByRole('button', { name: 'Označi sve pročitano' })).toBeEnabled({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Označi sve pročitano' }).click();
   await expect(page.getByText('Pročitano', { exact: true }).first()).toBeVisible({ timeout: 10_000 });

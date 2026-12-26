@@ -72,6 +72,8 @@
     const url = new URL($page.url);
     if (filter === 'sve') url.searchParams.delete('vrsta');
     else url.searchParams.set('vrsta', filter);
+    // Klik na filter završava privremeni deep-link prikaz i primjenjuje skupinu.
+    url.searchParams.delete('id');
     void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
   }
 
@@ -183,7 +185,7 @@
   }
 
   async function obrisiSve(): Promise<void> {
-    if (prikazanePoruke.length === 0 || brisanje) return;
+    if (poruke.length === 0 || brisanje) return;
     if (!confirm('Želiš li obrisati sve obavijesti?')) return;
     brisanje = true;
     greskaAkcije = null;

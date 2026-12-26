@@ -31,6 +31,9 @@ let aktivniId = $state<IdEfemernogToasta | null>(null);
 let red = $state<IdEfemernogToasta[]>([]);
 let cekajuciProfil = $state<IdEfemernogToasta[]>([]);
 let timer: ReturnType<typeof setTimeout> | null = null;
+let sakrivenZbogKriticne = $state(false);
+let preostaloPrikazaMs = TRAJANJE_EFEMERNOG_TOASTA_MS;
+let pocetakPrikazaMs = 0;
 let veteran: VeteranSnimka = { spreman: false };
 let korekcijaPartije: KorekcijaAktualnePartije | null = null;
 /** Dok stranica ne javi aktualne blokade, toast se ne prikazuje. */
@@ -49,6 +52,7 @@ let zadnjaBlokada: {
 export function dohvatiEfemerniToast() {
   return {
     get poruka() {
+      if (sakrivenZbogKriticne) return null;
       return aktivniId ? TEKSTOVI_EFEMERNIH_TOASTOVA[aktivniId] : null;
     },
     get id() {
@@ -73,12 +77,37 @@ function prikaziSljedeciAkoSlobodno(): void {
   const sljedeci = red[0]!;
   red = red.slice(1);
   aktivniId = sljedeci;
+  sakrivenZbogKriticne = false;
+  preostaloPrikazaMs = TRAJANJE_EFEMERNOG_TOASTA_MS;
+  pocetakPrikazaMs = Date.now();
   oznaciToastPrikazanim(storageEfemernihToastova(), sljedeci);
   spremiRedNaCekanju();
   ocistiTimer();
   timer = setTimeout(() => {
     zatvoriEfemerniToast();
   }, TRAJANJE_EFEMERNOG_TOASTA_MS);
+}
+
+function pauzirajAktivniZbogKriticne(): void {
+  if (!aktivniId || sakrivenZbogKriticne) return;
+  sakrivenZbogKriticne = true;
+  preostaloPrikazaMs = Math.max(0, preostaloPrikazaMs - (Date.now() - pocetakPrikazaMs));
+  ocistiTimer();
+}
+
+function nastaviAktivniNakonKriticne(): void {
+  if (!sakrivenZbogKriticne) return;
+  sakrivenZbogKriticne = false;
+  if (!aktivniId) return;
+  if (preostaloPrikazaMs <= 0) {
+    zatvoriEfemerniToast();
+    return;
+  }
+  pocetakPrikazaMs = Date.now();
+  ocistiTimer();
+  timer = setTimeout(() => {
+    zatvoriEfemerniToast();
+  }, preostaloPrikazaMs);
 }
 
 export function postaviKontekstCekanjaProfila(kontekst: KontekstCekanjaProfila): void {
@@ -129,6 +158,8 @@ export function postaviBlokaduEfemernogToasta(ulaz: {
   }
   prethodnaNagradaVidljiva = ulaz.toastNagradeVidljiv;
   blokiran = efemerniToastBlokiran({ ...ulaz, pauzaNakonNagrade });
+  if (ulaz.kriticnaVidljiva) pauzirajAktivniZbogKriticne();
+  else nastaviAktivniNakonKriticne();
   if (!blokiran) prikaziSljedeciAkoSlobodno();
 }
 
@@ -189,6 +220,7 @@ export function zabiljeziEfemerniZavrsetak(ulaz: {
 export function zatvoriEfemerniToast(): void {
   ocistiTimer();
   aktivniId = null;
+  sakrivenZbogKriticne = false;
   spremiRedNaCekanju();
   prikaziSljedeciAkoSlobodno();
 }
@@ -218,6 +250,8 @@ export function resetirajEfemerneToastoveZaPartiju(): void {
   pauzaNakonNagrade = false;
   prethodnaNagradaVidljiva = false;
   zadnjaBlokada = null;
+  sakrivenZbogKriticne = false;
+  preostaloPrikazaMs = TRAJANJE_EFEMERNOG_TOASTA_MS;
   // Nova partija još nije javila blokade; ne prikazuj dok ih stranica ne postavi.
   blokiran = true;
   veteran = { spreman: false };

@@ -1659,13 +1659,15 @@
     const potiskivanje = jePotiskivanjeProlaznihEfekata();
     const novo = filtrirajSadrzajToastaNagrade(sadrzaj, potiskivanje);
     if (!novo) return;
-    const bazaSadrzaj = toastNagradeJeVidljiv(toastNagrade)
+    const bazaSadrzaj = toastNagrade.sadrzaj
       ? filtrirajSadrzajToastaNagrade(toastNagrade.sadrzaj, potiskivanje)
       : null;
     const baza = bazaSadrzaj
-      ? { ...toastNagrade, sadrzaj: bazaSadrzaj, sakrivenZbogFokusa: false }
+      ? { ...toastNagrade, sadrzaj: bazaSadrzaj }
       : praznoStanjeToastaNagrade();
-    primijeniToastNagrade(postaviSpojeniToastNagrade(baza, novo, dogadajId, Date.now()));
+    primijeniToastNagrade(
+      postaviSpojeniToastNagrade(baza, novo, dogadajId, Date.now(), undefined, vezaJeKriticna(stanjeVeze)),
+    );
   }
 
   function staviTrajnuURedIliPrikazi(

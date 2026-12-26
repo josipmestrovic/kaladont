@@ -2,7 +2,7 @@ let poruka = $state<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let preostaloMs = 3000;
 let pocetakMs = 0;
-let pauzirano = false;
+let pauzirano = $state(false);
 let zadnjiPokazMs = 0;
 
 export function dohvatiUspjehObavijest() {

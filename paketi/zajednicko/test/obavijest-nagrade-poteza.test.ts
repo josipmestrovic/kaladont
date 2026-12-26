@@ -276,6 +276,21 @@ describe('batch uzastopnih nagrada (#349)', () => {
     expect(c).toEqual({ retci: [{ vrsta: 'potez', tekst: '+30 XP' }] });
   });
 
+  it('dvije uzastopne kategorije zadrže zadnju i XP ranije', () => {
+    const prva = {
+      retci: [{ vrsta: 'kategorija' as const, tekst: 'Bravo! Odigrana duga riječ donijela ti je +10 XP' }],
+    };
+    const druga = {
+      retci: [{ vrsta: 'kategorija' as const, tekst: 'Bravo! Odigrana rijetka riječ donijela ti je +15 XP' }],
+    };
+    expect(spojiUzastopneNagradePoteza(prva, druga)).toEqual({
+      retci: [
+        { vrsta: 'kategorija', tekst: 'Bravo! Odigrana rijetka riječ donijela ti je +15 XP' },
+        { vrsta: 'potez', tekst: '+10 XP' },
+      ],
+    });
+  });
+
   it('kaladont ostaje istaknut i ne ulazi u goli XP sažetak', () => {
     const kaladont = {
       retci: [{ vrsta: 'kaladont' as const, tekst: 'BRAVO! ODIGRAO SI KALADONT! +20 XP' }],
