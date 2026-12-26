@@ -55,8 +55,8 @@ import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from '.
 import { zakrpaNaknadnogKreditaEliminacije } from './odluka-toastova-nagrade.js';
 import { tutorialOdradenIzPohrane } from './tutorial-stanje.js';
 import {
-  oznaciTutorialPrvuIgruAkoTreba,
   pripremiDogadjajIgreZapocete,
+  pripremiTutorialPrvuIgru,
 } from './umami-sesija-igre.js';
 import { zabiljeziUmamiDogadjaj } from './umami.js';
 
@@ -782,11 +782,10 @@ export function pokreniSlusateljeIgre(): void {
       && stanje.kontekst !== 'tutorial'
       && typeof localStorage !== 'undefined'
       && tutorialOdradenIzPohrane(localStorage)
-      && oznaciTutorialPrvuIgruAkoTreba()
     ) {
-      const kontekst = stanje.kontekst;
-      if (kontekst === 'javna' || kontekst === 'privatna' || kontekst === 'trening' || kontekst === 'izazov') {
-        zabiljeziUmamiDogadjaj('tutorial-prva-igra', { kontekst });
+      const tutorialPrva = pripremiTutorialPrvuIgru({ kontekst: stanje.kontekst });
+      if (tutorialPrva) {
+        zabiljeziUmamiDogadjaj('tutorial-prva-igra', tutorialPrva);
       }
     }
     stanje.jePrivatna = Boolean(p.jePrivatna);

@@ -138,6 +138,7 @@
   import { odrediKorakTutoriala, tutorialRijecZakljucanaUUnosu } from '$lib/tutorial-vodic.js';
   import { prviVidljiviElement, vidljiviElementi } from '$lib/tutorial-spotlight.js';
   import { oznaciTutorialOdradenim } from '$lib/tutorial-stanje.js';
+  import { oznaciKrajTutorialaZaLijevak } from '$lib/umami-sesija-igre.js';
   import { putanjaBotAvatara } from '$lib/bot-avatari.js';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import {
@@ -913,6 +914,7 @@
     });
     if (tutorialKorak === 'zavrsetak') {
       if (typeof localStorage !== 'undefined') oznaciTutorialOdradenim(localStorage);
+      oznaciKrajTutorialaZaLijevak();
       const predaja = stanje.eliminacije.some((e) => e.igracId === stanje.mojIgracId && e.razlog === 'ne_znam');
       zabiljeziUmamiDogadjaj('tutorial-zavrsen', {
         ishod: tutorialIgracPobijedio ? 'win' : predaja ? 'surrender' : 'loss',

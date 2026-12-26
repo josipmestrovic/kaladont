@@ -5,9 +5,12 @@ import {
   KLJUC_SESIJA_ZADNJA_IGRA,
   citajSesijskuVrijednost,
   jeKontekstStvarneIgre,
+  kantaTrajanjaLijevka,
+  oznaciKrajTutorialaZaLijevak,
   oznaciPocetakSesijeAkoTreba,
   oznaciTutorialPrvuIgruAkoTreba,
   pripremiDogadjajIgreZapocete,
+  pripremiTutorialPrvuIgru,
   redniIzBrojaIgara,
   resetirajMemorijuSesijeIgaraZaTest,
   zapisiSesijskuVrijednost,
@@ -67,6 +70,7 @@ describe('umami sesija igre', () => {
     expect(pripremiDogadjajIgreZapocete({ partijaId: 'p1', kontekst: 'javna' })).toEqual({
       kontekst: 'javna',
       redni: '1',
+      do_prve_s: '0-30',
     });
     expect(pripremiDogadjajIgreZapocete({ partijaId: 'p2', kontekst: 'trening' })).toEqual({
       kontekst: 'trening',
@@ -82,6 +86,7 @@ describe('umami sesija igre', () => {
     expect(pripremiDogadjajIgreZapocete({ partijaId: 'ista', kontekst: 'javna' })).toEqual({
       kontekst: 'javna',
       redni: '1',
+      do_prve_s: '0-30',
     });
     expect(pripremiDogadjajIgreZapocete({ partijaId: 'ista', kontekst: 'javna' })).toBeNull();
     expect(citajSesijskuVrijednost(KLJUC_SESIJA_BROJ_IGARA)).toBe('1');
@@ -96,7 +101,7 @@ describe('umami sesija igre', () => {
 
   it('payload nema partijaId', () => {
     const payload = pripremiDogadjajIgreZapocete({ partijaId: 'tajni-id', kontekst: 'privatna' });
-    expect(payload).toEqual({ kontekst: 'privatna', redni: '1' });
+    expect(payload).toEqual({ kontekst: 'privatna', redni: '1', do_prve_s: '0-30' });
     expect(payload && 'partijaId' in payload).toBe(false);
   });
 
@@ -125,7 +130,47 @@ describe('umami sesija igre', () => {
     expect(pripremiDogadjajIgreZapocete({ partijaId: 'p1', kontekst: 'javna' })).toEqual({
       kontekst: 'javna',
       redni: '1',
+      do_prve_s: '0-30',
     });
     expect(pripremiDogadjajIgreZapocete({ partijaId: 'p1', kontekst: 'javna' })).toBeNull();
+  });
+
+  it('kante do_prve_s i od_tutoriala_s lome na 30/31, 60/61, 180/181 i 600/601', () => {
+    expect(kantaTrajanjaLijevka(30)).toBe('0-30');
+    expect(kantaTrajanjaLijevka(31)).toBe('31-60');
+    expect(kantaTrajanjaLijevka(60)).toBe('31-60');
+    expect(kantaTrajanjaLijevka(61)).toBe('61-180');
+    expect(kantaTrajanjaLijevka(180)).toBe('61-180');
+    expect(kantaTrajanjaLijevka(181)).toBe('181-600');
+    expect(kantaTrajanjaLijevka(600)).toBe('181-600');
+    expect(kantaTrajanjaLijevka(601)).toBe('601plus');
+  });
+
+  it('prva igra nosi kantu do_prve_s od pocetka sesije', () => {
+    oznaciPocetakSesijeAkoTreba(1_000);
+    expect(pripremiDogadjajIgreZapocete({
+      partijaId: 'p1',
+      kontekst: 'javna',
+      sadaMs: 1_000 + 31_000,
+    })).toEqual({
+      kontekst: 'javna',
+      redni: '1',
+      do_prve_s: '31-60',
+    });
+  });
+
+  it('tutorial-prva-igra dobiva od_tutoriala_s ili nepoznato bez vremena kraja', () => {
+    expect(pripremiTutorialPrvuIgru({ kontekst: 'javna', sadaMs: 5_000 })).toEqual({
+      kontekst: 'javna',
+      od_tutoriala_s: 'nepoznato',
+    });
+    resetirajMemorijuSesijeIgaraZaTest();
+    sessionStorage.clear();
+    oznaciKrajTutorialaZaLijevak(10_000);
+    expect(pripremiTutorialPrvuIgru({ kontekst: 'trening', sadaMs: 10_000 + 61_000 })).toEqual({
+      kontekst: 'trening',
+      od_tutoriala_s: '61-180',
+    });
+    expect(pripremiTutorialPrvuIgru({ kontekst: 'javna', sadaMs: 80_000 })).toBeNull();
   });
 });
