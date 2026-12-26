@@ -18,6 +18,7 @@ import {
   igraci,
   ishodiMisijaIgara,
   napredakDostignucaIgraca,
+  nagradeMilestoneIzazova,
   pokusajiIzazova,
   zavrseciIzazova,
 } from '../src/baza/shema.js';
@@ -36,6 +37,7 @@ const zaBrisanje: string[] = [];
 afterAll(async () => {
   for (const id of zaBrisanje) {
     await baza.delete(ishodiMisijaIgara).where(eq(ishodiMisijaIgara.igracId, id));
+    await baza.delete(nagradeMilestoneIzazova).where(eq(nagradeMilestoneIzazova.igracId, id));
     await baza.delete(zavrseciIzazova).where(eq(zavrseciIzazova.igracId, id));
     await baza.delete(pokusajiIzazova).where(eq(pokusajiIzazova.igracId, id));
     await baza.delete(dostignucaIgraca).where(eq(dostignucaIgraca.igracId, id));
@@ -382,6 +384,61 @@ describe('Izazov PR04 — settlement XP i Izazivač', () => {
     expect(ishod?.redak.settlementState).toBe('nije_potrebno');
     const [igrac] = await baza.select({ iskustvoUkupno: igraci.iskustvoUkupno }).from(igraci).where(eq(igraci.id, igracId));
     expect(igrac?.iskustvoUkupno).toBe(0);
+  });
+});
+
+describe('Izazov milestone 15/30/45/60', () => {
+  it('15. jedinstveni uspjeh dodjeljuje 250 XP jednom; ponavljanje ne duplira', async () => {
+    const igracId = await noviIgrac({ vrsta: 'gost' });
+    const ids = [
+      'IZ-L1-DV-01', 'IZ-L1-DV-02', 'IZ-L1-DV-03', 'IZ-L1-DV-04',
+      'IZ-L1-TR-01', 'IZ-L1-TR-02', 'IZ-L1-TR-03', 'IZ-L1-TR-04',
+      'IZ-L1-CE-01', 'IZ-L1-CE-02', 'IZ-L1-CE-03', 'IZ-L1-CE-04',
+      'IZ-L1-DV-05', 'IZ-L1-TR-05',
+    ] as const;
+    for (const challengeId of ids) {
+      const pokusaj = await umetniRezerviraniPokusaj({
+        igracId,
+        requestId: randomUUID(),
+        definicija: definicijaIzazova(challengeId),
+        accountTypeAtStart: 'gost',
+        seed: 'milestone',
+      });
+      await baza.update(pokusajiIzazova).set({ status: 'u_tijeku' }).where(eq(pokusajiIzazova.id, pokusaj.id));
+      await zavrsiPokusajIzazova({
+        attemptId: pokusaj.id,
+        status: 'uspjeh',
+        metrics: metrikeUspjeh(1),
+        gameWon: true,
+      });
+    }
+    const prije = await baza.select().from(nagradeMilestoneIzazova).where(eq(nagradeMilestoneIzazova.igracId, igracId));
+    expect(prije).toHaveLength(0);
+
+    const zadnji = await umetniRezerviraniPokusaj({
+      igracId,
+      requestId: randomUUID(),
+      definicija: definicijaIzazova('IZ-L1-CE-05'),
+      accountTypeAtStart: 'gost',
+      seed: 'milestone-15',
+    });
+    await baza.update(pokusajiIzazova).set({ status: 'u_tijeku' }).where(eq(pokusajiIzazova.id, zadnji.id));
+    const ishod = await zavrsiPokusajIzazova({
+      attemptId: zadnji.id,
+      status: 'uspjeh',
+      metrics: metrikeUspjeh(1),
+      gameWon: true,
+    });
+    expect(ishod?.settlement.milestone).toEqual([{ prag: 15, awardedXp: 250 }]);
+    expect(ishod?.settlement.novoOtkljucaniIds).toContain('IZ-L2-DV-01');
+
+    const ponovo = await obracunajSettlementIzazova(
+      (await baza.select().from(pokusajiIzazova).where(eq(pokusajiIzazova.id, zadnji.id)))[0]!,
+    );
+    expect(ponovo.milestone).toEqual([{ prag: 15, awardedXp: 250 }]);
+    const redovi = await baza.select().from(nagradeMilestoneIzazova).where(eq(nagradeMilestoneIzazova.igracId, igracId));
+    expect(redovi).toHaveLength(1);
+    expect(redovi[0]?.awardedXp).toBe(250);
   });
 });
 

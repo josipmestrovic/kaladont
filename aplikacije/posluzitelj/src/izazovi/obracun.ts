@@ -9,8 +9,10 @@ import {
   ZADANI_PRAVILNIK,
   izracunajRazinuDostignuca,
   izracunajZvjezdiceIzazivaca,
+  novoOtkljucaniIzazovi,
   pokusajDefinicijuIzazova,
   stanjeIskustva,
+  type IdIzazova,
   type MetrikeMisijaIgre,
   type ModPartije,
   type ObavijestOtkljucanogDostignuca,
@@ -38,6 +40,10 @@ import {
   stvoriPorukeZvjezdica,
 } from '../sanducic/okidaci.js';
 import type { RedakPokusajaIzazova, SnapshotPokusajaIzazova } from './pohrana.js';
+import {
+  dodijeliMilestoneNagradeIzazova,
+  type DodijeljeniMilestoneIzazova,
+} from './milestone.js';
 
 const MISIJA_RAZLOZI = new Set<RazlogNeuspjehaIzazova>([
   'eliminiran',
@@ -59,6 +65,8 @@ export interface SettlementIzazova {
   settlementState: StatusSpremanjaIzazova;
   ishodMisija: IshodMisijaPayload | null;
   novaDostignuca: { id: string; novaRazina: number; maksimalnaRazina: number }[];
+  novoOtkljucaniIds: IdIzazova[];
+  milestone: DodijeljeniMilestoneIzazova[];
 }
 
 function prazanSettlement(state: StatusSpremanjaIzazova = 'nije_potrebno'): SettlementIzazova {
@@ -70,6 +78,8 @@ function prazanSettlement(state: StatusSpremanjaIzazova = 'nije_potrebno'): Sett
     settlementState: state,
     ishodMisija: null,
     novaDostignuca: [],
+    novoOtkljucaniIds: [],
+    milestone: [],
   };
 }
 
@@ -117,6 +127,14 @@ function citajSpremljeniSettlement(metrics: Record<string, unknown>): Settlement
     ishodMisija: null,
     novaDostignuca: Array.isArray(o.novaDostignuca)
       ? o.novaDostignuca as SettlementIzazova['novaDostignuca']
+      : [],
+    novoOtkljucaniIds: Array.isArray(o.novoOtkljucaniIds)
+      ? o.novoOtkljucaniIds.filter((id): id is IdIzazova => typeof id === 'string') as IdIzazova[]
+      : [],
+    milestone: Array.isArray(o.milestone)
+      ? (o.milestone as DodijeljeniMilestoneIzazova[]).filter((m) =>
+        m && (m.prag === 15 || m.prag === 30 || m.prag === 45 || m.prag === 60)
+      )
       : [],
   };
 }
@@ -201,6 +219,14 @@ export async function obracunajSettlementIzazova(
     let izazivacZvjezdice = 0;
     let sanducic = 0;
     const obavijesti: ObavijestOtkljucanogDostignuca[] = [];
+    let novoOtkljucaniIds: IdIzazova[] = [];
+    let milestone: DodijeljeniMilestoneIzazova[] = [];
+
+    const zavrseniPrijeRedovi = await tx
+      .select({ challengeId: zavrseciIzazova.challengeId })
+      .from(zavrseciIzazova)
+      .where(eq(zavrseciIzazova.igracId, redak.igracId));
+    const zavrseniPrije = new Set(zavrseniPrijeRedovi.map((r) => r.challengeId));
 
     if (redak.status === 'uspjeh') {
       const room = Math.max(0, MAKSIMALNO_ISKUSTVO - igrac.iskustvoUkupno);
@@ -276,6 +302,7 @@ export async function obracunajSettlementIzazova(
           .from(zavrseciIzazova)
           .where(eq(zavrseciIzazova.igracId, redak.igracId));
         const zavrseni = new Set(zavrseniRedovi.map((r) => r.challengeId));
+        novoOtkljucaniIds = novoOtkljucaniIzazovi(zavrseniPrije, zavrseni);
         izazivacZvjezdice = izracunajZvjezdiceIzazivaca(zavrseni);
 
         const definicijaIzazivac = DEFINICIJE_DOSTIGNUCA.find((d) => d.id === ID_DOSTIGNUCA_IZAZIVAC);
@@ -362,6 +389,59 @@ export async function obracunajSettlementIzazova(
       izazivacZvjezdice = napredak?.izazivacZvjezdice ?? 0;
     }
 
+    const zavrseniPoslijeRedovi = await tx
+      .select({ challengeId: zavrseciIzazova.challengeId })
+      .from(zavrseciIzazova)
+      .where(eq(zavrseciIzazova.igracId, redak.igracId));
+    const zavrseniPoslije = new Set(zavrseniPoslijeRedovi.map((r) => r.challengeId));
+    const milestoneIshod = await dodijeliMilestoneNagradeIzazova({
+      tx,
+      igracId: redak.igracId,
+      zavrseni: zavrseniPoslije,
+      iskustvoUkupno: iskustvoNakonKampanje,
+      izvorId: redak.id,
+    });
+    milestone = milestoneIshod.nove;
+    const razinaPrijeMilestone = stanjeIskustva(iskustvoNakonKampanje).razina;
+    iskustvoNakonKampanje = milestoneIshod.iskustvoNakon;
+    sanducic += milestoneIshod.sanducic;
+    if (milestoneIshod.nove.some((n) => n.awardedXp > 0)) {
+      const iskusnjara = DEFINICIJE_DOSTIGNUCA.find((d) => d.id === 'iskusnjara');
+      if (iskusnjara) {
+        const prijeZv = izracunajRazinuDostignuca(iskusnjara, razinaPrijeMilestone);
+        const poslijeZv = izracunajRazinuDostignuca(
+          iskusnjara,
+          stanjeIskustva(iskustvoNakonKampanje).razina,
+        );
+        if (poslijeZv > prijeZv) {
+          await tx.insert(dostignucaIgraca).values({
+            igracId: redak.igracId,
+            dostignuceId: 'iskusnjara',
+            razina: poslijeZv,
+            prvoOtkljucano: terminalAt,
+            zadnjeOtkljucavanje: terminalAt,
+          }).onConflictDoUpdate({
+            target: [dostignucaIgraca.igracId, dostignucaIgraca.dostignuceId],
+            set: { razina: poslijeZv, zadnjeOtkljucavanje: terminalAt },
+          });
+          sanducic += await stvoriPorukeZvjezdica({
+            igracId: redak.igracId,
+            dostignuceId: 'iskusnjara',
+            staraRazina: prijeZv,
+            novaRazina: poslijeZv,
+            tx,
+            izvorTip: 'izazov_milestone',
+            izvorId: redak.id,
+          });
+          novaDostignuca.push({
+            id: 'iskusnjara',
+            novaRazina: poslijeZv,
+            maksimalnaRazina: iskusnjara.pragovi.length,
+          });
+        }
+      }
+    }
+
     let ishodMisija: IshodMisijaPayload | null = null;
     const kvalificira = izazovKvalificiraZaMisiju({
       status: redak.status,
@@ -429,6 +509,8 @@ export async function obracunajSettlementIzazova(
       settlementState: 'spremljeno',
       ishodMisija,
       novaDostignuca,
+      novoOtkljucaniIds,
+      milestone,
     };
 
     const settlementZaMetrics = {
@@ -437,6 +519,8 @@ export async function obracunajSettlementIzazova(
       missionXp: settlement.missionXp,
       izazivac: settlement.izazivac,
       novaDostignuca: settlement.novaDostignuca,
+      novoOtkljucaniIds: settlement.novoOtkljucaniIds,
+      milestone: settlement.milestone,
     };
 
     await tx.update(pokusajiIzazova).set({

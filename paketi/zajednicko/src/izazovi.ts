@@ -491,6 +491,7 @@ export interface NapredakIzazovaDto {
   } | null;
   izazivacZvjezdice: 0 | 1 | 2 | 3 | 4 | 5;
   leveli: AgregatLevelaIzazovaDto[];
+  milestoneNagrade: import('./izazovi-milestone.js').StavkaMilestoneIzazovaDto[];
 }
 
 /** Metadata kampanje na partija:pocetak / partija:stanje (autoritativno). */
@@ -513,6 +514,8 @@ export interface SettlementIzazovaDto {
   izazivac: { zvjezdice: number; novaRazina: number };
   settlementState: StatusSpremanjaIzazova;
   novaDostignuca: { id: string; novaRazina: number; maksimalnaRazina: number }[];
+  novoOtkljucaniIds: IdIzazova[];
+  milestone: { prag: 15 | 30 | 45 | 60; awardedXp: number }[];
 }
 
 export interface OdgovorKatalogaIzazova {

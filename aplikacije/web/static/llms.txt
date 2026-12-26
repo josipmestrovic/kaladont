@@ -94,7 +94,7 @@ Ne ulazi u javne bodove, rang, Kaladont DNK, formu ni ljestvice Brze igre. Daje 
 - Bez pogreške: pobijedi bez pogrešne riječi, 30 s.
 - Završni: brzi rok te razine, bez pogreške i s dugim riječima. Otvara se kad su ostale četiri varijante istog formata završene.
 
-Prva razina je otvorena. Sljedeća se otvara tek kad je cijela prethodna (15 izazova) završena. Katalogni XP (ukupno 106540, pojedinačno otprilike od 108 do 7018) dodjeljuje se pri prvom uspjehu i ne ponavlja se. Riječi u pokušaju i dalje daju obični profilni XP. Neuspjeh može biti neispunjen cilj, eliminacija, nevaljana riječ, odustajanje ili prekid veze.
+Prva razina je otvorena. Sljedeća se otvara tek kad je cijela prethodna (15 izazova) završena. Katalogni XP (ukupno 106540, pojedinačno otprilike od 108 do 7018) dodjeljuje se pri prvom uspjehu i ne ponavlja se. Na 15, 30, 45 i 60 jedinstvenih završetaka ide bonus 250, 600, 1200 i 2500 XP. Riječi u pokušaju i dalje daju obični profilni XP. Neuspjeh može biti neispunjen cilj, eliminacija, nevaljana riječ, odustajanje ili prekid veze.
 
 ### Privatne sobe
 
@@ -188,7 +188,7 @@ Blog na https://kaladont.hr/blog donosi tekstove o Kaladontu. Svaka objava ima v
 - [Novosti i izdanja](https://kaladont.hr/novosti): Pregled novih mogućnosti, poboljšanja i povijesti izdanja.
 - [Blog](https://kaladont.hr/blog): Tekstovi o Kaladontu.
 - [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima. Rangirani igrač može podijeliti svoje mjesto.
-- [Izazovi](https://kaladont.hr/izazovi): Tematski zadaci i izazovi za igrače. Završeni izazovi i uspješan pokušaj mogu se podijeliti.
+- [Izazovi](https://kaladont.hr/izazovi): Mapa izazova po razini, pregled prije starta i milestone nagrade. Završeni izazovi i uspješan pokušaj mogu se podijeliti.
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
 - [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.
 - [Dostignuća](https://kaladont.hr/dostignuca): Vlastiti pregled zvjezdica, filtera i napretka.

@@ -65,6 +65,7 @@ import {
   treningRijeciIgraca,
   ucinakPosebneRijeci,
   pobjedeTreninga,
+  nagradeMilestoneIzazova,
   pokusajiIzazova,
   zavrseciIzazova,
   zamjeneMisija,
@@ -201,6 +202,7 @@ async function obrisiRacunUTransakciji(
   await transakcija.delete(aktivnostIgracaDani).where(eq(aktivnostIgracaDani.igracId, igrac.id));
   await transakcija.delete(nizAktivnostiIgraca).where(eq(nizAktivnostiIgraca.igracId, igrac.id));
   // Soft-delete ne pokreće ON DELETE CASCADE — Izazov i audit sanacije brišemo eksplicitno.
+  await transakcija.delete(nagradeMilestoneIzazova).where(eq(nagradeMilestoneIzazova.igracId, igrac.id));
   await transakcija.delete(zavrseciIzazova).where(eq(zavrseciIzazova.igracId, igrac.id));
   await transakcija.delete(pokusajiIzazova).where(eq(pokusajiIzazova.igracId, igrac.id));
   await transakcija.delete(migracijaNadimakSanacija0080).where(eq(migracijaNadimakSanacija0080.igracId, igrac.id));

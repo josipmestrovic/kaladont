@@ -1492,6 +1492,23 @@ export const zavrseciIzazova = pgTable('zavrseci_izazova', {
   check('chk_zavrseci_izazova_reward_epoch', sql`${tablica.rewardEpoch} >= 1`),
 ]);
 
+/** Idempotentne milestone nagrade Izazova (15/30/45/60). */
+export const nagradeMilestoneIzazova = pgTable('nagrade_milestone_izazova', {
+  igracId: uuid('igrac_id').notNull().references(() => igraci.id, { onDelete: 'cascade' }),
+  prag: integer('prag').notNull(),
+  nominalXp: integer('nominal_xp').notNull(),
+  awardedXp: integer('awarded_xp').notNull(),
+  dodijeljenoAt: timestamp('dodijeljeno_at', { withTimezone: true }).notNull().defaultNow(),
+}, (tablica) => [
+  primaryKey({ columns: [tablica.igracId, tablica.prag], name: 'nagrade_milestone_izazova_pkey' }),
+  index('idx_nagrade_milestone_izazova_prag').on(tablica.prag),
+  check('chk_nagrade_milestone_izazova_prag', sql`${tablica.prag} in (15, 30, 45, 60)`),
+  check(
+    'chk_nagrade_milestone_izazova_xp',
+    sql`${tablica.nominalXp} >= 0 and ${tablica.awardedXp} >= 0 and ${tablica.awardedXp} <= ${tablica.nominalXp}`,
+  ),
+]);
+
 export type KoraciAnalitikeTutoriala = Record<string, { pregledan?: boolean; dovrsen?: boolean; trajanjeSec?: number }>;
 
 /**

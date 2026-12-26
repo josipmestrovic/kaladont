@@ -5,6 +5,11 @@
   import { beforeNavigate, goto, pushState } from '$app/navigation';
   import { api } from '$lib/api.js';
   import { dohvatiSocket, dohvatiStanjeVeze } from '$lib/socket.js';
+  import {
+    emitirajIzlazakIzPrivatneSobe,
+    jePrivatnaPartijaJosAktivna,
+    trebaNapustitiPrivatnuSobuPriOdlasku,
+  } from '$lib/privatna-soba-izlazak.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import { prikaziRegistracijuNaZavrsetku } from '$lib/naslovnica-napredak.js';
   import { prikaziNapredakTituleNaZavrsetku } from '$lib/napredak-titule.js';
@@ -1469,6 +1474,27 @@
   /** Sprječava dvostruko čišćenje / petlju popstate → goto → beforeNavigate. */
   let odlazakNakonZavrsetkaUTijeku = false;
 
+  function napustiPrivatnuSobuAkoTreba(odredistePathname: string | null): void {
+    const privatna = Boolean(stanje.kraj?.jePrivatna || stanje.jePrivatna);
+    const zivaPrivatnaPartija = jePrivatnaPartijaJosAktivna({
+      jePrivatna: privatna,
+      partijaId: stanje.partijaId,
+      imaKraj: Boolean(stanje.kraj),
+      statusSpremanja: stanje.statusSpremanja,
+    });
+    if (
+      !trebaNapustitiPrivatnuSobuPriOdlasku({
+        jePrivatna: privatna,
+        zivaPrivatnaPartija,
+        kodSobe: stanje.kraj?.kodSobe ?? stanje.kodSobe,
+        odredistePathname,
+      })
+    ) {
+      return;
+    }
+    emitirajIzlazakIzPrivatneSobe((dogadaj) => dohvatiSocket().emit(dogadaj));
+  }
+
   /**
    * #192: izlaz s pregleda završene partije na ovoj ruti.
    * Čisti store i emitira izadji samo ako store još drži ISTU partiju —
@@ -1504,13 +1530,15 @@
     odlazakNakonZavrsetkaUTijeku = true;
     const kodSobe = stanje.kraj?.kodSobe ?? stanje.kodSobe;
     const privatna = Boolean(stanje.kraj?.jePrivatna || stanje.jePrivatna);
-    const ostajeUIstojSobi = Boolean(kodSobe && putanja === `/soba/${kodSobe}`);
-    if (privatna && !ostajeUIstojSobi) {
-      try {
-        dohvatiSocket().emit('soba:izadji');
-      } catch {
-        /* socket još nije spreman */
-      }
+    if (
+      trebaNapustitiPrivatnuSobuPriOdlasku({
+        jePrivatna: privatna,
+        zivaPrivatnaPartija: false,
+        kodSobe,
+        odredistePathname: putanja,
+      })
+    ) {
+      emitirajIzlazakIzPrivatneSobe((dogadaj) => dohvatiSocket().emit(dogadaj));
     }
     napustiNakonZavrsetka(partijaId);
     if (putanja.startsWith('/red')) {
@@ -4479,6 +4507,7 @@
         oznaciPartijuZavrsenom(rutaId);
       }
       if (!to || to.url.pathname.startsWith('/partija/')) return;
+      napustiPrivatnuSobuAkoTreba(to.url.pathname);
       if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
       const akcijaPop = akcijaNakonPregledaZavrsenePartije({
         zavrsenaPartijaId: rutaId,
@@ -4516,6 +4545,7 @@
     }
     // Kao na 6e64050: druga /partija/* (Igraj ponovo, izazov…) ne prolazi kroz cleanup storea ovdje.
     if (!to || to.url.pathname.startsWith('/partija/')) return;
+    napustiPrivatnuSobuAkoTreba(to.url.pathname);
     if (!trebaOcistitiStorePriNavigaciji({ odredistePathname: to.url.pathname })) return;
     const akcija = akcijaNakonPregledaZavrsenePartije({
       zavrsenaPartijaId: rutaId,
@@ -4523,6 +4553,7 @@
     });
     if (!akcija?.ocistiLokalno) return;
     if (stanje.kraj?.partijaId !== rutaId && !jePartijaPoznatoZavrsena(rutaId)) return;
+    napustiPrivatnuSobuAkoTreba(to.url.pathname);
     napustiLokalnuPartiju();
     zaustaviGovor();
   });

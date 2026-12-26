@@ -314,6 +314,10 @@ Revizijski trag **ručnih** promjena rječnika. Masovni uvoz se ne bilježi ovdj
 
 Trajni mailbox ljudskog igrača (gost i registrirani). `sanducic_poruke` drži tip, tipizirani `podaci` (snapshot), `deduplikacijski_kljuc`, `procitano_at` i `najavljeno_at`. Jedinstvenost `(igrac_id, deduplikacijski_kljuc)`. Po igraču ostaje najviše 20 najnovijih poruka; starije od 3 dana i višak iznad limita hard-brišu se pri upisu i periodički. `sanducic_prekretnice` bilježi potrošene pragove (prva igra, XP razine, zvjezdice, kolekcija, `forma_10:{mod}:{prag}`, `gost_sazetak:{prag}`, claim `dovrsena:{tip}:{id}`) bez poplave povijesne pošte pri uključivanju.
 
+## pokusaji_izazova / zavrseci_izazova / nagrade_milestone_izazova
+
+`pokusaji_izazova` drži jedan pokušaj igrača. `zavrseci_izazova` je jedinstveni prvi uspjeh po `(igrac_id, challenge_id)` s nominalnim i dodijeljenim XP-om. `nagrade_milestone_izazova` je jedinstvena po `(igrac_id, prag)` za pragove 15/30/45/60; stupci `nominal_xp` i `awarded_xp` čuvaju bonus. Brisanje igrača kaskadno briše retke. `GET /api/izazovi` ove tablice samo čita.
+
 ## Izvedeni podaci (bez tablica)
 
 - **Mrtvi parovi:** izvode se pri učitavanju rječnika u memoriju (kombinacije bez riječi) — ne pohranjuju se.

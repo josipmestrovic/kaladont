@@ -68,6 +68,8 @@ export type OdgovorPokusajaIzazova = {
     challengeXp: SettlementIzazovaDto['challengeXp'];
     missionXp: SettlementIzazovaDto['missionXp'];
     izazivac: SettlementIzazovaDto['izazivac'];
+    novoOtkljucaniIds: SettlementIzazovaDto['novoOtkljucaniIds'];
+    milestone: SettlementIzazovaDto['milestone'];
   };
 };
 
@@ -183,9 +185,8 @@ export function kratkiSazetakNeuspjehaIzazova(
 }
 
 /**
- * Sljedeći izazov istog levela+formata (veći redoslijedUFormatu).
- * S katalogom: prvi kasniji slot sa statusom `dostupan` (preskače već `zavrsen`).
- * Bez kataloga: neposredni N+1 (optimistic; finale treba potvrditi katalogom).
+ * Sljedeći dostupni izazov. S katalogom prelazi format i razinu.
+ * Bez kataloga: neposredni N+1 istog formata (optimistic; finale treba katalog).
  */
 export function sljedeciDostupanIzazov(
   trenutniId: IdIzazova,
@@ -193,21 +194,20 @@ export function sljedeciDostupanIzazov(
 ): { id: IdIzazova; naziv: string; level: LevelIzazova } | null {
   const def = pokusajDefinicijuIzazova(trenutniId);
   if (!def) return null;
-  const kandidati = idEviFormata(def.level, def.format)
-    .map((id) => pokusajDefinicijuIzazova(id))
-    .filter((d): d is NonNullable<typeof d> => !!d && d.redoslijedUFormatu > def.redoslijedUFormatu)
-    .sort((a, b) => a.redoslijedUFormatu - b.redoslijedUFormatu);
   if (katalog.length === 0) {
+    const kandidati = idEviFormata(def.level, def.format)
+      .map((id) => pokusajDefinicijuIzazova(id))
+      .filter((d): d is NonNullable<typeof d> => !!d && d.redoslijedUFormatu > def.redoslijedUFormatu)
+      .sort((a, b) => a.redoslijedUFormatu - b.redoslijedUFormatu);
     const nextDef = kandidati[0];
     return nextDef ? { id: nextDef.id, naziv: nextDef.naziv, level: nextDef.level } : null;
   }
-  for (const nextDef of kandidati) {
-    const stavka = katalog.find((s) => s.id === nextDef.id);
-    if (stavka?.status === 'dostupan') {
-      return { id: nextDef.id, naziv: nextDef.naziv, level: nextDef.level };
-    }
-  }
-  return null;
+  const poredak = [...katalog].sort((a, b) => a.redniBroj - b.redniBroj);
+  const indeks = poredak.findIndex((s) => s.id === trenutniId);
+  const nakon = indeks >= 0 ? poredak.slice(indeks + 1) : poredak;
+  const sljedeci = nakon.find((s) => s.status === 'dostupan')
+    ?? poredak.find((s) => s.status === 'dostupan' && s.id !== trenutniId);
+  return sljedeci ? { id: sljedeci.id, naziv: sljedeci.naziv, level: sljedeci.level } : null;
 }
 
 /** Najviši otključani nezavršen level; inače najviši otključani; fallback 1. */

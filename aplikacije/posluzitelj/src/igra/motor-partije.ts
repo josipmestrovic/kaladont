@@ -2443,15 +2443,18 @@ export function stvoriUpraviteljPartija(
                     izazivac: settlement.izazivac,
                     settlementState: settlement.settlementState,
                     novaDostignuca: settlement.novaDostignuca,
+                    novoOtkljucaniIds: settlement.novoOtkljucaniIds,
+                    milestone: settlement.milestone,
                   },
                 }
                 : {}),
             };
             stanje.rezultatiKraja.set(p.igracId, poruka);
+            const milestoneXp = settlement?.milestone?.reduce((zbroj, m) => zbroj + m.awardedXp, 0) ?? 0;
             const ukupno = konacnoIskustvoZaVezu(
               settlement?.ishodMisija?.ukupnoIskustvo?.poslije.ukupno,
               obracun?.poslije.ukupno,
-              settlement?.challengeXp.awarded ?? 0,
+              (settlement?.challengeXp.awarded ?? 0) + milestoneXp,
             );
             zapamtiIskustvoVeze(aktivneVeze.dohvatiSocket(p.igracId), ukupno);
             const trenutnaPartija = partijaPoIgracu.get(p.igracId);

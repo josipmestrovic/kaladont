@@ -272,6 +272,8 @@ describe('Izazov PR01 — servis rezervacije', () => {
     const tijelo = odgovor.json<OdgovorKatalogaIzazova>();
     expect(tijelo.ok).toBe(true);
     expect(tijelo.katalog).toHaveLength(60);
+    expect(tijelo.napredak.milestoneNagrade).toHaveLength(4);
+    expect(tijelo.napredak.milestoneNagrade.every((m) => m.osvojeno === false)).toBe(true);
     // Default env flag je false
     expect(tijelo.omogucen).toBe(false);
   });

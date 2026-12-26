@@ -20,7 +20,7 @@ Pravila igre su srce proizvoda — greška u validaciji ili bodovanju izravno kr
 | ------------- | ------------------------- | ------------------------------------------------------------ |
 | Jedinični     | Vitest                    | `paketi/zajednicko` — grafemi, pravila, bodovanje; `aplikacije/web` — podaci izdanja |
 | Integracijski | Vitest + socket.io-client | Engine partije kroz stvarne socket poruke                    |
-| E2E           | Playwright                | Kritični browser tokovi: auth, red, partija, soba, reconnect |
+| E2E           | Playwright                | Kritični browser tokovi: auth, red, partija, soba, reconnect, izazovi |
 
 ## Lokalni CI (Windows, bez Dockera)
 
@@ -60,6 +60,8 @@ Obični `pnpm test` / `pnpm test:e2e` i dalje postoje za ručni razvoj; agent za
 Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web test -- src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. Dijeljenje: `pnpm --filter web test -- src/lib/dijeljenje/gramatika.test.ts src/lib/dijeljenje/tekstovi.test.ts src/lib/dijeljenje/izvrsi.test.ts src/lib/dijeljenje/sastavi-partiju.test.ts src/lib/dijeljenje/umami-payload.test.ts src/lib/umami.test.ts src/lib/profil-prazan.test.ts`. Pozadina naslovnice: `pnpm --filter web test -- src/lib/pozadinski-kaladont/rjecnik.test.ts src/lib/pozadinski-kaladont/simulator.test.ts src/lib/komponente/padajuce-rijeci-raspored.test.ts`. Generator fonda: [pozadinski-kaladont.md](pozadinski-kaladont.md). E2E čekaonice ostaje uz izričito odobrenje.
 
 ## Trenutačno i ciljano stanje
+
+Izazovi: `paketi/zajednicko/test/izazovi-milestone.test.ts`, `aplikacije/posluzitelj/test/izazov-settlement.test.ts`, web unit `izazov-mapa`, `izazov-trajanje`, `izazov-near-miss`, `privatna-soba-izlazak`. E2E: `e2e/izazovi.spec.ts`, `e2e/izazovi-mobilni.spec.ts`, `e2e/izazovi-privatna-soba.spec.ts`.
 
 Playwright E2E testovi žive u `e2e/` i pokreću se odvojeno od brzog Vitest ciklusa:
 

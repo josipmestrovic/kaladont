@@ -73,7 +73,7 @@ Legenda prioriteta: **K** kritična, **N** nagrada, **I** info. Preporuka je ula
 | SND-02 | pager nepročitanih; prazno: **Nema novih obavijesti** | `NaslovnicaObavijesti.svelte` | registrirani raspored naslovnice | inline pager | registrirani | NIJE RUNTIME POTVRĐENO (gost nema pager) | zadržati |
 | SND-03 | `/obavijesti`: **Zasad nema obavijesti.** / feed; **Obriši sve obavijesti**; confirm **Želiš li obrisati sve obavijesti?** | `obavijesti/+page.svelte` | otvaranje rute | stranica | identificirani igrač | RUNTIME POTVRĐENO (prazan gost feed) | filteri i „označi sve” u #349, ne ovdje |
 | SND-04 | Imaš {N} novu/nove/novih obavijest(i) + **Otvori** | `tekstZavrsnogSazetka` | završetak partije, `zaNajavu` | inline | igrač s najavom | NIJE RUNTIME POTVRĐENO | zadržati |
-| SND-T* | predlošci: dobrodošlica, email, prva igra, feedback, prijave riječi/igrača, LVL, zvjezdica, kolekcija, rang, forma 10, gost sažetak 5, savjet najopasnijih, test | `paketi/zajednicko/src/sanducic.ts`, `sanducic/okidaci.ts` | serverski okidači | sandučić | prema tipu | NIJE RUNTIME POTVRĐENO | zadržati kao trajni kanal |
+| SND-T* | predlošci: dobrodošlica, email, prva igra, feedback, prijave riječi/igrača, LVL, zvjezdica, kolekcija, rang, forma 10, gost sažetak 5, savjet najopasnijih, milestone izazova, test | `paketi/zajednicko/src/sanducic.ts`, `sanducic/okidaci.ts` | serverski okidači | sandučić | prema tipu | NIJE RUNTIME POTVRĐENO | zadržati kao trajni kanal |
 
 `oznaciSavSanducicProcitanim` postoji u storeu i API-ju (`/sanducic/procitano-sve`); UI gumba „Označi sve” nema. Pregled se označava pri izlasku s `doAt`.
 

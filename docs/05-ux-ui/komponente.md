@@ -38,6 +38,9 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 | GumbPodijeli | sekundarni gumb za dijeljenje: native share, zatim clipboard, zatim legacy copy. Status `Kopirano!` / `Podijeljeno!` / `Nije uspjelo` ostaje na gumbu oko 2 s. Odustajanje od native sheeta nije greška. Nema toasta. Na profilu natpis je **Podijeli profil**. Na kartici dostignuća i na `/kolekcija` natpis je **Podijeli**; na dostignuću je kompaktan. |
 | RazinaKolekcije | sažetak kolekcijske razine i `progressbar` prema sljedećem pragu; na `/kolekcija` i cilj 10.000 — Legenda rječnika. `aria-valuetext` nosi hrvatske deklinacije. |
 | DostignuceKartica | kartica dostignuća: zvjezdice, opis, globalna ostvarenost, progressbar pojasa do sljedeće zvjezdice, oznake **Novo** i **Blizu**, gost napomena za dostignuća koja kreću nakon registracije, Share samo kad je razina > 0. |
+| CvorIzazova | čvor mape izazova: naziv varijante, kratki uvjet, status i oznaka **Počni ovdje**. |
+| MapaIzazova | stepenasta staza po formatu; na širem zaslonu tri stupca. Progress traka formata `n/5`. |
+| PregledIzazova | dijalog prije starta: vrijeme poteza, uvjeti, očekivano trajanje, XP, **Započni**. |
 
 ## Organizmi
 

@@ -23,6 +23,7 @@ export const TIP_SANDUCIC_FORMA_10 = 'forma_10' as const;
 export const TIP_SANDUCIC_GOST_SAZETAK_5 = 'gost_sazetak_5' as const;
 /** Jednokratni savjet nakon 3. dovršene igre (svi načini), samo ako nema drugih nepročitanih. */
 export const TIP_SANDUCIC_NAJOPASNIJE_SAVJET = 'najopasnije_savjet' as const;
+export const TIP_SANDUCIC_IZAZOV_MILESTONE = 'izazov_milestone' as const;
 
 export const KLJUC_PREKRETNICE_PRVA_IGRA = 'prva_igra' as const;
 export const KLJUC_PREKRETNICE_NAJOPASNIJE_SAVJET = 'najopasnije_savjet' as const;
@@ -48,6 +49,7 @@ export type TipSanducicPoruke =
   | typeof TIP_SANDUCIC_FORMA_10
   | typeof TIP_SANDUCIC_GOST_SAZETAK_5
   | typeof TIP_SANDUCIC_NAJOPASNIJE_SAVJET
+  | typeof TIP_SANDUCIC_IZAZOV_MILESTONE
   | (string & {});
 
 export function kljucPrekretniceForme10(mod: string, prag: number): string {
@@ -284,6 +286,21 @@ const PREDLOSCI: Record<string, Predlozak> = {
     tekst: () =>
       `Možeš puno bolje igrati ako naučiš riječi s ${TEKST_POVEZNICE_NAJOPASNIJE_RIJECI}.`,
     poveznica: () => POVEZNICA_NAJOPASNIJE_RIJECI,
+  },
+  [TIP_SANDUCIC_IZAZOV_MILESTONE]: {
+    naslov: (podaci) => {
+      const prag = brojPolje(podaci, 'prag');
+      return prag === 60 ? 'Svih 60 izazova' : `Milestone ${prag ?? ''} izazova`.trim();
+    },
+    tekst: (podaci) => {
+      const prag = brojPolje(podaci, 'prag') ?? 0;
+      const xp = brojPolje(podaci, 'awardedXp') ?? 0;
+      if (prag === 60) {
+        return `Završio/la si svih 60 izazova. Bonus: +${xp} XP.`;
+      }
+      return `Završio/la si ${prag} izazova. Bonus: +${xp} XP.`;
+    },
+    poveznica: () => '/izazovi',
   },
 };
 

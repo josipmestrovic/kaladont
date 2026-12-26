@@ -4,9 +4,11 @@
   let {
     obracun = null,
     ukupnoIskustvo = null,
-    /** Izazovi: kampanjski XP (awarded). Kad je postavljen, ukupno = igra + kampanja + misije. */
+    /** Izazovi: kampanjski XP (awarded). Kad je postavljen, ukupno = igra + kampanja + misije + milestone. */
     kampanjskiXp = null,
     kampanjskiXpNominal = null,
+    /** Izazovi: awarded milestone XP ovog settlementa. */
+    milestoneXp = null,
     /** Izazovi: eksplicitni konačni snapshot (poslije svih nagrada). */
     konacnoStanje = null,
     prijeStanje = null,
@@ -16,6 +18,7 @@
     ukupnoIskustvo?: UkupnoIskustvoIshoda | null;
     kampanjskiXp?: number | null;
     kampanjskiXpNominal?: number | null;
+    milestoneXp?: number | null;
     konacnoStanje?: StanjeIskustva | null;
     prijeStanje?: StanjeIskustva | null;
     forsirajUkupno?: number | null;
@@ -32,11 +35,12 @@
   })());
   const xpMisija = $derived(ukupnoIskustvo?.misijskiXpStvarno ?? 0);
   const xpKampanja = $derived(Math.max(0, kampanjskiXp ?? 0));
+  const xpMilestone = $derived(Math.max(0, milestoneXp ?? 0));
   const konacno = $derived(konacnoStanje ?? ukupnoIskustvo?.poslije ?? obracun?.poslije ?? null);
   const prije = $derived(prijeStanje ?? ukupnoIskustvo?.prije ?? obracun?.prije ?? null);
   const prikazOsvojenog = $derived((() => {
     if (forsirajUkupno != null) return forsirajUkupno;
-    if (izazovniMod) return xpOdIgre + xpKampanja + xpMisija;
+    if (izazovniMod) return xpOdIgre + xpKampanja + xpMisija + xpMilestone;
     if (!ukupnoIskustvo) return xpOdIgre;
     if (obracun && obracun.osvojenoIskustvo > (ukupnoIskustvo.partijskiXpStvarno ?? 0)) {
       return obracun.osvojenoIskustvo + xpMisija;
@@ -53,6 +57,7 @@
     xpOdIgre > 0
       || xpMisija > 0
       || xpKampanja > 0
+      || xpMilestone > 0
       || (kampanjskiXpNominal != null && kampanjskiXpNominal > 0)
       || Boolean(ukupnoIskustvo && ukupnoIskustvo.misijskiXpNominalno > 0),
   );
@@ -102,6 +107,12 @@
             <strong>+{xpMisija} XP</strong>
           </li>
         {/if}
+        {#if xpMilestone > 0}
+          <li data-testid="iskustvo-xp-milestone">
+            <span>XP milestone nagrade</span>
+            <strong>+{xpMilestone} XP</strong>
+          </li>
+        {/if}
       </ul>
     {/if}
     {#if obracun}
@@ -115,7 +126,7 @@
       </ul>
     {/if}
   </section>
-{:else if izazovniMod && (xpOdIgre > 0 || xpKampanja > 0 || xpMisija > 0)}
+{:else if izazovniMod && (xpOdIgre > 0 || xpKampanja > 0 || xpMisija > 0 || xpMilestone > 0)}
   <section class="iskustvo-partije" aria-label="Osvojeno iskustvo" data-testid="iskustvo-partije">
     <header>
       <strong data-testid="iskustvo-ukupno-xp">+{prikazOsvojenog} XP</strong>
@@ -133,6 +144,9 @@
       {/if}
       {#if xpMisija > 0}
         <li data-testid="iskustvo-xp-misija"><span>XP misija</span><strong>+{xpMisija} XP</strong></li>
+      {/if}
+      {#if xpMilestone > 0}
+        <li data-testid="iskustvo-xp-milestone"><span>XP milestone nagrade</span><strong>+{xpMilestone} XP</strong></li>
       {/if}
     </ul>
   </section>

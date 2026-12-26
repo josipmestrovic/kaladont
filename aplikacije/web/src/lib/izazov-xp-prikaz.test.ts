@@ -48,6 +48,8 @@ describe('izazovXpPrikaz', () => {
           izazivac: { zvjezdice: 1, novaRazina: 1 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: [],
+          milestone: [],
         },
       }),
     );
@@ -87,6 +89,8 @@ describe('izazovXpPrikaz', () => {
           izazivac: { zvjezdice: 1, novaRazina: 0 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: [],
+          milestone: [],
         },
       }),
     );
@@ -114,12 +118,43 @@ describe('izazovXpPrikaz', () => {
           izazivac: { zvjezdice: 1, novaRazina: 1 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: [],
+          milestone: [],
         },
       }),
     );
     expect(p.xpIgre).toBe(0);
     expect(p.xpIzazova).toBe(300);
     expect(p.ukupno).toBe(300);
+  });
+
+  it('uračunava milestone XP u ukupni zbroj', () => {
+    const p = izazovXpPrikaz(
+      kraj({
+        mojeIskustvo: {
+          prije: { razina: 1, ukupno: 0, uRazini: 0, doIduce: 100 },
+          poslije: { razina: 1, ukupno: 80, uRazini: 80, doIduce: 100 },
+          stavke: [],
+          najboljiStreak: 0,
+          mnoziteljStreaka: 1,
+          brutoIskustvo: 80,
+          osvojenoIskustvo: 80,
+          bonusOcjenaIgre: 0,
+        },
+        izazovSettlement: {
+          firstCompletion: true,
+          challengeXp: { nominal: 300, awarded: 300 },
+          missionXp: { nominal: 0, awarded: 0 },
+          izazivac: { zvjezdice: 1, novaRazina: 1 },
+          settlementState: 'spremljeno',
+          novaDostignuca: [],
+          novoOtkljucaniIds: [],
+          milestone: [{ prag: 15, awardedXp: 250 }],
+        },
+      }),
+    );
+    expect(p.xpMilestone).toBe(250);
+    expect(p.ukupno).toBe(630);
   });
 
   it('pending ne izmišlja nagrade', () => {
@@ -131,6 +166,8 @@ describe('izazovXpPrikaz', () => {
           missionXp: { nominal: 0, awarded: 0 },
           izazivac: { zvjezdice: 0, novaRazina: 0 },
           settlementState: 'spremanje_u_tijeku',
+          novoOtkljucaniIds: [],
+          milestone: [],
           novaDostignuca: [],
         },
       }),

@@ -5,6 +5,10 @@ Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez
 
 <!-- HINT PR15: /novosti je prava stranica (200), više nije 307 na /o-igri; indeksabilna + sitemap. -->
 
+## Izazovi
+
+`GET /api/izazovi` je read-only. Vraća katalog, napredak, zvjezdice Izazivača i `milestoneNagrade`. Ne dodjeljuje XP. `GET /api/izazovi/pokusaji/:id` vraća pokušaj i settlement, uključujući `novoOtkljucaniIds` i `milestone`.
+
 ## Pravilo
 
 - frontend poslovne pozive šalje na `/api/...`;

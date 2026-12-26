@@ -9,6 +9,7 @@ import {
   jeIdIzazova,
   KATALOG_IZAZOVA,
   VERZIJA_DEFINICIJE_IZAZOVA,
+  izgradiMilestoneNagradeDto,
   type CiljeviIzazova,
   type DefinicijaIzazova,
   type FormatIzazova,
@@ -23,7 +24,7 @@ import {
 } from 'zajednicko';
 import { VERZIJA_PROFILA_BOTA } from '../bot/profili-bota.js';
 import { baza } from '../baza/klijent.js';
-import { igraci, pokusajiIzazova, zavrseciIzazova } from '../baza/shema.js';
+import { igraci, nagradeMilestoneIzazova, pokusajiIzazova, zavrseciIzazova } from '../baza/shema.js';
 
 export const ROK_GOST_IZAZOV_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -108,10 +109,17 @@ export async function izgradiOdgovorKataloga(
   igracId: string,
   omogucen: boolean,
 ): Promise<OdgovorKatalogaIzazova> {
-  const [zavrseni, awardedXp, aktivni] = await Promise.all([
+  const [zavrseni, awardedXp, aktivni, milestoneRedovi] = await Promise.all([
     dohvatiZavrseneChallengeIds(igracId),
     dohvatiAwardedXpMap(igracId),
     dohvatiAktivniPokusaj(igracId),
+    baza
+      .select({
+        prag: nagradeMilestoneIzazova.prag,
+        awardedXp: nagradeMilestoneIzazova.awardedXp,
+      })
+      .from(nagradeMilestoneIzazova)
+      .where(eq(nagradeMilestoneIzazova.igracId, igracId)),
   ]);
 
   const katalog = KATALOG_IZAZOVA.map((d) =>
@@ -131,6 +139,9 @@ export async function izgradiOdgovorKataloga(
       : null,
     izazivacZvjezdice: izracunajZvjezdiceIzazivaca(zavrseni),
     leveli: izgradiAgregateLevela(zavrseni),
+    milestoneNagrade: izgradiMilestoneNagradeDto(
+      new Map(milestoneRedovi.map((r) => [r.prag, r.awardedXp])),
+    ),
   };
 
   return {
@@ -279,6 +290,9 @@ export async function ocistiStareGostIzazove(sada = new Date()): Promise<{ pokus
   let brojPokusaja = 0;
 
   if (gostIds.length > 0) {
+    await baza
+      .delete(nagradeMilestoneIzazova)
+      .where(inArray(nagradeMilestoneIzazova.igracId, gostIds));
     const obrisaniZavrsaci = await baza
       .delete(zavrseciIzazova)
       .where(inArray(zavrseciIzazova.igracId, gostIds))

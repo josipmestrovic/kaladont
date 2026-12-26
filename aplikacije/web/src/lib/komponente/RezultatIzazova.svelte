@@ -23,6 +23,7 @@
     tekstRazlogaNeuspjeha,
   } from '$lib/izazovi-klijent.js';
   import { izazovXpPrikaz } from '$lib/izazov-xp-prikaz.js';
+  import { nearMissIzazova } from '$lib/izazov-near-miss.js';
   import IskustvoPartije from '$lib/komponente/IskustvoPartije.svelte';
   import NadimakBota from '$lib/komponente/NadimakBota.svelte';
   import NapredakMisijaPartije from '$lib/komponente/NapredakMisijaPartije.svelte';
@@ -85,6 +86,22 @@
           varijanta: definicija.naziv,
         })
       : '',
+  );
+  const novoOtkljucani = $derived(
+    (settlement?.novoOtkljucaniIds ?? [])
+      .map((id) => pokusajDefinicijuIzazova(id))
+      .filter((d): d is NonNullable<typeof d> => !!d),
+  );
+  const milestoneNagrade = $derived(settlement?.milestone ?? []);
+  const nearMiss = $derived(
+    nearMissIzazova({
+      uspjeh,
+      reason: terminalReason,
+      goalProgress,
+      plasmani: kraj.plasmani,
+      mojIgracId,
+      brojIgraca: definicija?.brojIgraca ?? null,
+    }),
   );
 
   const sortPlasmani = $derived(
@@ -156,9 +173,15 @@
       return;
     }
     const id = challengeId;
-    const optimistic = sljedeciDostupanIzazov(id);
-    const optDef = optimistic ? pokusajDefinicijuIzazova(optimistic.id) : null;
-    sljedeci = optDef && optDef.redoslijedUFormatu < 5 ? optimistic : null;
+    const izSettlementa = settlement?.novoOtkljucaniIds?.[0];
+    const izDef = izSettlementa ? pokusajDefinicijuIzazova(izSettlementa) : null;
+    if (izDef) {
+      sljedeci = { id: izDef.id, naziv: izDef.naziv, level: izDef.level };
+    } else {
+      const optimistic = sljedeciDostupanIzazov(id);
+      const optDef = optimistic ? pokusajDefinicijuIzazova(optimistic.id) : null;
+      sljedeci = optDef && optDef.redoslijedUFormatu < 5 ? optimistic : null;
+    }
     let otkazano = false;
     void dohvatiKatalogIzazova()
       .then((odgovor) => {
@@ -166,7 +189,7 @@
         sljedeci = sljedeciDostupanIzazov(id, odgovor.katalog);
       })
       .catch(() => {
-        /* zadrži optimistic (bez finala) */
+        /* zadrži optimistic / settlement */
       });
     return () => {
       otkazano = true;
@@ -260,6 +283,35 @@
       </p>
     {/if}
   </header>
+
+  {#if nearMiss}
+    <aside class="near-miss" data-testid="izazov-near-miss" role="status">
+      <strong>{nearMiss.naslov}</strong>
+      <p>{nearMiss.poruka}</p>
+    </aside>
+  {/if}
+
+  {#if novoOtkljucani.length > 0}
+    <section class="novo-otkljucano" data-testid="izazov-novo-otkljucano" aria-labelledby="izazov-novo-naslov">
+      <h3 id="izazov-novo-naslov">Novo otključano</h3>
+      <ul>
+        {#each novoOtkljucani as d (d.id)}
+          <li>{d.naziv}</li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if milestoneNagrade.length > 0}
+    <section class="milestone-nagrada" data-testid="izazov-milestone-nagrada" aria-labelledby="izazov-milestone-naslov">
+      <h3 id="izazov-milestone-naslov">Milestone nagrada</h3>
+      <ul>
+        {#each milestoneNagrade as m (m.prag)}
+          <li>{m.prag} izazova · +{m.awardedXp} XP</li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   {#if prikaziPuniPoredak}
     <section class="poredak" aria-labelledby="izazov-poredak-naslov" data-testid="izazov-zavrsni-poredak">
@@ -462,6 +514,7 @@
         ukupnoIskustvo={kraj.ukupnoIskustvo ?? null}
         kampanjskiXp={settlement ? xp.xpIzazova : null}
         kampanjskiXpNominal={settlement ? xp.xpIzazovaNominal : null}
+        milestoneXp={settlement ? xp.xpMilestone : null}
         konacnoStanje={xp.konacno}
         prijeStanje={xp.prije}
         forsirajUkupno={xp.ukupno}
@@ -590,6 +643,24 @@
   .opis {
     margin: 0;
     color: var(--boja-tekst-sekundarni);
+  }
+  .near-miss,
+  .novo-otkljucano,
+  .milestone-nagrada {
+    padding: 12px 14px;
+    border: 1px solid var(--boja-obrub);
+    border-radius: 8px;
+    background: var(--boja-povrsina-2);
+  }
+  .near-miss p,
+  .novo-otkljucano ul,
+  .milestone-nagrada ul {
+    margin: 6px 0 0;
+  }
+  .novo-otkljucano h3,
+  .milestone-nagrada h3 {
+    margin: 0;
+    font-size: var(--tekst-baza);
   }
   .poredak h3,
   .sazetak-partije h3,

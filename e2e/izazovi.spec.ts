@@ -81,7 +81,7 @@ test('razine se mijenjaju samo strelicama', async ({ page }) => {
 
 test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
   await otvoriMapu(page);
-  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').locator('.kartica-broj').click();
+  await page.getByRole('heading', { level: 3, name: /^Dvoboj/ }).click();
   await expect(page).toHaveURL(/\/izazovi/);
   await expect(page.getByTestId('rezultat-izazova')).toHaveCount(0);
 });
@@ -89,6 +89,8 @@ test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
 test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async ({ page }) => {
   await otvoriMapu(page);
   await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' }).click();
+  await expect(page.getByTestId('izazov-pregled')).toBeVisible();
+  await page.getByTestId('izazov-pregled-zapocni').click();
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 25_000 });
 
@@ -235,6 +237,8 @@ test('injicirani uspjeh prikazuje nagrade, poredak i CTA', async ({ page }) => {
           izazivac: { zvjezdice: 1, novaRazina: 1 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: ['IZ-L1-DV-02'],
+          milestone: [],
         },
       };
       stanje.rezultatiPrikazaniPartijaId = partijaId;
