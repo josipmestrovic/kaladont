@@ -4,9 +4,11 @@ import {
   type IndeksiranaRijec,
   type IndeksPozadinskihRijeci,
 } from './indeks-rijeci.js';
+import { MRTVE_PO_POCETKU, type MrtvaPozadinskaRijec } from './mrtve-rijeci.js';
 import { POSEDNA_RIJEC_KALADONT } from './rjecnik.js';
 
 export type SlucajniBroj = () => number;
+export type VrstaZavrsetka = 'kaladont' | 'mrtva_rijec' | null;
 
 export interface StanjePozadinskePartije {
   idPartije: number;
@@ -14,7 +16,14 @@ export interface StanjePozadinskePartije {
   iskoristeneRijeci: Set<string>;
   iskoristeneGrupe: Set<string>;
   brojPoteza: number;
+  brojObicnih: number;
   zavrsena: boolean;
+}
+
+export interface StanjeKolonePozadine {
+  stanjePartije: StanjePozadinskePartije;
+  zadnjiZavrseci: string[];
+  zadnjaVrstaZavrsetka: VrstaZavrsetka;
 }
 
 export interface PotezPozadine {
@@ -22,6 +31,7 @@ export interface PotezPozadine {
   pocetak: string;
   nastavak: string;
   posebnaRijec: boolean;
+  vrstaZavrsetka: VrstaZavrsetka;
   idPartije: number;
   brojPoteza: number;
   zavrsavaPartiju: boolean;
@@ -29,13 +39,14 @@ export interface PotezPozadine {
 
 export interface OpcijeSimulatora {
   indeks?: IndeksPozadinskihRijeci;
+  mrtvePoPocetku?: ReadonlyMap<string, readonly MrtvaPozadinskaRijec[]>;
   slucajniBroj?: SlucajniBroj;
-  /** Zadano 1 — lanac uvijek završava kaladontom čim stigne na „ka”. */
-  vjerojatnostKaladonta?: number;
   maksimalnaDuljinaRijeci?: number;
+  kolona?: StanjeKolonePozadine;
 }
 
-const ZADANA_VJEROJATNOST_KALADONTA = 1;
+const MIN_OBICNIH_PRIJE_ZAVRSETKA = 2;
+const COOLDOWN_ZAVRSETAKA = 8;
 
 function zadaniSlucajni(): number {
   return Math.random();
@@ -51,6 +62,16 @@ function imaSlobodnuGrupu(rijec: IndeksiranaRijec, iskoristeneGrupe: ReadonlySet
   return rijec.grupe.every((grupa) => !iskoristeneGrupe.has(grupa));
 }
 
+function oslobodiPotroseno(stanje: StanjePozadinskePartije): void {
+  const zadnja = stanje.posljednjaRijec;
+  stanje.iskoristeneRijeci.clear();
+  stanje.iskoristeneGrupe.clear();
+  if (zadnja) {
+    stanje.iskoristeneRijeci.add(zadnja);
+    stanje.iskoristeneGrupe.add(`oblika:${zadnja}`);
+  }
+}
+
 function oznaciPotrosnju(
   stanje: StanjePozadinskePartije,
   rijec: { rijec: string; grupe: readonly string[] },
@@ -64,13 +85,11 @@ function kandidatiZaNastavak(
   nastavak: string,
   stanje: StanjePozadinskePartije,
   maksimalnaDuljinaRijeci?: number,
-  dopustiPonavljanje = false,
 ): IndeksiranaRijec[] {
   const baza = indeks.poPocetku.get(nastavak) ?? [];
   return baza.filter((kandidat) => {
-    if (!dopustiPonavljanje && stanje.iskoristeneRijeci.has(kandidat.rijec)) return false;
-    if (!dopustiPonavljanje && !imaSlobodnuGrupu(kandidat, stanje.iskoristeneGrupe)) return false;
-    if (dopustiPonavljanje && kandidat.rijec === stanje.posljednjaRijec) return false;
+    if (stanje.iskoristeneRijeci.has(kandidat.rijec)) return false;
+    if (!imaSlobodnuGrupu(kandidat, stanje.iskoristeneGrupe)) return false;
     if (maksimalnaDuljinaRijeci !== undefined && kandidat.brojGrafema > maksimalnaDuljinaRijeci) {
       return false;
     }
@@ -78,78 +97,96 @@ function kandidatiZaNastavak(
   });
 }
 
-function ostavljaNastavak(
-  indeks: IndeksPozadinskihRijeci,
-  kandidat: IndeksiranaRijec,
+function mrtviKandidati(
+  mrtvePoPocetku: ReadonlyMap<string, readonly MrtvaPozadinskaRijec[]>,
+  nastavak: string,
   stanje: StanjePozadinskePartije,
-): boolean {
-  if (kandidat.nastavak === 'ka') return true;
-  const hipotetskeRijeci = new Set(stanje.iskoristeneRijeci);
-  hipotetskeRijeci.add(kandidat.rijec);
-  const hipotetskeGrupe = new Set(stanje.iskoristeneGrupe);
-  for (const grupa of kandidat.grupe) hipotetskeGrupe.add(grupa);
-
-  const sljedeci = indeks.poPocetku.get(kandidat.nastavak) ?? [];
-  return sljedeci.some(
-    (sljedeciKandidat) =>
-      !hipotetskeRijeci.has(sljedeciKandidat.rijec) &&
-      imaSlobodnuGrupu(sljedeciKandidat, hipotetskeGrupe),
+  cooldown: readonly string[],
+): MrtvaPozadinskaRijec[] {
+  const baza = mrtvePoPocetku.get(nastavak) ?? [];
+  return baza.filter(
+    (kandidat) =>
+      !stanje.iskoristeneRijeci.has(kandidat.rijec) && !cooldown.includes(kandidat.rijec),
   );
 }
 
-function imaDvaUzastopna(
-  indeks: IndeksPozadinskihRijeci,
-  kandidat: IndeksiranaRijec,
-  maksimalnaDuljinaRijeci?: number,
-): boolean {
-  if (maksimalnaDuljinaRijeci !== undefined && kandidat.brojGrafema > maksimalnaDuljinaRijeci) {
-    return false;
-  }
-  const privremeno: StanjePozadinskePartije = {
-    idPartije: 0,
-    posljednjaRijec: kandidat.rijec,
-    iskoristeneRijeci: new Set([kandidat.rijec]),
-    iskoristeneGrupe: new Set(kandidat.grupe),
-    brojPoteza: 1,
-    zavrsena: false,
-  };
-  return kandidatiZaNastavak(indeks, kandidat.nastavak, privremeno, maksimalnaDuljinaRijeci).length > 0;
+function sansaZavrsetka(brojPoteza: number, zadnjaVrsta: VrstaZavrsetka): number {
+  if (brojPoteza < MIN_OBICNIH_PRIJE_ZAVRSETKA) return 0;
+  const baza = Math.min(0.34, 0.08 + (brojPoteza - MIN_OBICNIH_PRIJE_ZAVRSETKA) * 0.04);
+  if (zadnjaVrsta === 'kaladont') return Math.min(0.42, baza + 0.08);
+  if (zadnjaVrsta === 'mrtva_rijec') return Math.max(0.06, baza - 0.08);
+  return baza;
 }
 
 function izgradiPotez(
   stanje: StanjePozadinskePartije,
   rijec: string,
-  posebnaRijec: boolean,
-  zavrsavaPartiju: boolean,
+  vrstaZavrsetka: VrstaZavrsetka,
 ): PotezPozadine {
   return {
     rijec,
     pocetak: prvaDva(rijec),
     nastavak: zadnjaDva(rijec),
-    posebnaRijec,
+    posebnaRijec: vrstaZavrsetka === 'kaladont',
+    vrstaZavrsetka,
     idPartije: stanje.idPartije,
     brojPoteza: stanje.brojPoteza,
-    zavrsavaPartiju,
+    zavrsavaPartiju: vrstaZavrsetka !== null,
   };
 }
 
-function odigrajKaladont(stanje: StanjePozadinskePartije): PotezPozadine {
-  stanje.brojPoteza += 1;
-  stanje.posljednjaRijec = POSEDNA_RIJEC_KALADONT;
-  stanje.iskoristeneRijeci.add(POSEDNA_RIJEC_KALADONT);
-  stanje.zavrsena = true;
-  return izgradiPotez(stanje, POSEDNA_RIJEC_KALADONT, true, true);
+function zapamtiZavrsetak(kolona: StanjeKolonePozadine | undefined, rijec: string, vrsta: VrstaZavrsetka): void {
+  if (!kolona || vrsta === null) return;
+  kolona.zadnjiZavrseci = [...kolona.zadnjiZavrseci, rijec].slice(-COOLDOWN_ZAVRSETAKA);
+  kolona.zadnjaVrstaZavrsetka = vrsta;
 }
 
-/** Oslobodi potrošene riječi (osim trenutne) da lanac može nastaviti do kaladonta. */
-function oslobodiPotroseno(stanje: StanjePozadinskePartije): void {
-  const zadnja = stanje.posljednjaRijec;
-  stanje.iskoristeneRijeci.clear();
-  stanje.iskoristeneGrupe.clear();
-  if (zadnja) {
-    stanje.iskoristeneRijeci.add(zadnja);
-    stanje.iskoristeneGrupe.add(`oblika:${zadnja}`);
-  }
+function odigrajZavrsnu(
+  stanje: StanjePozadinskePartije,
+  rijec: string,
+  vrsta: Exclude<VrstaZavrsetka, null>,
+  kolona?: StanjeKolonePozadine,
+): PotezPozadine {
+  stanje.brojPoteza += 1;
+  stanje.posljednjaRijec = rijec;
+  stanje.iskoristeneRijeci.add(rijec);
+  stanje.zavrsena = true;
+  zapamtiZavrsetak(kolona, rijec, vrsta);
+  return izgradiPotez(stanje, rijec, vrsta);
+}
+
+function imaDvaUzastopnaObicna(
+  indeks: IndeksPozadinskihRijeci,
+  kandidat: IndeksiranaRijec,
+  maksimalnaDuljinaRijeci?: number,
+): boolean {
+  if (kandidat.nastavak === 'ka') return false;
+  const prvi = kandidatiZaNastavak(
+    indeks,
+    kandidat.nastavak,
+    {
+      idPartije: 0,
+      posljednjaRijec: kandidat.rijec,
+      iskoristeneRijeci: new Set([kandidat.rijec]),
+      iskoristeneGrupe: new Set(kandidat.grupe),
+      brojPoteza: 1,
+      brojObicnih: 1,
+      zavrsena: false,
+    },
+    maksimalnaDuljinaRijeci,
+  );
+  return prvi.some((sljedeci) => {
+    if (sljedeci.nastavak === 'ka') {
+      const drugi = (indeks.poPocetku.get('ka') ?? []).filter(
+        (k) => k.rijec !== kandidat.rijec && k.rijec !== sljedeci.rijec,
+      );
+      return drugi.length > 0;
+    }
+    const drugi = (indeks.poPocetku.get(sljedeci.nastavak) ?? []).filter(
+      (k) => k.rijec !== kandidat.rijec && k.rijec !== sljedeci.rijec,
+    );
+    return drugi.length > 0;
+  });
 }
 
 export function stvoriStanjePartije(idPartije: number): StanjePozadinskePartije {
@@ -159,35 +196,38 @@ export function stvoriStanjePartije(idPartije: number): StanjePozadinskePartije 
     iskoristeneRijeci: new Set(),
     iskoristeneGrupe: new Set(),
     brojPoteza: 0,
+    brojObicnih: 0,
     zavrsena: false,
   };
 }
 
-/** Odabire početnu riječ s barem jednim (po mogućnosti dva) uzastopna nastavka. */
+export function stvoriStanjeKolone(idPartije: number): StanjeKolonePozadine {
+  return {
+    stanjePartije: stvoriStanjePartije(idPartije),
+    zadnjiZavrseci: [],
+    zadnjaVrstaZavrsetka: null,
+  };
+}
+
 export function odaberiPocetnuRijec(opcije: OpcijeSimulatora = {}): IndeksiranaRijec | null {
   const indeks = opcije.indeks ?? dohvatiIndeks();
   const slucajniBroj = opcije.slucajniBroj ?? zadaniSlucajni;
   const maksimalnaDuljinaRijeci = opcije.maksimalnaDuljinaRijeci;
+  const mrtve = new Set(
+    [...(opcije.mrtvePoPocetku ?? MRTVE_PO_POCETKU).values()].flat().map((s) => s.rijec),
+  );
 
-  if (indeks.sve.length === 0) return null;
+  const kandidati = indeks.sve.filter((k) => {
+    if (k.nastavak === 'ka') return false;
+    if (mrtve.has(k.rijec)) return false;
+    if (k.rijec === POSEDNA_RIJEC_KALADONT) return false;
+    if (maksimalnaDuljinaRijeci !== undefined && k.brojGrafema > maksimalnaDuljinaRijeci) {
+      return false;
+    }
+    return imaDvaUzastopnaObicna(indeks, k, maksimalnaDuljinaRijeci);
+  });
 
-  const sDva = indeks.sve.filter((k) => imaDvaUzastopna(indeks, k, maksimalnaDuljinaRijeci));
-  const sJednim =
-    sDva.length > 0
-      ? sDva
-      : indeks.sve.filter((k) => {
-          if (maksimalnaDuljinaRijeci !== undefined && k.brojGrafema > maksimalnaDuljinaRijeci) {
-            return false;
-          }
-          return (indeks.poPocetku.get(k.nastavak) ?? []).some(
-            (sljedeci) =>
-              sljedeci.rijec !== k.rijec &&
-              (maksimalnaDuljinaRijeci === undefined ||
-                sljedeci.brojGrafema <= maksimalnaDuljinaRijeci),
-          );
-        });
-
-  return odaberi(sJednim.length > 0 ? sJednim : indeks.sve, slucajniBroj);
+  return odaberi(kandidati, slucajniBroj);
 }
 
 export function odigrajPocetniPotez(
@@ -202,9 +242,28 @@ export function odigrajPocetniPotez(
   }
 
   stanje.brojPoteza += 1;
+  stanje.brojObicnih += 1;
   stanje.posljednjaRijec = pocetna.rijec;
   oznaciPotrosnju(stanje, pocetna);
-  return izgradiPotez(stanje, pocetna.rijec, false, false);
+  return izgradiPotez(stanje, pocetna.rijec, null);
+}
+
+function preferiraniObicni(
+  kandidati: readonly IndeksiranaRijec[],
+  mrtvePoPocetku: ReadonlyMap<string, readonly MrtvaPozadinskaRijec[]>,
+  brojPoteza: number,
+): IndeksiranaRijec[] {
+  if (brojPoteza < MIN_OBICNIH_PRIJE_ZAVRSETKA) {
+    const bezKa = kandidati.filter((k) => k.nastavak !== 'ka');
+    return bezKa.length > 0 ? bezKa : [...kandidati];
+  }
+  const doKa = kandidati.filter((k) => k.nastavak === 'ka');
+  if (doKa.length > 0 && brojPoteza >= 3) return doKa;
+  const vodeci = kandidati.filter(
+    (k) => k.nastavak === 'ka' || (mrtvePoPocetku.get(k.nastavak) ?? []).length > 0,
+  );
+  if (vodeci.length > 0 && brojPoteza >= 5) return vodeci;
+  return [...kandidati];
 }
 
 export function odigrajSljedeciPotez(
@@ -216,76 +275,70 @@ export function odigrajSljedeciPotez(
 
   const indeks = opcije.indeks ?? dohvatiIndeks();
   const slucajniBroj = opcije.slucajniBroj ?? zadaniSlucajni;
-  const vjerojatnostKaladonta = opcije.vjerojatnostKaladonta ?? ZADANA_VJEROJATNOST_KALADONTA;
   const maksimalnaDuljinaRijeci = opcije.maksimalnaDuljinaRijeci;
-
+  const mrtvePoPocetku = opcije.mrtvePoPocetku ?? MRTVE_PO_POCETKU;
+  const kolona = opcije.kolona;
+  const cooldown = kolona?.zadnjiZavrseci ?? [];
   const nastavak = zadnjaDva(stanje.posljednjaRijec);
+  const pragDosegnut = stanje.brojObicnih >= MIN_OBICNIH_PRIJE_ZAVRSETKA;
+  let obicni = kandidatiZaNastavak(indeks, nastavak, stanje, maksimalnaDuljinaRijeci);
+  if (obicni.length === 0) {
+    oslobodiPotroseno(stanje);
+    obicni = kandidatiZaNastavak(indeks, nastavak, stanje, maksimalnaDuljinaRijeci);
+  }
+  const mrtvi = pragDosegnut ? mrtviKandidati(mrtvePoPocetku, nastavak, stanje, cooldown) : [];
 
-  // Na „ka” uvijek (zadano) završi kaladontom — jedini dopušteni kraj lanca.
-  if (nastavak === 'ka') {
-    if (slucajniBroj() < vjerojatnostKaladonta) {
-      return odigrajKaladont(stanje);
+  if (nastavak === 'ka' && pragDosegnut) {
+    const zadnjiJeKaladont = kolona?.zadnjaVrstaZavrsetka === 'kaladont';
+    const imaAlternativu = obicni.length > 0 || mrtvi.length > 0;
+    if (!(zadnjiJeKaladont && imaAlternativu && slucajniBroj() < 0.85)) {
+      return odigrajZavrsnu(stanje, POSEDNA_RIJEC_KALADONT, 'kaladont', kolona);
     }
   }
 
-  let kandidati = kandidatiZaNastavak(indeks, nastavak, stanje, maksimalnaDuljinaRijeci);
-  if (kandidati.length === 0) {
-    // Nikad ne prekidaj prije kaladonta: oslobodi potrošeno i nastavi.
-    oslobodiPotroseno(stanje);
-    kandidati = kandidatiZaNastavak(indeks, nastavak, stanje, maksimalnaDuljinaRijeci);
-  }
-  if (kandidati.length === 0) {
-    // Posljednji rezervni izlaz: dopusti ponavljanje oblika (dekorativno).
-    kandidati = kandidatiZaNastavak(indeks, nastavak, stanje, maksimalnaDuljinaRijeci, true);
-  }
-  if (kandidati.length === 0) {
-    // Ako fond nema nijedan nastavak, nema što igrati — bez lažnog kaladonta.
-    stanje.zavrsena = true;
-    return null;
+  if (
+    pragDosegnut &&
+    mrtvi.length > 0 &&
+    slucajniBroj() < sansaZavrsetka(stanje.brojPoteza, kolona?.zadnjaVrstaZavrsetka ?? null)
+  ) {
+    const izborMrtve = odaberi(mrtvi, slucajniBroj);
+    if (izborMrtve) return odigrajZavrsnu(stanje, izborMrtve.rijec, 'mrtva_rijec', kolona);
   }
 
-  const doKa = kandidati.filter((k) => k.nastavak === 'ka');
-  const sNastavkom = kandidati.filter((k) => ostavljaNastavak(indeks, k, stanje));
-
-  // Nakon nekoliko poteza sve češće biraj put do „ka” (pa kaladont).
-  const pragKa = Math.min(0.55, 0.12 + stanje.brojPoteza * 0.04);
-  let izbor: IndeksiranaRijec | null = null;
-  if (doKa.length > 0 && stanje.brojPoteza >= 4 && slucajniBroj() < pragKa) {
-    izbor = odaberi(doKa, slucajniBroj);
-  } else if (sNastavkom.length > 0) {
-    izbor = odaberi(sNastavkom, slucajniBroj);
-  } else if (doKa.length > 0) {
-    izbor = odaberi(doKa, slucajniBroj);
-  } else {
-    izbor = odaberi(kandidati, slucajniBroj);
+  if (nastavak === 'ka' && pragDosegnut && obicni.length === 0) {
+    return odigrajZavrsnu(stanje, POSEDNA_RIJEC_KALADONT, 'kaladont', kolona);
   }
 
+  const izbor = odaberi(preferiraniObicni(obicni, mrtvePoPocetku, stanje.brojPoteza), slucajniBroj);
   if (!izbor) {
     stanje.zavrsena = true;
     return null;
   }
 
   stanje.brojPoteza += 1;
+  stanje.brojObicnih += 1;
   stanje.posljednjaRijec = izbor.rijec;
   oznaciPotrosnju(stanje, izbor);
-  return izgradiPotez(stanje, izbor.rijec, false, false);
+  return izgradiPotez(stanje, izbor.rijec, null);
 }
 
-/** Generira N povezanih poteza unaprijed (inicijalno popunjavanje zone). */
 export function generirajPocetnePoteze(
   broj: number,
   opcije: OpcijeSimulatora = {},
   idPartije = 1,
-): { stanje: StanjePozadinskePartije; potezi: PotezPozadine[] } {
-  const stanje = stvoriStanjePartije(idPartije);
+): { stanje: StanjePozadinskePartije; potezi: PotezPozadine[]; kolona: StanjeKolonePozadine } {
+  const kolona = opcije.kolona ?? stvoriStanjeKolone(idPartije);
+  kolona.stanjePartije = stvoriStanjePartije(idPartije);
   const potezi: PotezPozadine[] = [];
   for (let i = 0; i < broj; i += 1) {
-    if (stanje.zavrsena) break;
-    const potez = odigrajSljedeciPotez(stanje, opcije);
+    if (kolona.stanjePartije.zavrsena) {
+      kolona.stanjePartije = stvoriStanjePartije(idPartije + (i + 1) * 2);
+    }
+    const potez = odigrajSljedeciPotez(kolona.stanjePartije, { ...opcije, kolona });
     if (!potez) break;
     potezi.push(potez);
   }
-  return { stanje, potezi };
+  return { stanje: kolona.stanjePartije, potezi, kolona };
 }
 
 /** Deterministički generator iz cijelog broja (za testove). */
