@@ -51,6 +51,8 @@ test('privatni rezultati ne blokiraju /izazovi; start izazova prolazi nakon izla
     await expect(vlasnik.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible();
 
     await vlasnik.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' }).click();
+    await expect(vlasnik.getByTestId('izazov-pregled')).toBeVisible();
+    await vlasnik.getByTestId('izazov-pregled-zapocni').click();
     await expect(vlasnik).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 25_000 });
   } finally {
     await zatvoriIgrace(igraci);

@@ -89,6 +89,8 @@ test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
 test('gost pokreće IZ-L1-DV-01, odustaje i vidi rezultat bez rang/DNK', async ({ page }) => {
   await otvoriMapu(page);
   await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' }).click();
+  await expect(page.getByTestId('izazov-pregled')).toBeVisible();
+  await page.getByTestId('izazov-pregled-zapocni').click();
 
   await expect(page).toHaveURL(/\/partija\/[0-9a-f-]+$/, { timeout: 25_000 });
 

@@ -45,6 +45,7 @@
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
   import MapaIzazova from '$lib/komponente/izazovi/MapaIzazova.svelte';
+  import PregledIzazova from '$lib/komponente/izazovi/PregledIzazova.svelte';
   import { tekstDijeljenjaIzazovaUkupno } from '$lib/dijeljenje/indeks.js';
   import {
     ariaTekstNapretkaLevela,
@@ -105,6 +106,7 @@
     4: 'Velemajstora',
   };
   let startUTijeku = $state(false);
+  let pregledKartica = $state<StavkaKatalogaIzazovaDto | null>(null);
   let startPoruka = $state<string | null>(null);
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -334,6 +336,18 @@
   }
 
   function otvoriCvor(kartica: StavkaKatalogaIzazovaDto) {
+    if (startUTijeku || kartica.status === 'zakljucan') return;
+    pregledKartica = kartica;
+  }
+
+  function zatvoriPregled() {
+    pregledKartica = null;
+  }
+
+  function zapocniIzPregleda() {
+    const kartica = pregledKartica;
+    if (!kartica) return;
+    pregledKartica = null;
     pokreniKarticu(kartica);
   }
 
@@ -445,7 +459,7 @@
             uskladiKlizac(stavka.level, odgovor.napredak.leveli);
             sinkronizirajUrl(stavka.level, true);
           }
-          pokreniKarticu(stavka);
+          otvoriCvor(stavka);
         }
       }
     });
@@ -691,6 +705,15 @@
 
   <p class="povratak"><a href="/">← Povratak na naslovnu</a></p>
 </main>
+
+{#if pregledKartica}
+  <PregledIzazova
+    kartica={pregledKartica}
+    startOnemogucen={startUTijeku || !omogucen}
+    onZatvori={zatvoriPregled}
+    onZapocni={zapocniIzPregleda}
+  />
+{/if}
 
 <style>
   .izazovi-stranica {

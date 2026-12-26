@@ -149,6 +149,8 @@ test('Izazovi: kartice ostaju; bez Pokretanje bannera; odgođeni goto', async ({
   await postaviOdgodeniGoto(page);
 
   await page.getByTestId('izazov-kartica-IZ-L1-DV-01').getByRole('button', { name: 'Prihvati izazov' }).click();
+  await expect(page.getByTestId('izazov-pregled')).toBeVisible();
+  await page.getByTestId('izazov-pregled-zapocni').click();
   await expect(page.getByTestId('izazov-pokretanje')).toHaveCount(0);
   await expect(page.getByText(/Pokretanje izazova/)).toHaveCount(0);
   await expect(page.getByTestId('izazov-kartica-IZ-L1-DV-01')).toBeVisible();
