@@ -344,5 +344,10 @@ test('najopasnije riječi prikazuju objašnjenje kad postoji', async ({ page }) 
     }),
   );
   await page.goto('/ljestvice?kategorija=najopasnije');
-  await expect(page.getByText('Osoba koja profesionalno brine o drugima.')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Najopasnija riječ' }).getByText('Osoba koja profesionalno brine o drugima.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('rowheader').getByText('Osoba koja profesionalno brine o drugima.'),
+  ).toBeVisible();
 });

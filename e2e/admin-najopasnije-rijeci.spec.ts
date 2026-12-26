@@ -46,7 +46,7 @@ test('admin objašnjenja: filter, spremanje i riječ izvan top 100', async ({ pa
   await page.goto('/admin/najopasnije-rijeci');
   await expect(page.getByRole('heading', { name: 'Objašnjenja najopasnijih riječi' })).toBeVisible();
   await expect(page.getByText('izvanpopisa')).toBeVisible();
-  await expect(page.getByText('Riječ izvan top 100.')).toBeVisible();
+  await expect(page.getByRole('row', { name: /izvanpopisa/ }).locator('textarea')).toHaveValue('Riječ izvan top 100.');
   await page.getByRole('row', { name: /njegovatelj/ }).locator('textarea').fill('Admin izmjena.');
   await page.getByRole('row', { name: /njegovatelj/ }).getByRole('button', { name: 'Spremi' }).click();
   await expect.poll(() => zadnjiPut).toEqual({ rijec: 'njegovatelj', objasnjenje: 'Admin izmjena.' });
