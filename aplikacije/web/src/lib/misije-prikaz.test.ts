@@ -10,6 +10,11 @@ import {
   tekstSlobodnihMjesta,
   tekstZamjenaPreostalo,
   tjedniBrojac,
+  ctaMisije,
+  postotakMisije,
+  tekstNapretkaSPostotkom,
+  tekstNoveDnevne,
+  tekstResetTjedna,
 } from './misije-prikaz.js';
 
 function misija(
@@ -189,5 +194,34 @@ describe('relativnoDo', () => {
     expect(relativnoDo(new Date(baza.getTime() - 60_000).toISOString(), baza)).toBe(
       'za manje od minute',
     );
+  });
+});
+
+describe('postotak i timer misija', () => {
+  it('zaokružuje postotak', () => {
+    expect(postotakMisije(3, 5)).toBe(60);
+    expect(tekstNapretkaSPostotkom(3, 5)).toBe('3 / 5 · 60%');
+  });
+
+  it('formatira dnevni i tjedni timer', () => {
+    const sada = new Date('2026-12-26T12:00:00.000Z');
+    expect(tekstNoveDnevne(new Date(sada.getTime() + (4 * 60 + 12) * 60_000).toISOString(), sada))
+      .toBe('Nova za 4 h 12 min');
+    expect(tekstResetTjedna(new Date(sada.getTime() + (2 * 24 + 5) * 60 * 60_000).toISOString(), sada))
+      .toBe('Reset u ponedjeljak · za 2 d 5 h');
+  });
+});
+
+describe('ctaMisije', () => {
+  it('mapira kontekst i format na rutu', () => {
+    expect(ctaMisije({ status: 'aktivna', kontekst: 'trening', mod: 'dva_igraca' } as never)?.href)
+      .toBe('/trening');
+    expect(ctaMisije({ status: 'aktivna', kontekst: 'izazov', mod: 'oba' } as never)?.href)
+      .toBe('/izazovi');
+    expect(ctaMisije({ status: 'aktivna', kontekst: 'javna', mod: 'tri_igraca' } as never)?.href)
+      .toContain('mod=tri_igraca');
+    expect(ctaMisije({ status: 'aktivna', kontekst: 'javna', mod: 'oba' } as never)?.href)
+      .toBe('/?igraj=1');
+    expect(ctaMisije({ status: 'dovrsena', kontekst: 'javna', mod: 'oba' } as never)).toBeNull();
   });
 });

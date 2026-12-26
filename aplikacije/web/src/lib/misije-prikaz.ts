@@ -1,5 +1,6 @@
 /** Pomoćne funkcije za prikaz stranice Misije (bez side-effecta). */
 import type { MisijaDto, StanjeMisijaDto, VrstaMisije } from 'zajednicko';
+import { putanjaJavnogReda } from './igraj-rute.js';
 
 export type BrojacMisija = { zavrseno: number; ukupno: number };
 
@@ -99,4 +100,61 @@ export function tekstSlobodnihMjesta(broj: number): string {
   if (broj === 1) return '1 slobodno mjesto';
   if (broj >= 2 && broj <= 4) return `${broj} slobodna mjesta`;
   return `${broj} slobodnih mjesta`;
+}
+
+export function postotakMisije(napredak: number, cilj: number): number {
+  if (cilj <= 0) return 100;
+  return Math.min(100, Math.round((napredak / cilj) * 100));
+}
+
+export function tekstNapretkaSPostotkom(napredak: number, cilj: number): string {
+  return `${napredak} / ${cilj} · ${postotakMisije(napredak, cilj)}%`;
+}
+
+export function ariaVrijednostNapretka(napredak: number, cilj: number): string {
+  return `${napredak} od ${cilj}, ${postotakMisije(napredak, cilj)}%`;
+}
+
+function kratkoDo(iso: string, sada: Date): string {
+  const cilj = new Date(iso);
+  if (Number.isNaN(cilj.getTime())) return iso;
+  const ms = cilj.getTime() - sada.getTime();
+  if (ms <= 0) return 'manje od minute';
+  const ukupnoMin = Math.floor(ms / 60_000);
+  if (ukupnoMin < 1) return 'manje od minute';
+  const dani = Math.floor(ukupnoMin / (60 * 24));
+  const sati = Math.floor((ukupnoMin % (60 * 24)) / 60);
+  const minute = ukupnoMin % 60;
+  if (dani >= 1) {
+    if (sati <= 0) return `${dani} d`;
+    return `${dani} d ${sati} h`;
+  }
+  if (sati >= 1) {
+    if (minute <= 0) return `${sati} h`;
+    return `${sati} h ${minute} min`;
+  }
+  return `${minute} min`;
+}
+
+export function tekstNoveDnevne(iso: string, sada = new Date()): string {
+  return `Nova za ${kratkoDo(iso, sada)}`;
+}
+
+export function tekstResetTjedna(iso: string, sada = new Date()): string {
+  return `Reset u ponedjeljak · za ${kratkoDo(iso, sada)}`;
+}
+
+export type CtaMisije = { href: string; natpis: string };
+
+export function ctaMisije(misija: MisijaDto): CtaMisije | null {
+  if (misija.status === 'dovrsena') return null;
+  if (misija.kontekst === 'trening') return { href: '/trening', natpis: 'Igraj Trening' };
+  if (misija.kontekst === 'izazov') return { href: '/izazovi', natpis: 'Igraj Izazove' };
+  if (misija.mod === 'tri_igraca' || misija.modovi?.includes('tri_igraca')) {
+    return { href: putanjaJavnogReda('tri_igraca', 'klasicni'), natpis: 'Igraj Troboj' };
+  }
+  if (misija.mod === 'dva_igraca') {
+    return { href: putanjaJavnogReda('dva_igraca', 'klasicni'), natpis: 'Igraj Dvoboj' };
+  }
+  return { href: '/?igraj=1', natpis: 'Igraj Brzu igru' };
 }

@@ -546,6 +546,12 @@
 
   {#if kraj.promjeneMisija && kraj.promjeneMisija.length > 0}
     <NapredakMisijaPartije promjene={kraj.promjeneMisija} izvor="zavrsetak_izazova" />
+  {:else if kraj.metrikeMisijaGosta}
+    <section class="gost-misije-kraj" aria-labelledby="gost-misije-izazov-naslov">
+      <h3 id="gost-misije-izazov-naslov">Misije</h3>
+      <p>Napredak je spremljen na ovom uređaju. Registriraj se da sačuvaš napredak i preuzmeš XP.</p>
+      <p><a href="/misije">Pogledaj misije</a></p>
+    </section>
   {/if}
 
   {#if novaDostignuca.length > 0}

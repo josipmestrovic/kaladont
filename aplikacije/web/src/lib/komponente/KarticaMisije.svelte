@@ -1,30 +1,39 @@
 <script lang="ts">
   import type { MisijaDto } from 'zajednicko';
   import { Check, RefreshCw } from 'lucide-svelte';
-  import { formatirajXp, oznakaVrsteMisije } from '$lib/misije-prikaz.js';
+  import {
+    ariaVrijednostNapretka,
+    ctaMisije,
+    formatirajXp,
+    oznakaVrsteMisije,
+    postotakMisije,
+    tekstNapretkaSPostotkom,
+  } from '$lib/misije-prikaz.js';
+  import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   let {
     misija,
     zamjenaBlokirana = false,
+    gost = false,
     onZamijeni,
   }: {
     misija: MisijaDto;
     zamjenaBlokirana?: boolean;
+    gost?: boolean;
     onZamijeni?: (misija: MisijaDto) => void;
   } = $props();
 
   const dovrsena = $derived(misija.status === 'dovrsena');
   const uTijeku = $derived(!dovrsena && misija.napredak > 0);
-  const postotak = $derived(
-    misija.cilj <= 0 ? 100 : Math.min(100, (misija.napredak / misija.cilj) * 100),
-  );
-  const zamjenaDostupna = $derived(!dovrsena && misija.zamjena.dopustena && !zamjenaBlokirana);
+  const postotak = $derived(postotakMisije(misija.napredak, misija.cilj));
+  const zamjenaDostupna = $derived(!gost && !dovrsena && misija.zamjena.dopustena && !zamjenaBlokirana);
   const nagradaPotvrdjena = $derived(dovrsena && misija.nagrada !== null);
   const xpIznos = $derived(
     nagradaPotvrdjena
       ? formatirajXp(misija.nagrada!.xpStvarnoDodijeljeno)
       : formatirajXp(misija.xpNagrada),
   );
+  const cta = $derived(ctaMisije(misija));
 
   function tekstNapretka(m: MisijaDto): string {
     if (m.metrika === 'niz_max') return `Najdulji niz u jednoj igri: ${m.napredak} / ${m.cilj}`;
@@ -49,9 +58,7 @@
 </script>
 
 <article
-  class="kartica-misije"
-  class:dovrsena
-  class:u-tijeku={uTijeku}
+  class={['kartica-misije', { dovrsena, 'u-tijeku': uTijeku }]}
   data-dodjela-id={misija.dodjelaId}
   data-slot={misija.slot}
   aria-label={`${misija.naziv}${dovrsena ? ', završeno' : ''}`}
@@ -59,7 +66,7 @@
   <header class="zaglavlje">
     <span class="oznaka">{oznakaVrsteMisije(misija.vrsta)}</span>
     <div class="akcije">
-      {#if !dovrsena}
+      {#if !dovrsena && !gost}
         <button
           type="button"
           class="gumb-akcija"
@@ -70,7 +77,7 @@
         >
           <RefreshCw size={18} aria-hidden="true" />
         </button>
-      {:else}
+      {:else if dovrsena}
         <span class="zavrseno-ikona" aria-hidden="true"><Check size={18} /></span>
       {/if}
     </div>
@@ -78,20 +85,23 @@
 
   <h3>{misija.naziv}</h3>
   <p class="opis">{misija.opis}</p>
+  {#if dovrsena}
+    <p class="zavrseno-oznaka">Završeno</p>
+  {/if}
 
   <div class="napredak-red">
     <span>{dovrsena ? 'Završeno' : 'Napredak'}</span>
-    <span class="napredak-broj">{misija.napredak} / {misija.cilj}</span>
+    <span class="napredak-broj">{tekstNapretkaSPostotkom(misija.napredak, misija.cilj)}</span>
   </div>
   <p class="napredak-tekst sr-only">{tekstNapretka(misija)}</p>
 
   <div
-    class="traka"
-    class:puna={dovrsena || postotak >= 100}
+    class={['traka', { puna: dovrsena || postotak >= 100 }]}
     role="progressbar"
     aria-valuemin={0}
     aria-valuemax={misija.cilj}
     aria-valuenow={misija.napredak}
+    aria-valuetext={ariaVrijednostNapretka(misija.napredak, misija.cilj)}
     aria-label={`Napredak: ${misija.napredak} od ${misija.cilj}`}
   >
     <span style={`width: ${postotak}%`}></span>
@@ -109,8 +119,21 @@
     <p class="xp">+{xpIznos} XP</p>
     {#if nagradaPotvrdjena}
       <p class="osvojeno">Osvojeno</p>
+    {:else if gost && dovrsena}
+      <p class="ceka">Čeka registraciju</p>
     {/if}
   </div>
+
+  {#if cta}
+    <a
+      class="cta-igraj"
+      href={cta.href}
+      onclick={() => zabiljeziUmamiDogadjaj('mod-klik', {
+        mod: misija.kontekst === 'trening' ? 'trening' : misija.kontekst === 'izazov' ? 'izazovi' : 'brza_igra',
+        izvor: 'misije',
+      })}
+    >{cta.natpis}</a>
+  {/if}
 </article>
 
 <style>
@@ -129,7 +152,8 @@
     border-color: color-mix(in srgb, var(--boja-zuta-krema) 55%, var(--boja-obrub));
   }
   .kartica-misije.dovrsena {
-    border-color: color-mix(in srgb, var(--boja-mint) 45%, var(--boja-obrub));
+    border-color: color-mix(in srgb, var(--boja-mint) 70%, var(--boja-obrub));
+    background: color-mix(in srgb, var(--boja-mint) 12%, var(--boja-povrsina-2));
   }
   .zaglavlje {
     display: flex;
@@ -186,6 +210,11 @@
     margin: 0;
     color: var(--boja-tekst-sekundarni);
   }
+  .zavrseno-oznaka {
+    margin: 0;
+    font-weight: 700;
+    color: var(--boja-mint);
+  }
   .napredak-red {
     display: flex;
     justify-content: space-between;
@@ -199,7 +228,7 @@
     font-weight: 600;
   }
   .traka {
-    height: 8px;
+    height: 10px;
     overflow: hidden;
     border-radius: 4px;
     background: color-mix(in srgb, var(--boja-obrub) 55%, transparent);
@@ -240,10 +269,24 @@
     font-weight: 700;
     color: var(--boja-isticanje-tekst);
   }
-  .osvojeno {
+  .osvojeno,
+  .ceka {
     margin: 0;
     font-weight: 700;
     color: var(--boja-mint);
+  }
+  .cta-igraj {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--boja-cta-pozadina);
+    background: var(--boja-cta-pozadina);
+    color: var(--boja-cta-tekst);
+    text-decoration: none;
+    font-weight: 700;
   }
   .sr-only {
     position: absolute;

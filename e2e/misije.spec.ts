@@ -10,16 +10,29 @@ async function registrirajSe(page: Page, nadimak = jedinstveniNadimak('Mis')): P
   }, racun.sesijskiToken);
 }
 
-test('navigacija vodi na Misije; gost vidi objašnjenje', async ({ page }) => {
+test('navigacija vodi na Misije; gost vidi stvarne misije i CTA', async ({ page }) => {
   await page.goto('/');
   const precac = page.getByTestId('naslovnica-misije');
   await expect(precac).toHaveAttribute('href', '/misije');
   await precac.click();
   await expect(page).toHaveURL('/misije');
   await expect(page.getByRole('heading', { name: 'Misije', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Misije za registrirane igrače' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Prijavi se' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Registriraj se' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dnevne misije' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tjedne misije' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Registriraj se da sačuvaš napredak i preuzmeš XP' })).toBeVisible();
+  await expect(page.locator('.kartica-misije').first().getByRole('progressbar')).toBeVisible();
+  await expect(page.locator('.kartica-misije').first().getByText(/%/)).toBeVisible();
+  await expect(page.locator('.kartica-misije').getByRole('link', { name: /Igraj/i }).first()).toBeVisible();
+  await expect(page.getByText(/Nova za /)).toBeVisible();
+  await expect(page.getByText(/Reset u ponedjeljak/)).toBeVisible();
+});
+
+test('gost na 375 px nema horizontalni overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/misije');
+  await expect(page.getByRole('heading', { name: 'Dnevne misije' })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  expect(overflow).toBe(false);
 });
 
 test('registrirani igrač vidi 1 dnevnu i 3 tjedne; zamjena s potvrdom', async ({ page }) => {
@@ -32,8 +45,10 @@ test('registrirani igrač vidi 1 dnevnu i 3 tjedne; zamjena s potvrdom', async (
   await expect(page.getByText(/0 \/ 3 završene/)).toBeVisible();
   await expect(page.getByText(/Danas završeno/)).toBeVisible();
   await expect(page.getByText(/Dostupno za osvojiti/)).toBeVisible();
-  await expect(page.locator('.kartica-misije a[aria-label*="Odmah igraj"]')).toHaveCount(0);
-  await expect(page.locator('.kartica-misije').getByRole('link', { name: /Igraj/i })).toHaveCount(0);
+  await expect(page.locator('.kartica-misije').getByRole('link', { name: /Igraj/i }).first()).toBeVisible();
+  await expect(page.locator('.kartica-misije').first().getByRole('progressbar')).toBeVisible();
+  await expect(page.getByText(/Nova za /)).toBeVisible();
+  await expect(page.getByText(/Reset u ponedjeljak/)).toBeVisible();
 
   const dnevneKartice = page.locator('.sekcija').filter({ has: page.getByRole('heading', { name: 'Dnevne misije' }) }).locator('.kartica-misije');
   await expect(dnevneKartice).toHaveCount(1);
