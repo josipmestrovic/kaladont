@@ -1,9 +1,16 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { beforeNavigate } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import { relativnoVrijemeObavijesti } from '$lib/naslovnica-obavijesti.js';
+  import {
+    filterSanducicaIzUpita,
+    filtrirajPorukeSanducica,
+    NATPISI_FILTERA_SANUCICA,
+    FILTERI_SANUCICA,
+    type FilterSanducica,
+  } from '$lib/sanducic-filter.js';
   import {
     granicaProcitanoNakonPregledaSanducica,
     smijeOznacitiPregledSanducicaPriIzlasku,
@@ -35,6 +42,7 @@
   let greska = $state<string | null>(null);
   let greskaAkcije = $state<string | null>(null);
   let brisanje = $state(false);
+  let oznacavanje = $state(false);
   let istaknutiId = $state<string | null>(null);
   let ciljanaPoruka = $state<SanducicPorukaDetalj | null>(null);
   let ciljanaNedostupna = $state(false);
@@ -44,11 +52,28 @@
   let ucitavanjeUspjelo = false;
   let pregledVecOznacen = false;
 
+  const aktivniFilter = $derived(filterSanducicaIzUpita($page.url.searchParams.get('vrsta')));
+  const imaDeepLink = $derived(Boolean($page.url.searchParams.get('id')));
+
   const prikazanePoruke = $derived.by(() => {
-    if (!ciljanaPoruka) return poruke;
-    if (poruke.some((p) => p.id === ciljanaPoruka!.id)) return poruke;
-    return [ciljanaPoruka, ...poruke];
+    const baza = !ciljanaPoruka
+      ? poruke
+      : poruke.some((p) => p.id === ciljanaPoruka!.id)
+        ? poruke
+        : [ciljanaPoruka, ...poruke];
+    // Deep-link ?id= privremeno tretira filter kao Sve dok je ciljana poruka istaknuta.
+    if (imaDeepLink) return baza;
+    return filtrirajPorukeSanducica(baza, aktivniFilter);
   });
+
+  const imaNeprocitanih = $derived(poruke.some((p) => !p.procitano) || Boolean(ciljanaPoruka && !ciljanaPoruka.procitano));
+
+  function postaviFilter(filter: FilterSanducica): void {
+    const url = new URL($page.url);
+    if (filter === 'sve') url.searchParams.delete('vrsta');
+    else url.searchParams.set('vrsta', filter);
+    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+  }
 
   function formatirajVrijeme(iso: string): string {
     try {
@@ -142,6 +167,21 @@
     }
   }
 
+  async function oznaciSveProcitano(): Promise<void> {
+    if (!imaNeprocitanih || oznacavanje) return;
+    oznacavanje = true;
+    greskaAkcije = null;
+    try {
+      await oznaciSavSanducicProcitanim(new Date());
+      poruke = poruke.map((p) => ({ ...p, procitano: true }));
+      if (ciljanaPoruka) ciljanaPoruka = { ...ciljanaPoruka, procitano: true };
+    } catch {
+      greskaAkcije = 'Ne mogu označiti obavijesti pročitanima.';
+    } finally {
+      oznacavanje = false;
+    }
+  }
+
   async function obrisiSve(): Promise<void> {
     if (prikazanePoruke.length === 0 || brisanje) return;
     if (!confirm('Želiš li obrisati sve obavijesti?')) return;
@@ -219,12 +259,32 @@
     <div class="akcije">
       <button
         type="button"
+        class="oznaci-sve"
+        disabled={oznacavanje || !imaNeprocitanih}
+        onclick={() => void oznaciSveProcitano()}
+      >
+        Označi sve pročitano
+      </button>
+      <button
+        type="button"
         class="obrisi-sve"
-        disabled={brisanje || prikazanePoruke.length === 0}
+        disabled={brisanje || poruke.length === 0}
         onclick={() => void obrisiSve()}
       >
         Obriši sve obavijesti
       </button>
+    </div>
+    <div class="filteri" role="group" aria-label="Filter obavijesti">
+      {#each FILTERI_SANUCICA as filter (filter)}
+        <button
+          type="button"
+          class={['filter', { aktivan: aktivniFilter === filter }]}
+          aria-pressed={aktivniFilter === filter}
+          onclick={() => postaviFilter(filter)}
+        >
+          {NATPISI_FILTERA_SANUCICA[filter]}
+        </button>
+      {/each}
     </div>
   </header>
 
@@ -243,8 +303,10 @@
     </div>
   {:else if ucitavanje && prikazanePoruke.length === 0}
     <p class="stanje">Učitavanje…</p>
-  {:else if prikazanePoruke.length === 0}
+  {:else if poruke.length === 0 && !ciljanaPoruka}
     <p class="stanje">Zasad nema obavijesti.</p>
+  {:else if prikazanePoruke.length === 0}
+    <p class="stanje">Nema obavijesti u ovoj skupini.</p>
   {:else}
     <ul class="lista">
       {#each prikazanePoruke as poruka (poruka.id)}
@@ -385,6 +447,29 @@
     justify-content: flex-start;
   }
 
+  .filteri {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .filter {
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid color-mix(in srgb, var(--boja-tekst-osnovni) 20%, transparent);
+    border-radius: 8px;
+    background: var(--boja-povrsina, transparent);
+    color: var(--boja-tekst-osnovni);
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .filter.aktivan {
+    border-color: var(--boja-akcent);
+    color: var(--boja-akcent);
+  }
+
+  .oznaci-sve,
   .obrisi-sve,
   .greska button {
     min-height: 40px;
@@ -397,6 +482,7 @@
     font-weight: 600;
   }
 
+  .oznaci-sve:disabled,
   .obrisi-sve:disabled {
     opacity: 0.5;
     cursor: not-allowed;
