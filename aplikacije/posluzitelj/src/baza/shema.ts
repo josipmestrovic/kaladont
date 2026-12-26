@@ -1339,6 +1339,35 @@ export const eliminacijePoRijeci = pgTable(
   ],
 );
 
+/** Izvor objašnjenja riječi: LLM nacrt ili ručna admin izmjena. */
+export const izvorObjasnjenjaRijeci = pgEnum('izvor_objasnjenja_rijeci', ['llm_nacrt', 'admin']);
+
+/**
+ * Kratka hrvatska objašnjenja riječi (najopasnije i ručno dodane).
+ * PK je normalizirana riječ; bez FK na `rijeci` da seed i CI fixture ne ovise o punom rječniku.
+ * CHECK oblika = `DOPUSTENA_SLOVA_RIJECI_SQL` nakon `lower(rijec)`.
+ */
+export const objasnjenjaRijeci = pgTable(
+  'objasnjenja_rijeci',
+  {
+    rijec: text('rijec').primaryKey(),
+    objasnjenje: text('objasnjenje').notNull(),
+    izvor: izvorObjasnjenjaRijeci('izvor').notNull(),
+    azuriranoU: timestamp('azurirano_u', { withTimezone: true }).notNull().defaultNow(),
+    azuriraoIgracId: uuid('azurirao_igrac_id').references(() => igraci.id, { onDelete: 'set null' }),
+  },
+  (tablica) => [
+    check(
+      'chk_objasnjenja_rijeci_oblik',
+      sql`${tablica.rijec} = lower(${tablica.rijec}) AND ${tablica.rijec} ~ '^[abcčćdđefghijklmnoprsštuvzž]+$'`,
+    ),
+    check(
+      'chk_objasnjenja_rijeci_duljina',
+      sql`char_length(${tablica.objasnjenje}) BETWEEN 1 AND 400`,
+    ),
+  ],
+);
+
 export const izvorPocetneAnalitike = pgEnum('izvor_pocetne_analitike', [
   'sigurni_skup',
   'rezervni_odabir',

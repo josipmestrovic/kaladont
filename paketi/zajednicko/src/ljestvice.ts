@@ -416,6 +416,8 @@ export interface StavkaNajopasnijeRijeci {
   mjesto: number;
   rijec: string;
   brojEliminacija: number;
+  /** Kratko hrvatsko objašnjenje; `null` ako riječ još nema zapis. */
+  objasnjenje: string | null;
 }
 
 export interface OdgovorNajopasnijihRijeci {
