@@ -10,6 +10,7 @@
   import { prikaziNapredakTituleNaZavrsetku } from '$lib/napredak-titule.js';
   import NapredakTituleZavrsetak from '$lib/komponente/NapredakTituleZavrsetak.svelte';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import TreningZavrsetakAkcije from '$lib/komponente/TreningZavrsetakAkcije.svelte';
   import {
     odaberiBrojRijeciZaDijeljenje,
     odaberiPotezeZaBrojanje,
@@ -176,7 +177,18 @@
     type ZavrsniChunk,
   } from '$lib/odaberi-zavrsne-chunkove.js';
   import type { Component } from 'svelte';
-  import { profilIzNadimkaTreningBota, putanjaPonovneIgre } from '$lib/igraj-rute.js';
+  import {
+    brojRacunalaIzTreningModa,
+    profilIzNadimkaTreningBota,
+    putanjaBrzeIgre,
+    putanjaPonovneIgre,
+    putanjaZagrijavanjaBotova,
+  } from '$lib/igraj-rute.js';
+  import {
+    nazivSljedeceTezineTreninga,
+    sljedecaTezinaTreninga,
+    tekstBonusaPobjedeTreninga,
+  } from '$lib/trening-onboarding.js';
   import { sastaviRijecUnosa } from '$lib/mobilni-unos-vrijednost.js';
   import { podijeliTrenutnuRijec } from '$lib/trenutna-rijec.js';
   import { postaviNamjeruUlaskaURed } from '$lib/namjera-ulaska-u-red.js';
@@ -267,7 +279,7 @@
   import { ucitajOstvarenost } from '$lib/ostvarenost-klijent.js';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { nadimakJeVecGost, prikazImenaIgraca } from '$lib/prikaz-imena.js';
-  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, grafemi, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, TUTORIAL_PRVI_POTEZ_PRIJEDLOZI, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
+  import { bonusPobjednickogNiza, dohvatiDefinicijuDostignuca, filtrirajSadrzajToastaNagrade, grafemi, iskustvoPobjedeProtivBotova, nazivOznakeDuljine, nazivOznakeRijetkosti, nazivTezineBotaZaPrikaz, odgodaPrikazaRezultataMs, ODGODA_PRIKAZA_REZULTATA_MS, PORUKE, redakToastaPobjede, spojiSadrzajToastaNagrade, tekstZavrsnogSazetka, TRAJANJE_IZBORA_SUSTAVA_MS, TRAJANJE_TOASTA_NAGRADE_MS, TUTORIAL_PRVI_POTEZ_PRIJEDLOZI, xpPobjedeIzStavki, zadnjaDva } from 'zajednicko';
   import type { SadrzajToastaNagrade } from 'zajednicko';
   import type { BotDebugZapis, BrzaPoruka, Eliminacija, KrajPartije, OdbijenPotez, OznakeNoveRijeci, PotvrdaNaredbePoteza, PrihvacenPotez, RundaOtvorena, StanjePartije } from 'zajednicko';
   import MobilniUnos from '$lib/komponente/MobilniUnos.svelte';
@@ -952,7 +964,7 @@
   });
   const jeJavna = $derived(stanje.kontekst === 'javna' || stanje.kraj?.kontekst === 'javna');
   const izazovChallengeId = $derived(stanje.izazovChallengeId ?? procitajZadnjiChallengeId());
-  /** Zadrži istu težinu pri „Igraj novi trening” (Bugbot PR02). */
+  /** Zadrži istu težinu pri „Odigraj još jedan trening” (Bugbot PR02). */
   const treningProfileId = $derived((() => {
     const izPlasmana = (stanje.kraj?.plasmani ?? [])
       .filter((p) => p.jeBot)
@@ -964,6 +976,22 @@
       .map((s) => profilIzNadimkaTreningBota(s.nadimak))
       .find((id) => id != null) ?? null;
   })());
+  const treningPobjeda = $derived(
+    Boolean(
+      stanje.kraj?.plasmani.some(
+        (igrac) => igrac.igracId === stanje.mojIgracId && igrac.plasman === 1,
+      ),
+    ),
+  );
+  const treningBrojBotova = $derived(
+    brojRacunalaIzTreningModa(stanje.kraj?.mod ?? stanje.mod),
+  );
+  const treningSljedecaTezina = $derived(
+    treningPobjeda && treningProfileId ? sljedecaTezinaTreninga(treningProfileId) : null,
+  );
+  const treningBonusXp = $derived(
+    treningProfileId ? iskustvoPobjedeProtivBotova(treningProfileId, treningBrojBotova) : 0,
+  );
   function slikaSjedala(igracId: string, nadimak: string, jeBot = false): string | null {
     return putanjaBotAvatara({ jeBot, nadimak, igracId });
   }
@@ -1491,6 +1519,11 @@
 
   function napustiNakonZavrsetkaNaNaslovnu(event?: MouseEvent): void {
     napustiNakonZavrsetkaNaPutanju('/', event);
+  }
+
+  function napustiTreningNaBrzuIgru(event?: MouseEvent): void {
+    zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'zavrsetak_treninga' });
+    napustiNakonZavrsetkaNaPutanju(putanjaBrzeIgre(), event);
   }
 
   function pratiVisinuDocka(node: HTMLElement) {
@@ -5704,6 +5737,26 @@
       <a href="/ljestvice" class="sporedni-gumb">Ljestvice</a>
     </div>
   {:else if jeTrening}
+    <p class="trening-ishod" data-testid="trening-ishod">
+      {treningPobjeda ? 'Pobjeda' : 'Poraz'}
+    </p>
+    {#if IskustvoPartijeKomponenta && stanje.kraj.mojeIskustvo}
+      <IskustvoPartijeKomponenta obracun={stanje.kraj.mojeIskustvo} ukupnoIskustvo={stanje.kraj.ukupnoIskustvo ?? null} />
+    {:else if IskustvoPartijeKomponenta && stanje.kraj.ukupnoIskustvo}
+      <IskustvoPartijeKomponenta ukupnoIskustvo={stanje.kraj.ukupnoIskustvo} />
+    {:else if stanje.kraj.mojeIskustvo || stanje.kraj.ukupnoIskustvo}
+      <section class="zavrsni-chunk-mjesto" aria-busy={zavrsniChunkUcitavanje} aria-live="polite">
+        {#if zavrsniChunkGreske.iskustvo}
+          <p>Pregled iskustva nije učitan.</p>
+          <button type="button" onclick={() => void ponoviKriticneZavrsneChunkove()}>Pokušaj ponovo</button>
+        {:else}
+          <p>Učitavanje iskustva…</p>
+        {/if}
+      </section>
+    {/if}
+    <p class="privatna-obavijest" data-testid="trening-bonus-xp">
+      {tekstBonusaPobjedeTreninga({ pobjeda: treningPobjeda, bonusXp: treningBonusXp })}
+    </p>
     <p class="privatna-obavijest" data-testid="trening-obavijest">
       Trening nije natjecateljska igra: XP, kolekcija i dostignuća riječi se bilježe, ali bez bodova, ranga, forme i ljestvice.
     </p>
@@ -5757,21 +5810,26 @@
     <!-- Akcije tutoriala već su iznad poretka. -->
   {:else if jeTrening}
     {@const putanjaTreninga = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'trening', treningProfileId)}
-    <div class="kraj-akcije">
-      <a
-        href={putanjaTreninga}
-        class="igraj-opet-gumb"
-        onclick={(event) => napustiNakonZavrsetkaNaPutanju(putanjaTreninga, event)}
-      >Igraj novi trening</a>
-      <a href="/" class="sporedni-gumb" onclick={napustiNakonZavrsetkaNaNaslovnu}>Povratak na odabir igre</a>
-      <GumbPodijeli
-        tekst={tekstDijeljenjaZavrsetka}
-        natpis="Podijeli rezultat"
-        vrsta="partija"
-        izvor="zavrsetak_treninga"
-        onemogucen={cekaPotezeZaDijeljenje}
-      />
-    </div>
+    {@const putanjaTeze = treningSljedecaTezina
+      ? putanjaZagrijavanjaBotova(treningBrojBotova, treningSljedecaTezina)
+      : null}
+    {@const natpisTeze = treningProfileId && treningSljedecaTezina
+      ? `Probaj ${nazivSljedeceTezineTreninga(treningProfileId)}`
+      : null}
+    <TreningZavrsetakAkcije
+      putanjaRetry={putanjaTreninga}
+      {putanjaTeze}
+      {natpisTeze}
+      putanjaBrzeIgre={putanjaBrzeIgre()}
+      tekstDijeljenja={tekstDijeljenjaZavrsetka}
+      dijeljenjeOnemoguceno={cekaPotezeZaDijeljenje}
+      onRetry={(event) => napustiNakonZavrsetkaNaPutanju(putanjaTreninga, event)}
+      onTeza={putanjaTeze
+        ? (event) => napustiNakonZavrsetkaNaPutanju(putanjaTeze, event)
+        : undefined}
+      onBrzaIgra={napustiTreningNaBrzuIgru}
+      onPovratak={napustiNakonZavrsetkaNaNaslovnu}
+    />
   {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
     {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
     {@const putanjaSobe = kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'}
@@ -5828,19 +5886,21 @@
     {/if}
   </section>
   {/if}
-  {#if IskustvoPartijeKomponenta && stanje.kraj.mojeIskustvo}
-    <IskustvoPartijeKomponenta obracun={stanje.kraj.mojeIskustvo} ukupnoIskustvo={stanje.kraj.ukupnoIskustvo ?? null} />
-  {:else if IskustvoPartijeKomponenta && stanje.kraj.ukupnoIskustvo}
-    <IskustvoPartijeKomponenta ukupnoIskustvo={stanje.kraj.ukupnoIskustvo} />
-  {:else if stanje.kraj.mojeIskustvo || stanje.kraj.ukupnoIskustvo}
-    <section class="zavrsni-chunk-mjesto" aria-busy={zavrsniChunkUcitavanje} aria-live="polite">
-      {#if zavrsniChunkGreske.iskustvo}
-        <p>Pregled iskustva nije učitan.</p>
-        <button type="button" onclick={() => void ponoviKriticneZavrsneChunkove()}>Pokušaj ponovo</button>
-      {:else}
-        <p>Učitavanje iskustva…</p>
-      {/if}
-    </section>
+  {#if !jeTrening}
+    {#if IskustvoPartijeKomponenta && stanje.kraj.mojeIskustvo}
+      <IskustvoPartijeKomponenta obracun={stanje.kraj.mojeIskustvo} ukupnoIskustvo={stanje.kraj.ukupnoIskustvo ?? null} />
+    {:else if IskustvoPartijeKomponenta && stanje.kraj.ukupnoIskustvo}
+      <IskustvoPartijeKomponenta ukupnoIskustvo={stanje.kraj.ukupnoIskustvo} />
+    {:else if stanje.kraj.mojeIskustvo || stanje.kraj.ukupnoIskustvo}
+      <section class="zavrsni-chunk-mjesto" aria-busy={zavrsniChunkUcitavanje} aria-live="polite">
+        {#if zavrsniChunkGreske.iskustvo}
+          <p>Pregled iskustva nije učitan.</p>
+          <button type="button" onclick={() => void ponoviKriticneZavrsneChunkove()}>Pokušaj ponovo</button>
+        {:else}
+          <p>Učitavanje iskustva…</p>
+        {/if}
+      </section>
+    {/if}
   {/if}
   {#if NapredakMisijaKomponenta && stanje.kraj.promjeneMisija && stanje.kraj.promjeneMisija.length > 0}
     <NapredakMisijaKomponenta
@@ -9383,6 +9443,12 @@
     gap: 12px;
     margin-top: 24px;
     margin-bottom: 0;
+  }
+  .trening-ishod {
+    margin: 8px 0 0;
+    font-size: clamp(22px, 3vw, 28px);
+    font-weight: 800;
+    color: var(--boja-tekst-osnovni);
   }
   .kraj-donje-praznine { height: 100px; }
   .zavrsni-chunk-mjesto {

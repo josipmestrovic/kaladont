@@ -4,12 +4,16 @@ import { otvoriZagrijavanjeKorak1 } from './pomocnici/naslovnica.js';
 test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', async ({ page }) => {
   const setup = await otvoriZagrijavanjeKorak1(page);
 
-  // ADR-019: nema odabira pravilnika; zadano Iskusni + 1 bot.
+  // ADR-019: nema odabira pravilnika. Novi gost bez lokalnih postavki vidi Početnika.
   await expect(setup.getByRole('heading', { name: 'Pravila igre' })).toHaveCount(0);
-  await expect(setup.getByRole('radio', { name: 'Iskusni' })).toHaveAttribute('aria-checked', 'true');
+  await expect(setup.getByTestId('trening-hint-prvog')).toContainText('nema timera poteza');
+  await expect(setup.getByTestId('trening-preporuka-pocetnik')).toHaveText('Preporučeno: Početnik');
+  await expect(setup.getByRole('radio', { name: 'Početnik' })).toHaveAttribute('aria-checked', 'true');
   await expect(setup.getByRole('radio', { name: '1 bot' })).toHaveAttribute('aria-checked', 'true');
+  await expect(setup.getByText('Čuva te: ostavlja riječi s više nastavaka i češće kaže da ne zna.')).toBeVisible();
 
   await setup.getByRole('radio', { name: 'Iskusni' }).click();
+  await expect(setup.getByRole('radio', { name: 'Iskusni' })).toHaveAttribute('aria-checked', 'true');
   await setup.getByRole('radio', { name: '1 bot' }).click();
   await setup.getByTestId('trening-zapocni').click();
 
@@ -32,6 +36,8 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   await potvrda.getByRole('button', { name: 'Da' }).click();
 
   await expect(page.getByRole('heading', { name: 'Kraj treninga' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('trening-ishod')).toHaveText('Poraz');
+  await expect(page.getByTestId('trening-bonus-xp')).toContainText('nije dodijeljen');
   // Panel je već otvoren; klik na zaglavlje bi ga zatvorio.
   await expect(page.getByRole('button', { name: 'Prijavi riječ' })).toHaveAttribute('aria-expanded', 'true');
   const prijava = page.getByRole('button', { name: 'Prijavi', exact: true }).first();
@@ -44,9 +50,15 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   // Gost je odmah odustao — bez novih riječi nema sekcije kolekcije ni XP obračuna.
   await expect(page.getByRole('heading', { name: 'Kolekcija riječi' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Registriraj se' })).toHaveCount(0);
+  await expect(page.getByTestId('gumb-podijeli')).toBeVisible();
+  await expect(page.getByTestId('trening-brza-igra')).toHaveAttribute(
+    'href',
+    '/red?mod=tri_igraca&pravila=klasicni',
+  );
+  await expect(page.getByTestId('trening-teza-tezina')).toHaveCount(0);
 
   const zavrsenaPartijaId = new URL(page.url()).pathname.split('/').at(-1)!;
-  await page.getByRole('link', { name: 'Igraj novi trening' }).click();
+  await page.getByRole('link', { name: 'Odigraj još jedan trening' }).click();
   // Replay ide preko legacy /zagrijavanje; CI ODGODA=0 često odmah skoči na novu /partija.
   // Ne prihvaćaj URL završene partije — click preventDefault + async goto ostavlja stari URL kratko.
   await expect

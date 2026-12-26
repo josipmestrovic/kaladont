@@ -326,7 +326,8 @@ Obvezni testovi i njihovi rizici:
 | `web/src/lib/bot-razmislja.test.ts` | „Bot razmišlja…” samo dok je bot na potezu u aktivnoj fazi; čekanje čovjeka ostaje „Čekaš red” / „Čekaš svoj red”. |
 | `web/src/lib/first-time-hint.test.ts` | Hint samo za javnu Brzu igru uz eksplicitni `odigraneJavne === 0`; fail-closed bez potpunog profila i dok osvježenje za tu partiju nije gotovo; sažetak naslovnice sam ne otvara hint; tutorial/trening/privatna/izazov i završne faze bez hinta. |
 | `test/admin-statistika.test.ts` | 401/403/400/200 i izračun čekanja samo ljudima, raspodjela po broju botova, pobjede po sastavu i načini ispadanja botova na fiksturi. |
-| `e2e/zagrijavanje.spec.ts` | Kartica → partija s Računalom → kraj treninga bez napretka → novi trening u stvarnom pregledniku. |
+| `web/src/lib/trening-onboarding.test.ts` | Novi gost vs prijavljeni; čekanje `/dostignuca`; ručni odabir; zamrzavanje predodabira nakon starta; hint do starta; sljedeća težina; deklinacije napretka. |
+| `e2e/zagrijavanje.spec.ts` | Novi gost na `/trening` vidi Početnika, hint i preporuku; partija bez timera; kraj s ishodom, Share i CTA Brze igre; retry **Odigraj još jedan trening**. |
 
 ### Operativa lokalnog 0080 (read-only, 2026-12-01)
 

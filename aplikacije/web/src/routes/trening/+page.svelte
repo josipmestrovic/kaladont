@@ -7,6 +7,29 @@
     iskustvoPobjedeProtivBotova,
     type ProfilBotaIzazova,
   } from 'zajednicko';
+  import { api } from '$lib/api.js';
+  import { jeRegistriranKorisnik } from '$lib/identitet.js';
+  import { opisTezineTreninga } from '$lib/opisi-tezine-treninga.js';
+  import {
+    TEKST_GOST_NAPOMENE_TRENINGA,
+    TEKST_HINTA_PRVOG_TRENINGA,
+    TEKST_PREPORUKE_POCETNIKA,
+    TIMEOUT_DOSTIGNUCA_TRENINGA_MS,
+    izvuciNapredakTreningaIzDostignuca,
+    jeNoviIgracTreninga,
+    jePrijavljeniIgracTreninga,
+    oznaciPocetakTreninga,
+    predodabraniProfilTreninga,
+    tekstNapretkaUtreniranog,
+    tekstNapretkaZagrijana,
+    trebaCekatiDostignucaZaPredodabir,
+    smijePrimijenitiPredodabirTreninga,
+    trebaPrikazatiHintPrvogTreninga,
+    trebaPrikazatiPreporukuPocetnika,
+    ucitajZastavicuPocetkaTreninga,
+    type OdgovorDostignucaTreninga,
+    type StavkaDostignucaTreninga,
+  } from '$lib/trening-onboarding.js';
   import {
     pokusajSpremitiPostavkeTreninga,
     ucitajPostavkeTreninga,
@@ -15,6 +38,7 @@
   import { preloadKodaRutePartije } from '$lib/navigacija-partija.js';
   import { dohvatiSocket } from '$lib/socket.js';
   import { dohvatiStanjeIgre, pokreniSlusateljeIgre } from '$lib/stanje-igre.svelte.js';
+  import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import {
     stvoriPokretanjeTreninga,
     type TreningSocket,
@@ -32,7 +56,42 @@
   let pokretanjeUTijeku = $state(false);
   let poruka = $state<string | null>(null);
   let tablicaOtvorena = $state(false);
+  let rucniOdabir = $state(false);
+  let imaSpremljenePostavke = $state(false);
+  let treningPokrenut = $state(false);
+  let dostignucaRijesena = $state(false);
+  let zagrijan = $state<StavkaDostignucaTreninga | null>(null);
+  let utrenirani = $state<StavkaDostignucaTreninga | null>(null);
   const bonusPobjede = $derived(iskustvoPobjedeProtivBotova(profil, brojBotova));
+  const prijavljen = $derived(
+    jePrijavljeniIgracTreninga(stanjeProfila.profil?.vrsta ?? null, jeRegistriranKorisnik()),
+  );
+  const cekaDostignuca = $derived(
+    trebaCekatiDostignucaZaPredodabir({
+      imaSpremljenePostavke,
+      prijavljen,
+      dostignucaRijesena,
+    }),
+  );
+  const noviIgrac = $derived(
+    jeNoviIgracTreninga({
+      imaSpremljenePostavke,
+      treningPokrenut,
+      prijavljen,
+      dostignucaRijesena,
+      zagrijanVrijednost: zagrijan?.vrijednost ?? null,
+    }),
+  );
+  const prikaziHint = $derived(trebaPrikazatiHintPrvogTreninga(treningPokrenut));
+  const prikaziPreporuku = $derived(
+    trebaPrikazatiPreporukuPocetnika({
+      noviIgrac,
+      rucniOdabir,
+      profil,
+    }),
+  );
+  const prikaziGostNapomenu = $derived(!prijavljen);
+  const prikaziNapredak = $derived(Boolean(zagrijan && utrenirani));
 
   const kontroler = stvoriPokretanjeTreninga({
     dohvatiSocket: () => dohvatiSocket() as unknown as TreningSocket,
@@ -47,22 +106,41 @@
     },
   });
 
+  function primijeniPredodabir() {
+    if (!smijePrimijenitiPredodabirTreninga({
+      rucniOdabir,
+      imaSpremljenePostavke,
+      treningPokrenut,
+      pokretanjeUTijeku,
+    })) return;
+    profil = predodabraniProfilTreninga({
+      spremljeniProfil: null,
+      rucniOdabir,
+      trenutniProfil: profil,
+      noviIgrac,
+      cekaDostignuca,
+    });
+  }
+
   function zapocni() {
     if (pokretanjeUTijeku) return;
     pokusajSpremitiPostavkeTreninga(localStorage, { profil, brojBotova });
+    oznaciPocetakTreninga(localStorage);
+    imaSpremljenePostavke = true;
+    treningPokrenut = true;
     zagrijGameplayZvukove();
     aktivirajAudio();
     kontroler.zapocni({
       profileId: profil,
       brojRacunala: brojBotova,
       izvor: 'trening',
-      // Trajna setup ruta — ne replaceState (Back ostaje na /trening).
       replaceState: false,
     });
   }
 
   function odaberiProfil(p: ProfilBotaIzazova) {
     if (pokretanjeUTijeku) return;
+    rucniOdabir = true;
     profil = p;
   }
 
@@ -71,20 +149,55 @@
     brojBotova = broj;
   }
 
+  function primijeniNapredakIzOdgovora(odgovor: OdgovorDostignucaTreninga | null): boolean {
+    const napredak = izvuciNapredakTreningaIzDostignuca(odgovor);
+    if (!napredak) return false;
+    zagrijan = napredak.zagrijan;
+    utrenirani = napredak.utrenirani;
+    return true;
+  }
+
+  async function ucitajDostignucaSTimeoutom(): Promise<void> {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const dohvat = api<OdgovorDostignucaTreninga & { ok?: boolean }>('/dostignuca')
+      .then((odgovor) => odgovor)
+      .catch(() => null);
+    const timeout = new Promise<null>((resolve) => {
+      timeoutId = setTimeout(() => resolve(null), TIMEOUT_DOSTIGNUCA_TRENINGA_MS);
+    });
+    try {
+      const prvi = await Promise.race([dohvat, timeout]);
+      if (prvi) primijeniNapredakIzOdgovora(prvi);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      dostignucaRijesena = true;
+      primijeniPredodabir();
+    }
+    const kasni = await dohvat;
+    if (kasni) {
+      primijeniNapredakIzOdgovora(kasni);
+      primijeniPredodabir();
+    }
+  }
+
   onMount(() => {
     const spremljeno = ucitajPostavkeTreninga(localStorage);
     if (spremljeno) {
+      imaSpremljenePostavke = true;
       profil = spremljeno.profil;
       brojBotova = spremljeno.brojBotova;
     }
+    treningPokrenut = ucitajZastavicuPocetkaTreninga(localStorage);
+    primijeniPredodabir();
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
+    void osigurajProfil().then(() => primijeniPredodabir());
+    void ucitajDostignucaSTimeoutom();
     return kontroler.pretplatiSocket();
   });
 
   onDestroy(() => {
-    // Uspješan prijelaz: ne otkazuj gotovo/u_tijeku goto istog pokušaja.
     kontroler.odustani({ otkaziNavigaciju: !kontroler.jePrijelazPokrenut() });
   });
 </script>
@@ -96,6 +209,11 @@
 <main class="trening-setup" data-testid="trening-setup">
   <header class="uvod">
     <h1 class="page-title">Trening</h1>
+    {#if prikaziHint}
+      <p class="hint-prvog" data-testid="trening-hint-prvog" role="status">
+        {TEKST_HINTA_PRVOG_TRENINGA}
+      </p>
+    {/if}
     <p class="podnaslov">Bonus za pobjedu: +{bonusPobjede} XP</p>
     <button
       type="button"
@@ -125,20 +243,32 @@
         <h2 id="naslov-tezina">Težina bota</h2>
       </div>
 
-      <div class="opcije-gumbi" role="radiogroup" aria-label="Težina bota">
+      {#if prikaziPreporuku}
+        <p class="preporuka" data-testid="trening-preporuka-pocetnik">{TEKST_PREPORUKE_POCETNIKA}</p>
+      {/if}
+
+      <div class="opcije-tezine" role="radiogroup" aria-label="Težina bota">
         {#each PROFILI_BOTA_IZAZOVA as p (p)}
           <button
             type="button"
-            class="odabir-gumb"
+            class="odabir-tezina"
             class:odabran={profil === p}
             role="radio"
             aria-checked={profil === p}
+            aria-label={NAZIVI_PROFILA_BOTA[p]}
+            aria-describedby={`opis-tezine-${p}`}
             onclick={() => odaberiProfil(p)}
           >
-            {#if profil === p}
-              <Check size={16} strokeWidth={2.6} aria-hidden="true" />
-            {/if}
-            {NAZIVI_PROFILA_BOTA[p]}
+            <span class="odabir-tezina-glava">
+              {#if profil === p}
+                <Check size={16} strokeWidth={2.6} aria-hidden="true" />
+              {/if}
+              <strong>{NAZIVI_PROFILA_BOTA[p]}</strong>
+              {#if prikaziPreporuku && p === 'pocetnik'}
+                <span class="badge-preporuka">Preporučeno</span>
+              {/if}
+            </span>
+            <span class="odabir-tezina-opis" id={`opis-tezine-${p}`}>{opisTezineTreninga(p)}</span>
           </button>
         {/each}
       </div>
@@ -168,6 +298,17 @@
         {/each}
       </div>
     </section>
+
+    {#if prikaziNapredak && zagrijan && utrenirani}
+      <section class="napredak" data-testid="trening-napredak" aria-label="Napredak treninga">
+        <p>{tekstNapretkaZagrijana(zagrijan)}</p>
+        <p>{tekstNapretkaUtreniranog(utrenirani.vrijednost)}</p>
+      </section>
+    {/if}
+
+    {#if prikaziGostNapomenu}
+      <p class="gost-napomena" data-testid="trening-gost-napomena">{TEKST_GOST_NAPOMENE_TRENINGA}</p>
+    {/if}
 
     <section class="akcije">
       <button
@@ -205,12 +346,22 @@
     gap: 8px;
   }
 
-  .podnaslov {
+  .podnaslov,
+  .hint-prvog,
+  .gost-napomena,
+  .napredak p,
+  .preporuka {
     margin: 0;
     max-width: 42rem;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
     line-height: 1.45;
+  }
+
+  .hint-prvog,
+  .preporuka {
+    color: var(--boja-tekst-osnovni);
+    font-weight: 700;
   }
 
   .postavke {
@@ -219,7 +370,8 @@
     gap: 16px;
   }
 
-  .grupa {
+  .grupa,
+  .napredak {
     background: var(--boja-povrsina);
     border: 1px solid var(--boja-obrub);
     border-radius: var(--radijus-kartica);
@@ -228,6 +380,10 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+
+  .napredak {
+    gap: 6px;
   }
 
   .grupa-glava {
@@ -254,6 +410,65 @@
     color: var(--boja-isticanje-tekst);
   }
 
+  .opcije-tezine {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .odabir-tezina {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-height: 44px;
+    padding: 12px 14px;
+    border: 2px solid var(--boja-obrub);
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-povrsina-2);
+    color: var(--boja-tekst-osnovni);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .odabir-tezina-glava {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .odabir-tezina-opis {
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .badge-preporuka {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--boja-isticanje-slova) 28%, transparent);
+    color: var(--boja-isticanje-tekst);
+    font-size: var(--tekst-sitni);
+    font-weight: 800;
+  }
+
+  .odabir-tezina.odabran {
+    background: var(--boja-cta-pozadina);
+    border-color: var(--boja-cta-pozadina);
+    color: var(--boja-cta-tekst);
+  }
+
+  .odabir-tezina.odabran .odabir-tezina-opis,
+  .odabir-tezina.odabran .badge-preporuka {
+    color: var(--boja-cta-tekst);
+  }
+
   .opcije-gumbi {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -276,8 +491,11 @@
   }
 
   @media (min-width: 720px) {
-    .opcije-gumbi:not(.opcije-gumbi--botovi) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .opcije-tezine {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
+
   .xp-otkrivanje {
     align-self: flex-start;
     min-height: 44px;

@@ -252,7 +252,7 @@ Vatra ovisi o trenutačnom javnom nizu pobjeda, a ne o formi. U Četveroboju raz
 
 ## Dostignuća
 
-Registrirani igrač ima 11 dostignuća s po pet razina: ukupno **55 razina, odnosno zvjezdica, za otključavanje**. Razina raste kada napredak dosegne sljedeći prag; u jednoj partiji može se prijeći više pragova.
+Registrirani igrač otključava dostignuća po razinama. Većina ih ima pet razina; **Utrenirani** ima četiri (1–4 različite težine Treninga). Razina raste kada napredak dosegne sljedeći prag; u jednoj partiji može se prijeći više pragova.
 
 | Dostignuće | Što se broji | Pragovi za razine 1–5 |
 |---|---|---|
@@ -267,8 +267,9 @@ Registrirani igrač ima 11 dostignuća s po pet razina: ukupno **55 razina, odno
 | Završna riječ | Pobjede u javnim partijama | 1, 5, 20, 50, 100 |
 | Glas zajednice | Poslane povratne informacije | 1, 2, 3, 4, 5 |
 | Zagrijan | Pobjede u Zagrijavanju protiv Računala, samo za registriranog igrača | 1, 5, 20, 50, 100 |
+| Utrenirani | Broj različitih težina Treninga s barem jednom pobjedom | 1, 2, 3, 4 |
 
-Privatnim partijama mogu napredovati i otključati se samo **Rijetkolovac**, **Dugometraš** i **Jezik u plamenu**. **Zagrijan** napreduje samo pobjedom u Zagrijavanju. Ostala dostignuća zahtijevaju javnu partiju ili javno stečenu razinu XP-a. Dostignuća ne mijenjaju bodove ni rang.
+Privatnim partijama mogu napredovati i otključati se samo **Rijetkolovac**, **Dugometraš** i **Jezik u plamenu**. **Zagrijan** i **Utrenirani** napreduju samo pobjedom u Treningu. Ostala dostignuća zahtijevaju javnu partiju ili javno stečenu razinu XP-a. Dostignuća ne mijenjaju bodove ni rang. Setup `/trening` čita taj napredak preko `GET /api/dostignuca`.
 
 ## Gosti i prijenos napretka na račun
 
