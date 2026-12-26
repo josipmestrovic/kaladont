@@ -48,6 +48,8 @@ describe('izazovXpPrikaz', () => {
           izazivac: { zvjezdice: 1, novaRazina: 1 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: [],
+          milestone: [],
         },
       }),
     );
@@ -87,6 +89,8 @@ describe('izazovXpPrikaz', () => {
           izazivac: { zvjezdice: 1, novaRazina: 0 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: [],
+          milestone: [],
         },
       }),
     );
@@ -114,6 +118,8 @@ describe('izazovXpPrikaz', () => {
           izazivac: { zvjezdice: 1, novaRazina: 1 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: [],
+          milestone: [],
         },
       }),
     );
@@ -131,6 +137,8 @@ describe('izazovXpPrikaz', () => {
           missionXp: { nominal: 0, awarded: 0 },
           izazivac: { zvjezdice: 0, novaRazina: 0 },
           settlementState: 'spremanje_u_tijeku',
+          novoOtkljucaniIds: [],
+          milestone: [],
           novaDostignuca: [],
         },
       }),

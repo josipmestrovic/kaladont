@@ -66,6 +66,7 @@ export interface NapredakIzazovaProfil {
   zavrseniIzazovi: number;
   zvjezdice: 0 | 1 | 2 | 3 | 4 | 5;
   napredakDoSljedeceg: { zavrseno: number; ukupno: number } | null;
+  milestoneNagrade?: { prag: 15 | 30 | 45 | 60; osvojeno: boolean; awardedXp: number | null; naziv: string }[];
 }
 
 export interface FormatStatistika {

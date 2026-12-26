@@ -46,6 +46,7 @@
     zavrseniIzazovi: 0,
     zvjezdice: 0 as const,
     napredakDoSljedeceg: { zavrseno: 0, ukupno: 15 },
+    milestoneNagrade: [],
   });
   const prazan = $derived(prikaziPrazanPregled(profil));
   const napredakIzvanJavnih = $derived(imaStvarniNapredak(profil));

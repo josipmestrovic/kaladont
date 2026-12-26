@@ -30,6 +30,7 @@ export * from './kolekcija.js';
 export * from './uvjeti.js';
 export * from './bot-identiteti.js';
 export * from './izazovi.js';
+export * from './izazovi-milestone.js';
 export * from './naslovnica.js';
 export * from './povratni-put.js';
 export * from './kontekst-partije.js';

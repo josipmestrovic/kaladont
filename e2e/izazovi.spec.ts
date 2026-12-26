@@ -235,6 +235,8 @@ test('injicirani uspjeh prikazuje nagrade, poredak i CTA', async ({ page }) => {
           izazivac: { zvjezdice: 1, novaRazina: 1 },
           settlementState: 'spremljeno',
           novaDostignuca: [],
+          novoOtkljucaniIds: ['IZ-L1-DV-02'],
+          milestone: [],
         },
       };
       stanje.rezultatiPrikazaniPartijaId = partijaId;

@@ -68,6 +68,8 @@ export type OdgovorPokusajaIzazova = {
     challengeXp: SettlementIzazovaDto['challengeXp'];
     missionXp: SettlementIzazovaDto['missionXp'];
     izazivac: SettlementIzazovaDto['izazivac'];
+    novoOtkljucaniIds: SettlementIzazovaDto['novoOtkljucaniIds'];
+    milestone: SettlementIzazovaDto['milestone'];
   };
 };
 

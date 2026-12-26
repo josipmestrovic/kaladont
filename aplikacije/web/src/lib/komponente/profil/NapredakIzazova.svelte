@@ -19,6 +19,13 @@
       <span>Završeni izazovi</span>
     </div>
   </div>
+  {#if napredak.milestoneNagrade && napredak.milestoneNagrade.length > 0}
+    <ul class="milestone-lista" aria-label="Milestone nagrade izazova">
+      {#each napredak.milestoneNagrade as m (m.prag)}
+        <li class:osvojeno={m.osvojeno}>{m.naziv}</li>
+      {/each}
+    </ul>
+  {/if}
 </section>
 
 <style>
@@ -57,4 +64,24 @@
   }
   .lvl { color: var(--boja-isticanje-tekst); }
   .metrike span { color: var(--boja-tekst-sekundarni); font-size: var(--tekst-sitni); }
+  .milestone-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .milestone-lista li {
+    padding: 4px 8px;
+    border: 1px solid var(--boja-obrub);
+    border-radius: 999px;
+    font-size: var(--tekst-sitni);
+    color: var(--boja-tekst-sekundarni);
+  }
+  .milestone-lista li.osvojeno {
+    border-color: var(--boja-zlato-obrub, var(--boja-obrub-jaci));
+    color: var(--boja-tekst-osnovni);
+    font-weight: 700;
+  }
 </style>

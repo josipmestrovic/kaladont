@@ -43,6 +43,8 @@ export async function registrirajIzazoviRute(app: FastifyInstance): Promise<void
         missionXp?: { nominal: number; awarded: number };
         izazivac?: { zvjezdice: number; novaRazina: number };
         novaDostignuca?: { id: string; novaRazina: number; maksimalnaRazina: number }[];
+        novoOtkljucaniIds?: string[];
+        milestone?: { prag: 15 | 30 | 45 | 60; awardedXp: number }[];
       };
     };
     const s = metrics.settlement;
@@ -68,6 +70,8 @@ export async function registrirajIzazoviRute(app: FastifyInstance): Promise<void
         challengeXp: s?.challengeXp ?? { nominal: 0, awarded: 0 },
         missionXp: s?.missionXp ?? { nominal: 0, awarded: 0 },
         izazivac: s?.izazivac ?? { zvjezdice: 0, novaRazina: 0 },
+        novoOtkljucaniIds: s?.novoOtkljucaniIds ?? [],
+        milestone: s?.milestone ?? [],
       },
     };
   });

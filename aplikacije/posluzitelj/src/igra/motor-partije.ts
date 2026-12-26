@@ -2443,6 +2443,8 @@ export function stvoriUpraviteljPartija(
                     izazivac: settlement.izazivac,
                     settlementState: settlement.settlementState,
                     novaDostignuca: settlement.novaDostignuca,
+                    novoOtkljucaniIds: settlement.novoOtkljucaniIds,
+                    milestone: settlement.milestone,
                   },
                 }
                 : {}),

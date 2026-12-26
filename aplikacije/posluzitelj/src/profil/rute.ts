@@ -12,6 +12,7 @@ import {
   type AvatarConfigV1,
   izgradiAgregateLevela,
   izracunajZvjezdiceIzazivaca,
+  izgradiMilestoneNagradeDto,
   izracunajSazetakZvjezdicaDostignuca,
   izracunajRazinuDostignuca,
   jeDostignuceNovo,
@@ -50,6 +51,7 @@ import {
   dnkStatistikeIgraca,
   igraci,
   napredakDostignucaIgraca,
+  nagradeMilestoneIzazova,
   obracuniPartija,
   osobniRekordiIgraca,
   otkljucaneGrupeIgraca,
@@ -468,7 +470,22 @@ async function dohvatiNapredakIzazovaZaProfil(igracId: string) {
     trenutniLevel = leveli.at(-1)?.level ?? 1;
     napredakDoSljedeceg = null;
   }
-  return { trenutniLevel, zavrseniIzazovi, zvjezdice, napredakDoSljedeceg };
+  const milestoneRedovi = await baza
+    .select({
+      prag: nagradeMilestoneIzazova.prag,
+      awardedXp: nagradeMilestoneIzazova.awardedXp,
+    })
+    .from(nagradeMilestoneIzazova)
+    .where(eq(nagradeMilestoneIzazova.igracId, igracId));
+  return {
+    trenutniLevel,
+    zavrseniIzazovi,
+    zvjezdice,
+    napredakDoSljedeceg,
+    milestoneNagrade: izgradiMilestoneNagradeDto(
+      new Map(milestoneRedovi.map((r) => [r.prag, r.awardedXp])),
+    ),
+  };
 }
 
 async function dohvatiNedavnoOtkljucane(igracId: string, limit = 5) {
