@@ -18,6 +18,7 @@
   <a href="/admin/analitika">Analitika</a>
   <a href="/admin/prijave">Prijave</a>
   <a href="/admin/rjecnik">Rječnik</a>
+  <a href="/admin/najopasnije-rijeci">Najopasnije riječi</a>
 </nav>
 
 {@render children()}

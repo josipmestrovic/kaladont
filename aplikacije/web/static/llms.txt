@@ -174,7 +174,7 @@ Vremenske ljestvice javne Brze igre, odvojeno za Dvoboj i Troboj, po hrvatskom v
 
 Ljestvice napretka nemaju razdoblje: ukupni XP, veličina kolekcije, broj završenih izazova i broj zvjezdica dostignuća.
 
-Najopasnije riječi: riječ ulazi nakon najmanje 3 potvrđene eliminacije; popis ide do 100.
+Najopasnije riječi: riječ ulazi nakon najmanje 3 potvrđene eliminacije; popis ide do 100. To su riječi nakon kojih su igrači najčešće ostali bez poteza i ispali iz runde. Uz riječ može stajati kratko objašnjenje značenja.
 
 Zvjezdica za Top 10 dodjeljuje se čim se dosegne mjesto 1–10 na dnevnoj, tjednoj ili mjesečnoj ljestvici. Ne treba ostati do kraja razdoblja.
 
@@ -190,7 +190,7 @@ Blog na https://kaladont.hr/blog donosi tekstove o Kaladontu. Svaka objava ima v
 - [O igri](https://kaladont.hr/o-igri): Pregled formata, rječnika i licenci.
 - [Novosti i izdanja](https://kaladont.hr/novosti): Pregled novih mogućnosti, poboljšanja i povijesti izdanja.
 - [Blog](https://kaladont.hr/blog): Tekstovi o Kaladontu.
-- [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima. Rangirani igrač može podijeliti svoje mjesto.
+- [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima. Igrač u Top 10 može podijeliti svoje mjesto.
 - [Izazovi](https://kaladont.hr/izazovi): Mapa izazova po razini, pregled prije starta i milestone nagrade. Završeni izazovi i uspješan pokušaj mogu se podijeliti.
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
 - [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.

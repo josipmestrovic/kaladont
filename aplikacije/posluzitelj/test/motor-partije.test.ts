@@ -992,6 +992,11 @@ describe('motor partije - kraj do kraja koristeći samo "ne znam"', () => {
 
       for (const igrac of izvanPoteza) igrac.socket.disconnect();
       naPotezu.socket.disconnect();
+      await Promise.all(igraci.map((igrac) => (
+        igrac.socket.connected
+          ? new Promise<void>((resolve) => igrac.socket.once('disconnect', () => resolve()))
+          : Promise.resolve()
+      )));
       await cekajZavrsenuPartiju(pocetak.partijaId);
 
       rezultat = await spojiIgracaIPricekajStanjeIKraj(igraci[0]!.authToken);

@@ -24,6 +24,7 @@ export * from './avatar-kompozicija.js';
 export * from './nadimak.js';
 export * from './forma.js';
 export * from './ljestvice.js';
+export * from './objasnjenja-rijeci.js';
 export * from './aktivni-dani.js';
 export * from './nadzor.js';
 export * from './sanducic.js';

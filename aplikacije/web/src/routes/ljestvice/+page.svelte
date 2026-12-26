@@ -26,7 +26,8 @@
   } from 'zajednicko';
   import { apiUrl } from '$lib/api-url.js';
   import { dohvatiAuthToken } from '$lib/identitet.js';
-  import { oblikEliminacija, oblikTroboja } from '$lib/naslovnica-ljestvice.js';
+  import { oblikEliminacija } from '$lib/naslovnica-ljestvice.js';
+  import { praznoStanjeLjestvice } from '$lib/ljestvice-prazno-stanje.js';
   import { opisLjestvice, type OpisLjestvice } from '$lib/opis-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
@@ -122,6 +123,7 @@
   const prikaziCtaRegistracije = $derived(jeGost && mojaPozicija?.status === 'rangiran');
   const tekstDijeljenjaMojeLjestvice = $derived.by(() => {
     if (mojaPozicija?.status !== 'rangiran' || !mojRedak || !metrika) return '';
+    if (mojRedak.mjesto > 10) return '';
     return tekstDijeljenjaLjestvice({
       mjesto: mojRedak.mjesto,
       nazivMetrike: nazivMetrike(metrika),
@@ -129,6 +131,9 @@
       format: jeVremenska ? (modLjestvice === 'tri_igraca' ? 'Troboj' : 'Dvoboj') : null,
     });
   });
+  const praznoOsobno = $derived(
+    mojaPozicija && metrika ? praznoStanjeLjestvice(mojaPozicija, metrika, razdoblje) : null,
+  );
 
   function kategorijaIzParametara(parametri: URLSearchParams): Kategorija {
     const raw = parametri.get('kategorija');
@@ -815,17 +820,16 @@
               <div class="osobna-dijeljenje">
                 <GumbPodijeli
                   tekst={tekstDijeljenjaMojeLjestvice}
+                  natpis="Podijeli svoje mjesto"
                   vrsta="ljestvica"
                   izvor="ljestvice"
                 />
               </div>
             {/if}
           </section>
-        {:else if mojaPozicija?.status === 'nedovoljan_broj_igara' || mojaPozicija?.status === 'nije_igrano'}
+        {:else if praznoOsobno && (mojaPozicija?.status === 'nedovoljan_broj_igara' || mojaPozicija?.status === 'nije_igrano')}
           <section class="osobna-kartica napredak" aria-label="Napredak do poretka">
-            <p class="osobna-mjesto">
-              Još {mojaPozicija.nedostajeIgara} {oblikTroboja(mojaPozicija.nedostajeIgara ?? 0)} do poretka!
-            </p>
+            <p class="osobna-mjesto">{praznoOsobno.naslov}</p>
             <div
               class="traka"
               role="progressbar"
@@ -839,15 +843,31 @@
             <p class="osobna-detalji">
               {mojaPozicija.odigraneIgre ?? 0}/{mojaPozicija.minimumIgara}
             </p>
+            {#if praznoOsobno.ctaBrzaIgra}
+              <a
+                class="akcija-gumb istaknut"
+                href="/?igraj=1"
+                onclick={() => {
+                  zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'ljestvice' });
+                }}
+              >Odigraj brzu igru</a>
+            {/if}
           </section>
-        {:else if mojaPozicija?.status === 'nedovoljan_broj_poteza'}
+        {:else if praznoOsobno && mojaPozicija?.status === 'nedovoljan_broj_poteza'}
           <section class="osobna-kartica napredak" aria-label="Napredak do poretka">
-            <p class="osobna-mjesto">
-              Još {mojaPozicija.nedostajePoteza ?? 0} prihvaćenih poteza do poretka.
-            </p>
+            <p class="osobna-mjesto">{praznoOsobno.naslov}</p>
             <p class="osobna-detalji">
               {mojaPozicija.prihvaceniPotezi ?? 0}/{mojaPozicija.minimumPoteza ?? 0} poteza
             </p>
+            {#if praznoOsobno.ctaBrzaIgra}
+              <a
+                class="akcija-gumb istaknut"
+                href="/?igraj=1"
+                onclick={() => {
+                  zabiljeziUmamiDogadjaj('mod-klik', { mod: 'brza_igra', izvor: 'ljestvice' });
+                }}
+              >Odigraj brzu igru</a>
+            {/if}
           </section>
         {:else if mojaPozicija?.status === 'nema_rezultata'}
           <p class="osobni-napredak">{praznoStanjeNaslov(metrika)}</p>
@@ -888,7 +908,7 @@
             <tbody>
               {#each podaci.redci as redak (redak.igracId)}
                 {@const sekundarno = sekundarniTekst(redak.vrijednost, redak.odigraneIgre)}
-                <tr class:moj-redak={redak.jeJa} class:medalja-1={redak.mjesto === 1}>
+                <tr class:moj-redak={redak.jeJa} class:medalja-1={redak.mjesto === 1} aria-current={redak.jeJa ? 'true' : undefined}>
                   <td data-label="#">
                     <span class="mjesto" aria-label="{redak.mjesto}. mjesto">{redak.mjesto}.</span>
                   </td>
@@ -934,7 +954,7 @@
             <h3 class="naslov-vlastiti">Tvoja pozicija</h3>
             <table class="tablica-mobilni-retci tablica-ljestvice vlastiti-ispod">
               <tbody>
-                <tr class="moj-redak">
+                <tr class="moj-redak" aria-current="true">
                   <td data-label="#">{mojRedak.mjesto}.</td>
                   <th scope="row">
                     <span class="igrac-celija">
@@ -985,10 +1005,10 @@
     <h2 id="naslov-panela-ljestvice" class="poredak-naslov" tabindex="-1">Najopasnije riječi</h2>
     <button type="button" class="odaberi-drugu" onclick={vratiNaIzbornik}>↑ Odaberi drugu ljestvicu</button>
   </header>
-  <p class="uvod-rijeci desktop-uvod">
-    Otkrij riječi na kojima igrači najčešće ispadaju i iskoristi ih u sljedećoj igri.
+  <p class="uvod-rijeci" data-testid="opis-najopasnijih-rijeci">
+    Najopasnije riječi su one nakon kojih su igrači najčešće ostali bez poteza i ispali iz runde.
+    Riječ ulazi na popis nakon najmanje 3 potvrđene eliminacije.
   </p>
-  <p class="uvod-rijeci mobilni-uvod">Nauči riječi na kojima igrači najčešće ispadaju.</p>
 
   {#if greskaRijeci}
     <div class="obavijest greska" role="alert">
@@ -1019,6 +1039,9 @@
           </p>
         </div>
         <p class="najopasnija-opis">Riječ na kojoj su igrači najviše puta ispali.</p>
+        {#if prvaRijec.objasnjenje}
+          <p class="objasnjenje-rijeci">{prvaRijec.objasnjenje}</p>
+        {/if}
       </section>
     {/if}
 
@@ -1038,6 +1061,9 @@
             <td data-label="#">{stavka.mjesto}.</td>
             <th scope="row">
               <span>{dijelovi.ostatak}</span><span class="nastavak">{dijelovi.nastavak}</span>
+              {#if stavka.objasnjenje}
+                <span class="objasnjenje-rijeci">{stavka.objasnjenje}</span>
+              {/if}
             </th>
             <td data-label="Eliminacije">{stavka.brojEliminacija}</td>
           </tr>
@@ -1382,6 +1408,8 @@
   .moj-redak {
     outline: 2px solid var(--boja-isticanje-slova);
     outline-offset: -2px;
+    background: color-mix(in srgb, var(--boja-isticanje-slova) 18%, transparent);
+    box-shadow: inset 4px 0 0 var(--boja-isticanje-slova);
   }
 
   .medalja-1 .mjesto {
@@ -1521,6 +1549,15 @@
     font-size: var(--tekst-sitni);
   }
 
+  .objasnjenje-rijeci {
+    display: block;
+    margin-top: 4px;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
+    font-weight: 500;
+    white-space: normal;
+  }
+
   .nastavak {
     color: var(--boja-isticanje-slova);
   }
@@ -1553,11 +1590,6 @@
       display: inline;
     }
 
-    p.uvod-rijeci.mobilni-uvod {
-      display: block;
-      margin: 0 0 var(--razmak-16);
-    }
-
     .tablica-rijeci tbody tr {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
@@ -1584,7 +1616,11 @@
 
     .tablica-rijeci tbody td:not(:first-child) {
       grid-column: 1 / -1;
-      grid-row: 2;
+      grid-row: 3;
+    }
+
+    .tablica-rijeci tbody .objasnjenje-rijeci {
+      grid-column: 1 / -1;
     }
 
     .stupac-pun {

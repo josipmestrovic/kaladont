@@ -456,6 +456,9 @@ describe('GET /api/ljestvice', () => {
     expect(Array.isArray(tijeloNajopasnije.rijeci)).toBe(true);
     expect(tijeloNajopasnije.rijeci.length).toBeLessThanOrEqual(10);
     expect(typeof tijeloNajopasnije.imaJos).toBe('boolean');
+    for (const stavka of tijeloNajopasnije.rijeci as Array<{ objasnjenje?: unknown }>) {
+      expect(stavka.objasnjenje === null || typeof stavka.objasnjenje === 'string').toBe(true);
+    }
     await app.close();
   });
 });

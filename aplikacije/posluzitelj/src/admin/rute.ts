@@ -73,6 +73,14 @@ import {
   type VrstaRacunaIzazovAnalitike,
 } from '../izazovi/analitika.js';
 import { ID_OVI_IZAZOVA } from 'zajednicko';
+import {
+  NemaObjasnjenjaRijeciError,
+  NepoznataRijecObjasnjenjaError,
+  NevaljanaRijecObjasnjenjaError,
+  obrisiAdminObjasnjenjeRijeci,
+  popisAdminObjasnjenjaRijeci,
+  spremiAdminObjasnjenjeRijeci,
+} from '../ljestvice/objasnjenja-rijeci.js';
 
 /** Živi brojači iz memorije procesa; nisu trajni i vrijede od zadnjeg pokretanja. */
 export interface ZivoStanjeBotova {
@@ -1114,4 +1122,56 @@ export async function registrirajAdminRute(
     );
     return odgovor.send(csv);
   });
+
+  app.get('/admin/najopasnije-objasnjenja', { preHandler: zahtijevajAdmina }, async (zahtjev, odgovor) => {
+    odgovor.header('Cache-Control', 'no-store');
+    const upit = zahtjev.query as { filter?: string; q?: string };
+    const rijeci = await popisAdminObjasnjenjaRijeci({ filter: upit.filter, q: upit.q });
+    return { ok: true, rijeci };
+  });
+
+  app.put<{ Params: { rijec: string } }>(
+    '/admin/najopasnije-objasnjenja/:rijec',
+    { preHandler: zahtijevajAdmina, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (zahtjev, odgovor) => {
+      odgovor.header('Cache-Control', 'no-store');
+      const tijelo = z.object({ objasnjenje: z.string() }).strict().safeParse(zahtjev.body);
+      if (!tijelo.success) {
+        return odgovor.code(400).send({ ok: false, greska: 'Pošalji tekst objašnjenja.' });
+      }
+      try {
+        const stavka = await spremiAdminObjasnjenjeRijeci({
+          rijecSirova: decodeURIComponent(zahtjev.params.rijec),
+          objasnjenjeSirovo: tijelo.data.objasnjenje,
+          adminId: (zahtjev as ZahtjevSIgracem).igrac!.id,
+        });
+        return { ok: true, stavka };
+      } catch (greska) {
+        if (greska instanceof NevaljanaRijecObjasnjenjaError || greska instanceof NepoznataRijecObjasnjenjaError) {
+          return odgovor.code(400).send({ ok: false, greska: greska.message });
+        }
+        throw greska;
+      }
+    },
+  );
+
+  app.delete<{ Params: { rijec: string } }>(
+    '/admin/najopasnije-objasnjenja/:rijec',
+    { preHandler: zahtijevajAdmina, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (zahtjev, odgovor) => {
+      odgovor.header('Cache-Control', 'no-store');
+      try {
+        await obrisiAdminObjasnjenjeRijeci(decodeURIComponent(zahtjev.params.rijec));
+        return { ok: true };
+      } catch (greska) {
+        if (greska instanceof NevaljanaRijecObjasnjenjaError) {
+          return odgovor.code(400).send({ ok: false, greska: greska.message });
+        }
+        if (greska instanceof NemaObjasnjenjaRijeciError) {
+          return odgovor.code(404).send({ ok: false, greska: greska.message });
+        }
+        throw greska;
+      }
+    },
+  );
 }
