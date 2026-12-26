@@ -81,7 +81,7 @@ test('razine se mijenjaju samo strelicama', async ({ page }) => {
 
 test('klik izvan gumba Igraj ne pokreće izazov', async ({ page }) => {
   await otvoriMapu(page);
-  await page.getByTestId('izazov-kartica-IZ-L1-DV-01').locator('.kartica-broj').click();
+  await page.getByRole('heading', { level: 3, name: /^Dvoboj/ }).click();
   await expect(page).toHaveURL(/\/izazovi/);
   await expect(page.getByTestId('rezultat-izazova')).toHaveCount(0);
 });

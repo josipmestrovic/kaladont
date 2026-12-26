@@ -18,7 +18,6 @@
     FORMATI_IZAZOVA,
     NAZIVI_FORMATA_IZAZOVA,
     NAZIVI_LEVELA_IZAZOVA,
-    PRAG_DUGE_RIJECI_IZAZOVA,
   } from 'zajednicko';
   import { dohvatiSocket } from '$lib/socket.js';
   import {
@@ -44,15 +43,15 @@
     zadaniLevelIzazova,
   } from '$lib/izazovi-klijent.js';
   import { ChevronLeft, ChevronRight } from 'lucide-svelte';
-  import PojamPomoc from '$lib/komponente/PojamPomoc.svelte';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import MapaIzazova from '$lib/komponente/izazovi/MapaIzazova.svelte';
   import { tekstDijeljenjaIzazovaUkupno } from '$lib/dijeljenje/indeks.js';
-
-  const IKONA_FORMATA: Record<FormatIzazova, string> = {
-    DV: '/ikone/izazovi-dvoboj-ljudski-igrac-i-jedan-bot.webp',
-    TR: '/ikone/izazovi-troboj-ljudski-igrac-i-dva-bota.webp',
-    CE: '/ikone/izazovi-cetveroboj-ljudski-igrac-i-tri-bota.webp',
-  };
+  import {
+    ariaTekstNapretkaLevela,
+    postotakNapretka,
+    tekstSljedecegUnlocka,
+    tekstZvjezdicaIzazivaca,
+  } from '$lib/izazov-mapa.js';
 
   let startPokusaj = 0;
   /** Pokušaj za koji je ACK (rezerviran/pokrenut ili VEC_U_PARTIJI) već prošao. */
@@ -76,32 +75,6 @@
   }
 
   const UKUPNO_IZAZOVA = 60;
-
-  type UvjetKartice = {
-    kljuc: 'duge_rijeci' | 'bez_pogreske' | 'brzi_timer';
-    naziv: string;
-    opis: string;
-    ikona: string;
-  };
-
-  const BULLET_UVJETA = '/ikone/lista-bullet-mint-tocka.webp';
-  const IKONE_UVJETA: Record<UvjetKartice['kljuc'], string> = {
-    brzi_timer: BULLET_UVJETA,
-    duge_rijeci: BULLET_UVJETA,
-    bez_pogreske: BULLET_UVJETA,
-  };
-
-  /** Opisi posebnih uvjeta na karticama. */
-  const OPISI_UVJETA = {
-    duge_rijeci: (broj: number) =>
-      broj === 1
-        ? `Moraš odigrati 1 riječ od najmanje ${PRAG_DUGE_RIJECI_IZAZOVA} slova.`
-        : `Moraš odigrati ${broj} riječi od najmanje ${PRAG_DUGE_RIJECI_IZAZOVA} slova.`,
-    bez_pogreske:
-      'Ne smiješ pogriješiti nijednu riječ. Prva pogrešna riječ završava izazov — moraš pobijediti bez greške.',
-    brzi_timer: (sek: number) =>
-      `Na svom potezu imaš samo ${sek} sekundi za odgovor umjesto uobičajenih 30.`,
-  } as const;
 
   const igra = dohvatiStanjeIgre();
 
@@ -131,13 +104,6 @@
     3: 'Majstoru',
     4: 'Velemajstora',
   };
-  const NAZIVI_REDOSLEDA: Record<1 | 2 | 3 | 4 | 5, string> = {
-    1: 'Zagrijavanje',
-    2: 'Skraćeno vrijeme',
-    3: 'Duge riječi',
-    4: 'Perfekcionizam',
-    5: 'Sve odjednom',
-  };
   let startUTijeku = $state(false);
   let startPoruka = $state<string | null>(null);
   let timeoutPotvrde: ReturnType<typeof setTimeout> | null = null;
@@ -161,6 +127,13 @@
     ukupnoZavrseno > 0
       ? tekstDijeljenjaIzazovaUkupno({ zavrseno: ukupnoZavrseno, ukupno: UKUPNO_IZAZOVA })
       : '',
+  );
+  const zvjezdiceIzazivaca = $derived(odgovor?.napredak.izazivacZvjezdice ?? 0);
+  const milestoneNagrade = $derived(odgovor?.napredak.milestoneNagrade ?? []);
+  const tekstUnlocka = $derived(
+    aktivniAgregat && odgovor
+      ? tekstSljedecegUnlocka(odgovor.katalog, aktivniAgregat)
+      : null,
   );
 
   const karticePoFormatu = $derived(((): {
@@ -355,49 +328,13 @@
     sinkronizirajUrl(level, false);
   }
 
-  function statusAria(status: StavkaKatalogaIzazovaDto['status']): string {
-    if (status === 'zavrsen') return 'završen';
-    if (status === 'dostupan') return 'dostupan';
-    return 'zaključan';
-  }
-
-  /** Posebni uvjeti kartice — duge riječi, bez pogreške, ne-ka, brzi timer. */
-  function posebniUvjeti(kartica: StavkaKatalogaIzazovaDto): UvjetKartice[] {
-    const uvjeti: UvjetKartice[] = [];
-    const duge = kartica.ciljevi.dugeRijeci ?? 0;
-    if (duge > 0) {
-      uvjeti.push({
-        kljuc: 'duge_rijeci',
-        naziv: duge === 1
-          ? `1× ≥${PRAG_DUGE_RIJECI_IZAZOVA} slova`
-          : `${duge}× ≥${PRAG_DUGE_RIJECI_IZAZOVA} slova`,
-        opis: OPISI_UVJETA.duge_rijeci(duge),
-        ikona: IKONE_UVJETA.duge_rijeci,
-      });
-    }
-    if (kartica.ciljevi.bezPogreske) {
-      uvjeti.push({
-        kljuc: 'bez_pogreske',
-        naziv: 'Bez pogreške',
-        opis: OPISI_UVJETA.bez_pogreske,
-        ikona: IKONE_UVJETA.bez_pogreske,
-      });
-    }
-    if (kartica.turnDurationMs < 30_000) {
-      const sek = Math.round(kartica.turnDurationMs / 1000);
-      uvjeti.push({
-        kljuc: 'brzi_timer',
-        naziv: `${sek} s`,
-        opis: OPISI_UVJETA.brzi_timer(sek),
-        ikona: IKONE_UVJETA.brzi_timer,
-      });
-    }
-    return uvjeti;
-  }
-
   function pokreniKarticu(kartica: StavkaKatalogaIzazovaDto) {
     if (startUTijeku || kartica.status === 'zakljucan') return;
     zapocni(kartica.id);
+  }
+
+  function otvoriCvor(kartica: StavkaKatalogaIzazovaDto) {
+    pokreniKarticu(kartica);
   }
 
   function zapocni(challengeId: IdIzazova) {
@@ -644,8 +581,20 @@
             />
           </div>
         {/if}
+        <p class="meta-zvjezdice" data-testid="izazov-zvjezdice" aria-label={`Izazivač ${zvjezdiceIzazivaca} od 5 zvjezdica`}>
+          {tekstZvjezdicaIzazivaca(zvjezdiceIzazivaca)}
+        </p>
+        {#if milestoneNagrade.length > 0}
+          <ul class="milestone-lista" aria-label="Milestone nagrade izazova" data-testid="izazov-milestone">
+            {#each milestoneNagrade as m (m.prag)}
+              <li class:osvojeno={m.osvojeno}>{m.naziv}</li>
+            {/each}
+          </ul>
+        {/if}
       </div>
     </section>
+
+    <div class="izazov-dnevni-slot" data-testid="izazov-dnevni-slot" hidden></div>
 
     <section
       class="level-klizac"
@@ -687,6 +636,18 @@
               <p class="tab-meta tab-zakljucano"><img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="28" height="28" /> Zaključano</p>
             {:else}
               <p class="tab-meta">{L.zavrseno} / {L.ukupno} riješenih izazova na ovoj razini</p>
+              <div
+                class="level-traka"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={L.ukupno}
+                aria-valuenow={L.zavrseno}
+                aria-valuetext={ariaTekstNapretkaLevela(L)}
+                aria-label={ariaTekstNapretkaLevela(L)}
+                data-testid={`izazov-level-progress-${L.level}`}
+              >
+                <span style={`width: ${postotakNapretka(L.zavrseno, L.ukupno)}%`}></span>
+              </div>
             {/if}
           </article>
         {/each}
@@ -716,100 +677,15 @@
         </p>
       </div>
     {:else}
-    {#each karticePoFormatu as sekcija (sekcija.format)}
-      <section
-        class="format-sekcija"
-        aria-labelledby={`format-${sekcija.format}`}
-        data-testid={`izazov-format-${sekcija.format}`}
-      >
-        <div class="format-glava">
-          <h3 id={`format-${sekcija.format}`}>
-            <img
-              class="format-ikona"
-              src={IKONA_FORMATA[sekcija.format]}
-              alt=""
-              width="64"
-              height="64"
-            />
-            {sekcija.naziv}
-            <span class="format-meta">· {sekcija.zavrseno}/5</span>
-          </h3>
-          <div class="format-tocke" aria-hidden="true">
-            {#each Array.from({ length: 5 }, (_, i) => i < sekcija.zavrseno) as gotovo, i (i)}
-              <span class="format-tocka" class:gotovo></span>
-            {/each}
-          </div>
-        </div>
-        <div class="mreza">
-          {#each sekcija.kartice as kartica (kartica.id)}
-            {@const uvjeti = posebniUvjeti(kartica)}
-            <article
-              class="kartica"
-              class:kartica--zavrsna={kartica.redoslijedUFormatu === 5}
-              class:zakljucan={kartica.status === 'zakljucan'}
-              class:zavrsen={kartica.status === 'zavrsen'}
-              class:dostupan={kartica.status === 'dostupan'}
-              data-testid={`izazov-kartica-${kartica.id}`}
-              data-status={kartica.status}
-            >
-              {#if kartica.redoslijedUFormatu === 5 && kartica.status === 'zakljucan'}
-                <div class="kartica-samo-lokot">
-                  <img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="51" height="51" />
-                  <p>Za otključavanje pobjedi sva 4 prethodna izazova.</p>
-                </div>
-              {:else}
-              <div class="kartica-glava">
-                <h4 class="kartica-broj">{NAZIVI_REDOSLEDA[kartica.redoslijedUFormatu]}</h4>
-                {#if kartica.status === 'zavrsen'}
-                  <span class="kvacica" aria-hidden="true" title="Završeno">✓</span>
-                {:else if kartica.status === 'zakljucan'}
-                  <span class="brava" aria-hidden="true" title="Zaključano">
-                    <img class="ikona-lokot" src="/ikone/ui-zakljucano-zatvoreni-lokot.webp" alt="" width="26" height="26" />
-                  </span>
-                {/if}
-              </div>
-              <span class="kartica-uvjeti">
-                {#if uvjeti.length === 0}
-                  <p class="kartica-uvjet-prazno">Pobjedi, bez posebnih uvjeta.</p>
-                {:else}
-                  {#each uvjeti as uvjet (uvjet.kljuc)}
-                    <span class="kartica-uvjet-red">
-                      <img class="uvjet-ikona" src={uvjet.ikona} alt="" width="22" height="22" />
-                      <PojamPomoc
-                        tekst={uvjet.naziv}
-                        opis={uvjet.opis}
-                        id={`izazov-uvjet-${kartica.id}-${uvjet.kljuc}`}
-                        ariaLabel={`Što znači ${uvjet.naziv}?`}
-                        pozicioniranje="uz-okidac"
-                        hoverNaUredaju={true}
-                      />
-                    </span>
-                  {/each}
-                {/if}
-              </span>
-              {#if kartica.status === 'zakljucan'}
-                <span class="zakljucano-oznaka">Zaključano</span>
-              {:else}
-                <button
-                  type="button"
-                  class="igraj-red"
-                  data-testid={`izazov-igraj-${kartica.id}`}
-                  disabled={startUTijeku || !omogucen}
-                  aria-label={`${kartica.status === 'zavrsen' ? 'Ponovi izazov' : 'Prihvati izazov'}, ${NAZIVI_REDOSLEDA[kartica.redoslijedUFormatu]}`}
-                  onclick={() => pokreniKarticu(kartica)}
-                >
-                  <span class="igraj-natpis">
-                    {kartica.status === 'zavrsen' ? 'Ponovi izazov' : 'Prihvati izazov'}
-                  </span>
-                  <img class="igraj" src="/ikone/ui-pokreni-igru-trokut-u-mint-krugu.webp" alt="" width="67" height="67" />
-                </button>
-              {/if}
-              {/if}
-            </article>
-          {/each}
-        </div>
-      </section>
-    {/each}
+      {#if tekstUnlocka}
+        <p class="banner-info" role="status" data-testid="izazov-sljedeci-unlock">{tekstUnlocka}</p>
+      {/if}
+      <MapaIzazova
+        sekcije={karticePoFormatu}
+        zavrsenoUkupno={ukupnoZavrseno}
+        startOnemogucen={startUTijeku || !omogucen}
+        onOtvori={otvoriCvor}
+      />
     {/if}
   {/if}
 
@@ -872,6 +748,49 @@
     border-radius: 999px;
     background: var(--boja-povrsina-3);
     overflow: hidden;
+  }
+
+  .meta-zvjezdice {
+    margin: 8px 0 0;
+    letter-spacing: 0.08em;
+    font-size: 1.15rem;
+  }
+
+  .milestone-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .milestone-lista li {
+    padding: 3px 8px;
+    border: 1px solid var(--boja-obrub);
+    border-radius: 999px;
+    font-size: var(--tekst-sitni);
+    color: var(--boja-tekst-sekundarni);
+  }
+
+  .milestone-lista li.osvojeno {
+    color: var(--boja-tekst-osnovni);
+    font-weight: 700;
+    border-color: var(--boja-zlato-obrub, var(--boja-obrub-jaci));
+  }
+
+  .level-traka {
+    margin-top: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--boja-povrsina-3);
+    overflow: hidden;
+  }
+
+  .level-traka span {
+    display: block;
+    height: 100%;
+    background: var(--boja-zuta-krema);
   }
 
   .meta-traka-ispuna {
@@ -1050,348 +969,20 @@
     opacity: 0.85;
   }
 
-  .format-sekcija {
-    margin-top: 24px;
-  }
-
-  .format-glava {
-    margin: 0 0 12px;
-  }
-
-  .format-sekcija h3 {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .format-ikona {
-    width: 64px;
-    height: 64px;
-    flex: 0 0 auto;
-    object-fit: contain;
-  }
-
-  @media (max-width: 719px) {
-    .format-sekcija h3 {
-      font-size: 26px;
-    }
-
-    .format-meta {
-      font-size: 18px;
-    }
-
-    .format-ikona {
-      width: 88px;
-      height: 88px;
-    }
-  }
-
-  .format-meta {
-    font-weight: 600;
-    font-size: var(--tekst-mali);
-    color: var(--boja-tekst-sekundarni);
-  }
-
-  .format-tocke {
-    display: flex;
-    gap: 6px;
-    margin-top: 8px;
-  }
-
-  .format-tocka {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    border: 1.5px solid var(--boja-obrub-jaci);
-    background: transparent;
-  }
-
-  .format-tocka.gotovo {
-    background: var(--boja-zuta-krema);
-    border-color: var(--boja-zuta-krema);
-  }
-
-  .mreza {
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-auto-rows: 1fr;
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  @media (min-width: 720px) {
-    .mreza {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    .kartica--zavrsna {
-      grid-column: span 2;
-    }
-  }
-
-  @media (max-width: 719px) {
-    .mreza {
-      grid-auto-rows: auto;
-    }
-
-    .kartica:not(.kartica--zavrsna) {
-      height: auto;
-      min-height: 0;
-      padding-bottom: 76px;
-    }
-
-    .kartica:not(.kartica--zavrsna).zakljucan {
-      padding-bottom: 14px;
-    }
-
-    .kartica:not(.kartica--zavrsna) .kartica-uvjeti {
-      position: static;
-      inset: auto;
-      align-items: flex-start;
-      justify-content: flex-start;
-      text-align: left;
-      width: 100%;
-      gap: 6px;
-      padding: 2px 0 0;
-    }
-
-    .kartica--zavrsna.zakljucan {
-      height: auto;
-      min-height: 0;
-    }
-
-    .kartica--zavrsna.zakljucan .kartica-samo-lokot {
-      flex: 0 0 auto;
-      align-items: flex-start;
-      text-align: left;
-      padding: 10px 0 6px;
-    }
-
-    .kartica--zavrsna:not(.zakljucan) {
-      height: auto;
-      min-height: 0;
-      padding-bottom: 84px;
-    }
-
-    .kartica--zavrsna:not(.zakljucan) .kartica-uvjeti {
-      position: static;
-      inset: auto;
-      align-items: flex-start;
-      justify-content: flex-start;
-      text-align: left;
-      width: 100%;
-      flex: 0 0 auto;
-      padding: 12px 0 4px;
-    }
-  }
-
-  .kartica {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    height: 100%;
-    min-height: 248px;
-    padding: 14px;
-    text-align: left;
-    border: 1px solid var(--boja-obrub);
-    border-radius: 12px;
-    background: var(--boja-povrsina);
-    color: inherit;
-    cursor: default;
-    overflow: visible;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
-  }
-
-  .kartica:hover,
-  .kartica:focus-visible {
-    border-color: var(--boja-obrub);
-    outline: none;
-  }
-  .igraj-red {
-    position: absolute;
-    right: 10px;
-    bottom: 4px;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-    font: inherit;
-  }
-  .igraj-natpis {
-    font-size: var(--tekst-mali);
-    font-weight: 700;
-    color: var(--boja-tekst-sekundarni);
-    line-height: 1.3;
-  }
-  .igraj {
-    display: block;
-    width: 67.2px;
-    height: 67.2px;
-  }
-  .igraj-red:disabled { opacity: 0.6; cursor: default; }
   .ikona-lokot {
     display: block;
     width: 28px;
     height: 28px;
     object-fit: contain;
   }
-  .brava .ikona-lokot {
-    width: 25.6px;
-    height: 25.6px;
-  }
   .ikona-lokot--velika {
     width: 96px;
     height: 96px;
-  }
-  .zakljucano-oznaka {
-    margin-top: auto;
-    color: var(--boja-tekst-sekundarni);
-    font-weight: 700;
-  }
-  .kartica-samo-lokot {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    width: 100%;
-    text-align: center;
-  }
-  .kartica-samo-lokot .ikona-lokot {
-    width: 51.2px;
-    height: 51.2px;
-  }
-  .kartica-samo-lokot p {
-    margin: 0;
-    max-width: 16rem;
-    color: var(--boja-tekst-osnovni);
-    font-size: var(--tekst-mali);
-    font-weight: 700;
-    line-height: 1.4;
   }
   .tab-zakljucano {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-
-  .kartica.zakljucan {
-    opacity: 0.68;
-    background: var(--boja-povrsina-3);
-  }
-
-  .kartica.zavrsen {
-    border-color: var(--boja-zlato-obrub);
-    box-shadow: inset 0 0 0 1px var(--boja-zlato-obrub);
-  }
-
-  .kartica.dostupan {
-    box-shadow: inset 0 0 0 1px rgb(248 221 154 / 35%);
-  }
-
-  .kartica-glava {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    width: 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .kartica-broj {
-    margin: 0;
-    min-width: 0;
-    font-family: var(--font-naslov);
-    font-size: var(--tekst-baza);
-    line-height: var(--visina-reda-naslov);
-    font-weight: 700;
-    color: var(--boja-tekst-naslov);
-  }
-
-  .kvacica {
-    color: var(--boja-zlato-tekst);
-    font-weight: 800;
-  }
-
-  .brava {
-    color: var(--boja-tekst-sekundarni);
-    display: inline-flex;
-  }
-
-  .kartica-uvjeti {
-    position: absolute;
-    inset: 14px 14px 76px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 8px;
-    width: auto;
-    min-width: 0;
-    font-size: var(--tekst-mali);
-    color: var(--boja-tekst-sekundarni);
-    line-height: 1.3;
-    overflow: visible;
-    text-align: left;
-  }
-
-  .kartica-uvjet-prazno {
-    margin: 0;
-    font-size: var(--tekst-mali);
-    font-weight: 700;
-    color: var(--boja-tekst-sekundarni);
-  }
-
-  .kartica-uvjet-red {
-    display: inline-flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  @media (min-width: 720px) {
-    .kartica--zavrsna .kartica-uvjeti {
-      flex-direction: row;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 28px;
-    }
-
-    .kartica--zavrsna .kartica-uvjet-red {
-      flex: 0 1 auto;
-      max-width: none;
-    }
-  }
-
-  .uvjet-ikona {
-    width: 22px;
-    height: 22px;
-    flex: 0 0 22px;
-    object-fit: contain;
-  }
-
-  .kartica-uvjeti :global(.pojam-gumb) {
-    color: var(--boja-tekst-sekundarni);
-    font-size: var(--tekst-mali);
-    font-weight: 700;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  .kartica-uvjeti :global(.pojasnjenje) {
-    z-index: 40;
   }
 
   .ucitavanje,
