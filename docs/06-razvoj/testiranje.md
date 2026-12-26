@@ -57,7 +57,7 @@ Izvještaji: `test-results/lokalni-ci/<runid>/`. Lock sprječava paralelne runov
 
 Obični `pnpm test` / `pnpm test:e2e` i dalje postoje za ručni razvoj; agent za automatizirane provjere koristi `ci:*`.
 
-Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web test -- src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. E2E čekaonice ostaje uz izričito odobrenje.
+Čekaonica Brze igre: `pnpm ci:test -- red-popuni-botove`, `online-brojac`, `raspored-popune` i `socket-robustnost` pokrivaju popunu odmah (1 vs ≥2 čovjeka, dvostruki klik), RS-18 online brojač i rok sljedećeg bota. Web unit: `pnpm --filter web test -- src/lib/red-cekaonica-prikaz.test.ts src/lib/umami.test.ts`. Pozadina naslovnice: `pnpm --filter web test -- src/lib/pozadinski-kaladont/rjecnik.test.ts src/lib/pozadinski-kaladont/simulator.test.ts src/lib/komponente/padajuce-rijeci-raspored.test.ts`. Generator fonda: [pozadinski-kaladont.md](pozadinski-kaladont.md). E2E čekaonice ostaje uz izričito odobrenje.
 
 ## Trenutačno i ciljano stanje
 

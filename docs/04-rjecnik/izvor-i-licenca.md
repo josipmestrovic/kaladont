@@ -24,7 +24,7 @@ hrLex je objavljen pod [Creative Commons Imenovanje-Dijeli pod istim uvjetima 4.
 
 Kod projekta **nije** pod CC BY-SA — SA obveza veže samo izvedene podatke, ne softver koji ih koristi. Zato (vidi [ADR-010](../03-arhitektura/odluke/010-javni-repo-sva-prava-pridrzana.md)):
 
-- izvedeni popis riječi **ne commita se** u repozitorij;
+- izvedeni popis riječi **ne commita se** u repozitorij, osim malog dekorativnog uzorka za pozadinu naslovnice (`rjecnik.ts` i `mrtve-rijeci.ts`), koji ostaje pod CC BY-SA 4.0;
 - skripta uvoza preuzima hrLex i gradi bazu lokalno/na poslužitelju;
 - ako netko zatraži izvedeni popis, dužni smo ga dati pod CC BY-SA 4.0 — i to je u redu: popis riječi nije naša konkurentska prednost, igra jest.
 

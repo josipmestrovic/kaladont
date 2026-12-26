@@ -65,6 +65,7 @@ Folderi su numerirani redoslijedom čitanja. Novi suradnik kreće od `01-proizvo
 | [inventura-odbrojavanja.md](06-razvoj/inventura-odbrojavanja.md) | Inventura timera i staging dijagnostika (#177) |
 | [mobilni-fokus-dijagnostika.md](06-razvoj/mobilni-fokus-dijagnostika.md) | Opt-in dijagnostika mobilnog fokusa (#212) |
 | [testiranje.md](06-razvoj/testiranje.md)                         | Što se testira i kako              |
+| [pozadinski-kaladont.md](06-razvoj/pozadinski-kaladont.md)       | Generator i pravila pozadinskog fonda naslovnice |
 | [botovi-v8-kontrolna-tocka.md](06-razvoj/botovi-v8-kontrolna-tocka.md) | V7 vs V8 mjerenje (fixture bench) |
 
 ### 07 — Operacije

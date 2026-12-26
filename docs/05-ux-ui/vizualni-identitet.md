@@ -21,6 +21,7 @@ Pravila upotrebe:
 - Crvena je **rezervirana za napetost**: prsten timera, poruke eliminacije, gumb „Ne znam". Nikad za dekoraciju.
 - Mint je boja akcije: gumb IGRAJ, potvrde, prihvaćeni potezi.
 - Postoje dvije teme. **Tamna je zadana**: podloga je mint `#1D6F5C`, tekst bijel, padajuća slova u pozadini bijela. Svijetla (krem) tema je opcija koju igrač bira prekidačem u glavnoj navigaciji; izbor se pamti u `localStorage` (`kaladont_tema_v1`).
+- Završne riječi pozadine (`kaladont` i mrtve riječi) su narančaste: u tamnoj temi `#FFD8B0` na mintu (≈ 4,5:1), u svijetloj `#C2410C` na kremi (≈ 5,0:1). Samo `kaladont` ima veći font i blagi puls; mrtve riječi ostaju standardne veličine.
 - Na mint podlozi retro crvena (`#E4572E`) ima kontrast 1,6:1 i nije upotrebljiva. U tamnoj temi akcent je posvijetljen na `#FFB3A0` za grafiku i veći tekst, odnosno `#FFD9CC` za sitni tekst. Isto vrijedi za žutu: `#F4C95D` samo za velik tekst, `#F8DD9A` za sitni.
 - Gumb IGRAJ u tamnoj temi ima žutu kremu kao ispunu s tamnim tekstom — mint na mintu nestaje.
 - Ikone iz `static/ikone/` crtane su krem i mint paletom i nemaju tamnu varijantu, zato u tamnoj temi stoje na svijetloj „pločici" (`--boja-plocica`).
