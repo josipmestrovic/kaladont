@@ -30,6 +30,8 @@
   import { opisLjestvice, type OpisLjestvice } from '$lib/opis-ljestvice.js';
   import { osigurajProfil, stanjeProfila } from '$lib/stanje-profila.svelte.js';
   import Avatar from '$lib/komponente/Avatar.svelte';
+  import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import { tekstDijeljenjaLjestvice } from '$lib/dijeljenje/indeks.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
 
   type Kategorija = 'brza' | 'napredak' | 'najopasnije';
@@ -118,6 +120,15 @@
     stanjeProfila.status === 'spreman' && stanjeProfila.profil?.vrsta === 'gost',
   );
   const prikaziCtaRegistracije = $derived(jeGost && mojaPozicija?.status === 'rangiran');
+  const tekstDijeljenjaMojeLjestvice = $derived.by(() => {
+    if (mojaPozicija?.status !== 'rangiran' || !mojRedak || !metrika) return '';
+    return tekstDijeljenjaLjestvice({
+      mjesto: mojRedak.mjesto,
+      nazivMetrike: nazivMetrike(metrika),
+      razdoblje: jeVremenska ? razdoblje : null,
+      format: jeVremenska ? (modLjestvice === 'tri_igraca' ? 'Troboj' : 'Dvoboj') : null,
+    });
+  });
 
   function kategorijaIzParametara(parametri: URLSearchParams): Kategorija {
     const raw = parametri.get('kategorija');
@@ -800,6 +811,15 @@
                 Reset poretka za {formatirajOdbrojavanje(preostaloMs)}
               </p>
             {/if}
+            {#if tekstDijeljenjaMojeLjestvice}
+              <div class="osobna-dijeljenje">
+                <GumbPodijeli
+                  tekst={tekstDijeljenjaMojeLjestvice}
+                  vrsta="ljestvica"
+                  izvor="ljestvice"
+                />
+              </div>
+            {/if}
           </section>
         {:else if mojaPozicija?.status === 'nedovoljan_broj_igara' || mojaPozicija?.status === 'nije_igrano'}
           <section class="osobna-kartica napredak" aria-label="Napredak do poretka">
@@ -1235,6 +1255,10 @@
     margin: 6px 0 0;
     color: var(--boja-tekst-sekundarni);
     font-size: var(--tekst-mali);
+  }
+
+  .osobna-dijeljenje {
+    margin-top: 12px;
   }
 
   .traka {
