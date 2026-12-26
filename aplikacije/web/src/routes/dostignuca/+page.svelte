@@ -97,6 +97,8 @@
               {dostignuce}
               trenutniNiz={trenutniNiz(dostignuce)}
               {jeGost}
+              prikaziShare={dostignuce.razina > 0}
+              javniIgracIdZaShare={jeGost ? null : profil.igracId}
             />
           {/each}
         </div>
@@ -133,6 +135,8 @@
             {dostignuce}
             trenutniNiz={trenutniNiz(dostignuce)}
             {jeGost}
+            prikaziShare={dostignuce.razina > 0}
+            javniIgracIdZaShare={jeGost ? null : profil.igracId}
           />
         {/each}
       </div>

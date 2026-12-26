@@ -9,11 +9,13 @@
     vlasnik = false,
     bezNaslova = false,
     jeGost = false,
+    javniIgracIdZaShare = null,
   }: {
     profil: JavniDioProfila;
     vlasnik?: boolean;
     bezNaslova?: boolean;
     jeGost?: boolean;
+    javniIgracIdZaShare?: string | null;
   } = $props();
 
   let filter = $state<Filter>('sva');
@@ -85,6 +87,9 @@
           trenutniNiz={trenutniNiz(dostignuce)}
           prikaziNovo={vlasnik}
           {jeGost}
+          prikaziShare={dostignuce.razina > 0}
+          {javniIgracIdZaShare}
+          izvorShare="profil"
         />
       {/each}
     </div>

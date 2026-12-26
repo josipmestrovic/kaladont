@@ -3,6 +3,9 @@
   import { tekstOstvarenostiIgraca } from 'zajednicko';
   import OstvarenostGlobalno from '$lib/komponente/OstvarenostGlobalno.svelte';
   import { ikonaDostignuca } from '$lib/ikone-dostignuca.js';
+  import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import { tekstDijeljenjaDostignuca } from '$lib/dijeljenje/indeks.js';
+  import type { UmamiIzvor } from '$lib/umami.js';
   import {
     ariaTekstNapretka,
     gostNeMozeNapredovati,
@@ -25,11 +28,17 @@
     trenutniNiz = null,
     prikaziNovo = true,
     jeGost = false,
+    prikaziShare = false,
+    javniIgracIdZaShare = null,
+    izvorShare = 'dostignuca',
   }: {
     dostignuce: Dostignuce;
     trenutniNiz?: number | null;
     prikaziNovo?: boolean;
     jeGost?: boolean;
+    prikaziShare?: boolean;
+    javniIgracIdZaShare?: string | null;
+    izvorShare?: UmamiIzvor;
   } = $props();
 
   const pokaziNovo = $derived(prikaziNovo && Boolean(dostignuce.novo));
@@ -41,6 +50,16 @@
   const tekstOstvarenosti = $derived(tekstOstvarenostiIgraca(dostignuce.ostvarenostGlobalno));
   const gostNapomena = $derived(
     gostNeMozeNapredovati(dostignuce.id, jeGost) ? tekstGostNapomeneDostignuca(dostignuce.id) : null,
+  );
+  const tekstShare = $derived(
+    prikaziShare && dostignuce.razina > 0
+      ? tekstDijeljenjaDostignuca({
+          naziv: dostignuce.naziv,
+          razina: dostignuce.razina,
+          maksimalnaRazina: dostignuce.pragovi.length,
+          javniIgracId: javniIgracIdZaShare,
+        })
+      : '',
   );
 </script>
 
@@ -105,6 +124,18 @@
     </div>
     {#if gostNapomena}
       <p class="gost-napomena">{gostNapomena}</p>
+    {/if}
+    {#if tekstShare}
+      <div class="dijeljenje">
+        <GumbPodijeli
+          tekst={tekstShare}
+          natpis="Podijeli"
+          vrsta="dostignuce"
+          izvor={izvorShare}
+          kompaktan
+          testId="gumb-podijeli-dostignuce"
+        />
+      </div>
     {/if}
   </div>
 </article>
@@ -171,6 +202,7 @@
   .cilj { margin-top: 10px; color: var(--boja-tekst-osnovni); font-weight: 700; }
   .cilj span { color: var(--boja-tekst-sekundarni); font-weight: 400; }
   .gost-napomena { margin-top: 8px; }
+  .dijeljenje { margin-top: 10px; }
   .traka { height: 6px; margin-top: 7px; overflow: hidden; border-radius: 3px; background: var(--boja-obrub); }
   .traka span { display: block; height: 100%; background: var(--boja-isticanje-slova); transition: width 300ms ease; }
   :global(html[data-tema='svijetla']) .traka span { background: var(--boja-mint); }

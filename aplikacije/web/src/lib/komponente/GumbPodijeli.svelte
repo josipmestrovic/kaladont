@@ -10,12 +10,16 @@
     vrsta,
     izvor,
     onemogucen = false,
+    kompaktan = false,
+    testId = 'gumb-podijeli',
   }: {
     tekst: string;
     natpis?: string;
     vrsta: VrstaDijeljenja;
     izvor: UmamiIzvor;
     onemogucen?: boolean;
+    kompaktan?: boolean;
+    testId?: string;
   } = $props();
 
   let uTijeku = $state(false);
@@ -81,7 +85,8 @@
 <button
   type="button"
   class="gumb-podijeli"
-  data-testid="gumb-podijeli"
+  class:kompaktan
+  data-testid={testId}
   aria-label={natpis}
   aria-live="polite"
   disabled={onemogucenGumb}
@@ -108,5 +113,10 @@
   .gumb-podijeli:disabled {
     opacity: 0.65;
     cursor: not-allowed;
+  }
+
+  .gumb-podijeli.kompaktan {
+    padding: 8px 14px;
+    font-size: var(--tekst-sitni);
   }
 </style>
