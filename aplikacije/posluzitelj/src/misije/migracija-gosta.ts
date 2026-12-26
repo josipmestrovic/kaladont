@@ -24,7 +24,6 @@ import {
 import { stvoriPorukeZvjezdica } from '../sanducic/okidaci.js';
 import { izgradiStanjeMisijaDto } from './dto.js';
 import { dohvatiSveGostMetrikeMisija } from './gost-metrici.js';
-import { tjedneGranice } from './kalendar.js';
 import { osigurajStanjeMisija } from './stanje.js';
 import type { MisijeSatRng, MisijeTx, PodstanjeMisije, SnapshotMisije } from './tipovi.js';
 import { zadaniSatRng } from './tipovi.js';
@@ -35,14 +34,13 @@ export interface RezultatMigracijeGosta {
   vecMigrirano: boolean;
 }
 
-async function primijeniJednuMetriku(
+export async function primijeniJednuMetriku(
   tx: MisijeTx,
   metrike: MetrikeMisijaIgre,
-  sada: Date,
+  opcije: { isplatiXp: boolean } = { isplatiXp: true },
 ): Promise<number> {
   if (!smijePrimitiMisijskiNapredak(metrike)) return 0;
 
-  const tjedan = tjedneGranice(sada);
   const kandidati = await tx.select().from(dodjeleMisija).where(and(
     eq(dodjeleMisija.igracId, metrike.igracId),
     or(
@@ -59,9 +57,6 @@ async function primijeniJednuMetriku(
 
   for (const dodjela of kandidati) {
     if (dodjela.dostupnaOd.getTime() > metrike.zavrsenoU.getTime()) continue;
-    if (dodjela.vrsta === 'tjedna') {
-      if (metrike.zavrsenoU < tjedan.od || metrike.zavrsenoU >= tjedan.do) continue;
-    }
     const defPredloska = definicijaMisije(dodjela.predlozakId);
     if (defPredloska && defPredloska.aktivna === false) continue;
 
@@ -96,7 +91,7 @@ async function primijeniJednuMetriku(
     if (dovrsena) dovrseneZaIsplatu.push({ ...dodjela, napredak: rezultat.noviNapredak });
   }
 
-  if (dovrseneZaIsplatu.length === 0) return 0;
+  if (!opcije.isplatiXp || dovrseneZaIsplatu.length === 0) return 0;
 
   const [xpRed] = await tx.select({ iskustvoUkupno: igraci.iskustvoUkupno })
     .from(igraci).where(eq(igraci.id, metrike.igracId)).for('update');
@@ -170,6 +165,71 @@ async function primijeniJednuMetriku(
   return misijskiXpStvarno;
 }
 
+async function isplatiNedodijeljeneNagrade(
+  tx: MisijeTx,
+  igracId: string,
+  sada: Date,
+): Promise<number> {
+  const dovrsene = await tx.select().from(dodjeleMisija).where(and(
+    eq(dodjeleMisija.igracId, igracId),
+    eq(dodjeleMisija.status, 'dovrsena'),
+  ));
+  if (dovrsene.length === 0) return 0;
+
+  const postojece = await tx.select({ dodjelaId: nagradeMisija.dodjelaId })
+    .from(nagradeMisija)
+    .where(eq(nagradeMisija.igracId, igracId));
+  const vecIsplacene = new Set(postojece.map((r) => r.dodjelaId));
+  const zaIsplatu = dovrsene.filter((d) => !vecIsplacene.has(d.id));
+  if (zaIsplatu.length === 0) return 0;
+
+  const [xpRed] = await tx.select({ iskustvoUkupno: igraci.iskustvoUkupno })
+    .from(igraci).where(eq(igraci.id, igracId)).for('update');
+  let trenutnoUkupno = xpRed?.iskustvoUkupno ?? 0;
+  let misijskiXpStvarno = 0;
+
+  for (const dodjela of zaIsplatu) {
+    const snapshot = dodjela.snapshot as SnapshotMisije;
+    const nominalno = snapshot.xp;
+    const stvarno = Math.min(nominalno, Math.max(0, MAKSIMALNO_ISKUSTVO - trenutnoUkupno));
+    misijskiXpStvarno += stvarno;
+    trenutnoUkupno += stvarno;
+    const [doprinos] = await tx.select({
+      kontekstIzvora: doprinosiMisijama.kontekstIzvora,
+      izvorId: doprinosiMisijama.izvorId,
+    }).from(doprinosiMisijama).where(eq(doprinosiMisijama.dodjelaId, dodjela.id)).limit(1);
+    await tx.insert(nagradeMisija).values({
+      dodjelaId: dodjela.id,
+      igracId,
+      xpNominalno: nominalno,
+      xpStvarno: stvarno,
+      kontekstIzvora: doprinos?.kontekstIzvora ?? 'javna',
+      izvorId: doprinos?.izvorId ?? dodjela.id,
+      dodijeljenaU: dodjela.zavrsenaU ?? sada,
+    }).onConflictDoNothing();
+    await priznajDovrsenuMisiju(tx, {
+      igracId,
+      dodjelaId: dodjela.id,
+      zavrsenoU: dodjela.zavrsenaU ?? sada,
+    });
+    if (dodjela.vrsta === 'tjedna' && dodjela.ciklusId) {
+      await priznajTjedniPaketAkoKompletan(tx, {
+        igracId,
+        ciklusId: dodjela.ciklusId,
+        zavrsenoU: dodjela.zavrsenaU ?? sada,
+      });
+    }
+  }
+
+  if (misijskiXpStvarno > 0) {
+    await tx.update(igraci).set({
+      iskustvoUkupno: sql`least(${igraci.iskustvoUkupno} + ${misijskiXpStvarno}, ${MAKSIMALNO_ISKUSTVO})`,
+    }).where(eq(igraci.id, igracId));
+  }
+
+  return misijskiXpStvarno;
+}
+
 export async function migrirajGostMisije(
   tx: MisijeTx,
   igracId: string,
@@ -190,10 +250,10 @@ export async function migrirajGostMisije(
 
   await osigurajStanjeMisija(tx, igracId, satRng);
   const metrike = await dohvatiSveGostMetrikeMisija(tx, igracId);
-  let xpStvarno = 0;
   for (const m of metrike) {
-    xpStvarno += await primijeniJednuMetriku(tx, m, sada);
+    await primijeniJednuMetriku(tx, m, { isplatiXp: false });
   }
+  const xpStvarno = await isplatiNedodijeljeneNagrade(tx, igracId, sada);
 
   await tx.insert(misijeMigracijeGosta).values({
     igracId,

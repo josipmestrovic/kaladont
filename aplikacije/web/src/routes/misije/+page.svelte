@@ -10,6 +10,7 @@
     porukaZaKodMisije,
     zamijeniMisiju,
   } from '$lib/misije-klijent.js';
+  import { osigurajMigracijuGostMisija } from '$lib/auth-sesija.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import KarticaMisije from '$lib/komponente/KarticaMisije.svelte';
   import {
@@ -79,6 +80,9 @@
       greska = null;
     }
     try {
+      if (registriran) {
+        await osigurajMigracijuGostMisija();
+      }
       let novo = await dohvatiStanjeMisija();
       if (!registriran) {
         await osigurajProfil();

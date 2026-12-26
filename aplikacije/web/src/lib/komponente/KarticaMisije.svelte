@@ -7,6 +7,7 @@
     formatirajXp,
     oznakaVrsteMisije,
     postotakMisije,
+    sirinaTrakeMisije,
     tekstNapretkaSPostotkom,
   } from '$lib/misije-prikaz.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
@@ -26,6 +27,7 @@
   const dovrsena = $derived(misija.status === 'dovrsena');
   const uTijeku = $derived(!dovrsena && misija.napredak > 0);
   const postotak = $derived(postotakMisije(misija.napredak, misija.cilj));
+  const sirinaTrake = $derived(sirinaTrakeMisije(misija.napredak, misija.cilj));
   const zamjenaDostupna = $derived(!gost && !dovrsena && misija.zamjena.dopustena && !zamjenaBlokirana);
   const nagradaPotvrdjena = $derived(dovrsena && misija.nagrada !== null);
   const xpIznos = $derived(
@@ -96,7 +98,7 @@
   <p class="napredak-tekst sr-only">{tekstNapretka(misija)}</p>
 
   <div
-    class={['traka', { puna: dovrsena || postotak >= 100 }]}
+    class={['traka', { puna: dovrsena || misija.napredak >= misija.cilj }]}
     role="progressbar"
     aria-valuemin={0}
     aria-valuemax={misija.cilj}
@@ -104,7 +106,7 @@
     aria-valuetext={ariaVrijednostNapretka(misija.napredak, misija.cilj)}
     aria-label={`Napredak: ${misija.napredak} od ${misija.cilj}`}
   >
-    <span style={`width: ${postotak}%`}></span>
+    <span style={`width: ${sirinaTrake}%`}></span>
   </div>
 
   {#if misija.podciljevi && misija.podciljevi.length > 0}

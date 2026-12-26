@@ -203,6 +203,11 @@ describe('postotak i timer misija', () => {
     expect(tekstNapretkaSPostotkom(3, 5)).toBe('3 / 5 · 60%');
   });
 
+  it('ne prikazuje 100% prije cilja', () => {
+    expect(postotakMisije(199, 200)).toBe(99);
+    expect(postotakMisije(200, 200)).toBe(100);
+  });
+
   it('formatira dnevni i tjedni timer', () => {
     const sada = new Date('2026-12-26T12:00:00.000Z');
     expect(tekstNoveDnevne(new Date(sada.getTime() + (4 * 60 + 12) * 60_000).toISOString(), sada))

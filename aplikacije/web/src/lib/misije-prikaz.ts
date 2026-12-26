@@ -103,8 +103,13 @@ export function tekstSlobodnihMjesta(broj: number): string {
 }
 
 export function postotakMisije(napredak: number, cilj: number): number {
+  if (cilj <= 0 || napredak >= cilj) return 100;
+  return Math.min(99, Math.round((napredak / cilj) * 100));
+}
+
+export function sirinaTrakeMisije(napredak: number, cilj: number): number {
   if (cilj <= 0) return 100;
-  return Math.min(100, Math.round((napredak / cilj) * 100));
+  return Math.min(100, Math.max(0, (napredak / cilj) * 100));
 }
 
 export function tekstNapretkaSPostotkom(napredak: number, cilj: number): string {

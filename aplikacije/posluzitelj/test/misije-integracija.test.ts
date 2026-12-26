@@ -149,6 +149,14 @@ describe('misije API i stanje', () => {
       kaladontSljedeciUzTriPlus: 1,
     };
     await baza.transaction((tx) => spremiGostMetrikeMisija(tx, metrike));
+    const stanjeNakonIgre = await fetch(`${adresa}/api/misije`, {
+      headers: { authorization: `Bearer ${gostToken}` },
+    });
+    const nakonIgre = (await stanjeNakonIgre.json()) as StanjeMisijaDto;
+    const dnevnaNakonIgre = [...nakonIgre.dnevne.aktivne, ...nakonIgre.dnevne.danasDovrsene]
+      .find((m) => m.dodjelaId === dnevna.dodjelaId);
+    expect(dnevnaNakonIgre?.napredak).toBeGreaterThan(0);
+    expect(nakonIgre.dnevne.danasDovrsene.some((m) => m.dodjelaId === dnevna.dodjelaId) || (dnevnaNakonIgre?.napredak ?? 0) > 0).toBe(true);
 
     const email = `misije-mig-${Date.now()}@example.com`;
     emailovi.push(email);

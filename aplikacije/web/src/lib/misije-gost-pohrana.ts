@@ -116,7 +116,7 @@ export function uskladiGostPohranuSaStanjem(
 
 function primijeniNaMisiju(misija: MisijaDto, unos: GostMisijaUnos | undefined): MisijaDto {
   if (!unos) return misija;
-  const napredak = Math.min(misija.cilj, Math.max(0, unos.napredak));
+  const napredak = Math.min(misija.cilj, Math.max(misija.napredak, unos.napredak));
   const dovrsena = unos.dovrsenaLokalno || napredak >= misija.cilj;
   return {
     ...misija,
@@ -170,6 +170,11 @@ export function primijeniMetrikeNaGostPohranu(
 
   for (const misija of aktivneDodjele(stanje)) {
     if (misija.status === 'dovrsena' && !pohrana.dodjele[misija.dodjelaId]) continue;
+    if (new Date(misija.dostupnaOdIso).getTime() > metrike.zavrsenoU.getTime()) continue;
+    if (misija.vrsta === 'tjedna') {
+      if (misija.istjeceU && metrike.zavrsenoU.getTime() >= new Date(misija.istjeceU).getTime()) continue;
+      if (metrike.zavrsenoU.getTime() < new Date(stanje.tjedne.pocetakIso).getTime()) continue;
+    }
     const trenutni = pohrana.dodjele[misija.dodjelaId] ?? {
       predlozakId: misija.predlozakId,
       vrsta: misija.vrsta,

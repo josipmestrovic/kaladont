@@ -130,6 +130,37 @@ describe('gostujuća pohrana misija', () => {
     expect(prikaz.dnevne.aktivne[0]?.napredak).toBe(1);
   });
 
+  it('kasna metrika ne napreduje misiju dodijeljenu nakon igre', () => {
+    const s = stanje();
+    s.dnevne.aktivne[0]!.dostupnaOdIso = '2026-12-27T00:00:00.000Z';
+    let pohrana = uskladiGostPohranuSaStanjem('igrac-1', s, null);
+    pohrana = primijeniMetrikeNaGostPohranu(pohrana, s, {
+      izvorId: 'igra-kasna',
+      kontekst: 'javna',
+      mod: 'tri_igraca',
+      igracId: 'igrac-1',
+      zavrsenoU: '2026-12-26T12:00:00.000Z',
+      plasman: 1,
+      nacinIspadanja: 'pobjednik',
+      prihvaceneRijeci: 3,
+      najduziNiz: 2,
+      dugeRijeci: 0,
+      jakoDugeRijeci: 0,
+      rijetkeRijeci: 0,
+      jakoRijetkeRijeci: 0,
+      dugeIRijetkeRijeci: 0,
+      eliminacije: 0,
+      kaladontIzvedbe: 0,
+      razlicitiPoceci: ['ka'],
+      pravila: 'klasicni',
+      odabranaPravila: 'klasicni',
+      spojeniDvoboj: false,
+      uspjesniDokazi: 0,
+      kaladontSljedeciUzTriPlus: 0,
+    });
+    expect(pohrana.dodjele.d1).toBeUndefined();
+  });
+
   it('tjedni reset briše tjedni napredak, a dnevni ostaje', () => {
     const s = stanje();
     const pohrana = uskladiGostPohranuSaStanjem('igrac-1', s, null);

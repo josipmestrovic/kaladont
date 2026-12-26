@@ -46,6 +46,9 @@ export async function spremiGostMetrikeMisija(
     zavrsenoU: metrike.zavrsenoU,
     metrike: serijalizirajMetrike(metrike),
   }).onConflictDoNothing();
+  // Napredak i dovršetak bez XP-a: dnevni slot se oslobađa, a migracija kasnije isplaćuje nagradu.
+  const { primijeniJednuMetriku } = await import('./migracija-gosta.js');
+  await primijeniJednuMetriku(tx, metrike, { isplatiXp: false });
   return (await dohvatiGostMetrikeMisija(tx, metrike.igracId, metrike.kontekst, metrike.izvorId)) ?? metrike;
 }
 
