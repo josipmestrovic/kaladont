@@ -45,6 +45,7 @@ async function izracunajNajopasnijeRijeci(): Promise<StavkaNajopasnijeRijeci[]> 
     mjesto: indeks + 1,
     rijec: redak.rijec,
     brojEliminacija: Number(redak.brojEliminacija),
+    objasnjenje: null,
   }));
 }
 

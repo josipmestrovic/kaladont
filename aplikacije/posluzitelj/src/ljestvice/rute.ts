@@ -27,6 +27,7 @@ import { konfiguracija } from '../konfiguracija.js';
 import { hashSlikeAvatara } from '../avatar/hash.js';
 import { pokusajIdentifikaciju, type ZahtjevSIgracem } from '../racuni/autentikacija.js';
 import { odgovorNajopasnijihRijeci } from './najopasnije-rijeci.js';
+import { dopuniObjasnjenjaNajopasnijih } from './objasnjenja-rijeci.js';
 import { izgradiOdgovorSazetkaLjestvice } from './sazetak.js';
 import { dohvatiPoredak, obuhvatiRazdoblja, pozicijaIgraca, type Poredak, type StavkaPoretka } from './servis.js';
 import { dohvatiPoredakNapretka, pozicijaNapretka } from './servis-napredak.js';
@@ -206,7 +207,8 @@ export async function registrirajLjestviceRute(app: FastifyInstance): Promise<vo
     const limitSirovi = Number((zahtjev.query as { limit?: string }).limit ?? 10);
     const limit = limitSirovi === 100 ? 100 : 10;
     const tijelo = await odgovorNajopasnijihRijeci(limit);
-    void odgovor.header('cache-control', 'public, max-age=15');
+    tijelo.rijeci = await dopuniObjasnjenjaNajopasnijih(tijelo.rijeci);
+    void odgovor.header('cache-control', 'public, max-age=0, must-revalidate');
     return tijelo;
   });
 }
