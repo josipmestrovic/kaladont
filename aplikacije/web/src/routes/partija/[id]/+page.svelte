@@ -3360,9 +3360,10 @@
       void ucitajPotezeZaPrijavu(false);
       void ucitajSvePotezeZaDijeljenje(id)
         .catch(() => {
-          poteziZaDijeljenjePotpuni = false;
+          if (partijaId === id) poteziZaDijeljenjePotpuni = false;
         })
         .finally(() => {
+          if (ucitavanjeDijeljenjaPartijaId === id) ucitavanjeDijeljenjaPartijaId = null;
           if (partijaId === id) ucitaniPoteziZaDijeljenjePartijaId = id;
         });
     });
