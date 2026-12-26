@@ -1,11 +1,17 @@
 <script lang="ts">
   import { dohvatiUspjehObavijest, zatvoriUspjeh } from '$lib/uspjeh-obavijest.svelte.js';
+  import { povuciZaZatvaranje } from '$lib/povuci-za-zatvaranje.js';
 
   const stanje = dohvatiUspjehObavijest();
 </script>
 
 {#if stanje.poruka}
-  <aside class="uspjeh-obavijest" role="status" aria-live="polite">
+  <aside
+    class="uspjeh-obavijest"
+    role="status"
+    aria-live="polite"
+    use:povuciZaZatvaranje={{ onZatvori: zatvoriUspjeh }}
+  >
     <strong>{stanje.poruka}</strong>
     <button type="button" class="zatvori" aria-label="Zatvori obavijest" onclick={zatvoriUspjeh}>×</button>
   </aside>
@@ -26,6 +32,8 @@
     color: var(--boja-uspjeh-tekst);
     box-shadow: var(--sjena-modal);
     animation: uspjeh-ulaz 0.45s ease-out;
+    transform: translateX(var(--toast-swipe-x, 0px));
+    touch-action: pan-y;
   }
 
   .uspjeh-obavijest strong {
@@ -39,8 +47,8 @@
     top: 8px;
     right: 8px;
     display: grid;
-    width: 28px;
-    height: 28px;
+    width: 44px;
+    height: 44px;
     place-items: center;
     padding: 0;
     border: 0;
@@ -59,6 +67,12 @@
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .uspjeh-obavijest {
+      animation: none;
     }
   }
 </style>

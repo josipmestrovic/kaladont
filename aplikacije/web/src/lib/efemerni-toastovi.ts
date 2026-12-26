@@ -572,19 +572,24 @@ export function kandidatiNakonZavrsetka(ulaz: {
   };
 }
 
+/** Pauza nakon nestanka tosta nagrade prije prvog efemernog (#349). */
+export const PAUZA_NAKON_TOASTA_NAGRADE_MS = 400;
+
 export function efemerniToastBlokiran(ulaz: {
   firstTimeHint: boolean;
   toastNagradeVidljiv: boolean;
   uMobilnomFokusu: boolean;
   greskaVidljiva: boolean;
-  dostignuceVidljivo: boolean;
+  kriticnaVidljiva?: boolean;
+  pauzaNakonNagrade?: boolean;
 }): boolean {
   return (
     ulaz.firstTimeHint ||
     ulaz.toastNagradeVidljiv ||
     ulaz.uMobilnomFokusu ||
     ulaz.greskaVidljiva ||
-    ulaz.dostignuceVidljivo
+    Boolean(ulaz.kriticnaVidljiva) ||
+    Boolean(ulaz.pauzaNakonNagrade)
   );
 }
 

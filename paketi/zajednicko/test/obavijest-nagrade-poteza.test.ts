@@ -8,7 +8,11 @@ import {
   redakToastaEliminacije,
   spojiRetkeToastaNagrade,
   spojiSadrzajToastaNagrade,
+  spojiUzastopneNagradePoteza,
   toastNagradeSmijeBitVidljiv,
+  trajanjeToastaNagrade,
+  TRAJANJE_TOASTA_NAGRADE_MS,
+  TRAJANJE_TOASTA_RIJECI_MS,
   xpPobjedeIzStavki,
 } from '../src/obavijest-nagrade-poteza.js';
 import type { NagradaZaRijec } from '../src/protokol.js';
@@ -261,5 +265,48 @@ describe('toast eliminacije i pobjede', () => {
         true,
       ),
     ).toBeNull();
+  });
+});
+
+describe('batch uzastopnih nagrada (#349)', () => {
+  it('tri obična XP tosta sažima u +30 XP', () => {
+    const a = { retci: [{ vrsta: 'potez' as const, tekst: 'Prihvaćena riječ +10 XP' }] };
+    const b = spojiUzastopneNagradePoteza(a, a);
+    const c = spojiUzastopneNagradePoteza(b, a);
+    expect(c).toEqual({ retci: [{ vrsta: 'potez', tekst: '+30 XP' }] });
+  });
+
+  it('dvije uzastopne kategorije zadrže zadnju i XP ranije', () => {
+    const prva = {
+      retci: [{ vrsta: 'kategorija' as const, tekst: 'Bravo! Odigrana duga riječ donijela ti je +10 XP' }],
+    };
+    const druga = {
+      retci: [{ vrsta: 'kategorija' as const, tekst: 'Bravo! Odigrana rijetka riječ donijela ti je +15 XP' }],
+    };
+    expect(spojiUzastopneNagradePoteza(prva, druga)).toEqual({
+      retci: [
+        { vrsta: 'kategorija', tekst: 'Bravo! Odigrana rijetka riječ donijela ti je +15 XP' },
+        { vrsta: 'potez', tekst: '+10 XP' },
+      ],
+    });
+  });
+
+  it('kaladont ostaje istaknut i ne ulazi u goli XP sažetak', () => {
+    const kaladont = {
+      retci: [{ vrsta: 'kaladont' as const, tekst: 'BRAVO! ODIGRAO SI KALADONT! +20 XP' }],
+    };
+    const potez = { retci: [{ vrsta: 'potez' as const, tekst: 'Prihvaćena riječ +4 XP' }] };
+    expect(spojiUzastopneNagradePoteza(kaladont, potez)?.retci.map((r) => r.vrsta)).toEqual([
+      'kaladont',
+    ]);
+  });
+
+  it('riječ traje 3 s, pobjeda 5 s', () => {
+    expect(
+      trajanjeToastaNagrade({ retci: [{ vrsta: 'potez', tekst: 'Prihvaćena riječ +4 XP' }] }),
+    ).toBe(TRAJANJE_TOASTA_RIJECI_MS);
+    expect(
+      trajanjeToastaNagrade({ retci: [{ vrsta: 'pobjeda', tekst: 'Pobjeda! +50 XP' }] }),
+    ).toBe(TRAJANJE_TOASTA_NAGRADE_MS);
   });
 });

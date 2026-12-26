@@ -4,7 +4,19 @@ Potpuni katalog popupova, toastova, modala, bannera i srodnih igračkih obavijes
 
 Početni inventar u #264 vezao se na `5aae989` i više nije aktualan: [#311](https://github.com/josipmestrovic/kaladont/pull/311) je uklonio toastove sandučića, novih misija i dostignuća; [#361](https://github.com/josipmestrovic/kaladont/pull/361) je dodao šest efemernih mikro-toastova i inline napredak titule Piskaralo.
 
-## Top 5 izvora šuma
+## Stanje nakon #349
+
+Ovaj odjeljak opisuje implementirano ponašanje. Katalog ispod ostaje povijesni inventar; gdje se razlikuje, vrijedi ovaj odjeljak.
+
+- Prioritet **K > N > I**. `.status-obavijesti` ima **z-index 1300** (iznad tosta nagrade 1050, efemernog 1040 i mobilnog fokusa 1100; ispod dijaloga 2000). Dok je kritična veza/sesija/druga kartica aktivna, nagrade i info čekaju, a timer im se pauzira.
+- Uzastopni vlastiti prihvati dok je toast nagrade vidljiv **batchaju** se: tri obična XP tosta postaju `+30 XP`; kolekcija broji riječi. Kaladont, eliminacija i pobjeda ostaju istaknuti i ne ulaze u goli XP sažetak.
+- Toast samo riječi traje **3 s**; kaladont/eliminacija/pobjeda **5 s**. Kad lokalni igrač ponovno dođe na red, preostali toast riječi skrati se na 1,5 s.
+- **Mrtva blokada `dostignuceVidljivo` je uklonjena.** `dostignuce:otkljucano` više ne odgađa efemerne toastove. Najava dostignuća tijekom partije i dalje se ne prikazuje.
+- Nakon nestanka tosta nagrade slijedi **400 ms pauza** prije prvog efemernog tosta.
+- Toastovi imaju križić i **swipe-to-dismiss**. `pointerdown` na kartici zove `preventDefault` da mobilni unos zadrži fokus i tipkovnica ostane otvorena.
+- `/obavijesti` ima filtere **Sve / Nagrade / Sistem / Igra** (`?vrsta=`) i gumb **Označi sve pročitano**. Sam ulazak i dalje ne briše oznake (#183).
+
+## Top 5 izvora šuma (inventar prije #349)
 
 1. **Više neovisnih kanala bez zajedničkog prioriteta.** Globalni stupac (`z-index: 20`), toast nagrade (`1050`), efemerni toast (`1040`), mobilna greška, inline greška i `pokaziUspjeh` žive odvojeno. Kritična veza može ostati ispod nagrade ili mikro-toasta.
 2. **In-game nagrade i Wave 1 mikro-toastovi stižu u istom potezu.** Jedan prihvat može dati kolekciju + XP (ili kategoriju), zatim nakon isteka nagrade još `Bravo za prvi odigrani potez!`. Runtime: trening, riječi `ikad` i `ošap`.

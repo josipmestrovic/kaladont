@@ -33,13 +33,26 @@ test('feed zadržava nepročitano do izlaska, zatim briše', async ({ page }) =>
   await page.getByRole('link', { name: /Obavijesti/ }).first().click();
   await expect(page).toHaveURL('/obavijesti');
   await expect(page.getByRole('heading', { name: 'Obavijesti' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sve', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Nepročitane' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Označi sve pročitanima' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sve', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nagrade', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sistem', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Igra', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Označi sve pročitano' })).toBeEnabled();
   await expect(page.getByText(tekst)).toBeVisible();
-  // #183: tijekom prvog pregleda ostaje Nepročitano; badge u headeru još ukazuje na nepročitane.
+  // #183: sam ulazak ne briše oznake; tijekom prvog pregleda ostaje Nepročitano.
   await expect(page.getByText('Nepročitano', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Obriši sve obavijesti' })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Nagrade', exact: true }).click();
+  await expect(page).toHaveURL(/\/obavijesti\?vrsta=nagrade/);
+  await expect(page.getByText('Nema obavijesti u ovoj skupini.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sistem', exact: true }).click();
+  await expect(page).toHaveURL(/\/obavijesti\?vrsta=sistem/);
+  await expect(page.getByText(tekst)).toBeVisible();
+  await page.getByRole('button', { name: 'Sve', exact: true }).click();
+  await expect(page).toHaveURL(/\/obavijesti\/?$/);
+  // Filteri ne smiju označiti poruke; #183 i dalje čeka izlazak.
+  await expect(page.getByText('Nepročitano', { exact: true }).first()).toBeVisible();
 
   // SPA povratak — beforeNavigate šalje procitano-sve + osvježi sažetak; čekaj ACK pa badge.
   const oznaka = page.waitForResponse(
@@ -65,6 +78,27 @@ test('feed zadržava nepročitano do izlaska, zatim briše', async ({ page }) =>
   await page.getByRole('button', { name: 'Obriši sve obavijesti' }).click();
   await expect(page.getByText('Zasad nema obavijesti.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Obriši sve obavijesti' })).toBeDisabled();
+});
+
+test('Označi sve pročitano i deep-link ?id= rade uz filter vrsta', async ({ page }) => {
+  const token = await cekajGostSesiju(page);
+  const tekst = `Označi sve ${Date.now()}`;
+  const idPoruke = await seedPoruku(page, token, tekst);
+
+  await page.goto(`/obavijesti?id=${idPoruke}&vrsta=nagrade`);
+  await expect(page.getByRole('heading', { name: 'Obavijesti' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(tekst)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Nepročitano', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Sistem', exact: true }).click();
+  await expect(page).toHaveURL(/vrsta=sistem/);
+  await expect(page).not.toHaveURL(/[?&]id=/);
+  await expect(page.getByText(tekst)).toBeVisible();
+
+  await expect(page.getByRole('button', { name: 'Označi sve pročitano' })).toBeEnabled({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Označi sve pročitano' }).click();
+  await expect(page.getByText('Pročitano', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Označi sve pročitano' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'Obavijesti', exact: true })).toBeVisible({ timeout: 15_000 });
 });
 
 test('badge ostaje nakon posjeta redu', async ({ page }) => {

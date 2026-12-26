@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   odrediEfektPrihvacenogPoteza,
-  TRAJANJE_TOASTA_NAGRADE_MS,
   type NagradaZaRijec,
   type OtkljucavanjeRijeci,
   type StavkaIskustva,
@@ -185,7 +184,7 @@ describe('slijed feedbacka prihvaćenog poteza', () => {
 
     const prvi = obradiPotez(stanje, payload, 1_000, vidjeni);
     stanje = prvi.toast;
-    expect(stanje.istekMs).toBe(1_000 + TRAJANJE_TOASTA_NAGRADE_MS);
+    expect(stanje.istekMs).toBe(1_000 + 3_000);
     expect(prvi.efekt?.intenzitetKonfeta).toBe('mali');
 
     // Replay istog dogadajId — toast ne mijenja istek; efekt bi i dalje bio isti,

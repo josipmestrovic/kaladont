@@ -2,8 +2,12 @@ import type { StavkaIskustva } from './iskustvo.js';
 import { RIJECI_KALADONT } from './pravila.js';
 import type { NagradaZaRijec, OtkljucavanjeRijeci } from './protokol.js';
 
-/** Trajanje prikaza toast-a od trenutka stvarne vidljivosti (#189). */
+/** Trajanje celebracijskog toast-a (kaladont, eliminacija, pobjeda) od stvarne vidljivosti. */
 export const TRAJANJE_TOASTA_NAGRADE_MS = 5_000;
+/** Kraće trajanje za toast samo riječi / XP / kolekcije / kategorije (#349). */
+export const TRAJANJE_TOASTA_RIJECI_MS = 3_000;
+/** Kad lokalni igrač ponovno dođe na red, preostali toast riječi skrati na ovo. */
+export const TRAJANJE_TOASTA_TIPKANJA_MS = 1_500;
 
 type Duljina = NonNullable<NagradaZaRijec['duljina']>;
 type Rijetkost = NonNullable<NagradaZaRijec['rijetkost']>;
@@ -148,6 +152,24 @@ export function toastImaTrajnuNagradu(sadrzaj: SadrzajToastaNagrade | null | und
   return Boolean(sadrzaj?.retci.some((redak) => !redakToastaJeProlazan(redak.vrsta)));
 }
 
+/** Kaladont, eliminacija i pobjeda ostaju 5 s; ostali retci riječi traju kraće. */
+export function toastImaCelebraciju(sadrzaj: SadrzajToastaNagrade | null | undefined): boolean {
+  return Boolean(
+    sadrzaj?.retci.some(
+      (redak) =>
+        redak.vrsta === 'kaladont' || redak.vrsta === 'eliminacija' || redak.vrsta === 'pobjeda',
+    ),
+  );
+}
+
+export function toastJeSamoRijec(sadrzaj: SadrzajToastaNagrade | null | undefined): boolean {
+  return Boolean(sadrzaj?.retci.length) && !toastImaCelebraciju(sadrzaj) && !toastImaTrajnuNagradu(sadrzaj);
+}
+
+export function trajanjeToastaNagrade(sadrzaj: SadrzajToastaNagrade | null | undefined): number {
+  return toastImaCelebraciju(sadrzaj) ? TRAJANJE_TOASTA_NAGRADE_MS : TRAJANJE_TOASTA_RIJECI_MS;
+}
+
 /** Potiskivanje se primjenjuje po retku: riječ nestaje, eliminacija i pobjeda ostaju. */
 export function filtrirajSadrzajToastaNagrade(
   sadrzaj: SadrzajToastaNagrade | null | undefined,
@@ -202,6 +224,32 @@ export function xpPobjedeIzStavki(stavke: readonly StavkaIskustva[] | null | und
 function xpIzRetkaToasta(tekst: string): number {
   const pogodak = tekst.match(/\+(\d+)\s*XP/);
   return pogodak ? Number(pogodak[1]) : 0;
+}
+
+function rijecIzRetkaKolekcije(tekst: string): string | null {
+  const pogodak = tekst.match(/Riječ ‘(.+)’ dodana je u tvoju kolekciju!/);
+  return pogodak?.[1] ?? null;
+}
+
+function brojIzRetkaKolekcije(tekst: string): number {
+  const vise = tekst.match(/^Nove riječi u kolekciji: (\d+)$/);
+  if (vise) return Number(vise[1]);
+  return rijecIzRetkaKolekcije(tekst) ? 1 : 0;
+}
+
+function jeSazetakXpPoteza(tekst: string): boolean {
+  return /^\+\d+\s*XP$/.test(tekst.trim());
+}
+
+export function tekstSazetkaXpPoteza(xp: number): string {
+  return `+${xp} XP`;
+}
+
+export function tekstSazetkaKolekcije(broj: number, prvaRijec?: string | null): string {
+  if (broj <= 1 && prvaRijec) {
+    return `Riječ ‘${prvaRijec}’ dodana je u tvoju kolekciju!`;
+  }
+  return `Nove riječi u kolekciji: ${Math.max(0, broj)}`;
 }
 
 /** Dvije eliminacije zbrajaju XP; ostale vrste se zamjenjuju. */
@@ -277,5 +325,65 @@ export function spojiSadrzajToastaNagrade(
   novi: SadrzajToastaNagrade | null,
 ): SadrzajToastaNagrade | null {
   const retci = spojiRetkeToastaNagrade(postojeći?.retci, novi?.retci);
+  return retci.length > 0 ? { retci } : null;
+}
+
+/**
+ * Uzastopni vlastiti prihvati dok je toast još vidljiv:
+ * običan XP se zbraja u `+N XP`, kolekcija broji riječi, celebracije ostaju istaknute.
+ */
+export function spojiUzastopneNagradePoteza(
+  postojeći: SadrzajToastaNagrade | null,
+  novi: SadrzajToastaNagrade | null,
+): SadrzajToastaNagrade | null {
+  if (!postojeći) return novi;
+  if (!novi) return postojeći;
+
+  const svi = [...postojeći.retci, ...novi.retci];
+  const kaladont = [...svi].reverse().find((redak) => redak.vrsta === 'kaladont') ?? null;
+  const kategorije = svi.filter((redak) => redak.vrsta === 'kategorija');
+  const kategorija = kategorije.at(-1) ?? null;
+  const xpRanijihKategorija = kategorije
+    .slice(0, -1)
+    .reduce((zbroj, redak) => zbroj + xpIzRetkaToasta(redak.tekst), 0);
+  const eliminacija = spojiRetkeToastaNagrade(
+    postojeći.retci.filter((redak) => redak.vrsta === 'eliminacija'),
+    novi.retci.filter((redak) => redak.vrsta === 'eliminacija'),
+  ).find((redak) => redak.vrsta === 'eliminacija') ?? null;
+  const pobjeda = [...svi].reverse().find((redak) => redak.vrsta === 'pobjeda') ?? null;
+
+  const kolekcije = svi.filter((redak) => redak.vrsta === 'kolekcija');
+  const brojKolekcije = kolekcije.reduce((zbroj, redak) => zbroj + brojIzRetkaKolekcije(redak.tekst), 0);
+  const prvaRijec = kolekcije.map((redak) => rijecIzRetkaKolekcije(redak.tekst)).find(Boolean) ?? null;
+  const kolekcija =
+    brojKolekcije > 0
+      ? { vrsta: 'kolekcija' as const, tekst: tekstSazetkaKolekcije(brojKolekcije, prvaRijec) }
+      : null;
+
+  const potezRetci = svi.filter((redak) => redak.vrsta === 'potez');
+  const zbrojXp =
+    potezRetci.reduce((zbroj, redak) => zbroj + xpIzRetkaToasta(redak.tekst), 0) + xpRanijihKategorija;
+  const visePoteza =
+    potezRetci.length >= 2 ||
+    potezRetci.some((redak) => jeSazetakXpPoteza(redak.tekst)) ||
+    xpRanijihKategorija > 0;
+  let potez: RedakToastaNagrade | null = null;
+  if (zbrojXp > 0 && !kaladont) {
+    if (visePoteza || kategorija) {
+      // Više uzastopnih XP, ranija kategorija ili kategorija + kasniji običan XP: jedan sažetak.
+      potez = { vrsta: 'potez', tekst: tekstSazetkaXpPoteza(zbrojXp) };
+    } else {
+      potez = { vrsta: 'potez', tekst: potezRetci[potezRetci.length - 1]!.tekst };
+    }
+  }
+
+  const retci = spojiRetkeToastaNagrade([
+    ...(kaladont ? [kaladont] : []),
+    ...(kolekcija ? [kolekcija] : []),
+    ...(kaladont ? [] : kategorija ? [kategorija] : []),
+    ...(potez ? [potez] : []),
+    ...(eliminacija ? [eliminacija] : []),
+    ...(pobjeda ? [pobjeda] : []),
+  ]);
   return retci.length > 0 ? { retci } : null;
 }
