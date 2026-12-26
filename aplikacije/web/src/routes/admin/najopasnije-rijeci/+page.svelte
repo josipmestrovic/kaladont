@@ -17,6 +17,7 @@
   let spremanje = $state<string | null>(null);
   let novaRijec = $state('');
   let novoObjasnjenje = $state('');
+  let generacijaUcitavanja = 0;
 
   const FILTERI: { vrijednost: FilterAdminObjasnjenjaRijeci; oznaka: string }[] = [
     { vrijednost: 'sve', oznaka: 'Sve' },
@@ -31,6 +32,7 @@
   }
 
   async function ucitaj() {
+    const generacija = ++generacijaUcitavanja;
     ucitava = true;
     greska = null;
     try {
@@ -39,6 +41,7 @@
       const odgovor = await api<{ rijeci: StavkaAdminObjasnjenjaRijeci[] }>(
         `/admin/najopasnije-objasnjenja?${params}`,
       );
+      if (generacija !== generacijaUcitavanja) return;
       stavke = odgovor.rijeci;
       const sljedeca: Record<string, string> = {};
       for (const stavka of stavke) {
@@ -46,9 +49,10 @@
       }
       uredjivanje = sljedeca;
     } catch (e) {
+      if (generacija !== generacijaUcitavanja) return;
       greska = e instanceof Error ? e.message : 'Popis objašnjenja nije dostupan.';
     } finally {
-      ucitava = false;
+      if (generacija === generacijaUcitavanja) ucitava = false;
     }
   }
 
