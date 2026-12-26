@@ -4476,8 +4476,9 @@ export function stvoriUpraviteljPartija(
     const igracId = socket.data.igracId;
     if (!aktivneVeze.jeAktivnaVeza(igracId, socket.id)) return;
 
-    const partijaId = partijaPoIgracu.get(igracId);
-    const stanje = partijaId ? partije.get(partijaId) : undefined;
+    // Mapiranje može nestati prije disconnecta (npr. izadji + odspajanje u istom ticku);
+    // soba partije i dalje veže socket za stol, pa grace ne smije tiho izostati.
+    const stanje = dohvatiPartijuZaSocket(socket);
     if (!stanje || stanje.zavrsena || !stanje.aktivni.has(igracId)) return;
 
     ponistiCekanjePovratka(stanje, igracId);

@@ -53,12 +53,49 @@ afterAll(async () => {
   await baza.delete(botovi).where(inArray(botovi.igracId, testniBotovi));
 });
 
+const stoloviUTijeku = new WeakSet<ClientSocket>();
+
 function spoji(): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const socket = ioClient(adresa, { auth: { token: `gost.${randomUUID().replaceAll('-', '')}` }, forceNew: true });
+    socket.on('partija:pocetak', () => {
+      stoloviUTijeku.add(socket);
+    });
     socket.once('connect', () => resolve(socket));
     socket.once('connect_error', reject);
   });
+}
+
+function cekajZavrsetakStola(socket: ClientSocket, timeoutMs = 10_000): Promise<'kraj' | 'ponistena' | 'istek'> {
+  return new Promise((resolve) => {
+    let gotovo = false;
+    const zavrsi = (ishod: 'kraj' | 'ponistena' | 'istek') => {
+      if (gotovo) return;
+      gotovo = true;
+      clearTimeout(timer);
+      socket.off('partija:kraj', naKraj);
+      socket.off('partija:ponistena', naPonistena);
+      resolve(ishod);
+    };
+    const naKraj = () => zavrsi('kraj');
+    const naPonistena = () => zavrsi('ponistena');
+    const timer = setTimeout(() => zavrsi('istek'), timeoutMs);
+    socket.on('partija:kraj', naKraj);
+    socket.on('partija:ponistena', naPonistena);
+  });
+}
+
+/** Izlazak mora stići na poslužitelj prije disconnecta; inače timer isključen i stol s botovima ostaje visjeti. */
+async function napustiStolAkoTreba(socket: ClientSocket): Promise<void> {
+  if (!socket.connected) return;
+  if (!stoloviUTijeku.has(socket)) {
+    socket.emit('red:izadji');
+    return;
+  }
+  const zavrsetak = cekajZavrsetakStola(socket);
+  socket.emit('partija:izadji');
+  await zavrsetak;
+  stoloviUTijeku.delete(socket);
 }
 
 function udji(socket: ClientSocket): Promise<StanjeReda> {
@@ -87,7 +124,7 @@ describe('red:popuni-botove', () => {
       const pocetak = await pocetakPromise;
       expect(pocetak.sjedala.filter((sjedalo) => sjedalo.jeBot)).toHaveLength(2);
     } finally {
-      socket.emit('partija:izadji');
+      await napustiStolAkoTreba(socket);
       socket.disconnect();
     }
   });
@@ -129,9 +166,8 @@ describe('red:popuni-botove', () => {
         expect(stanjeDrugog.brojLjudiURedu).toBe(2);
       }
     } finally {
-      prvi.emit('red:izadji');
-      drugi.emit('red:izadji');
-      prvi.emit('partija:izadji');
+      await napustiStolAkoTreba(prvi);
+      await napustiStolAkoTreba(drugi);
       prvi.disconnect();
       drugi.disconnect();
     }
@@ -166,7 +202,7 @@ describe('red:popuni-botove', () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(pocetaka).toBe(1);
     } finally {
-      socket.emit('partija:izadji');
+      await napustiStolAkoTreba(socket);
       socket.disconnect();
     }
   });
