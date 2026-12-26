@@ -14,6 +14,7 @@ export function trajanjePadanjaSekundi(
 /**
  * Čekanje do sljedeće riječi. Ako je od zadnje prošlo manje od razmaka,
  * nova riječ ne kreće unutar već vidljivih.
+ * Pozivatelj mora mjeriti proteklo na zamrznutom satu kolone, ne na zidnom satu.
  */
 export function odgodaSljedeceRijeciMs(
   protekloOdZadnjeMs: number,
