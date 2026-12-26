@@ -2,6 +2,20 @@
 
 > **Napomena:** lokalno se koristi **native instalacija PostgreSQL-a** (bez Dockera), jer razvojno računalo nema dostupnu virtualizaciju. Ciljana produkcija koristi Docker Compose kako je opisano u [ADR-009](../03-arhitektura/odluke/009-hetzner-docker-caddy.md) i [produkciji i objavi](../07-operacije/produkcija-i-objava.md) — VPS ima virtualizaciju, ovo je isključivo lokalna razvojna prilagodba i ne mijenja produkcijsku arhitekturu. Docker sliku testira CI smoke test ([ci-cd.md](../07-operacije/ci-cd.md)), pa lokalni Docker nije potreban za deployment. U razvoju web i poslužitelj rade kao dva procesa; ciljano ih u produkciji poslužuje jedan Node proces ([ADR-012](../03-arhitektura/odluke/012-jedan-proces-same-origin.md)).
 
+## Cursor Cloud Agent
+
+Cloud Agent VM je Ubuntu 24.04. Konfiguracija je u [`.cursor/environment.json`](../../.cursor/environment.json):
+
+| Faza | Što radi |
+| --- | --- |
+| `baseInstall` | `postgresql-16` i klijent; PostgreSQL major mora biti 16 |
+| `install` | `pnpm install --frozen-lockfile`, build `zajednicko`, Playwright Chromium+WebKit, dummy `.env` i `.env.ci-local`, migracije, hrLex uvoz u `kaladont_dev`, seed botova |
+| `start` | diže PostgreSQL, čeka `pg_isready`, osigurava uloge/`kaladont_dev`, migracije; hrLex uvoz samo ako je `count(*)` iz `rijeci` < 1 000 000 |
+
+Checkout je `/workspace` ili `/agent/repos/kaladont`. Vrijednosti u `.env` i `.env.ci-local` su dummy i vrijede samo na loopbacku. `kaladont_ci_local` služi isključivo za `pnpm ci:*` i ne smije dirati `kaladont_dev`.
+
+`start` ne pokreće `pnpm dev`. Agent ga diže na aktivnoj grani i javlja `http://localhost:5173/`. Budući da `start` radi detached, prije DB rada pričekati `pg_isready` ili `Cloud Agent environment ready` u `/tmp/cursor/start-user/start-user.log`. Windows lokalni postupak ispod ostaje izvor istine za Josipovo računalo.
+
 > **Status produkcije:** Docker slika, Compose/Caddy konfiguracije, CI smoke test i GHCR objava postoje; staging je ručno online. Automatski staging deploy, produkcijski VPS/deploy i backup automatika još nisu implementirani. Ovaj dokument vodi samo do lokalnog Windows razvoja. Budući rad na produkciji smije početi tek nakon production-readiness kontrolne liste iz [Operacije for dummies](../07-operacije/operacije-for-dummies.md); ciljani model definira [ADR-014](../03-arhitektura/odluke/014-operativni-model-mvp-a.md).
 
 ## Preduvjeti

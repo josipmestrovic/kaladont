@@ -26,6 +26,8 @@ Pravila igre su srce proizvoda — greška u validaciji ili bodovanju izravno kr
 
 Automatizirane lokalne provjere **ne** smiju dirati `kaladont_dev` ni `pnpm dev` (portovi 3000/5173). Koriste privremene baze, portove 3001/5174 i sintetički `ci-fixture`. Trajne upute za agente: [AGENTS.md](../../AGENTS.md).
 
+Na Cursor Cloud Agent VM-u `install`/`start` već stvaraju ulogu `kaladont_ci_local` i dummy `.env.ci-local` (vidi [postavljanje-okoline.md](postavljanje-okoline.md#cursor-cloud-agent)). Jednokratni Windows koraci ispod tada nisu potrebni. I dalje vrijedi: `ci:*` ne smije koristiti `kaladont_dev`. Obični `pnpm test` čita `kaladont_dev`; s punim hrLexom učitavanje poslužitelja na Cloud VM-u može prijeći Vitest `hookTimeout` od 60 s, pa agentske DB provjere ostaju na `pnpm ci:test`.
+
 ### Jednokratna priprema
 
 1. PostgreSQL 16 mora raditi lokalno.

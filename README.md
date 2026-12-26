@@ -49,6 +49,8 @@ Minimalni koraci (Node, pnpm, lokalni PostgreSQL):
 
 Lokalni razvoj nije isto što i produkcijski deploy. Operativni postupci: [docs/07-operacije/](docs/07-operacije/).
 
+Cursor Cloud Agent koristi [`.cursor/environment.json`](.cursor/environment.json): na bootu su spremni Node 22, pnpm 9.15.9, PostgreSQL 16, dummy `.env` i hrLex u `kaladont_dev`. `pnpm dev` se i dalje pokreće ručno na aktivnoj grani.
+
 ## Testiranje
 
 ```bash

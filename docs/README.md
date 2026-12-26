@@ -57,7 +57,7 @@ Folderi su numerirani redoslijedom čitanja. Novi suradnik kreće od `01-proizvo
 
 | Dokument                                                         | Sadržaj                            |
 | ---------------------------------------------------------------- | ---------------------------------- |
-| [postavljanje-okoline.md](06-razvoj/postavljanje-okoline.md)     | Od nule do pokrenutog localhosta   |
+| [postavljanje-okoline.md](06-razvoj/postavljanje-okoline.md)     | Od nule do pokrenutog localhosta; Cloud Agent okolina |
 | [struktura-repozitorija.md](06-razvoj/struktura-repozitorija.md) | Monorepo raspored                  |
 | [konvencije.md](06-razvoj/konvencije.md)                         | Jezik, imenovanje, commitovi, stil |
 | [audio.md](06-razvoj/audio.md)                                   | Plan razvoja, asseti i testiranje zvukova |
