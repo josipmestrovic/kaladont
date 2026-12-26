@@ -79,7 +79,7 @@ export function tekstDijeljenjaIzazovaUkupno(ulaz: UlazDijeljenjaIzazovaUkupno):
 
 export function tekstDijeljenjaIzazovaPojedinacno(ulaz: UlazDijeljenjaIzazovaPojedinacno): string {
   return spojiRedove([
-    `Riješen izazov: ${ulaz.razina} · ${ulaz.format} · ${ulaz.varijanta}`,
+    `Završio sam Izazov ${ulaz.varijanta} na kaladont.hr`,
     POVEZNICA_IZAZOVI,
   ]);
 }

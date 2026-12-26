@@ -182,7 +182,7 @@ describe('tekstDijeljenjaIzazovaUkupno', () => {
 });
 
 describe('tekstDijeljenjaIzazovaPojedinacno', () => {
-  it('navodi razinu, format i varijantu', () => {
+  it('koristi odobreni tekst i poveznicu /izazovi', () => {
     expect(
       tekstDijeljenjaIzazovaPojedinacno({
         razina: 'Početnik',
@@ -190,7 +190,7 @@ describe('tekstDijeljenjaIzazovaPojedinacno', () => {
         varijanta: 'Obični',
       }),
     ).toBe(
-      ['Riješen izazov: Početnik · Dvoboj · Obični', 'https://kaladont.hr/izazovi'].join('\n'),
+      ['Završio sam Izazov Obični na kaladont.hr', 'https://kaladont.hr/izazovi'].join('\n'),
     );
   });
 });
