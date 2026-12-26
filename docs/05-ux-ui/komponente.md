@@ -29,8 +29,8 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 | WordBubble | Jedan bubble za zadnju prihvaćenu igračku riječ, sidren neposredno iznad avatara autora; veći tekst, narančasto istaknuta zadnja dva grafema, stabilan prikaz i manji font za duge riječi |
 | CountdownRing | SVG prsten oko avatara, prazni se 30s, prikazuje preostale sekunde u kontrastnoj sredini, prati zelenu shemu aktivnog sjedala, jače se oglasi pri dolasku reda i pulsira zadnjih 5 s; kad je lokalni igrač na redu u aktivnoj fazi, prsten na njegovom avataru je deblji |
 | SjedaloKartica | avatar + rang bedž + ime + status; aktivno sjedalo ima debeli zeleni okvir; u aktivnoj fazi lokalno sjedalo na desktopu piše „TI SI NA REDU”, tuđe ljudsko „Na redu!”, a bot „Bot razmišlja…”; reakcija je sidrena neposredno iznad avatara s visokim slojem, vlastito sjedalo jedna je klikabilna cjelina, a primljena reakcija nakratko podigne avatar |
-| GlobalneObavijesti | plutajući stupac s VezaObavijest i CitanjeNaglasObavijest; poruke ostaju zasebne, jedna ispod druge, VezaObavijest se zatvara križićem, klikom izvan nje ili odabirom „Prijavi se”, a govorna obavijest prikazuje procjenu platforme, dostupnost hrvatskog glasa, poveznicu na pomoć i akciju „Razumijem” |
-| Toast/Alert | uspjeh (mint), greška (crvena), info (neutralno) — auto-nestaje 2s ili traje dok se ne zatvori |
+| GlobalneObavijesti | plutajući stupac s VezaObavijest, UspjehObavijest i CitanjeNaglasObavijest; poruke ostaju zasebne, jedna ispod druge, VezaObavijest se zatvara križićem, klikom izvan nje ili odabirom „Prijavi se”, a govorna obavijest prikazuje procjenu platforme, dostupnost hrvatskog glasa, poveznicu na pomoć i akciju „Razumijem” |
+| Toast/Alert | uspjeh (`pokaziUspjeh`, zadano 3 s), toast nagrade poteza (5 s), efemerni mikro-toast (4 s), mobilna greška poteza (4 s); katalog u [inventar-obavijesti.md](inventar-obavijesti.md) |
 | Modal/Dijalog | naslov + tijelo + 2 akcije (potvrdi/odustani) — koristi se za potvrdu izlaska i prijavu greške |
 | PopupBrzaIgra | dva jednaka gumba Dvoboj / Troboj, live online brojač, bez predodabira formata |
 | EliminacijaKartica | poruka + tko dobiva bod + gumb Prijavi |
@@ -43,7 +43,7 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 | Header | jedna komponenta: na naslovnici samo desni blok (sandučic + avatar, overlay); ne prikazuje se u čekaonici ni na ruti partije (globalni layout); drugdje „Nazad”, uvjetno „Početna”/„Naprijed” i isti desni profilni blok. Admin (ne na naslovnici) vidi zasebnu navigaciju Nadzor, Analitika, Prijave, Rječnik i Mišljenja korisnika. Gost u izborniku i dalje vidi **Prijavi se** i **Registriraj se**. |
 | NaslovnicaNapredak | blok napretka na naslovnici. Gost: 0–3 javne partije bez glavnog registracijskog CTA-a; 4–5 blagi CTA; 6+ jaki CTA. Gost s 0 XP zadržava accordion **Pravila**. |
 | NapredakTituleZavrsetak | mali blok na završnom ekranu javne partije, odmah iza Kaladont DNK-a, dok je odigrano manje od 10 javnih partija. Ista rečenica kao na vlastitom profilu. |
-| EfemerniToast | jednokratni klijentski mikro-toast; šest poruka, `localStorage`, bez baze. Čeka hint, toast nagrade, mobilni fokus, grešku i najavu dostignuća. |
+| EfemerniToast | jednokratni klijentski mikro-toast; šest poruka, `localStorage`, bez baze. Čeka hint, toast nagrade, mobilni fokus, grešku i 5-sekundni signal `dostignuce:otkljucano` (vidljive najave dostignuća tijekom partije nema). |
 | Stol | ovalni vektorski stol + 4 SjedaloKartica u luku + WordChip u sredini + CountdownRing na aktivnom; klijent vlastito sjedalo prikazuje prvo, a sjedalo igrača na potezu neposredno desno od njega |
 | RedCekanjaPrikaz | Javna čekaonica Brze igre: 3 mjesta, copy o botovima, countdown do ulaska bota, online brojač, gumb popune samo kad je igrač sam |
 | PovijestLista | redak po potezu: runda, igrač, riječ/razlog, trajanje, gumb Prijavi |
