@@ -34,6 +34,7 @@ Agent diže i održava lokalni razvojni server. Cilj: korisnik lokalno uvijek vi
 - Cloud Agent okolina je u `.cursor/environment.json`. `baseInstall` instalira PostgreSQL 16, `install` radi `pnpm install --frozen-lockfile`, Playwright Chromium+WebKit, dummy `.env` / `.env.ci-local`, migracije i hrLex u `kaladont_dev`, a `start` na bootu diže PostgreSQL i ponovno primijeni migracije. Checkout na Cloud VM-u je `/workspace` ili `/agent/repos/kaladont`.
 - `start` **ne** diže `pnpm dev`. Agent i dalje sam pokreće `pnpm dev` na aktivnoj grani prema §1.0a i javlja granu, putanju, SHA i URL.
 - Lokalne Cloud vrijednosti su dummy i samo na loopbacku: `kaladont` / `kaladont_dev` za razvoj, `kaladont_ci_local` za `pnpm ci:*`. Nikad staging, produkcija ni stvarne tajne.
+- Na Cloud VM-u obični `pnpm test` nad `kaladont_dev` s punim hrLexom može pasti jer `izgradiPosluzitelj()` prelazi Vitest `hookTimeout` od 60 s. Automatizirane DB provjere i dalje idu kroz `pnpm ci:test` / `pnpm ci:e2e` s izoliranom bazom i `ci-fixture`.
 - Windows ostaje primarna lokalna okolina. Cloud koraci ne mijenjaju §1.0, §1.0a ni Windows postupak u `docs/06-razvoj/postavljanje-okoline.md`.
 
 ### 1.0c. Obavezni Plan mode i revizija plana
