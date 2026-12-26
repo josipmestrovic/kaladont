@@ -183,7 +183,7 @@ Kritične validacije ne uklanjati. Desktop i mobitel već imaju različite tekst
 | --- | --- | --- | --- |
 | MRT-01 | `SanducicToast`, `ObavijestNovihMisija`, `DostignuceObavijest` | nema simbola u webu; layout montira samo Veza/Uspjeh/Govor | MRTVA PUTANJA |
 | MRT-02 | klijentski listener `dostignuca:novosti` | poslužitelj emitira; web nema `socket.on` | MRTVA PUTANJA |
-| MRT-03 | GET/POST `/dostignuca/obavijesti` | rute postoje; web ih ne zove | MRTVA PUTANJA |
+| MRT-03 | GET/POST `/dostignuca/obavijesti` | rute postoje; web ih ne zove. Dvostruki početni GET nestao je s klijentskim toastom u #311 (`acd9f300`); #185 ga ne vraća | MRTVA PUTANJA |
 | MRT-04 | `ModalIgraj` | datoteka postoji, nema importa | MRTVA PUTANJA |
 | MRT-05 | renderer `novaDostignucaTijekomPartije` | stanje se puni, UI ga ne crta | MRTVA PUTANJA |
 | MRT-06 | main-menu popup misija iz PR04 | `/misije` samo gasi `novosti.*` | MRTVA PUTANJA |

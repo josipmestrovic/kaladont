@@ -25,7 +25,7 @@ flowchart TD
         U[Umami analitika - kasnije]
     end
     W -- "HTTP: računi, profil, ljestvica, povijest, prijave" --> F
-    W -- "WebSocket: red, potezi, reakcije" --> S
+    W -- "Socket.IO (WebSocket-first, polling fallback): red, potezi, reakcije" --> S
     S --> M
     M -- "4 igrača → stol" --> E
     E -- validacija --> R
@@ -41,7 +41,7 @@ flowchart TD
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **SvelteKit klijent**           | Prikaz ekrana, upis riječi, prikaz stanja primljenog socketima; SSR za landing/ljestvicu (SEO)                                                                                  |
 | **Fastify HTTP API**            | Registracija/prijava, profil, ljestvica, povijest partija, podnošenje prijava, admin                                                                                            |
-| **Socket.IO sloj**              | Autentikacija veze (gost token / sesija), sobe po partiji, isporuka događaja                                                                                                    |
+| **Socket.IO sloj**              | Autentikacija veze (gost token / sesija), sobe po partiji, isporuka događaja. Klijent prvo pokušava WebSocket, a polling ostaje fallback (`tryAllTransports`); timeout veze ostaje zadanih 20 s |
 | **Modul reda čekanja**          | Red u memoriji; javna Brza igra (Troboj); popuna botovima nakon pragova ili odmah uz jednog čovjeka; emitiranje stanja reda, roka sljedećeg bota i online brojača ljudi |
 | **Engine partije**              | Stanje stola, potezi, timeri (30 s), eliminacije, bodovi; koristi pravila iz `zajednicko`                                                                                       |
 | **Rječnik u memoriji**          | `Map<prvaDva, Set<rijec>>` + skup svih riječi; mrtvi parovi; učitava se pri startu, osvježava signalom                                                                          |
