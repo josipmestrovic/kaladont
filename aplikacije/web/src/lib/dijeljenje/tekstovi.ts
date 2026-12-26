@@ -2,8 +2,9 @@ import {
   POVEZNICA_IZAZOVI,
   POVEZNICA_LJESTVICE,
   POVEZNICA_POCETNA,
+  poveznicaJavnogProfila,
 } from './konstante.js';
-import { oblikRijeci } from './gramatika.js';
+import { oblikPoBroju, oblikRijeci } from './gramatika.js';
 import type {
   KontekstDijeljenjaPartije,
   RazdobljeDijeljenjaLjestvice,
@@ -11,6 +12,7 @@ import type {
   UlazDijeljenjaIzazovaUkupno,
   UlazDijeljenjaLjestvice,
   UlazDijeljenjaPartije,
+  UlazDijeljenjaProfila,
 } from './tipovi.js';
 
 const NAZIV_KONTEKSTA: Record<KontekstDijeljenjaPartije, string> = {
@@ -77,5 +79,31 @@ export function tekstDijeljenjaIzazovaPojedinacno(ulaz: UlazDijeljenjaIzazovaPoj
   return spojiRedove([
     `Riješen izazov: ${ulaz.razina} · ${ulaz.format} · ${ulaz.varijanta}`,
     POVEZNICA_IZAZOVI,
+  ]);
+}
+
+function tekstJavnihIgara(broj: number): string | null {
+  if (broj <= 0) return null;
+  const oblik = oblikPoBroju(broj, 'javna igra', 'javne igre', 'javnih igara');
+  return `${broj} ${oblik}`;
+}
+
+/** Registrirani dijele javni URL; gost samo sažetak i naslovnicu. */
+export function tekstDijeljenjaProfila(ulaz: UlazDijeljenjaProfila): string {
+  const razina = Number.isFinite(ulaz.razina) ? Math.max(1, Math.floor(ulaz.razina)) : 1;
+  if (!ulaz.javniIgracId) {
+    const igre = tekstJavnihIgara(Math.max(0, Math.floor(ulaz.odigraneJavne)));
+    return spojiRedove([
+      'Kaladont — igram kao gost',
+      igre ? `LVL ${razina} · ${igre}` : `LVL ${razina}`,
+      POVEZNICA_POCETNA,
+    ]);
+  }
+  const nadimak = ulaz.nadimak.trim() || 'Igrač';
+  const rang = ulaz.rang.trim() || 'Piskaralo';
+  return spojiRedove([
+    'Kaladont — profil igrača',
+    `${nadimak} · LVL ${razina} · ${rang}`,
+    poveznicaJavnogProfila(ulaz.javniIgracId),
   ]);
 }

@@ -11,6 +11,8 @@ import {
 } from 'zajednicko';
 
 export const KLJUC_POCETKA_TRENINGA = 'kaladont:trening-pokrenut:v1';
+/** Lokalni trag da je trening partija završila (pobjeda ili poraz). Za gosta na profilu. */
+export const KLJUC_ZAVRSENOG_TRENINGA = 'kaladont:trening-zavrsen:v1';
 export const TIMEOUT_DOSTIGNUCA_TRENINGA_MS = 700;
 export const TEKST_HINTA_PRVOG_TRENINGA = 'Ovo je trening — nema timera poteza.';
 export const TEKST_GOST_NAPOMENE_TRENINGA =
@@ -72,6 +74,29 @@ export function oznaciPocetakTreninga(
     pohrana.setItem(KLJUC_POCETKA_TRENINGA, '1');
   } catch {
     /* spremanje nije uvjet za start */
+  }
+}
+
+export function ucitajZastavicuZavrsenogTreninga(
+  pohrana: Pick<PohranaCitanja, 'getItem'> | null | undefined,
+): boolean {
+  if (!pohrana) return false;
+  try {
+    return pohrana.getItem(KLJUC_ZAVRSENOG_TRENINGA) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Završetak treninga (pobjeda ili poraz) — gost na profilu time zatvara korak. */
+export function oznaciZavrseniTrening(
+  pohrana: Pick<PohranaPisanja, 'setItem'> | null | undefined,
+): void {
+  if (!pohrana) return;
+  try {
+    pohrana.setItem(KLJUC_ZAVRSENOG_TRENINGA, '1');
+  } catch {
+    /* spremanje nije uvjet za nastavak */
   }
 }
 
