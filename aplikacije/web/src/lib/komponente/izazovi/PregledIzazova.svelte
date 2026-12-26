@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { StavkaKatalogaIzazovaDto } from 'zajednicko';
-  import { PRAG_DUGE_RIJECI_IZAZOVA } from 'zajednicko';
+  import { NAZIVI_FORMATA_IZAZOVA, PRAG_DUGE_RIJECI_IZAZOVA } from 'zajednicko';
   import { procijenjenoTrajanjeIzazova } from '$lib/izazov-trajanje.js';
 
   let {
@@ -19,6 +19,9 @@
   let dijalog = $state<HTMLDivElement | undefined>(undefined);
   const trajanje = $derived(procijenjenoTrajanjeIzazova(kartica));
   const sekunde = $derived(Math.round(kartica.turnDurationMs / 1000));
+  const naslovPregleda = $derived(
+    `${kartica.naziv} · ${NAZIVI_FORMATA_IZAZOVA[kartica.format]}`,
+  );
 
   const uvjeti = $derived.by(() => {
     const lista: string[] = [];
@@ -61,7 +64,7 @@
   aria-labelledby="pregled-izazova-naslov"
   data-testid="izazov-pregled"
 >
-  <h2 id="pregled-izazova-naslov">{kartica.naziv}</h2>
+  <h2 id="pregled-izazova-naslov">{naslovPregleda}</h2>
   <dl>
     <div>
       <dt>Vrijeme po potezu</dt>

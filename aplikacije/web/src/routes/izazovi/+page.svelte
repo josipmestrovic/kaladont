@@ -803,6 +803,9 @@
   }
 
   .level-traka {
+    align-self: stretch;
+    width: 100%;
+    max-width: 280px;
     margin-top: 8px;
     height: 8px;
     border-radius: 999px;
