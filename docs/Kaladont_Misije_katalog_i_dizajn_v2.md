@@ -74,7 +74,7 @@ Najviše **jedna dnevna zamjena i jedna tjedna zamjena po zagrebačkom kalendars
 | Zagrijavanje / trening | **Samo D10 i W10** iz početnog kataloga | Ostaje 0; može se dobiti odvojeni XP dovršene misije |
 | Privatna soba | Nijedna iz ovog kataloga | Postojeća pravila ostaju |
 
-Misije su za registrirane ljudske račune, uključujući admina koji igra kao čovjek. Gosti vide objašnjenje i prijavu. Botovi ne dobivaju misije, ali pobjede i valjani potezi protiv botova vrijede u dopuštenom javnom modu. Trening s računalom namjerno vrijedi za trening-misije.
+Misijski XP dobivaju registrirani ljudski računi, uključujući admina koji igra kao čovjek. Gost vidi stvarne dodijeljene misije i lokalni prikaz napretka; poslužitelj sprema pune metrike igre bez XP-a. Registracija (isti `igraci.id`) idempotentno replaya te metrike i dodjeljuje zasluženi XP. Prijava u postojeći račun ne prenosi gostujući napredak. Botovi ne dobivaju misije, ali pobjede i valjani potezi protiv botova vrijede u dopuštenom javnom modu. Trening s računalom namjerno vrijedi za trening-misije.
 
 **Radna zaštita od pasivnog skupljanja:** za misijski napredak sudionik mora u toj igri odigrati barem jedan prihvaćen potez. Tehnički poništena igra, napuštanje označeno razlogom `prekid` i igra bez vlastitog prihvaćenog poteza ne donose misijski napredak. Regularni poraz, ispadanje, „Ne znam” ili istek poteza nakon stvarnog sudjelovanja mogu pridonijeti misijama koje ne traže pobjedu. Odlazak nakon već regularnog ispadanja ne pretvara se retroaktivno u napuštanje. Ovo ne mijenja postojeće bodovanje ni stare achievemente.
 

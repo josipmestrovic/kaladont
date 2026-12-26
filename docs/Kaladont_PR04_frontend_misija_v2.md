@@ -1,5 +1,7 @@
 # Kaladont — PR04 v2: stranica Misije i cjelovito korisničko iskustvo
 
+> Wave 2 PR 11: gost na `/misije` više ne vidi zatvoreni gate. Prikazuju se stvarne dodjele, lokalni napredak i registracijski CTA. Povijesni opis gosta u ovom dokumentu vrijedi za izvorni PR04.
+
 **Datum:** 4. studenoga 2026.  
 **Predložena grana:** `feat/misije-frontend`  
 **Produktni izvor:** `Kaladont_Misije_katalog_i_dizajn_v2.md`.  

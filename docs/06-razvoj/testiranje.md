@@ -63,6 +63,8 @@ Obični `pnpm test` / `pnpm test:e2e` i dalje postoje za ručni razvoj; agent za
 
 Izazovi: `paketi/zajednicko/test/izazovi-milestone.test.ts`, `aplikacije/posluzitelj/test/izazov-settlement.test.ts`, web unit `izazov-mapa`, `izazov-trajanje`, `izazov-near-miss`, `privatna-soba-izlazak`. E2E: `e2e/izazovi.spec.ts`, `e2e/izazovi-mobilni.spec.ts`, `e2e/izazovi-privatna-soba.spec.ts`.
 
+Misije: `paketi/zajednicko/test/misije-metrika.test.ts`, `aplikacije/posluzitelj/test/misije-integracija.test.ts` (`pnpm ci:test -- misije-integracija`), web unit `misije-prikaz` i `misije-gost-pohrana`. E2E: `e2e/misije.spec.ts` (`pnpm ci:e2e -- e2e/misije.spec.ts --project=desktop-chrome`).
+
 Playwright E2E testovi žive u `e2e/` i pokreću se odvojeno od brzog Vitest ciklusa:
 
 ```powershell

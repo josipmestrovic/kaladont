@@ -57,6 +57,7 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 - Gost s **4–5** javnih partija vidi blagi CTA: naslov **Sačuvaj napredak**, tekst „Već imaš nekoliko partija. Registracijom napredak ostaje i na drugim uređajima.” i gumb **Registriraj se**.
 - Gost s **6+** javnih partija vidi jaki CTA **Sačuvaj svoj napredak** s **Nastavi s Googleom** i **Registriraj se e-mailom**. „Nakon 5. partije” znači 6+, bez preklapanja na 5.
 - Prečaci **Misije**, **Kolekcija** i **Dostignuća** za gosta, dok bi inače pisala suha nula, pokazuju teaser: „Odigraj prvu partiju”, „Odigraj prvu partiju i započni kolekciju”, „Odigraj prvu partiju i skupljaj zvjezdice”. Prečac **Kolekcija** vodi na `/kolekcija`.
+- Stranica `/misije`: gost vidi stvarne dnevne i tjedne kartice, lokalni napredak, postotak, CTA u odgovarajući mod i timer do nove dnevne / tjednog reseta. Iznad kartica stoji **Registriraj se da sačuvaš napredak i preuzmeš XP**. Dovršene misije imaju miran mint isticaj. Gost ne vidi zamjenu.
 
 ## 2. Red čekanja (`/red?mod=tri_igraca&pravila=klasicni`)
 

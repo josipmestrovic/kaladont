@@ -1,5 +1,7 @@
 # Kaladont — PR03 v2: sustav misija i potvrda dovršetka
 
+> Wave 2 PR 11: gost dobiva dodjele i serverske metrike bez XP-a; migracija pri registraciji replaya te metrike.
+
 **Datum:** 4. studenoga 2026.  
 **Predložena grana:** `feat/misije-backend`  
 **Produktni izvor istine:** `Kaladont_Misije_katalog_i_dizajn_v2.md` — obvezno pročitati uz ovaj dokument.  
@@ -369,7 +371,7 @@ interface StanjeMisijaDto {
 |---|---|
 | 400 `NEVALJAN_ZAHTJEV` | Neispravan ID, ključ ili tijelo. |
 | 401 `PRIJAVA_POTREBNA` | Nevažeća/istekla autentikacija. |
-| 403 `REGISTRACIJA_POTREBNA` | Valjan gost; registracija je potrebna za misije. Bot također nema pravo, prema postojećem auth stilu. |
+| 403 `REGISTRACIJA_POTREBNA` | Gost i dalje nema zamjenu, pregled ni ishod. `GET /api/misije` za gosta od Wave 2 PR 11 vraća dodjele bez XP-a. |
 | 404 `MISIJA_NIJE_PRONADENA` | Nepostojeći ili tuđi ID, bez razlike koja otkriva vlasnika. |
 | 409 `MISIJA_DOVRSENA` / `MISIJA_NIJE_AKTIVNA` | Dovršena, zamijenjena ili iz starog tjedna. |
 | 409 `ZAMJENA_ISKORISTENA` | Potrošena današnja kvota te vrste. |
