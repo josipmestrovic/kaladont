@@ -12,6 +12,8 @@
   import ProfileOverview from './ProfileOverview.svelte';
   import ProfileAchievements from './ProfileAchievements.svelte';
   import ZbirkaPregled from './ZbirkaPregled.svelte';
+  import IstaknutaDostignuca from './IstaknutaDostignuca.svelte';
+  import ProfilGostCta from './ProfilGostCta.svelte';
   import {
     invalidirajProfil,
     osigurajProfil,
@@ -26,7 +28,14 @@
     type StanjeProfilaPogleda,
     type VlastitiProfil,
   } from './tipovi.js';
-  import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import {
+    brojJavnihPartijaProfila,
+    odaberiIstaknutaDostignuca,
+    prikaziShareProfila,
+    razinaCtaGostaNaProfilu,
+  } from '$lib/profil-prazan.js';
+  import { tekstDijeljenjaProfila } from '$lib/dijeljenje/indeks.js';
+  import { ucitajZastavicuZavrsenogTreninga } from '$lib/trening-onboarding.js';
 
   let {
     nacin,
@@ -61,6 +70,25 @@
   let zahtjevId = 0;
 
   const vlasnik = $derived(nacin === 'vlastiti');
+  const jeGost = $derived(vlasnik && (profil as VlastitiProfil | null)?.vrsta === 'gost');
+  let treningZavrsenLokalno = $state(false);
+  const razinaGostCta = $derived(
+    profil ? razinaCtaGostaNaProfilu({ jeGost, profil }) : 'nema',
+  );
+  const istaknuta = $derived(profil ? odaberiIstaknutaDostignuca(profil.dostignuca.dostignuca) : []);
+  const prikaziShare = $derived(
+    profil ? prikaziShareProfila({ nacin, jeGost, profil }) : false,
+  );
+  const tekstShare = $derived.by(() => {
+    if (!profil || !prikaziShare) return '';
+    return tekstDijeljenjaProfila({
+      nadimak: profil.nadimak,
+      razina: profil.iskustvo.razina,
+      rang: profil.rang ?? 'Piskaralo',
+      odigraneJavne: brojJavnihPartijaProfila(profil),
+      javniIgracId: jeGost ? null : profil.igracId,
+    });
+  });
   const prikaziAktivnost = $derived(
     nacin === 'vlastiti'
       ? (profil as VlastitiProfil | null)?.vrsta === 'admin'
@@ -117,6 +145,24 @@
     void fokusirajVidiSve();
   }
 
+  async function skrolajNaDetaljZbirke() {
+    await tick();
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+    const cilj =
+      document.getElementById('zbirka-dostignuca')
+      ?? document.getElementById('naslov-zbirka-detalj')
+      ?? document.getElementById('panel-profil-zbirka');
+    cilj?.scrollIntoView({ block: 'start' });
+  }
+
+  async function otvoriIstaknutaDostignuca() {
+    postaviStanje({ pogled: 'zbirka', detaljZbirke: 'dostignuca' }, 'push');
+    await skrolajNaDetaljZbirke();
+    document.getElementById('naslov-zbirka-detalj')?.focus({ preventScroll: true });
+  }
+
   function odaberiTab(pogled: PogledProfila) {
     if (pogled === 'zbirka' && aktivniPogled === 'zbirka' && detaljZbirke !== 'kartice') {
       natragNaKartice();
@@ -158,6 +204,9 @@
   }
 
   onMount(() => {
+    treningZavrsenLokalno = ucitajZastavicuZavrsenogTreninga(
+      typeof localStorage === 'undefined' ? null : localStorage,
+    );
     const naPromjenuHasha = () => { void primijeniHashPogled(); };
     window.addEventListener('hashchange', naPromjenuHasha);
     window.addEventListener('popstate', naPromjenuHasha);
@@ -184,25 +233,22 @@
   {#if greska}
     <p role="alert" class="greska">{greska}</p>
   {:else if profil}
-    <ProfileHeader {profil} {vlasnik} stilId={vlasnik ? 'stil-igre-vlastiti' : 'stil-igre-javni'} />
+    <ProfileHeader
+      {profil}
+      {vlasnik}
+      stilId={vlasnik ? 'stil-igre-vlastiti' : 'stil-igre-javni'}
+      tekstDijeljenja={tekstShare}
+      prikaziDijeljenje={prikaziShare}
+    />
 
     {#if prikazujePostavke && vlasnik}
       <PostavkeProfila />
     {:else}
-      {#if vlasnik && (profil as VlastitiProfil).vrsta === 'gost'}
-        <div class="gost-upozorenje">
-          <div class="upozorenje-sadrzaj">
-            <p>
-              <strong>Igraš kao gost.</strong> Ovi podaci su privremeno spremljeni u ovom pregledniku i mogu biti izgubljeni brisanjem kolačića.
-            </p>
-            <a
-              href="/registracija"
-              class="cta-gumb"
-              onclick={() => zabiljeziUmamiDogadjaj('registracija-klik', { izvor: 'profil' })}
-            >Sačuvaj statistiku — Registriraj se</a>
-          </div>
-        </div>
+      {#if razinaGostCta !== 'nema'}
+        <ProfilGostCta razina={razinaGostCta} />
       {/if}
+
+      <IstaknutaDostignuca dostignuca={istaknuta} onOtvori={() => void otvoriIstaknutaDostignuca()} />
 
       <ProfileTabs
         {aktivniPogled}
@@ -217,7 +263,7 @@
         hidden={aktivniPogled !== 'pregled'}
       >
         {#if aktivniPogled === 'pregled'}
-          <ProfileOverview {profil} />
+          <ProfileOverview {profil} {vlasnik} {jeGost} {treningZavrsenLokalno} />
         {/if}
       </div>
 
@@ -230,7 +276,10 @@
         {#if aktivniPogled === 'zbirka' && detaljZbirke === 'kartice'}
           <ZbirkaPregled {profil} javni={nacin === 'javni'} onDetalj={otvoriDetalj} />
         {:else if aktivniPogled === 'zbirka'}
-          <div class="zbirka-detalj">
+          <div
+            class="zbirka-detalj"
+            id={detaljZbirke === 'dostignuca' ? 'zbirka-dostignuca' : 'zbirka-kolekcija'}
+          >
             <button type="button" class="natrag" onclick={natragNaKartice}>← Zbirka</button>
             <h2 id="naslov-zbirka-detalj" tabindex="-1">
               {detaljZbirke === 'dostignuca' ? 'Dostignuća' : 'Kolekcija riječi'}
@@ -309,29 +358,6 @@
     margin: 0;
     font-family: var(--font-naslov);
     font-size: 1.4rem;
-  }
-  .gost-upozorenje {
-    background: var(--boja-zlato-pozadina);
-    border: 2px solid var(--boja-zlato-obrub);
-    border-radius: var(--radijus-kartica);
-    padding: 16px 20px;
-  }
-  .upozorenje-sadrzaj {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  .upozorenje-sadrzaj p { margin: 0; color: var(--boja-zlato-tekst); }
-  .cta-gumb {
-    display: inline-block;
-    background: var(--boja-cta-pozadina);
-    color: var(--boja-cta-tekst);
-    font-weight: 700;
-    text-decoration: none;
-    padding: 10px 20px;
-    border-radius: var(--radijus-kontrola);
-    font-size: var(--tekst-sitni);
   }
   .profil-ucitavanje { display: grid; gap: 24px; min-height: 420px; }
   .profil-ucitavanje-zaglavlje {

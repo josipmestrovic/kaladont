@@ -6,15 +6,20 @@
   import { type JavniDioProfila } from './tipovi.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
   import { odigraneJavneZaTitulu, tekstNapretkaTitule } from '$lib/napredak-titule.js';
+  import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
 
   let {
     profil,
     vlasnik = false,
     stilId = 'stil-igre-profil',
+    tekstDijeljenja = '',
+    prikaziDijeljenje = false,
   }: {
     profil: JavniDioProfila;
     vlasnik?: boolean;
     stilId?: string;
+    tekstDijeljenja?: string;
+    prikaziDijeljenje?: boolean;
   } = $props();
 
   let velicinaAvatara = $state(120);
@@ -111,6 +116,16 @@
       <div class="stil-red">
         <StilIgrePojasnjenje stilIgre={profil.stilIgre} id={stilId} />
       </div>
+      {#if prikaziDijeljenje && tekstDijeljenja}
+        <div class="dijeljenje-profila">
+          <GumbPodijeli
+            tekst={tekstDijeljenja}
+            natpis="Podijeli profil"
+            vrsta="profil"
+            izvor="profil"
+          />
+        </div>
+      {/if}
     </div>
   </div>
 </div>
@@ -126,6 +141,16 @@
     min-width: 0;
   }
   .stil-red { display: none; }
+  .dijeljenje-profila {
+    margin-top: 8px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .dijeljenje-profila :global(.gumb-podijeli) {
+    max-width: 100%;
+    padding: 8px 14px;
+    font-size: var(--tekst-sitni);
+  }
   .avatar-uredivanje, .avatar-omotac {
     position: relative;
     display: block;
@@ -205,6 +230,9 @@
       column-gap: 12px;
     }
     .traka-iskustva { width: min(220px, 100%); }
+    .dijeljenje-profila :global(.gumb-podijeli) {
+      width: 100%;
+    }
   }
 
   @media (min-width: 1000px) {
