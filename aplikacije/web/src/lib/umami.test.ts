@@ -141,10 +141,12 @@ describe('zabiljeziUmamiDogadjaj', () => {
     zabiljeziUmamiDogadjaj('red-online', { online_ljudi: '1' });
     zabiljeziUmamiDogadjaj('red-popuni-botove', { ljudi_u_redu: '1', cekanje_s: '0-5' });
     zabiljeziUmamiDogadjaj('red-odustani', { ljudi_u_redu: '2', online_ljudi: '6-20' });
+    zabiljeziUmamiDogadjaj('igra-zapoceta', { kontekst: 'javna', redni: '1', do_prve_s: '0-30' });
     expect(track).toHaveBeenNthCalledWith(1, 'red-ulazak', { ljudi_u_redu: '1', online_ljudi: '2-5' });
     expect(track).toHaveBeenNthCalledWith(2, 'red-online', { online_ljudi: '1' });
     expect(track).toHaveBeenNthCalledWith(3, 'red-popuni-botove', { ljudi_u_redu: '1', cekanje_s: '0-5' });
     expect(track).toHaveBeenNthCalledWith(4, 'red-odustani', { ljudi_u_redu: '2', online_ljudi: '6-20' });
+    expect(track).toHaveBeenNthCalledWith(5, 'igra-zapoceta', { kontekst: 'javna', redni: '1', do_prve_s: '0-30' });
   });
 
   it('ne ruši UI kad tracker odbije Promise', async () => {

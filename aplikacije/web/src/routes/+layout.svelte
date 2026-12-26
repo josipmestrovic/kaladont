@@ -63,6 +63,7 @@
     tutorialOdradenIzPohrane,
   } from '$lib/tutorial-stanje.js';
   import { postaviTutorialGateAktivan, stanjeTutorialGatea } from '$lib/tutorial-gate-stanje.svelte.js';
+  import { oznaciPocetakSesijeAkoTreba } from '$lib/umami-sesija-igre.js';
   import { stanjeVeze } from '$lib/stanje-veze.svelte.js';
   import type { Component } from 'svelte';
 
@@ -302,6 +303,7 @@
   });
 
   onMount(() => {
+    oznaciPocetakSesijeAkoTreba();
     if (typeof localStorage !== 'undefined') {
       sinkronizirajTutorialKolacicIzPohrane(localStorage);
       trebaPreskocitiTutorialZbogPutanje($page.url.pathname, localStorage);

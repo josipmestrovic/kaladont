@@ -17,6 +17,20 @@ MVP je test tržišta — bez brojki nema zaključka. Od prvog dana mjerimo **vl
 | 5. Povratak   | DAU/WAU/MAU; novi vs povratni; retencija D1 / D7 / D30            | baza (`analitika_*`)            |
 | 6. Ulog       | Registracije; konverzija gost→reg unutar 30 dana                  | baza (`analitika_*`, `igraci`)  |
 
+## Onboarding lijevak (#323)
+
+Nema A/B testova. Sesija = `sessionStorage` kartice. D1 formula ostaje ista; za onboarding čitati filter konteksta **Javna** (zadani „Svi” može uključiti završeni tutorial kao prvu igru).
+
+| Metrika | Definicija | Izvor |
+| --- | --- | --- |
+| **Tutorial completion rate** | Završeni (`win`/`loss`/`surrender`) / započeti. Umami: `tutorial-zavrsen` / `tutorial-pokrenut` | `GET /api/admin/analitika/tutorial` → `stopaZavrsetka`; Umami Events |
+| **Time-to-first-game** | Od prvog ulaza u karticu do prve stvarne igre (`igra-zapoceta`, `redni=1`, kanta `do_prve_s`). Pomoćno: od kraja tutoriala do prve stvarne igre | Umami Properties; interno `vrijemeDoPrveIgre` (prosjek/medijan/P90) |
+| **2. partija u istoj sesiji** | `igra-zapoceta` s `redni=2` / s `redni=1`. Tutorial se ne broji. Reconnect, refresh i snimka `partija:stanje` ne šalju novi događaj. Payload **ne** sadrži `partijaId` | Umami Events |
+| **D1 po kohorti** | Postojeća D1: prvi dan završene igre D, povratak D+1, samo zrele kohorte | `/admin/analitika` → Igrači i rast, kontekst **Javna** |
+| **Queue abandonment** | `napustanje / terminalniPokusaji`. Umami `red-odustani / red-ulazak` je približno (nema pouzdani prekid veze) | `/admin/analitika` → Čekaonica; Umami |
+
+Dnevni KPI „2+ igre” u tabu Igrači i rast je kalendarski dan, ne ista sesija. Katalog Umami događaja: [runbook-umami.md](../07-operacije/runbook-umami.md#onboarding-lijevak-323).
+
 ## Aktivnost, retencija i konverzija (interna analitika)
 
 Admin pregled: `/admin/analitika` → tab **Igrači i rast** (`GET /api/admin/analitika/igraci`, uz `dnevno`). Dan je **Europe/Zagreb**. Aktivnost se računa samo iz završenih igara (`analitika_igre.ishod = zavrsena`) po `kraj_u`; botovi nisu u `analitika_sudjelovanja`.
@@ -123,7 +137,7 @@ Admin: `/admin/analitika` → tab **Gamifikacija** (`GET /api/admin/analitika/ga
 
 **Od prvog dana:** broj započetih i završenih partija, načini/formati/pravila, trajanje, čekanje, razlozi ispadanja, DAU/WAU/MAU, D1/D7/D30, registracije, konverzija 30d, prijave i reakcije računaju se iz baze. Na tim podacima temelje se početne odluke o kvaliteti igre.
 
-**Nakon uključivanja Umamija** (`UMAMI_WEBSITE_ID` + DNS `analitika.kaladont.hr`): jedinstveni posjetitelji, izvori dolazaka te prilagođeni događaji (`mod-klik`, `navigacija-klik`, auth CTA, `registracija-uspjesna`, privatna soba, avatar, povratne informacije). `registracija-uspjesna` mjeri stvarno kreiran račun, ne posjet ni klik. Katalog: [runbook-umami.md](../07-operacije/runbook-umami.md#katalog-prilagođenih-događaja). Stari `igraj-klik` / forum događaji više se ne šalju. Dok website ID nije postavljen, te metrike nisu dostupne i ne procjenjuju se iz serverskih logova.
+**Nakon uključivanja Umamija** (`UMAMI_WEBSITE_ID` + DNS `analitika.kaladont.hr`): jedinstveni posjetitelji, izvori dolazaka te prilagođeni događaji (`mod-klik`, `navigacija-klik`, auth CTA, `registracija-uspjesna`, privatna soba, avatar, povratne informacije, tutorial, `igra-zapoceta`, javni red). `registracija-uspjesna` mjeri stvarno kreiran račun, ne posjet ni klik. `igra-zapoceta` ne šalje `partijaId`. Katalog: [runbook-umami.md](../07-operacije/runbook-umami.md#katalog-prilagođenih-događaja). Stari `igraj-klik` / forum događaji više se ne šalju. Dok website ID nije postavljen, te metrike nisu dostupne i ne procjenjuju se iz serverskih logova.
 
 ## Pragovi odluke (nakon 4 tjedna od lansiranja)
 

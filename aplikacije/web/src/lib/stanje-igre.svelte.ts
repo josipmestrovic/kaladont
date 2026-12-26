@@ -54,7 +54,7 @@ import { jePotiskivanjeProlaznihEfekata } from './prolazni-efekti-gameplay.js';
 import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 import { zakrpaNaknadnogKreditaEliminacije } from './odluka-toastova-nagrade.js';
 import { tutorialOdradenIzPohrane } from './tutorial-stanje.js';
-import { zabiljeziUmamiDogadjaj } from './umami.js';
+import { zabiljeziPocetakStvarneIgreUmami } from './umami-sesija-igre.js';
 
 interface StanjeIgre {
   partijaId: string | null;
@@ -447,6 +447,7 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
   primijeniFazuIzSnimke(p);
   stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
+  // Snimka obnavlja prikaz; početak igre bilježi samo potvrđeni `partija:pocetak`.
   stanje.jePrivatna = Boolean(p.jePrivatna);
   stanje.kodSobe = p.kodSobe ?? null;
   stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;
@@ -699,6 +700,15 @@ export function pokreniSlusateljeIgre(): void {
       turnToken: stanje.turnToken,
       faza: stanje.faza,
     });
+    // Analitika ne ovisi o gameplay odluci: snimka pripreme može postaviti turnToken,
+    // pa kasnije odbrojavanje bude `ignoriraj`, a početak ipak mora ući u lijevak.
+    zabiljeziPocetakStvarneIgreUmami({
+      partijaId: p.partijaId,
+      kontekst: p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna'),
+      fazaPocetka: p.fazaPocetka ?? (p.pocetakIso ? 'odbrojavanje' : 'priprema'),
+      pocetakIso: p.pocetakIso,
+      tutorialOdraden: typeof localStorage !== 'undefined' && tutorialOdradenIzPohrane(localStorage),
+    });
     // Zakašnjela najava ne smije vratiti aktivnu partiju na rundu 0.
     if (odluka === 'ignoriraj') return;
 
@@ -764,20 +774,6 @@ export function pokreniSlusateljeIgre(): void {
     stanje.pravila = p.pravila ?? null;
     stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
     stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
-    if (
-      odluka === 'nova_partija'
-      && stanje.kontekst !== 'tutorial'
-      && typeof localStorage !== 'undefined'
-      && tutorialOdradenIzPohrane(localStorage)
-      && typeof sessionStorage !== 'undefined'
-      && sessionStorage.getItem('kaladont_tutorial_prva_igra') !== '1'
-    ) {
-      sessionStorage.setItem('kaladont_tutorial_prva_igra', '1');
-      const kontekst = stanje.kontekst;
-      if (kontekst === 'javna' || kontekst === 'privatna' || kontekst === 'trening' || kontekst === 'izazov') {
-        zabiljeziUmamiDogadjaj('tutorial-prva-igra', { kontekst });
-      }
-    }
     stanje.jePrivatna = Boolean(p.jePrivatna);
     stanje.kodSobe = p.kodSobe ?? null;
     stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;

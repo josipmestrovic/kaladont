@@ -178,7 +178,7 @@ Gašenje trackera bez gašenja kontejnera: isprazni `UMAMI_URL` i `UMAMI_WEBSITE
 
 ### Katalog prilagođenih događaja
 
-Umami prati **korisničku namjeru i web navigaciju** (klikovi, otvaranje editora, uspješno kopiranje poveznice) te potvrđene ishode potrebne za lijevak kampanja, uključujući `registracija-uspjesna` i `privatna-soba-kreirana`. **Interna analitika** Kaladonta i dalje prati stvarno ponašanje igre: partije, registracije, konverzije, retenciju, botove i gamifikaciju. Umami ne duplicira te interne agregate; šalje samo cookieless potvrdu da se račun ili soba stvarno stvorila.
+Umami prati **korisničku namjeru i web navigaciju** (klikovi, otvaranje editora, uspješno kopiranje poveznice) te potvrđene ishode potrebne za lijevak kampanja i onboarding (#323), uključujući `registracija-uspjesna`, `privatna-soba-kreirana`, tutorial, javni red i `igra-zapoceta`. **Interna analitika** Kaladonta i dalje prati stvarno ponašanje igre: partije, registracije, konverzije, retenciju, botove, čekaonicu i gamifikaciju. Umami ne zamjenjuje te interne agregate; D1 retencija i službena stopa napuštanja reda čitaju se iz `/admin/analitika`.
 
 Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). Automatski pageview / posjetitelji / UTM / uređaji ostaju ugrađeni u tracker; ne šaljemo vlastite pageview događaje.
 
@@ -204,12 +204,14 @@ Centralni helper: `aplikacije/web/src/lib/umami.ts` (`zabiljeziUmamiDogadjaj`). 
 | `tutorial-pomoc` | `izbacio_bota` | Korištenje pomoći za opasnu riječ |
 | `tutorial-auth` | `vrsta`, `mjesto` | Prijava ili registracija s tutorial gatea ili nakon tutoriala |
 | `tutorial-nakon` | `akcija` | CTA nakon tutoriala |
-| `tutorial-prva-igra` | `kontekst` | Prva stvarna igra nakon odrađenog tutoriala |
+| `tutorial-prva-igra` | `kontekst`, `od_tutoriala_s` | Prva stvarna igra nakon odrađenog tutoriala; `od_tutoriala_s` je kanta od lokalnog kraja tutoriala ili `nepoznato` |
 | `tutorial-racun` | — | Gost koji je završio tutorial napravio je račun |
+| `igra-zapoceta` | `kontekst`, `redni`, `do_prve_s` | Potvrđeni početak stvarne igre (`javna` / `privatna` / `trening` / `izazov`), ne Client Ready `priprema`. Šalje se s `partija:pocetak`, i ako gameplay taj paket ignorira nakon snimke s `turnToken`. Snimka `partija:stanje` sama ne šalje event (refresh/reconnect usred partije). `do_prve_s` samo uz `redni=1`. **Ne šalje `partijaId`** (nula PII). Ponovni paket iste partije ne šalje novi event. Tutorial se ne broji |
 | `red-ulazak` | `ljudi_u_redu`, `online_ljudi` | Nakon uspješnog ulaska u javni red |
-| `red-odustani` | `ljudi_u_redu`, `online_ljudi` | Nakon uspješnog izlaska iz javnog reda |
+| `red-odustani` | `ljudi_u_redu`, `online_ljudi` | Jednom nakon uspješnog `red-ulazak`, na klik Odustani ili odlazak s `/red` na drugu rutu (npr. naslovnica, profil). Ne šalje se prije ulaska, na match (`/partija/...`) ni na refresh koji ostaje na `/red` |
 | `red-online` | `online_ljudi` | Najviše jednom po mountu čekaonice, kad je online broj poznat |
 | `red-popuni-botove` | `ljudi_u_redu`, `cekanje_s` | Nakon uspješnog acka `red:popuni-botove` |
+| `klijentska-greska` | `status`, `putanja` | Klijentska greška stranice; putanja je sanitizirana |
 
 Dopuštene vrijednosti:
 
@@ -219,12 +221,31 @@ Dopuštene vrijednosti:
 - `ljudi_u_redu`: `1`, `2`, `3` (samo ljudi u tom redu, bez botova)
 - `online_ljudi`: `1`, `2-5`, `6-20`, `21plus` (kante; bez sirovog broja i bez identifikatora)
 - `cekanje_s`: `0-5`, `6-10`, `11-20`, `21plus`
+- `redni`: `1`, `2`, `3plus` (browser sesija kartice, `sessionStorage`)
+- `do_prve_s` / `od_tutoriala_s`: `0-30`, `31-60`, `61-180`, `181-600`, `601plus`; `od_tutoriala_s` može biti i `nepoznato`
+- `kontekst` igre: `javna`, `privatna`, `trening`, `izazov`
 
-**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `registracija-uspjesna`, `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `avatar-spremljen`, `povratne-informacije-poslane`, `red-ulazak`, `red-odustani`, `red-online`, `red-popuni-botove` = potvrđena akcija.
+**Namjera vs potvrda:** `mod-klik` / `*-klik` / `avatar-uredjivanje-otvoreno` = namjera. `registracija-uspjesna`, `privatna-soba-kreirana`, `privatna-soba-link-kopiran`, `avatar-spremljen`, `povratne-informacije-poslane`, `igra-zapoceta`, `red-ulazak`, `red-odustani`, `red-online`, `red-popuni-botove` = potvrđena akcija.
+
+### Onboarding lijevak (#323)
+
+Nema A/B testova, dodjele varijanti ni feature flagova za eksperimente. Sesija za 2. igru i time-to-first-game je `sessionStorage` kartice (refresh zadržava; nova kartica = nova sesija). To nije Umami seja ni auth seja.
+
+U Umami UI-ju: Events → odaberi događaj → Properties.
+
+| Metrika | Kako čitati |
+| --- | --- |
+| Tutorial completion rate | `tutorial-zavrsen` / `tutorial-pokrenut`. Kontrolna brojka: `GET /api/admin/analitika/tutorial` → `stopaZavrsetka` |
+| Time-to-first-game | Glavna: Properties `do_prve_s` na `igra-zapoceta` uz `redni=1` (dolazak → prva stvarna igra). Pomoćna: `od_tutoriala_s` na `tutorial-prva-igra`; interno `vrijemeDoPrveIgre` na admin tutorial sažetku |
+| 2. partija u istoj sesiji | `igra-zapoceta` Properties: broj `redni=2` / broj `redni=1`. Nazivnik su sesije s barem jednom stvarnom igrom. Dnevni KPI 2+ igara **nije** ista sesija |
+| D1 retencija po kohorti | Nije Umami metrika (nema ID igrača). `/admin/analitika` → Igrači i rast; za onboarding filter **Javna**. Formula D1 nije mijenjana |
+| Queue abandonment | Službeno: `/admin/analitika` → Čekaonica, `napustanje / terminalniPokusaji`. Šire: `(napustanje + prekid_veze) / terminalni`. Umami približno: `red-odustani / red-ulazak` (prekid veze često ne stigne poslati klijentski event) |
+
+`igra-zapoceta` payload sadrži samo `kontekst`, `redni` i po potrebi `do_prve_s`. Nema `partijaId`, `igracId`, nadimka ni e-maila.
 
 **Ukloništa događaja:** više se ne šalju `igraj-klik`, `forum-klik-landing`, `forum-klik-o-igri` ni `naslovnica-*-klik`. Interes za Brzu igru: `mod-klik` + `mod=brza_igra`. Povijesni zapisi u Umami bazi ostaju; dashboardi na starim imenima više ne reflektuju nove klikove.
 
-U Umami UI-ju: Events → odaberi događaj → Properties / Filter po `mod`, `odrediste`, `izvor`, `ljudi_u_redu`, `online_ljudi` ili `cekanje_s`.
+U Umami UI-ju: Events → odaberi događaj → Properties / Filter po `mod`, `odrediste`, `izvor`, `ljudi_u_redu`, `online_ljudi`, `cekanje_s`, `redni`, `do_prve_s` ili `od_tutoriala_s`.
 
 ### Privatnost payloada (before-send)
 
