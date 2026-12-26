@@ -65,6 +65,8 @@ Izazovi: `paketi/zajednicko/test/izazovi-milestone.test.ts`, `paketi/zajednicko/
 
 Misije: `paketi/zajednicko/test/misije-metrika.test.ts`, `aplikacije/posluzitelj/test/misije-integracija.test.ts` (`pnpm ci:test -- misije-integracija`), web unit `misije-prikaz` i `misije-gost-pohrana`. E2E: `e2e/misije.spec.ts` (`pnpm ci:e2e -- e2e/misije.spec.ts --project=desktop-chrome`).
 
+Obavijesti i toastovi (#349): `paketi/zajednicko/test/obavijest-nagrade-poteza.test.ts` (batch `+30 XP`, trajanje 3/5 s), web unit `toast-nagrade-poteza`, `prioritet-obavijesti`, `sanducic-filter`, `povuci-za-zatvaranje` (`preventDefault` čuva fokus unosa) i `efemerni-toastovi` (nema blokade `dostignuceVidljivo`, 400 ms pauza). E2E: `e2e/sanducic.spec.ts` (filteri `Sve`/`Nagrade`/`Sistem`/`Igra`, `?vrsta=`, deep-link `?id=`, **Označi sve pročitano**, #183 ulazak ne briše oznake).
+
 Playwright E2E testovi žive u `e2e/` i pokreću se odvojeno od brzog Vitest ciklusa:
 
 ```powershell

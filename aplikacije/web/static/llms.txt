@@ -120,7 +120,7 @@ Javni bodovi (samo javna igra):
 
 Rang je prikazni status, ne utječe na uparivanje. Prije 10 javnih igara ukupno (Dvoboj, Troboj i Četveroboj zajedno) piše **Piskaralo**. Poslije toga jedan zajednički rang iz ponderiranog postotka pobjeda: Troboj ima težinu 1.5, prior je 5 igara na 50 %, a pobjeda je samo 1. mjesto.
 
-Dok si Piskaralo, vlastiti profil i završni ekran javne partije kažu koliko javnih igara još fali do titule: „Sada si Piskaralo, fali ti još N igara da otključaš titulu”. Šest ranih mikro-toastova (prvi potez, prva pobjeda, tri riječi zaredom, pet partija, prva eliminacija, drugi dan zaredom) prikazuje se jednom po pregledniku i ne sprema se u bazu.
+Dok si Piskaralo, vlastiti profil i završni ekran javne partije kažu koliko javnih igara još fali do titule: „Sada si Piskaralo, fali ti još N igara da otključaš titulu”. Šest ranih mikro-toastova (prvi potez, prva pobjeda, tri riječi zaredom, pet partija, prva eliminacija, drugi dan zaredom) prikazuje se jednom po pregledniku i ne sprema se u bazu. Uzastopne nagrade za riječ batchaju se u jedan toast; kritične obavijesti veze imaju prednost. `/obavijesti` ima filtere i gumb „Označi sve pročitano”.
 
 Nakon Brze igre, privatne sobe ili Treninga igrač može podijeliti rezultat. Tutorial nema dijeljenje. Privatna soba u tekstu ne šalje kod sobe. Registrirani igrač može podijeliti javni profil; gost dijeli sažetak i poveznicu na naslovnicu, jer javni profil gosta ne postoji.
 

@@ -150,11 +150,11 @@ Autorizirani gost ili registrirani (`zahtijevajIdentifikaciju`). Primatelj je uv
 | Lista | `GET /api/sanducic?cursor=…&limit=…` | Najnovije prve; default/cap `limit=20`; feed prikazuje `naslov` + `tekst` |
 | Detalj | `GET /api/sanducic/:id` | Jedna vlastita poruka (deep-link) |
 | Pročitaj | `POST /api/sanducic/procitano` | Tijelo `{ ids: string[] }` — idempotentno |
-| Pročitaj sve | `POST /api/sanducic/procitano-sve` | Ulazak u `/obavijesti` automatski šalje ovu rutu; granica ne proguta kasnije poruke |
+| Pročitaj sve | `POST /api/sanducic/procitano-sve` | Označava nepročitane do `doAt` (uključivo). Sam ulazak u `/obavijesti` ovu rutu **ne** šalje; šalje je izlazak s `doAt` = trenutak ulaska (#183) ili gumb **Označi sve pročitano** s `doAt` = sada. Granica ne proguta kasnije poruke |
 | Potvrdi najavu | `POST /api/sanducic/najavi` | Tijelo `{ ids: string[] }` — samo stvarno prikazani paket |
 | Obriši sve | `POST /api/sanducic/obrisi-sve` | Hard-delete svih vlastitih poruka |
 | Seed (samo development/test) | `POST /api/sanducic/test` | Ručni/E2E umetak poruke; nije dostupno u staging/production |
 
-UI viewer: `/obavijesti` (feed, auto-pročitano na ulazu). Socket signal `sanducic:promjena` (bez privatnog sadržaja) potiče klijent na ponovni dohvat sažetka.
+UI viewer: `/obavijesti` (feed, filteri `Sve`/`Nagrade`/`Sistem`/`Igra` na klijentu, gumb **Označi sve pročitano**; oznake nepročitanih ostaju do izlaska ili ručnog označavanja). Socket signal `sanducic:promjena` (bez privatnog sadržaja) potiče klijent na ponovni dohvat sažetka.
 
 Periodični tipovi: `forma_10` (javni Dvoboj/Četveroboj, svakih 10 igara toga moda, snapshot forme) i `gost_sazetak_5` (gost, svakih 5 dovršenih igara svih načina). Baseline postojećih igrača troši već dosegnute pragove bez poplave pošte; trening porazi u povijesti nisu pouzdano rekonstruibilni.
