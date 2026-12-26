@@ -5,6 +5,7 @@ import {
   KLJUC_SESIJA_ZADNJA_IGRA,
   citajSesijskuVrijednost,
   jeKontekstStvarneIgre,
+  jePotvrdjeniPocetakStvarneIgre,
   kantaTrajanjaLijevka,
   oznaciKrajTutorialaZaLijevak,
   oznaciPocetakSesijeAkoTreba,
@@ -156,6 +157,43 @@ describe('umami sesija igre', () => {
       kontekst: 'javna',
       redni: '1',
       do_prve_s: '31-60',
+    });
+  });
+
+  it('Client Ready priprema nije potvrđeni početak stvarne igre', () => {
+    expect(jePotvrdjeniPocetakStvarneIgre({
+      kontekst: 'trening',
+      fazaPocetka: 'priprema',
+      pocetakIso: null,
+    })).toBe(false);
+    expect(jePotvrdjeniPocetakStvarneIgre({
+      kontekst: 'izazov',
+      fazaPocetka: 'priprema',
+      pocetakIso: null,
+    })).toBe(false);
+    expect(jePotvrdjeniPocetakStvarneIgre({
+      kontekst: 'tutorial',
+      fazaPocetka: 'odbrojavanje',
+      pocetakIso: '2026-12-26T10:00:00.000Z',
+    })).toBe(false);
+    expect(jePotvrdjeniPocetakStvarneIgre({
+      kontekst: 'trening',
+      fazaPocetka: 'odbrojavanje',
+      pocetakIso: '2026-12-26T10:00:00.000Z',
+    })).toBe(true);
+    expect(jePotvrdjeniPocetakStvarneIgre({
+      kontekst: 'javna',
+      fazaPocetka: 'odbrojavanje',
+      pocetakIso: '2026-12-26T10:00:00.000Z',
+    })).toBe(true);
+  });
+
+  it('kraj tutoriala upisuje vrijeme samo jednom', () => {
+    oznaciKrajTutorialaZaLijevak(1_000);
+    oznaciKrajTutorialaZaLijevak(9_000);
+    expect(pripremiTutorialPrvuIgru({ kontekst: 'javna', sadaMs: 1_000 + 31_000 })).toEqual({
+      kontekst: 'javna',
+      od_tutoriala_s: '31-60',
     });
   });
 

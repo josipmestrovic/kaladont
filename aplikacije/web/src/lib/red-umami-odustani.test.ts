@@ -3,6 +3,7 @@ import { trebaPoslatiRedOdustani } from './red-umami-odustani.js';
 
 const baza = {
   vecPoslano: false,
+  usaoURed: true,
   napustaRadiPartije: false,
   prijelazNaPartiju: false,
 };
@@ -47,6 +48,21 @@ describe('trebaPoslatiRedOdustani', () => {
       ...baza,
       razlog: 'navigacija',
       toPathname: '/partija/abc',
+      type: 'goto',
+    })).toBe(false);
+  });
+
+  it('ne šalje prije uspješnog ulaska u red', () => {
+    expect(trebaPoslatiRedOdustani({
+      ...baza,
+      usaoURed: false,
+      razlog: 'odustani',
+    })).toBe(false);
+    expect(trebaPoslatiRedOdustani({
+      ...baza,
+      usaoURed: false,
+      razlog: 'navigacija',
+      toPathname: '/',
       type: 'goto',
     })).toBe(false);
   });

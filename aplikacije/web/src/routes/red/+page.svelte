@@ -284,6 +284,7 @@
   }): void {
     if (!trebaPoslatiRedOdustani({
       vecPoslano: umamiOdustaniPoslan,
+      usaoURed: umamiUlazakPoslan,
       napustaRadiPartije,
       prijelazNaPartiju,
       razlog: ulaz.razlog,

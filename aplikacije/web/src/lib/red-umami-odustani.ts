@@ -6,6 +6,7 @@
 
 export function trebaPoslatiRedOdustani(ulaz: {
   vecPoslano: boolean;
+  usaoURed: boolean;
   napustaRadiPartije: boolean;
   prijelazNaPartiju: boolean;
   razlog: 'odustani' | 'navigacija';
@@ -14,6 +15,7 @@ export function trebaPoslatiRedOdustani(ulaz: {
   type?: string | null;
 }): boolean {
   if (ulaz.vecPoslano) return false;
+  if (!ulaz.usaoURed) return false;
   if (ulaz.napustaRadiPartije || ulaz.prijelazNaPartiju) return false;
   if (ulaz.razlog === 'odustani') return true;
 

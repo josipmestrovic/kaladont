@@ -55,6 +55,7 @@ import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from '.
 import { zakrpaNaknadnogKreditaEliminacije } from './odluka-toastova-nagrade.js';
 import { tutorialOdradenIzPohrane } from './tutorial-stanje.js';
 import {
+  jePotvrdjeniPocetakStvarneIgre,
   pripremiDogadjajIgreZapocete,
   pripremiTutorialPrvuIgru,
 } from './umami-sesija-igre.js';
@@ -768,7 +769,14 @@ export function pokreniSlusateljeIgre(): void {
     stanje.pravila = p.pravila ?? null;
     stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
     stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
-    if (odluka === 'nova_partija') {
+    if (
+      (odluka === 'nova_partija' || odluka === 'osvjezi_predstart')
+      && jePotvrdjeniPocetakStvarneIgre({
+        kontekst: stanje.kontekst,
+        fazaPocetka,
+        pocetakIso: p.pocetakIso,
+      })
+    ) {
       const dogadajIgre = pripremiDogadjajIgreZapocete({
         partijaId: p.partijaId,
         kontekst: stanje.kontekst,
@@ -776,16 +784,15 @@ export function pokreniSlusateljeIgre(): void {
       if (dogadajIgre) {
         zabiljeziUmamiDogadjaj('igra-zapoceta', dogadajIgre);
       }
-    }
-    if (
-      odluka === 'nova_partija'
-      && stanje.kontekst !== 'tutorial'
-      && typeof localStorage !== 'undefined'
-      && tutorialOdradenIzPohrane(localStorage)
-    ) {
-      const tutorialPrva = pripremiTutorialPrvuIgru({ kontekst: stanje.kontekst });
-      if (tutorialPrva) {
-        zabiljeziUmamiDogadjaj('tutorial-prva-igra', tutorialPrva);
+      if (
+        stanje.kontekst !== 'tutorial'
+        && typeof localStorage !== 'undefined'
+        && tutorialOdradenIzPohrane(localStorage)
+      ) {
+        const tutorialPrva = pripremiTutorialPrvuIgru({ kontekst: stanje.kontekst });
+        if (tutorialPrva) {
+          zabiljeziUmamiDogadjaj('tutorial-prva-igra', tutorialPrva);
+        }
       }
     }
     stanje.jePrivatna = Boolean(p.jePrivatna);

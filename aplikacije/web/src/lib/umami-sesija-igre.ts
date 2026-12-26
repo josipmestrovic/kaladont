@@ -48,6 +48,26 @@ export function jeKontekstStvarneIgre(
     || kontekst === 'izazov';
 }
 
+/**
+ * Stvarni početak igre: ne Client Ready `priprema` (Trening/Izazov/Tutorial),
+ * koja se može otkazati prije odbrojavanja.
+ */
+export function jePotvrdjeniPocetakStvarneIgre(ulaz: {
+  kontekst: string | null | undefined;
+  fazaPocetka?: string | null;
+  pocetakIso?: string | null;
+}): boolean {
+  if (!jeKontekstStvarneIgre(ulaz.kontekst)) return false;
+  if (ulaz.fazaPocetka === 'priprema') return false;
+  if (
+    !ulaz.pocetakIso
+    && (ulaz.kontekst === 'trening' || ulaz.kontekst === 'izazov')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function redniIzBrojaIgara(broj: number): RedniIgreSesije {
   if (broj <= 1) return '1';
   if (broj === 2) return '2';
@@ -109,6 +129,7 @@ export function pripremiDogadjajIgreZapocete(ulaz: {
 
 /** Lokalno vrijeme kraja tutoriala za kantu `od_tutoriala_s`; ne ide u Umami. */
 export function oznaciKrajTutorialaZaLijevak(sadaMs = Date.now()): void {
+  if (citajSesijskuVrijednost(KLJUC_TUTORIAL_ZAVRSEN_MS)) return;
   zapisiSesijskuVrijednost(KLJUC_TUTORIAL_ZAVRSEN_MS, String(sadaMs));
 }
 
