@@ -686,7 +686,10 @@
     if (!jeTrening || !stanje.kraj) return;
     oznaciZavrseniTrening(typeof localStorage === 'undefined' ? null : localStorage);
     if (stanje.kraj.dnevniCiljTreninga?.ispunjen) {
-      oznaciLokalniDnevniCiljTreninga(typeof localStorage === 'undefined' ? null : localStorage);
+      oznaciLokalniDnevniCiljTreninga(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        stanje.mojIgracId,
+      );
     }
   });
   const jeTutorial = $derived(stanje.kontekst === 'tutorial' || stanje.kraj?.kontekst === 'tutorial');

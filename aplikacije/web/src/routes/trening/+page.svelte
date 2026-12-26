@@ -193,6 +193,7 @@
   async function ucitajDnevniCilj(): Promise<void> {
     dnevniCiljLokalno = procitajLokalniDnevniCiljTreninga(
       typeof localStorage === 'undefined' ? null : localStorage,
+      stanjeProfila.profil?.igracId,
     );
     try {
       dnevniCilj = await api<DnevniCiljTreningaDto & { ok?: boolean }>('/trening/dnevni-cilj');
@@ -214,7 +215,13 @@
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     pokreniSlusateljeIgre();
-    void osigurajProfil().then(() => primijeniPredodabir());
+    void osigurajProfil().then(() => {
+      primijeniPredodabir();
+      dnevniCiljLokalno = procitajLokalniDnevniCiljTreninga(
+        typeof localStorage === 'undefined' ? null : localStorage,
+        stanjeProfila.profil?.igracId,
+      );
+    });
     void ucitajDostignucaSTimeoutom();
     return kontroler.pretplatiSocket();
   });

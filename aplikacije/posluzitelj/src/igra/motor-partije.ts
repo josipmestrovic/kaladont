@@ -2613,11 +2613,17 @@ export function stvoriUpraviteljPartija(
             const ukupnoMisija = p.igracId === pobjednikId
               ? ishod?.ukupnoIskustvo?.poslije.ukupno
               : undefined;
-            const ukupno = konacnoIskustvoZaVezu(
+            let ukupno = konacnoIskustvoZaVezu(
               typeof ukupnoMisija === 'number' ? ukupnoMisija + dnevniXpVeze : undefined,
               obracun?.poslije.ukupno,
               dnevniXpVeze,
             );
+            if (ukupno === undefined && dnevniXpVeze > 0) {
+              const bazaXp = obracun?.poslije.ukupno ?? stanje.iskustvoPrije.get(p.igracId);
+              if (typeof bazaXp === 'number' && Number.isFinite(bazaXp)) {
+                ukupno = bazaXp + dnevniXpVeze;
+              }
+            }
             zapamtiIskustvoVeze(aktivneVeze.dohvatiSocket(p.igracId), ukupno);
             // izadji može obrisati mapiranje prije ovog async upisa; i dalje pošalji kraj
             // dok igrač nije u drugoj partiji.

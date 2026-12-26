@@ -1,5 +1,5 @@
 import { apiUrl } from './api-url.js';
-import { dohvatiAuthToken, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
+import { dohvatiAuthToken, jeRegistriranKorisnik, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
 import { migrirajGostMisije, noviIdempotencyKey } from './misije-klijent.js';
 import { api } from './api.js';
 import { obrisiGostMisijePohranu, procitajGostMisijePohranu } from './misije-gost-pohrana.js';
@@ -18,24 +18,30 @@ export async function osigurajMigracijuGostMisija(): Promise<boolean> {
   }
 }
 
-async function migrirajGostIzazovDana(): Promise<void> {
+/** Idempotentna isplata 200 XP za današnji gostujući Izazov dana. Sigurno za retry. */
+export async function osigurajMigracijuGostIzazovaDana(): Promise<boolean> {
+  if (!jeRegistriranKorisnik()) return false;
   try {
     await api('/izazovi/migriraj-dnevni-gosta', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
     });
+    return true;
   } catch {
-    // Registracija je već uspjela; sljedeći posjet može ponoviti.
+    // Registracija je već uspjela; sljedeći posjet ponavlja isplatu.
+    return false;
   }
 }
 
 async function uskladiGostMisijeNakonSesije(postojeciRacun: boolean): Promise<void> {
   if (!postojeciRacun) {
     await osigurajMigracijuGostMisija();
-    await migrirajGostIzazovDana();
+    await osigurajMigracijuGostIzazovaDana();
     return;
   }
+  // Dnevni XP ne ovisi o lokalnom zapisu misija; retry i nakon prijave.
+  await osigurajMigracijuGostIzazovaDana();
   const pohrana = procitajGostMisijePohranu();
   if (!pohrana) return;
   try {
@@ -46,7 +52,6 @@ async function uskladiGostMisijeNakonSesije(postojeciRacun: boolean): Promise<vo
       const tijelo = (await profil.json()) as { igracId?: string };
       if (tijelo.igracId && tijelo.igracId === pohrana.igracId) {
         await osigurajMigracijuGostMisija();
-        await migrirajGostIzazovDana();
         return;
       }
     }

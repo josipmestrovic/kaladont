@@ -19,15 +19,29 @@ describe('trening dnevni cilj lokalno', () => {
   it('pamti samo današnji zagrebački datum', () => {
     const pohrana = laznaPohrana();
     const danas = new Date('2026-12-26T12:00:00.000Z');
-    expect(procitajLokalniDnevniCiljTreninga(pohrana, danas)).toBe(false);
-    oznaciLokalniDnevniCiljTreninga(pohrana, danas);
-    expect(procitajLokalniDnevniCiljTreninga(pohrana, danas)).toBe(true);
+    expect(procitajLokalniDnevniCiljTreninga(pohrana, 'igrac-a', danas)).toBe(false);
+    oznaciLokalniDnevniCiljTreninga(pohrana, 'igrac-a', danas);
+    expect(procitajLokalniDnevniCiljTreninga(pohrana, 'igrac-a', danas)).toBe(true);
+    expect(procitajLokalniDnevniCiljTreninga(pohrana, 'igrac-b', danas)).toBe(false);
     const sutra = new Date('2026-12-27T12:00:00.000Z');
-    expect(procitajLokalniDnevniCiljTreninga(pohrana, sutra)).toBe(false);
+    expect(procitajLokalniDnevniCiljTreninga(pohrana, 'igrac-a', sutra)).toBe(false);
   });
 
-  it('prikaz je ispunjen ako je serverski ili lokalni trag', () => {
+  it('serverski odgovor ima prednost pred lokalnim tragom', () => {
     expect(dnevniCiljIspunjenZaPrikaz({ serverski: null, lokalno: true })).toBe(true);
+    expect(
+      dnevniCiljIspunjenZaPrikaz({
+        serverski: {
+          lokalniDatum: '2026-12-26',
+          ispunjen: false,
+          xpBonusa: 50,
+          upravoIspunjen: false,
+          xpNominal: 0,
+          xpAwarded: 0,
+        },
+        lokalno: true,
+      }),
+    ).toBe(false);
     expect(
       dnevniCiljIspunjenZaPrikaz({
         serverski: {
