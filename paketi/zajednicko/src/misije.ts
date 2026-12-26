@@ -103,6 +103,10 @@ export interface MisijaDto {
   metrika: MetrikaMisije;
   kontekst: KontekstMisije;
   mod: ModMisije;
+  /** prag unutar jedne igre; klijentski matcher ga treba za lokalni gostujući napredak. */
+  pragMetrike?: number | null;
+  modovi?: readonly ModPartije[] | null;
+  pravilnik?: PravilnikPartije | null;
   napredak: number;
   cilj: number;
   podciljevi?: PodciljMisijeDto[];
