@@ -46,9 +46,11 @@ export function jaSamOdigraoKaladont(
 export function odaberiBrojRijeciZaDijeljenje(
   izPopisa: number | null,
   izBrojaca: number | null,
+  popisPotpun = true,
 ): number | null {
-  if (izPopisa !== null) return izPopisa;
-  return izBrojaca;
+  if (izPopisa !== null && popisPotpun) return izPopisa;
+  if (izPopisa !== null && izBrojaca !== null) return Math.max(izPopisa, izBrojaca);
+  return izPopisa ?? izBrojaca;
 }
 
 /** Ako popis za prijavu izgubi `igracId`, koristi spremljene poteze s identitetom. */

@@ -69,6 +69,25 @@ describe('odaberiBrojRijeciZaDijeljenje', () => {
     expect(odaberiBrojRijeciZaDijeljenje(null, 2)).toBe(2);
     expect(odaberiBrojRijeciZaDijeljenje(null, null)).toBeNull();
   });
+
+  it('nepotpun popis ne smije smanjiti pouzdaniji brojač', () => {
+    expect(odaberiBrojRijeciZaDijeljenje(0, 4, false)).toBe(4);
+    expect(odaberiBrojRijeciZaDijeljenje(2, 5, false)).toBe(5);
+  });
+});
+
+describe('brojMojihPrihvacenihRijeci ponavljanja', () => {
+  it('broji dva prihvaćena kaladonta istog igrača', () => {
+    expect(
+      brojMojihPrihvacenihRijeci(
+        [
+          { igracId: 'ja', rijec: 'kaladont', kljuc: '1' },
+          { igracId: 'ja', rijec: 'kaladont', kljuc: '2' },
+        ],
+        'ja',
+      ),
+    ).toBe(2);
+  });
 });
 
 describe('odaberiPotezeZaBrojanje', () => {

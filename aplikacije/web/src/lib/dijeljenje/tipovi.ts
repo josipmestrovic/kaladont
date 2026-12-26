@@ -67,4 +67,6 @@ export interface PayloadUmamiDijeljenja {
 export interface PotezZaDijeljenje {
   igracId: string | null;
   rijec: string | null;
+  /** Stabilni ključ poteza; isti `kaladont` smije se pojaviti više puta. */
+  kljuc?: string;
 }

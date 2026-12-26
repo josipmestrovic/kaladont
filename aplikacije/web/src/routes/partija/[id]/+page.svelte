@@ -585,7 +585,9 @@
   }
   let odbijeneRijeci = $state<string[]>([]);
   let lokalniPoteziZaPrijavu = $state<{ id: number; rijec: string | null; igracId: string | null; vrsta: string; redniBroj: number; trazenaSlova: string | null; vrijeme: string }[]>([]);
-  let poteziZaDijeljenje = $state<{ igracId: string | null; rijec: string | null }[]>([]);
+  let poteziZaDijeljenje = $state<{ igracId: string | null; rijec: string | null; kljuc: string }[]>([]);
+  let poteziZaDijeljenjePotpuni = $state(false);
+  let lokalniKljucDijeljenja = 0;
   let brojMojihRijeciZaDijeljenje = $state<number | null>(null);
   let prijavljeneOdbijeneRijeci = $state<Set<string>>(new Set());
   let prijavaOdbijeneUTijeku = $state<Set<string>>(new Set());
@@ -623,6 +625,7 @@
   let ucitavanjePotezaPrijava = $state(false);
   let obecanjePotezaPrijava: Promise<void> | null = null;
   let ucitaniPoteziZaDijeljenjePartijaId = $state<string | null>(null);
+  let ucitavanjeDijeljenjaPartijaId = $state<string | null>(null);
   let greskaPotezaPrijava = $state<string | null>(null);
   let ostvarenostZavrsetka = $state<Record<string, number | null>>({});
   let ucitavanjePovijesti = $state(false);
@@ -1819,8 +1822,9 @@
         if (!stavka || typeof stavka !== 'object') continue;
         const rijec = 'rijec' in stavka && typeof stavka.rijec === 'string' ? stavka.rijec : null;
         const igracId = 'igracId' in stavka && typeof stavka.igracId === 'string' ? stavka.igracId : null;
+        const kljuc = 'kljuc' in stavka && typeof stavka.kljuc === 'string' ? stavka.kljuc : `lokalni-${ucitano.length + 1}`;
         if (!rijec) continue;
-        ucitano.push({ igracId, rijec });
+        ucitano.push({ igracId, rijec, kljuc });
       }
       if (ucitano.length > 0) poteziZaDijeljenje = ucitano;
     } catch {
@@ -1857,11 +1861,7 @@
 
   function zapamtiMojuRijecZaDijeljenje(rijec: string | null) {
     if (!rijec || !stanje.mojIgracId) return;
-    const brojIzPopisa = poteziZaDijeljenje.filter(
-      (potez) => potez.igracId === stanje.mojIgracId && Boolean(potez.rijec),
-    ).length;
-    // Ponovljeni događaj ne smije povećati brojač; popis jedinstvenih riječi je izvor.
-    brojMojihRijeciZaDijeljenje = Math.max(brojMojihRijeciZaDijeljenje ?? 0, brojIzPopisa);
+    brojMojihRijeciZaDijeljenje = (brojMojihRijeciZaDijeljenje ?? 0) + 1;
     spremiBrojMojihRijeci(partijaId, brojMojihRijeciZaDijeljenje);
   }
 
@@ -1874,13 +1874,51 @@
     }
   }
 
-  function zapamtiPotezZaDijeljenje(igracId: string | null, rijec: string | null) {
+  function zapamtiPotezZaDijeljenje(igracId: string | null, rijec: string | null, kljuc?: string) {
     if (!rijec) return;
     const normalizirana = rijec.normalize('NFC').trim().toLowerCase();
     if (!normalizirana) return;
-    if (poteziZaDijeljenje.some((potez) => potez.rijec === normalizirana && potez.igracId === igracId)) return;
-    poteziZaDijeljenje = [...poteziZaDijeljenje, { igracId, rijec: normalizirana }];
+    const kljucPoteza = kljuc ?? `lokalni-${++lokalniKljucDijeljenja}`;
+    if (poteziZaDijeljenje.some((potez) => potez.kljuc === kljucPoteza)) return;
+    poteziZaDijeljenje = [...poteziZaDijeljenje, { igracId, rijec: normalizirana, kljuc: kljucPoteza }];
     spremiPotezeZaDijeljenje(partijaId, poteziZaDijeljenje);
+  }
+
+  async function ucitajSvePotezeZaDijeljenje(id: string) {
+    const svi: { id: number; igracId: string | null; rijec: string | null }[] = [];
+    let cursor: string | null = null;
+    for (let stranica = 0; stranica < 20; stranica += 1) {
+      const parametarCursora: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+      const odgovor: {
+        potezi: { id: number; igracId: string | null; rijec: string | null }[];
+        imaJos: boolean;
+        sljedeciCursor: string | null;
+      } = await api(`/partije/${id}/potezi?limit=500&smjer=asc${parametarCursora}`);
+      svi.push(...odgovor.potezi);
+      if (!odgovor.imaJos || !odgovor.sljedeciCursor) {
+        const saServera = svi
+          .filter((potez) => Boolean(potez.rijec))
+          .map((potez) => ({
+            igracId: potez.igracId,
+            rijec: potez.rijec,
+            kljuc: `server-${potez.id}`,
+          }));
+        if (saServera.length > 0) {
+          poteziZaDijeljenje = saServera;
+          spremiPotezeZaDijeljenje(id, poteziZaDijeljenje);
+        }
+        poteziZaDijeljenjePotpuni = saServera.length > 0 || poteziZaDijeljenje.length === 0;
+        if (stanje.mojIgracId) {
+          brojMojihRijeciZaDijeljenje = poteziZaDijeljenje.filter(
+            (potez) => potez.igracId === stanje.mojIgracId,
+          ).length;
+          spremiBrojMojihRijeci(id, brojMojihRijeciZaDijeljenje);
+        }
+        return;
+      }
+      cursor = odgovor.sljedeciCursor;
+    }
+    poteziZaDijeljenjePotpuni = false;
   }
 
   function spremiPrihvaceneZaPrijavu(id: string | undefined, lista: typeof lokalniPoteziZaPrijavu) {
@@ -3133,7 +3171,6 @@
       && !jeTutorial
       && !jeIzazov
       && Boolean(stanje.kraj)
-      && brojMojihRijeciZaDijeljenje === null
       && ucitaniPoteziZaDijeljenjePartijaId !== partijaId,
   );
   const tekstDijeljenjaZavrsetka = $derived.by(() => {
@@ -3143,10 +3180,16 @@
       mod: stanje.kraj.mod ?? stanje.mod ?? 'cetiri_igraca',
       mojIgracId: stanje.mojIgracId,
       plasmani: stanje.kraj.plasmani,
-      potezi: odaberiPotezeZaBrojanje(lokalniPoteziZaPrijavu, poteziZaDijeljenje),
+      potezi: poteziZaDijeljenjePotpuni
+        ? poteziZaDijeljenje
+        : odaberiPotezeZaBrojanje(lokalniPoteziZaPrijavu, poteziZaDijeljenje),
     });
     if (!ulaz) return '';
-    ulaz.brojRijeci = odaberiBrojRijeciZaDijeljenje(ulaz.brojRijeci, brojMojihRijeciZaDijeljenje);
+    ulaz.brojRijeci = odaberiBrojRijeciZaDijeljenje(
+      ulaz.brojRijeci,
+      brojMojihRijeciZaDijeljenje,
+      poteziZaDijeljenjePotpuni,
+    );
     return tekstDijeljenjaPartije(ulaz);
   });
   const aktivnaFazaGameplaya = $derived(
@@ -3272,6 +3315,7 @@
     if (id === firstTimeHintPartijaId) return;
     firstTimeHintPartijaId = id;
     poteziZaDijeljenje = [];
+    poteziZaDijeljenjePotpuni = false;
     obnoviBrojacMojihRijeci(id ?? undefined);
     if (id) ucitajPotezeZaDijeljenje(id);
     lokalniPrihvatioRijecUPartiji = false;
@@ -3287,15 +3331,20 @@
     if (prikazRutePartije !== 'rezultati' || jeTutorial || jeIzazov) return;
     const id = partijaId;
     if (!id || !stanje.kraj) return;
-    if (ucitaniPoteziZaDijeljenjePartijaId === id) return;
+    if (ucitaniPoteziZaDijeljenjePartijaId === id || ucitavanjeDijeljenjaPartijaId === id) return;
     // Jednom po partiji: popis se smije promijeniti bez novog GET-a.
-    ucitaniPoteziZaDijeljenjePartijaId = id;
+    ucitavanjeDijeljenjaPartijaId = id;
     untrack(() => {
       ucitajPotezeZaDijeljenje(id);
       if (brojMojihRijeciZaDijeljenje === null) ucitajBrojMojihRijeci(id);
-      void ucitajPotezeZaPrijavu(false).finally(() => {
-        for (const potez of lokalniPoteziZaPrijavu) zapamtiPotezZaDijeljenje(potez.igracId, potez.rijec);
-      });
+      void ucitajPotezeZaPrijavu(false);
+      void ucitajSvePotezeZaDijeljenje(id)
+        .catch(() => {
+          poteziZaDijeljenjePotpuni = false;
+        })
+        .finally(() => {
+          ucitaniPoteziZaDijeljenjePartijaId = id;
+        });
     });
   });
 
