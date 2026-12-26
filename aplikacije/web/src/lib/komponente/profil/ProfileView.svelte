@@ -295,7 +295,7 @@
               {detaljZbirke === 'dostignuca' ? 'Dostignuća' : 'Kolekcija riječi'}
             </h2>
             {#if detaljZbirke === 'dostignuca'}
-              <ProfileAchievements {profil} {vlasnik} bezNaslova />
+              <ProfileAchievements {profil} {vlasnik} {jeGost} bezNaslova />
             {:else}
               <KolekcijaRijeci
                 igracId={profil.igracId}

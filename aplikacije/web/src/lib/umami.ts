@@ -18,6 +18,7 @@ export type UmamiIzvor =
   | 'zavrsetak_izazova'
   | 'zavrsetak_treninga'
   | 'profil'
+  | 'dostignuca'
   | 'footer'
   | 'misije'
   | 'ljestvice'
