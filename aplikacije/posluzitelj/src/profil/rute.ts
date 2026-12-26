@@ -29,7 +29,22 @@ import {
   type ModPartije,
 } from 'zajednicko';
 import { baza } from '../baza/klijent.js';
-import { stranicaKolekcije, type CursorKolekcije } from './paginacija-kolekcije.js';
+import {
+  dekodirajCursorStavki,
+  jeFilterDuljineKolekcije,
+  jeFilterRijetkostiKolekcije,
+  jeKategorijaStavkiKolekcije,
+  jeSortStavkiKolekcije,
+  kodirajCursorStavki,
+  spojiStavkeKolekcije,
+  stranicaKolekcije,
+  stranicaStavkiKolekcije,
+  type CursorKolekcije,
+  type FilterDuljineKolekcije,
+  type FilterRijetkostiKolekcije,
+  type KategorijaStavkiKolekcije,
+  type SortStavkiKolekcije,
+} from './paginacija-kolekcije.js';
 import {
   dostignucaIgraca,
   dnkStatistikeIgraca,
@@ -352,6 +367,42 @@ async function dohvatiStranicuKolekcije(igracId: string, kategorija: KategorijaK
     };
   }
   return { rijeci: [], imaJos: false, sljedeciCursor: null };
+}
+
+async function dohvatiStranicuStavkiKolekcije(
+  igracId: string,
+  filteri: {
+    kategorija: KategorijaStavkiKolekcije | null;
+    rijetkost: FilterRijetkostiKolekcije;
+    duljina: FilterDuljineKolekcije;
+    q: string;
+    sort: SortStavkiKolekcije;
+  },
+  limit: number,
+  cursor: ReturnType<typeof dekodirajCursorStavki>,
+) {
+  const dopustiVlastitaImena = konfiguracija.DOPUSTI_VLASTITA_IMENA === 'true';
+  const retci = await baza
+    .select({
+      grupa: otkljucaneGrupeIgraca.grupa,
+      tier: otkljucaneGrupeIgraca.tier,
+      otkljucano: otkljucaneGrupeIgraca.otkljucano,
+    })
+    .from(otkljucaneGrupeIgraca)
+    .where(eq(otkljucaneGrupeIgraca.igracId, igracId));
+  const stavke = spojiStavkeKolekcije(retci, dopustiVlastitaImena);
+  const stranica = stranicaStavkiKolekcije(
+    stavke,
+    { ...filteri, dopustiVlastitaImena },
+    limit,
+    cursor,
+  );
+  return {
+    stavke: stranica.stavke,
+    imaJos: stranica.imaJos,
+    sljedeciCursor: stranica.sljedeciCursor ? kodirajCursorStavki(stranica.sljedeciCursor) : null,
+    ukupnoFiltrirano: stranica.ukupnoFiltrirano,
+  };
 }
 
 function javnaStatistika(statistika: Awaited<ReturnType<typeof dohvatiStatistiku>>) {
@@ -760,6 +811,62 @@ export async function registrirajProfilRute(
   };
   registrirajKolekcijaRijeciRutu('/profil/kolekcija/rijeci');
   registrirajKolekcijaRijeciRutu('/profil/javni/:igracId/kolekcija/rijeci');
+
+  app.get<{
+    Querystring: {
+      kategorija?: string;
+      rijetkost?: string;
+      duljina?: string;
+      q?: string;
+      sort?: string;
+      limit?: string;
+      cursor?: string;
+    };
+  }>('/profil/kolekcija/stavke', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev, odgovor) => {
+    const igrac = (zahtjev as ZahtjevSIgracem).igrac!;
+    odgovor.header('Cache-Control', 'private, no-store');
+    const kategorijaSirova = zahtjev.query.kategorija;
+    if (kategorijaSirova && !jeKategorijaStavkiKolekcije(kategorijaSirova)) {
+      return odgovor.code(400).send({ ok: false, greska: 'Neispravna kategorija kolekcije.' });
+    }
+    const rijetkostSirova = zahtjev.query.rijetkost ?? 'sve';
+    if (!jeFilterRijetkostiKolekcije(rijetkostSirova)) {
+      return odgovor.code(400).send({ ok: false, greska: 'Neispravan filter rijetkosti.' });
+    }
+    const duljinaSirova = zahtjev.query.duljina ?? 'sve';
+    if (!jeFilterDuljineKolekcije(duljinaSirova)) {
+      return odgovor.code(400).send({ ok: false, greska: 'Neispravan filter duljine.' });
+    }
+    const sortSirovi = zahtjev.query.sort ?? 'najnovije';
+    if (!jeSortStavkiKolekcije(sortSirovi)) {
+      return odgovor.code(400).send({ ok: false, greska: 'Neispravno sortiranje kolekcije.' });
+    }
+    const q = (zahtjev.query.q ?? '').trim();
+    if (q.length > 40) {
+      return odgovor.code(400).send({ ok: false, greska: 'Pretraga kolekcije je preduga.' });
+    }
+    const limit = Math.min(Math.max(parseInt(zahtjev.query.limit ?? '40', 10) || 40, 1), 50);
+    let cursor = null;
+    if (zahtjev.query.cursor) {
+      cursor = dekodirajCursorStavki(zahtjev.query.cursor, sortSirovi);
+      if (!cursor) return odgovor.code(400).send({ ok: false, greska: 'Neispravan cursor kolekcije.' });
+    }
+    return {
+      ok: true,
+      ...(await dohvatiStranicuStavkiKolekcije(
+        igrac.id,
+        {
+          kategorija: kategorijaSirova && jeKategorijaStavkiKolekcije(kategorijaSirova) ? kategorijaSirova : null,
+          rijetkost: rijetkostSirova,
+          duljina: duljinaSirova,
+          q,
+          sort: sortSirovi,
+        },
+        limit,
+        cursor,
+      )),
+    };
+  });
 
   app.get('/profil/kolekcija/nedavno', { preHandler: zahtijevajIdentifikaciju }, async (zahtjev) => {
     const igrac = (zahtjev as ZahtjevSIgracem).igrac!;

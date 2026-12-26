@@ -5,6 +5,7 @@ import {
   tekstDijeljenjaLjestvice,
   tekstDijeljenjaPartije,
   tekstDijeljenjaDostignuca,
+  tekstDijeljenjaKolekcije,
   tekstDijeljenjaProfila,
 } from './tekstovi.js';
 
@@ -220,6 +221,30 @@ describe('tekstDijeljenjaDostignuca', () => {
   });
 });
 
+describe('tekstDijeljenjaKolekcije', () => {
+  it('registrirani dijele javni URL profila', () => {
+    expect(
+      tekstDijeljenjaKolekcije({
+        razina: 'Kolekcionar',
+        brojRijeci: 512,
+        javniIgracId: 'abc-123',
+      }),
+    ).toBe(
+      ['Kaladont — kolekcija', 'Kolekcionar · 512 riječi', 'https://kaladont.hr/profil/javni/abc-123'].join('\n'),
+    );
+  });
+
+  it('gost dijeli sažetak i naslovnicu, bez javnog URL-a profila', () => {
+    const tekst = tekstDijeljenjaKolekcije({
+      razina: 'Prvi koraci',
+      brojRijeci: 1,
+      javniIgracId: null,
+    });
+    expect(tekst).toBe(['Kaladont — kolekcija', 'Prvi koraci · 1 riječ', 'https://kaladont.hr'].join('\n'));
+    expect(tekst).not.toContain('/profil/javni/');
+  });
+});
+
 describe('tekstDijeljenjaProfila', () => {
   it('registrirani dijele javni URL profila', () => {
     expect(
@@ -284,6 +309,11 @@ describe('sigurnost share teksta', () => {
         naziv: 'Iskusnjara',
         razina: 1,
         maksimalnaRazina: 5,
+        javniIgracId: null,
+      }),
+      tekstDijeljenjaKolekcije({
+        razina: 'Početnik',
+        brojRijeci: 0,
         javniIgracId: null,
       }),
     ];

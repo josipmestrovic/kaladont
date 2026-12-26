@@ -56,7 +56,7 @@ Svi ekrani dizajniraju se **mobile-first (portret)**. Većina desktop prikaza ce
 - Gost s **0–3** završene javne partije (Dvoboj + Troboj + Četveroboj; bez tutoriala, treninga, privatnih soba i izazova) na punoj naslovnici **nema** glavni registracijski CTA ni uvod s linkom **registrirati**. Diskretni **Prijavi se** / **Registriraj se** u header izborniku i **Prijavi se ovdje** / **Napravi račun** na tutorial gateu ostaju. Gost s 0 XP i dalje može otvoriti accordion **Pravila**.
 - Gost s **4–5** javnih partija vidi blagi CTA: naslov **Sačuvaj napredak**, tekst „Već imaš nekoliko partija. Registracijom napredak ostaje i na drugim uređajima.” i gumb **Registriraj se**.
 - Gost s **6+** javnih partija vidi jaki CTA **Sačuvaj svoj napredak** s **Nastavi s Googleom** i **Registriraj se e-mailom**. „Nakon 5. partije” znači 6+, bez preklapanja na 5.
-- Prečaci **Misije**, **Kolekcija** i **Dostignuća** za gosta, dok bi inače pisala suha nula, pokazuju teaser: „Odigraj prvu partiju”, „Odigraj prvu partiju i započni kolekciju”, „Odigraj prvu partiju i skupljaj zvjezdice”.
+- Prečaci **Misije**, **Kolekcija** i **Dostignuća** za gosta, dok bi inače pisala suha nula, pokazuju teaser: „Odigraj prvu partiju”, „Odigraj prvu partiju i započni kolekciju”, „Odigraj prvu partiju i skupljaj zvjezdice”. Prečac **Kolekcija** vodi na `/kolekcija`.
 
 ## 2. Red čekanja (`/red?mod=tri_igraca&pravila=klasicni`)
 
@@ -167,7 +167,7 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 
 - Stil igre prikazuje se odmah ispod XP-trake u bloku identiteta, na desktopu i mobitelu. Stil je „agresivan” iznad prosjeka 0,8 eliminacije po partiji, „uravnotežen” od 0,2 do uključivo 0,8, a „dobrica” ispod 0,2; bez partija je „neodređen”. Agresivan igrač traži priliku odigrati riječ koja će eliminirati sljedećeg igrača; uravnotežen nekad eliminira druge, ali mu to nije glavni prioritet; dobrica ne voli kad drugi ispadaju zbog njegove riječi. Stil „agresivan” je crven, „uravnotežen” neutralan, a „dobrica” zelen. Klik na podcrtani naziv stila ili gumb s upitnikom otvara objašnjenje iznad naziva; gumb X, klik izvan objašnjenja, pomicanje stranice ili Escape zatvaraju ga. **Prosječna ocjena igre** prikazuje se u statističkoj kartici „Ostalo” za oba načina.
 - Zaglavlje profila prikazuje avatar, nadimak, rang, razinu i XP. Dok je igrač Piskaralo (manje od 10 javnih partija), vlastiti profil ispod ranga piše „Sada si Piskaralo, fali ti još N igara da otključaš titulu” s hrvatskom deklinacijom (1 igra, 2–4 igre, 5–10 igara). Javni profil tuđeg igrača tu rečenicu ne prikazuje. U zaglavlju je gumb **Podijeli profil** (native share ili kopiranje teksta). Registrirani dijele javni URL `/profil/javni/:igracId`; gost s napretkom dijeli sažetak i `https://kaladont.hr`, bez lažnog javnog URL-a. Gost bez napretka nema share gumb. Na uskom ekranu gumb se prelama ispod identiteta.
-- Kad igrač ima otključana dostignuća, ispod zaglavlja stoji uska traka **Istaknuta dostignuća** (najviše 3; prvo nedavna s oznakom Novo). Klik otvara tab Zbirka na `#zbirka-dostignuca`. Puni popis ostaje u Zbirci. Na vlastitom profilu Zbirka nudi i poveznicu **Otvori sva dostignuća** na `/dostignuca`. Javni profil tu poveznicu nema.
+- Kad igrač ima otključana dostignuća, ispod zaglavlja stoji uska traka **Istaknuta dostignuća** (najviše 3; prvo nedavna s oznakom Novo). Klik otvara tab Zbirka na `#zbirka-dostignuca`. Puni popis ostaje u Zbirci. Na vlastitom profilu Zbirka nudi i poveznicu **Otvori sva dostignuća** na `/dostignuca` te **Otvori cijelu kolekciju** na `/kolekcija`. Javni profil te poveznice nema.
 - Gostu se prikazuju iste dostupne statistike, rekordi, dostignuća i kolekcija kao registriranom igraču. Gostu se ne prikazuje registracijski staž i javni profil gosta ne postoji. Na mobitelu ime, XP i stil igre ostaju uz avatar. Prosječna ocjena dostupna je u „Ostalo” statistike. Vlastiti profil ne ponavlja akcije Postavke i Odjavi se.
 - Vlastiti i javni profil otvaraju tab **Pregled**, zatim **Zbirka**. Tab **Aktivnost** / povijest partija samo administratoru.
 - Odjeljak „Riječi i streak” zajednički je za javne formate; privatne sobe se ne računaju.
@@ -194,6 +194,14 @@ Odabir „Ne znam” otvara kratku potvrdu s naslovom „Predati potez?” i bez
 - Svaka kartica ima `role="progressbar"` (0–100 % pojasa od prethodnog praga), tekst **Sljedeća zvjezdica na X** ili **Maksimalna razina (N★)** i, za otključano, **Podijeli**. Registrirani dijele javni URL prikazanog profila; gost dijeli naslovnicu.
 - Gost vidi isti vidljivi katalog i svoj napredak. Misije, Stalno si tu i Glas zajednice nose napomenu da napreduju nakon registracije. Nema novog žutog registracijskog bannera.
 - Naslovnički prečac **Dostignuća** vodi na `/dostignuca`. Stari `/profil#dostignuca` i `#zbirka-dostignuca` i dalje otvaraju popis u Zbirci. Hard refresh čeka puni profil i ne prikazuje prazan filter prije podataka.
+- Stranica je `noindex, follow`, nije u sitemapu i nije u glavnoj navigaciji.
+
+## 7c. Kolekcija (`/kolekcija`)
+
+- Zasebna stranica vlastite kolekcije: razina, `role="progressbar"` prema sljedećem pragu (`aria-valuemin` / `max` / `now` / `valuetext` usklađeni s ispunom trake) i miran red cilja **10.000 — Legenda rječnika**. Filteri vrste, rijetkosti i duljine, sort **Najnovije** / **Abecedno** / **Najrjeđe** te pretraga (debounce 350 ms). Popis su leme; stupnjevi pridjeva i priloga ostaju jedna jedinica.
+- Nedavno otključane i nove riječi (24 h) te rijetke leme nose nenametljivu oznaku. Prazna kolekcija nudi **Odigraj prvu igru** (`/red?mod=tri_igraca&pravila=klasicni`) i **Probaj trening**.
+- Gost vidi isti pregled i mirnu napomenu kao na `/dostignuca`. Nema novog žutog registracijskog bannera. **Podijeli** šalje razinu i broj riječi; registrirani dijele javni URL profila, gost naslovnicu.
+- Naslovnički prečac **Kolekcija** vodi na `/kolekcija`. Na vlastitoj Zbirci stoji **Otvori cijelu kolekciju**. Stari `/profil#rijeci` i `#zbirka-kolekcija` i dalje otvaraju kolekciju u Zbirci. Javni profil nema poveznicu na `/kolekcija`. Hard refresh čeka sažetak i ne prikazuje prazan popis prije podataka. Greška dohvata nudi **Pokušaj ponovno** i tijekom ponovnog dohvata ostaje loading.
 - Stranica je `noindex, follow`, nije u sitemapu i nije u glavnoj navigaciji.
 
 ## 7a. Postavke (`/postavke`)

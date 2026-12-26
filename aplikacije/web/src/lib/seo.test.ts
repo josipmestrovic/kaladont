@@ -169,6 +169,13 @@ describe('faqPageJsonLd', () => {
     expect(robotsZaUrl(new URL('https://kaladont.hr/blog?stranica=2'))).toBe('noindex, follow');
     expect(robotsZaUrl(new URL('https://kaladont.hr/blog/disleksija'))).toBe('index, follow');
   });
+
+  it('kolekcija i dostignuća ostaju noindex, follow', () => {
+    expect(jeIndeksabilnaPutanja('/kolekcija')).toBe(false);
+    expect(jeIndeksabilnaPutanja('/dostignuca')).toBe(false);
+    expect(robotsZaUrl(new URL('https://kaladont.hr/kolekcija'))).toBe('noindex, follow');
+    expect(robotsZaUrl(new URL('https://kaladont.hr/dostignuca'))).toBe('noindex, follow');
+  });
 });
 
 describe('blogObjavaJsonLd', () => {

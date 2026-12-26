@@ -505,7 +505,7 @@
             </span>
           </a>
           <a
-            href="/profil#rijeci"
+            href="/kolekcija"
             class="sporedni-precac"
             data-testid="naslovnica-kolekcija"
             aria-label={kolekcijaAria}

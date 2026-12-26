@@ -83,7 +83,12 @@
     {:else}
       <RazinaKolekcije {kolekcija} ugradeno />
     {/if}
-    <button id="zbirka-vidi-kolekcija" type="button" onclick={() => onDetalj('kolekcija')}>Vidi sve →</button>
+    <div class="zbirka-akcije">
+      <button id="zbirka-vidi-kolekcija" type="button" onclick={() => onDetalj('kolekcija')}>Vidi sve →</button>
+      {#if !javni}
+        <a href="/kolekcija" data-testid="zbirka-otvori-kolekcija">Otvori cijelu kolekciju</a>
+      {/if}
+    </div>
   </section>
 </div>
 

@@ -331,6 +331,9 @@ Obvezni testovi i njihovi rizici:
 | `web/src/lib/dostignuca-prikaz.test.ts` | Pojas napretka 0→1★ i N★→(N+1)★; ≥ 80 % blizu; max Utrenirani 4★; filteri i namjerno preklapanje `otkljucano`/`u_tijeku`; pretraga; gost napomena. |
 | `e2e/profil.spec.ts` | Prazan profil, DNK poruka, Što dalje, gost bez bannera i share gumba, registrirani share, Zbirka, 375 px bez vodoravnog overflowa. |
 | `e2e/dostignuca.spec.ts` | `/dostignuca`: gost katalog, filteri, progressbar, hard refresh bez praznog bljeska, 375 px bez overflowa. |
+| `posluzitelj/test/paginacija-kolekcije.test.ts` | Abecedna stranica Zbirke; stavke `/kolekcija`: spajanje stupnjeva uz najnoviji `otkljucano`, filteri, sortovi, 24 h `novo`, neispravan cursor. |
+| `web/src/lib/kolekcija-prikaz.test.ts` | Progress postotak i `aria-valuetext`, cilj Legenda rječnika, prazna kolekcija, gost registracija, query stavki. |
+| `e2e/kolekcija.spec.ts` | `/kolekcija`: gost prazan ekran, progressbar, hard refresh bez praznog bljeska, 375 px bez overflowa. |
 | `e2e/zagrijavanje.spec.ts` | Novi gost na `/trening` vidi Početnika, hint i preporuku; partija bez timera; kraj s ishodom, Share i CTA Brze igre; retry **Odigraj još jedan trening**. |
 
 ### Operativa lokalnog 0080 (read-only, 2026-12-01)

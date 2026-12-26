@@ -13,6 +13,7 @@ import type {
   UlazDijeljenjaLjestvice,
   UlazDijeljenjaPartije,
   UlazDijeljenjaDostignuca,
+  UlazDijeljenjaKolekcije,
   UlazDijeljenjaProfila,
 } from './tipovi.js';
 
@@ -99,6 +100,17 @@ export function tekstDijeljenjaDostignuca(ulaz: UlazDijeljenjaDostignuca): strin
     return spojiRedove(['Kaladont — dostignuće', sazetak, POVEZNICA_POCETNA]);
   }
   return spojiRedove(['Kaladont — dostignuće', sazetak, poveznicaJavnogProfila(ulaz.javniIgracId)]);
+}
+
+/** Registrirani dijele javni URL profila; gost samo sažetak i naslovnicu. */
+export function tekstDijeljenjaKolekcije(ulaz: UlazDijeljenjaKolekcije): string {
+  const broj = Number.isFinite(ulaz.brojRijeci) ? Math.max(0, Math.floor(ulaz.brojRijeci)) : 0;
+  const razina = ulaz.razina.trim() || 'Početnik';
+  const sazetak = `${razina} · ${broj} ${oblikRijeci(broj)}`;
+  if (!ulaz.javniIgracId) {
+    return spojiRedove(['Kaladont — kolekcija', sazetak, POVEZNICA_POCETNA]);
+  }
+  return spojiRedove(['Kaladont — kolekcija', sazetak, poveznicaJavnogProfila(ulaz.javniIgracId)]);
 }
 
 /** Registrirani dijele javni URL; gost samo sažetak i naslovnicu. */

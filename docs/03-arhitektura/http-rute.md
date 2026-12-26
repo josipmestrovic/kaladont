@@ -1,7 +1,7 @@
 # HTTP rute
 
 Poslovne HTTP rute Kaladonta imaju namespace `/api`. URL-ovi stranica ostaju bez tog prefiksa:
-`/profil`, `/profil/javni/:igracId`, `/dostignuca`, `/ljestvice`, `/novosti`, `/admin` i ostali SvelteKit ekrani. Stara stranica `/ljestvica` trajno (308) preusmjerava na `/ljestvice` (`?tab=rijeci` → `?kategorija=najopasnije`).
+`/profil`, `/profil/javni/:igracId`, `/dostignuca`, `/kolekcija`, `/ljestvice`, `/novosti`, `/admin` i ostali SvelteKit ekrani. Stara stranica `/ljestvica` trajno (308) preusmjerava na `/ljestvice` (`?tab=rijeci` → `?kategorija=najopasnije`).
 
 <!-- HINT PR15: /novosti je prava stranica (200), više nije 307 na /o-igri; indeksabilna + sitemap. -->
 
@@ -116,7 +116,13 @@ Admin (sesija `vrsta=admin`): `GET /api/admin/prijave?status=nova&tip=…`, `POS
 
 ## Naslovnica (BFF sažetak)
 
-`GET /api/naslovnica/sazetak` zahtijeva identifikaciju (`gost` ili registrirani). Jedan odgovor za prikaz naslovnice i Headera: tanki profil (nadimak, avatar, XP/level, rang, `odigraneJavne` = N2+N3+N4 završenih javnih partija), sažetak izazova, broj aktivnih misija + novosti (ili `misije: null` za gosta), broj otključanih riječi, zvjezdice dostignuća, status ljestvice te sandučić (broj nepročitanih, `zaNajavu`, prva stranica nepročitanih). `odigraneJavne` ne uključuje tutorial, trening, privatne sobe ni izazove. `Cache-Control: private, no-store`. Detaljne stranice i dalje koriste postojeće endpointe (`/profil`, `/izazovi`, `/misije`, `/profil/kolekcija`, `/dostignuca`, `/ljestvice/sazetak`, `/sanducic…`).
+`GET /api/naslovnica/sazetak` zahtijeva identifikaciju (`gost` ili registrirani). Jedan odgovor za prikaz naslovnice i Headera: tanki profil (nadimak, avatar, XP/level, rang, `odigraneJavne` = N2+N3+N4 završenih javnih partija), sažetak izazova, broj aktivnih misija + novosti (ili `misije: null` za gosta), broj otključanih riječi, zvjezdice dostignuća, status ljestvice te sandučić (broj nepročitanih, `zaNajavu`, prva stranica nepročitanih). `odigraneJavne` ne uključuje tutorial, trening, privatne sobe ni izazove. `Cache-Control: private, no-store`. Detaljne stranice i dalje koriste postojeće endpointe (`/profil`, `/izazovi`, `/misije`, `/profil/kolekcija`, `/profil/kolekcija/stavke`, `/dostignuca`, `/ljestvice/sazetak`, `/sanducic…`).
+
+## Kolekcija riječi
+
+`GET /api/profil/kolekcija`, `…/rijeci` i `…/nedavno` ostaju za Zbirku (gost ili registrirani; javni profil samo registrirani/admin). Nova stranica `/kolekcija` čita sažetak i `GET /api/profil/kolekcija/stavke`.
+
+`GET /api/profil/kolekcija/stavke` zahtijeva identifikaciju. Query: `kategorija` (postojeće kategorije kolekcije ili izostavljeno = sve leme), `rijetkost` (`sve` \| `rijetka` \| `srednje_rijetka` \| `jako_rijetka` \| `nije_rijetka`), `duljina` (`sve` \| `duga` \| `srednje_duga` \| `jako_duga`), `q` (max 40), `sort` (`najnovije` \| `abecedno` \| `najrjedje`, zadano `najnovije`), `limit` (1–50, zadano 40), `cursor`. Odgovor: `stavke[]` (`kljuc`, `rijec`, `vrsta`, `otkljucano`, `rijetkost`, `brojGrafema`, `novo`), `imaJos`, `sljedeciCursor`, `ukupnoFiltrirano`. Stupnjevi pridjeva/priloga spajaju se; `otkljucano` je najnoviji, rijetkost najrjeđi tier. Neispravan cursor, kategorija, filter ili sort vraća `400`. Ako je `DOPUSTI_VLASTITA_IMENA` isključen, `kategorija=vlastita_imena` vraća `200` s praznim popisom. `Cache-Control: private, no-store`.
 
 ## Sandučic (mailbox)
 

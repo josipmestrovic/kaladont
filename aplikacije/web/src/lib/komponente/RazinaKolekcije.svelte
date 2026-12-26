@@ -1,15 +1,25 @@
 <script lang="ts">
   import type { KolekcijaSazetak } from '$lib/komponente/kolekcija-sazetak.js';
+  import {
+    ariaTekstNapretkaKolekcije,
+    postotakNapretkaKolekcije,
+    tekstCiljaLegende,
+    tekstJosRijeci,
+  } from '$lib/kolekcija-prikaz.js';
 
-  let { kolekcija, ugradeno = false }: { kolekcija: KolekcijaSazetak; ugradeno?: boolean } = $props();
+  let {
+    kolekcija,
+    ugradeno = false,
+    prikaziCilj = false,
+  }: { kolekcija: KolekcijaSazetak; ugradeno?: boolean; prikaziCilj?: boolean } = $props();
 
   const prag = $derived(kolekcija.kolekcionarskaRazina.sljedeciPrag);
-  const sirina = $derived(
-    prag ? Math.min(100, (kolekcija.ukupnoOtkljucano / prag) * 100) : 0,
-  );
+  const vrijednost = $derived(prag === null ? 0 : Math.min(kolekcija.ukupnoOtkljucano, prag));
+  const sirina = $derived(postotakNapretkaKolekcije(kolekcija));
+  const ariaTekst = $derived(ariaTekstNapretkaKolekcije(kolekcija));
 </script>
 
-<div class="razina" class:ugradeno>
+<div class={['razina', { ugradeno }]}>
   <div class="razina-sazetak">
     <div class="razina-sljedeca">
       <span>Kolekcijska razina</span>
@@ -29,17 +39,21 @@
       <div
         class="traka-kolekcije"
         role="progressbar"
-        aria-valuemin="0"
+        aria-valuemin={0}
         aria-valuemax={prag}
-        aria-valuenow={Math.min(kolekcija.ukupnoOtkljucano, prag)}
-        aria-label={`${kolekcija.ukupnoOtkljucano} od ${prag} riječi`}
+        aria-valuenow={vrijednost}
+        aria-valuetext={ariaTekst}
+        aria-label={ariaTekst}
       >
         <span style={`width: ${sirina}%`}></span>
       </div>
-      <small>Još {kolekcija.kolekcionarskaRazina.doSljedece} novih riječi do sljedeće razine.</small>
+      <small>{tekstJosRijeci(kolekcija.kolekcionarskaRazina.doSljedece ?? 0)} do sljedeće razine.</small>
     </div>
   {:else}
     <small>Najviša razina dosegnuta</small>
+  {/if}
+  {#if prikaziCilj}
+    <small class="cilj-legende">{tekstCiljaLegende(kolekcija.ukupnoOtkljucano)}</small>
   {/if}
 </div>
 
@@ -69,8 +83,12 @@
   .brojac-napretka { color: var(--boja-tekst-sekundarni); font-size: .9rem; font-weight: 700; }
   .traka-kolekcije { width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: var(--boja-obrub); }
   .traka-kolekcije span { display: block; height: 100%; border-radius: inherit; background: var(--boja-isticanje-slova); transition: width .25s ease; }
+  .cilj-legende { display: block; }
 
   @media (max-width: 999px) {
     .razina-sazetak { align-items: start; flex-direction: column; gap: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .traka-kolekcije span { transition: none; }
   }
 </style>
