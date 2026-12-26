@@ -14,6 +14,7 @@ import {
   pripremiTutorialPrvuIgru,
   redniIzBrojaIgara,
   resetirajMemorijuSesijeIgaraZaTest,
+  zabiljeziPocetakStvarneIgreUmami,
   zapisiSesijskuVrijednost,
 } from './umami-sesija-igre.js';
 
@@ -210,5 +211,43 @@ describe('umami sesija igre', () => {
       od_tutoriala_s: '61-180',
     });
     expect(pripremiTutorialPrvuIgru({ kontekst: 'javna', sadaMs: 80_000 })).toBeNull();
+  });
+
+  it('potvrđeni početak šalje event i kad bi gameplay ignorirao paket zbog turnTokena', () => {
+    const track = vi.fn();
+    vi.stubGlobal('window', { umami: { track } });
+    zabiljeziPocetakStvarneIgreUmami({
+      partijaId: 'p-priprema',
+      kontekst: 'trening',
+      fazaPocetka: 'priprema',
+      pocetakIso: null,
+      tutorialOdraden: true,
+    });
+    expect(track).not.toHaveBeenCalled();
+    zabiljeziPocetakStvarneIgreUmami({
+      partijaId: 'p-priprema',
+      kontekst: 'trening',
+      fazaPocetka: 'odbrojavanje',
+      pocetakIso: '2026-12-26T10:00:00.000Z',
+      tutorialOdraden: true,
+    });
+    expect(track).toHaveBeenCalledWith('igra-zapoceta', {
+      kontekst: 'trening',
+      redni: '1',
+      do_prve_s: '0-30',
+    });
+    expect(track).toHaveBeenCalledWith('tutorial-prva-igra', {
+      kontekst: 'trening',
+      od_tutoriala_s: 'nepoznato',
+    });
+    track.mockClear();
+    zabiljeziPocetakStvarneIgreUmami({
+      partijaId: 'p-priprema',
+      kontekst: 'trening',
+      fazaPocetka: 'odbrojavanje',
+      pocetakIso: '2026-12-26T10:00:00.000Z',
+      tutorialOdraden: true,
+    });
+    expect(track).not.toHaveBeenCalled();
   });
 });

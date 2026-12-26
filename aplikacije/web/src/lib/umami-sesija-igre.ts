@@ -4,6 +4,8 @@
  * Sve operacije pohrane idu kroz try/catch (private/incognito, blokirani storage).
  */
 
+import { zabiljeziUmamiDogadjaj } from './umami.js';
+
 export type KontekstStvarneIgre = 'javna' | 'privatna' | 'trening' | 'izazov';
 export type RedniIgreSesije = '1' | '2' | '3plus';
 export type KantaTrajanjaLijevka = '0-30' | '31-60' | '61-180' | '181-600' | '601plus';
@@ -157,6 +159,33 @@ export function oznaciTutorialPrvuIgruAkoTreba(): boolean {
   if (citajSesijskuVrijednost(KLJUC_TUTORIAL_PRVA_IGRA) === '1') return false;
   zapisiSesijskuVrijednost(KLJUC_TUTORIAL_PRVA_IGRA, '1');
   return true;
+}
+
+/**
+ * Umami početak stvarne igre. Smije se zvati i kad gameplay ignorira
+ * `partija:pocetak` (npr. `turnToken` iz snimke tijekom Client Ready).
+ * Dedup po `partijaId` sprječava drugi event za istu partiju.
+ */
+export function zabiljeziPocetakStvarneIgreUmami(ulaz: {
+  partijaId: string;
+  kontekst: string | null | undefined;
+  fazaPocetka?: string | null;
+  pocetakIso?: string | null;
+  tutorialOdraden: boolean;
+}): void {
+  if (!ulaz.partijaId || !jePotvrdjeniPocetakStvarneIgre(ulaz)) return;
+  const dogadajIgre = pripremiDogadjajIgreZapocete({
+    partijaId: ulaz.partijaId,
+    kontekst: ulaz.kontekst,
+  });
+  if (dogadajIgre) {
+    zabiljeziUmamiDogadjaj('igra-zapoceta', dogadajIgre);
+  }
+  if (!ulaz.tutorialOdraden) return;
+  const tutorialPrva = pripremiTutorialPrvuIgru({ kontekst: ulaz.kontekst });
+  if (tutorialPrva) {
+    zabiljeziUmamiDogadjaj('tutorial-prva-igra', tutorialPrva);
+  }
 }
 
 /** Samo za testove: očisti memorijski fallback između slučajeva. */

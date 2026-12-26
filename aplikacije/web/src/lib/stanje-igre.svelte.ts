@@ -54,12 +54,7 @@ import { jePotiskivanjeProlaznihEfekata } from './prolazni-efekti-gameplay.js';
 import { osvjeziNajavuNaIstojVerziji, smijePrimijenitiSustavBiraNajavu } from './najava-prvog-igraca.js';
 import { zakrpaNaknadnogKreditaEliminacije } from './odluka-toastova-nagrade.js';
 import { tutorialOdradenIzPohrane } from './tutorial-stanje.js';
-import {
-  jePotvrdjeniPocetakStvarneIgre,
-  pripremiDogadjajIgreZapocete,
-  pripremiTutorialPrvuIgru,
-} from './umami-sesija-igre.js';
-import { zabiljeziUmamiDogadjaj } from './umami.js';
+import { zabiljeziPocetakStvarneIgreUmami } from './umami-sesija-igre.js';
 
 interface StanjeIgre {
   partijaId: string | null;
@@ -452,6 +447,13 @@ function primijeniStanjePartije(p: StanjePartije): void {
   stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
   primijeniFazuIzSnimke(p);
   stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
+  zabiljeziPocetakStvarneIgreUmami({
+    partijaId: p.partijaId,
+    kontekst: stanje.kontekst,
+    fazaPocetka: p.runda > 0 ? 'odbrojavanje' : stanje.fazaPocetka,
+    pocetakIso: p.istekIzboraIso ?? stanje.pocetakPartijeIso,
+    tutorialOdraden: typeof localStorage !== 'undefined' && tutorialOdradenIzPohrane(localStorage),
+  });
   stanje.jePrivatna = Boolean(p.jePrivatna);
   stanje.kodSobe = p.kodSobe ?? null;
   stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;
@@ -704,6 +706,15 @@ export function pokreniSlusateljeIgre(): void {
       turnToken: stanje.turnToken,
       faza: stanje.faza,
     });
+    // Analitika ne ovisi o gameplay odluci: snimka pripreme može postaviti turnToken,
+    // pa kasnije odbrojavanje bude `ignoriraj`, a početak ipak mora ući u lijevak.
+    zabiljeziPocetakStvarneIgreUmami({
+      partijaId: p.partijaId,
+      kontekst: p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna'),
+      fazaPocetka: p.fazaPocetka ?? (p.pocetakIso ? 'odbrojavanje' : 'priprema'),
+      pocetakIso: p.pocetakIso,
+      tutorialOdraden: typeof localStorage !== 'undefined' && tutorialOdradenIzPohrane(localStorage),
+    });
     // Zakašnjela najava ne smije vratiti aktivnu partiju na rundu 0.
     if (odluka === 'ignoriraj') return;
 
@@ -769,32 +780,6 @@ export function pokreniSlusateljeIgre(): void {
     stanje.pravila = p.pravila ?? null;
     stanje.spojeniDvoboj = Boolean(p.spojeniDvoboj);
     stanje.kontekst = p.kontekst ?? (p.jePrivatna ? 'privatna' : 'javna');
-    if (
-      (odluka === 'nova_partija' || odluka === 'osvjezi_predstart')
-      && jePotvrdjeniPocetakStvarneIgre({
-        kontekst: stanje.kontekst,
-        fazaPocetka,
-        pocetakIso: p.pocetakIso,
-      })
-    ) {
-      const dogadajIgre = pripremiDogadjajIgreZapocete({
-        partijaId: p.partijaId,
-        kontekst: stanje.kontekst,
-      });
-      if (dogadajIgre) {
-        zabiljeziUmamiDogadjaj('igra-zapoceta', dogadajIgre);
-      }
-      if (
-        stanje.kontekst !== 'tutorial'
-        && typeof localStorage !== 'undefined'
-        && tutorialOdradenIzPohrane(localStorage)
-      ) {
-        const tutorialPrva = pripremiTutorialPrvuIgru({ kontekst: stanje.kontekst });
-        if (tutorialPrva) {
-          zabiljeziUmamiDogadjaj('tutorial-prva-igra', tutorialPrva);
-        }
-      }
-    }
     stanje.jePrivatna = Boolean(p.jePrivatna);
     stanje.kodSobe = p.kodSobe ?? null;
     stanje.trajanjePotezaSek = p.trajanjePotezaSek ?? null;
