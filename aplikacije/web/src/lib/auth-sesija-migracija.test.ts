@@ -4,9 +4,9 @@ const stanje = vi.hoisted(() => ({
   registriran: true,
   api: vi.fn(),
   invalidirajProfil: vi.fn(),
-  osigurajProfil: vi.fn(async (_opcije?: unknown) => {}),
+  osigurajProfil: vi.fn<(opcije?: unknown) => Promise<void>>().mockResolvedValue(undefined),
   invalidirajNaslovnica: vi.fn(),
-  osigurajNaslovnica: vi.fn(async (_opcije?: unknown) => {}),
+  osigurajNaslovnica: vi.fn<(opcije?: unknown) => Promise<void>>().mockResolvedValue(undefined),
 }));
 
 vi.mock('./identitet.js', () => ({
