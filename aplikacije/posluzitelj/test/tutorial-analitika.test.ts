@@ -4,6 +4,8 @@ import {
   mapirajGreskuTutoriala,
   nastavakUProzoru,
   odlukaUpisaKrajaTutoriala,
+  sazetakVremenaDoPrveIgre,
+  trajanjeDoPrveIgreSec,
   trajanjeSecOdPocetka,
 } from '../src/analitika/tutorial-sazetak.js';
 
@@ -83,5 +85,49 @@ describe('ishod i greške tutorial analitike', () => {
       prvaStvarnaIgraU: new Date('2026-12-26T11:00:00.000Z'),
       granicaMs: 24 * 60 * 60 * 1000,
     })).toBe(false);
+  });
+
+  it('vrijeme do prve igre traži oba timestampa i prva >= završetak', () => {
+    const zavrsenoU = new Date('2026-12-25T10:00:00.000Z');
+    expect(trajanjeDoPrveIgreSec({
+      ishod: 'win',
+      zavrsenoU,
+      prvaStvarnaIgraU: new Date('2026-12-25T10:02:00.000Z'),
+    })).toBe(120);
+    expect(trajanjeDoPrveIgreSec({
+      ishod: 'win',
+      zavrsenoU: null,
+      prvaStvarnaIgraU: new Date('2026-12-25T10:02:00.000Z'),
+    })).toBeNull();
+    expect(trajanjeDoPrveIgreSec({
+      ishod: 'win',
+      zavrsenoU,
+      prvaStvarnaIgraU: null,
+    })).toBeNull();
+    expect(trajanjeDoPrveIgreSec({
+      ishod: 'win',
+      zavrsenoU,
+      prvaStvarnaIgraU: new Date('2026-12-25T09:59:00.000Z'),
+    })).toBeNull();
+    expect(trajanjeDoPrveIgreSec({
+      ishod: 'abandoned',
+      zavrsenoU,
+      prvaStvarnaIgraU: new Date('2026-12-25T10:02:00.000Z'),
+    })).toBeNull();
+  });
+
+  it('prazan uzorak vremena do prve igre vraća null prosjek/medijan/p90', () => {
+    expect(sazetakVremenaDoPrveIgre([])).toEqual({
+      uzorak: 0,
+      prosjekSec: null,
+      medijanSec: null,
+      p90Sec: null,
+    });
+    expect(sazetakVremenaDoPrveIgre([10, 30, 20])).toEqual({
+      uzorak: 3,
+      prosjekSec: 20,
+      medijanSec: 20,
+      p90Sec: 30,
+    });
   });
 });

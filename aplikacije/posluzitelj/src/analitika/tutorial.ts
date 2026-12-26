@@ -11,6 +11,8 @@ import { uRedAnalitike } from './red-upisa.js';
 import {
   nastavakUProzoru,
   odlukaUpisaKrajaTutoriala,
+  sazetakVremenaDoPrveIgre,
+  trajanjeDoPrveIgreSec,
   trajanjeSecOdPocetka,
 } from './tutorial-sazetak.js';
 
@@ -306,6 +308,13 @@ export async function agregirajStatistikuTutoriala(opcije: { odDan: string; doDa
 
   const zbrojTrajanja = zavrseni.reduce((zbroj, red) => zbroj + (red.trajanjeSec ?? 0), 0);
   const zbrojPoteza = zavrseni.reduce((zbroj, red) => zbroj + red.poteziIgraca, 0);
+  const trajanjaDoPrveIgre = redovi
+    .map((red) => trajanjeDoPrveIgreSec({
+      ishod: red.ishod,
+      zavrsenoU: red.zavrsenoU,
+      prvaStvarnaIgraU: red.prvaStvarnaIgraU,
+    }))
+    .filter((sekunde): sekunde is number => sekunde != null);
 
   return {
     zapoceti,
@@ -326,5 +335,6 @@ export async function agregirajStatistikuTutoriala(opcije: { odDan: string; doDa
     nastavak24h: nastavak(24 * 60 * 60 * 1000),
     nastavak7d: nastavak(7 * 24 * 60 * 60 * 1000),
     racuniNakonTutoriala: redovi.filter((red) => red.racunNakonU).length,
+    vrijemeDoPrveIgre: sazetakVremenaDoPrveIgre(trajanjaDoPrveIgre),
   };
 }
