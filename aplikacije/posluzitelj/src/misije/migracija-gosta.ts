@@ -227,6 +227,35 @@ async function isplatiNedodijeljeneNagrade(
     }).where(eq(igraci.id, igracId));
   }
 
+  const iskusnjara = DEFINICIJE_DOSTIGNUCA.find((d) => d.id === 'iskusnjara');
+  if (iskusnjara && misijskiXpStvarno > 0) {
+    const poslije = stanjeIskustva(trenutnoUkupno);
+    const prije = stanjeIskustva(trenutnoUkupno - misijskiXpStvarno);
+    const prijeZv = izracunajRazinuDostignuca(iskusnjara, prije.razina);
+    const poslijeZv = izracunajRazinuDostignuca(iskusnjara, poslije.razina);
+    if (poslijeZv > prijeZv) {
+      await tx.insert(dostignucaIgraca).values({
+        igracId,
+        dostignuceId: 'iskusnjara',
+        razina: poslijeZv,
+        prvoOtkljucano: sada,
+        zadnjeOtkljucavanje: sada,
+      }).onConflictDoUpdate({
+        target: [dostignucaIgraca.igracId, dostignucaIgraca.dostignuceId],
+        set: { razina: poslijeZv, zadnjeOtkljucavanje: sada },
+      });
+      await stvoriPorukeZvjezdica({
+        igracId,
+        dostignuceId: 'iskusnjara',
+        staraRazina: prijeZv,
+        novaRazina: poslijeZv,
+        tx,
+        izvorTip: 'partija',
+        izvorId: zaIsplatu[0]!.id,
+      });
+    }
+  }
+
   return misijskiXpStvarno;
 }
 
