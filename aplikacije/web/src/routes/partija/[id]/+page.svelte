@@ -11,6 +11,7 @@
   import NapredakTituleZavrsetak from '$lib/komponente/NapredakTituleZavrsetak.svelte';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
   import {
+    odaberiBrojRijeciZaDijeljenje,
     odaberiPotezeZaBrojanje,
     sastaviUlazDijeljenjaPartije,
     tekstDijeljenjaPartije,
@@ -1855,10 +1856,22 @@
   }
 
   function zapamtiMojuRijecZaDijeljenje(rijec: string | null) {
-    if (!rijec) return;
-    const trenutni = brojMojihRijeciZaDijeljenje ?? 0;
-    brojMojihRijeciZaDijeljenje = trenutni + 1;
+    if (!rijec || !stanje.mojIgracId) return;
+    const brojIzPopisa = poteziZaDijeljenje.filter(
+      (potez) => potez.igracId === stanje.mojIgracId && Boolean(potez.rijec),
+    ).length;
+    // Ponovljeni događaj ne smije povećati brojač; popis jedinstvenih riječi je izvor.
+    brojMojihRijeciZaDijeljenje = Math.max(brojMojihRijeciZaDijeljenje ?? 0, brojIzPopisa);
     spremiBrojMojihRijeci(partijaId, brojMojihRijeciZaDijeljenje);
+  }
+
+  function obnoviBrojacMojihRijeci(id: string | undefined) {
+    brojMojihRijeciZaDijeljenje = null;
+    ucitajBrojMojihRijeci(id);
+    if (brojMojihRijeciZaDijeljenje === null && id) {
+      brojMojihRijeciZaDijeljenje = 0;
+      spremiBrojMojihRijeci(id, 0);
+    }
   }
 
   function zapamtiPotezZaDijeljenje(igracId: string | null, rijec: string | null) {
@@ -3133,7 +3146,7 @@
       potezi: odaberiPotezeZaBrojanje(lokalniPoteziZaPrijavu, poteziZaDijeljenje),
     });
     if (!ulaz) return '';
-    if (brojMojihRijeciZaDijeljenje !== null) ulaz.brojRijeci = brojMojihRijeciZaDijeljenje;
+    ulaz.brojRijeci = odaberiBrojRijeciZaDijeljenje(ulaz.brojRijeci, brojMojihRijeciZaDijeljenje);
     return tekstDijeljenjaPartije(ulaz);
   });
   const aktivnaFazaGameplaya = $derived(
@@ -3258,9 +3271,9 @@
     const id = stanje.partijaId;
     if (id === firstTimeHintPartijaId) return;
     firstTimeHintPartijaId = id;
-    brojMojihRijeciZaDijeljenje = 0;
-    if (id) spremiBrojMojihRijeci(id, 0);
     poteziZaDijeljenje = [];
+    obnoviBrojacMojihRijeci(id ?? undefined);
+    if (id) ucitajPotezeZaDijeljenje(id);
     lokalniPrihvatioRijecUPartiji = false;
     lokalniJeImaoPotezUPartiji = false;
     firstTimeHintUgasen = procitajGasenjeFirstTimeHinta(id);
@@ -3279,7 +3292,7 @@
     ucitaniPoteziZaDijeljenjePartijaId = id;
     untrack(() => {
       ucitajPotezeZaDijeljenje(id);
-      ucitajBrojMojihRijeci(id);
+      if (brojMojihRijeciZaDijeljenje === null) ucitajBrojMojihRijeci(id);
       void ucitajPotezeZaPrijavu(false).finally(() => {
         for (const potez of lokalniPoteziZaPrijavu) zapamtiPotezZaDijeljenje(potez.igracId, potez.rijec);
       });

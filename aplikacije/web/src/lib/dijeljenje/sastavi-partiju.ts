@@ -39,6 +39,18 @@ export function jaSamOdigraoKaladont(
   });
 }
 
+/**
+ * Pouzdan popis poteza ima prednost pred živim brojačem.
+ * Brojač se koristi samo kad popis ne može pripisati riječi igraču.
+ */
+export function odaberiBrojRijeciZaDijeljenje(
+  izPopisa: number | null,
+  izBrojaca: number | null,
+): number | null {
+  if (izPopisa !== null) return izPopisa;
+  return izBrojaca;
+}
+
 /** Ako popis za prijavu izgubi `igracId`, koristi spremljene poteze s identitetom. */
 export function odaberiPotezeZaBrojanje(
   poteziPrijave: readonly PotezZaDijeljenje[],

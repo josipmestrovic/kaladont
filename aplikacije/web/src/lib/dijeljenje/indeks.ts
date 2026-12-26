@@ -16,6 +16,7 @@ export {
 export {
   brojMojihPrihvacenihRijeci,
   jaSamOdigraoKaladont,
+  odaberiBrojRijeciZaDijeljenje,
   odaberiPotezeZaBrojanje,
   sastaviUlazDijeljenjaPartije,
 } from './sastavi-partiju.js';

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   brojMojihPrihvacenihRijeci,
   jaSamOdigraoKaladont,
+  odaberiBrojRijeciZaDijeljenje,
   odaberiPotezeZaBrojanje,
   sastaviUlazDijeljenjaPartije,
 } from './sastavi-partiju.js';
@@ -54,6 +55,19 @@ describe('jaSamOdigraoKaladont', () => {
     expect(jaSamOdigraoKaladont([{ igracId: 'ja', rijec: 'Kaladont' }], 'ja')).toBe(true);
     expect(jaSamOdigraoKaladont([{ igracId: 'ja', rijec: 'kalodont' }], 'ja')).toBe(true);
     expect(jaSamOdigraoKaladont([{ igracId: 'drugi', rijec: 'kaladont' }], 'ja')).toBe(false);
+  });
+});
+
+describe('odaberiBrojRijeciZaDijeljenje', () => {
+  it('uzima popis kad je pouzdan, i kad je brojač manji', () => {
+    expect(odaberiBrojRijeciZaDijeljenje(3, 1)).toBe(3);
+    expect(odaberiBrojRijeciZaDijeljenje(0, 0)).toBe(0);
+  });
+
+  it('koristi brojač samo kad popis ne može pripisati riječi', () => {
+    expect(odaberiBrojRijeciZaDijeljenje(null, 0)).toBe(0);
+    expect(odaberiBrojRijeciZaDijeljenje(null, 2)).toBe(2);
+    expect(odaberiBrojRijeciZaDijeljenje(null, null)).toBeNull();
   });
 });
 
