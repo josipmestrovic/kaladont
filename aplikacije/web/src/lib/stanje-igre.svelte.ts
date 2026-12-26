@@ -28,6 +28,7 @@ import { pocetniGoalProgressIzazova } from './izazovi-klijent.js';
 import { resetirajNagradeEfekte, zabiljeziAplauzKaladonta } from './nagrade-efekti.js';
 import { dohvatiSocket, oznaciPartijuDostupnom } from './socket.js';
 import { oznaciPartijuZavrsenom } from './zavrsene-partije.js';
+import { zabiljeziGostMisijeIzKraja } from './misije-gost-klijent.js';
 import {
   izgradiZavrsniPrijelazIzSnimke,
   jeZavrsnaEliminacija,
@@ -655,6 +656,7 @@ export function primijeniE2EDogadaj(event: string, data: unknown): void {
     const p = data as import('zajednicko').KrajPartije;
     stanje.partijaId = p.partijaId;
     stanje.kraj = p;
+    void zabiljeziGostMisijeIzKraja(p);
     stanje.kontekst = p.kontekst ?? stanje.kontekst;
     stanje.partijaZavrsava = true;
     stanje.statusSpremanja = 'rezultati_spremljeni';
@@ -1210,6 +1212,7 @@ export function pokreniSlusateljeIgre(): void {
     stanje.dokaz = null;
     stanje.ishodDokazaPoruka = null;
     stanje.kraj = p;
+    void zabiljeziGostMisijeIzKraja(p);
     stanje.partijaZavrsava = true;
     // Ne restartaj countdown — zaključaj postojeći rok; inače prihvati iz kraja.
     stanje.zakljucaniPrikazRezultataOdIso = zakljucajPrikazRezultataDeadline(

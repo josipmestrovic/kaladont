@@ -1,8 +1,23 @@
 import { apiUrl } from './api-url.js';
 import { dohvatiAuthToken, spremiSesijskiToken, zapocniAuthPrijelaz } from './identitet.js';
+import { migrirajGostMisije, noviIdempotencyKey } from './misije-klijent.js';
+import { obrisiGostMisijePohranu } from './misije-gost-pohrana.js';
 import { osvjeziSocketIdentitet } from './socket.js';
 import { oznaciTutorialOdradenim, tutorialOdradenIzPohrane } from './tutorial-stanje.js';
 import { zabiljeziUmamiDogadjaj } from './umami.js';
+
+async function uskladiGostMisijeNakonSesije(postojeciRacun: boolean): Promise<void> {
+  if (postojeciRacun) {
+    obrisiGostMisijePohranu();
+    return;
+  }
+  try {
+    await migrirajGostMisije(noviIdempotencyKey());
+    obrisiGostMisijePohranu();
+  } catch {
+    // Lokalni zapis ostaje za retry; registracija je već uspjela.
+  }
+}
 
 async function opozoviZakasnjeniSesijskiToken(
   sesijskiToken: string,
@@ -59,6 +74,7 @@ export async function primijeniAutentificiranuSesiju(
       return false;
     }
     window.dispatchEvent(new CustomEvent('kaladont:identitet-promijenjen'));
+    await uskladiGostMisijeNakonSesije(postojeciRacun);
     if (!postojeciRacun && typeof localStorage !== 'undefined' && tutorialOdradenIzPohrane(localStorage)) {
       zabiljeziUmamiDogadjaj('tutorial-racun');
     }
