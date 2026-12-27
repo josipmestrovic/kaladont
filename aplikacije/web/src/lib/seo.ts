@@ -261,7 +261,7 @@ export const FAQ_PITANJA: FaqPitanje[] = [
   faq('Zašto nisam na ljestvici?', [
     {
       tekst:
-        'Dnevna ljestvica Brze igre traži 5 završenih javnih Brzih igara tog dana, a tjedna, mjesečna, godišnja i ukupna 10 u tom razdoblju. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 10 prihvaćenih poteza dnevno, inače 20. Igra pripada danu završetka, po hrvatskom vremenu.',
+        'Mjesečna ljestvica Brze igre i ljestvica svih vremena traže 10 završenih javnih Brzih igara u tom razdoblju. Niz pobjeda traži barem jednu završenu igru. Najbrži igrači dodatno traže 20 prihvaćenih poteza. Igra pripada danu završetka, po hrvatskom vremenu.',
     },
   ]),
   faq('Kada dobivam zvjezdicu za Top 10?', [

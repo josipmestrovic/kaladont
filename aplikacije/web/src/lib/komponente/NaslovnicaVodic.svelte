@@ -2,6 +2,7 @@
   import { putanjaLjestvice } from 'zajednicko';
   import type { BlogKartica } from '$lib/blog/ucitaj.js';
   import NaslovnicaIstaknute from '$lib/komponente/NaslovnicaIstaknute.svelte';
+  import { MAKSIMALNO_ZVJEZDICA_NASLOVNICA } from '$lib/naslovnica-dostignuca.js';
   import { FAQ_PITANJA } from '$lib/seo.js';
 
   let { istaknute = [] }: { istaknute?: BlogKartica[] } = $props();
@@ -30,7 +31,7 @@
     <p>Postoje ovi modovi:</p>
     <ul>
       <li>Brza igra u dvoje ili troje s drugim igračima. Ako nema igrača, igra spoji botove.</li>
-      <li>Izazovi, zamišljeni kao offline kampanja u kojoj prelaziš igru.</li>
+      <li>Izazovi, kampanja protiv botova u kojoj prelaziš razine.</li>
       <li>Trening, mjesto gdje biraš broj i težinu protivnika botova i vježbaš.</li>
       <li>Privatna soba, gdje preko linka skupiš svoju ekipu i igrate po svojim pravilima.</li>
     </ul>
@@ -46,12 +47,15 @@
       <li><a href={mjesecniRijeci}>Niz riječi</a></li>
     </ul>
 
-    <h3>Izazov</h3>
+    <h3>Izazovi</h3>
     <p>
       Otključava dostignuća, iskustvo, kolekciju i ostali napredak, ali ne utječe na rang. Igra se isključivo protiv botova.
     </p>
     <p>
       Postoje 4 razine koje treba preći, a svaka u sebi ima podrazine koje treba otključati da bi se išlo na sljedeću.
+    </p>
+    <p>
+      Svaki dan postoji <strong>Izazov dana</strong>. Registrirani račun za prvi uspjeh dobiva 200 XP; gost vidi kvačicu bez XP-a.
     </p>
     <p>Postoje i posebni uvjeti igranja, na primjer:</p>
     <ul>
@@ -130,7 +134,7 @@
 
   <section aria-labelledby="vodic-misije">
     <h2 id="vodic-misije">Misije</h2>
-    <p>Misije su zadaci za registrirani račun. Dovršena dnevna donosi 200 XP, tjedna 2.000 XP.</p>
+    <p>Misije su dnevni i tjedni zadaci. Gost ih vidi i napreduje na ovom uređaju; nakon registracije se napredak prenosi i XP se dodjeljuje. Dovršena dnevna donosi 200 XP, tjedna 2.000 XP.</p>
     <p>
       Svake ponoći po našem vremenu dobiješ jednu novu dnevnu misiju, dok imaš slobodno mjesto. Najviše ih možeš imati tri. Nedovršena dnevna ne istječe i čuva napredak. Nova ne stiže čim jednu završiš, nego sljedeći dan.
     </p>
@@ -154,7 +158,7 @@
   <section aria-labelledby="vodic-dostignuca">
     <h2 id="vodic-dostignuca">Dostignuća</h2>
     <p>
-      Svako dostignuće ima do pet zvjezdica, ukupno ih je 144.
+      Svako dostignuće ima do pet zvjezdica, ukupno ih je {MAKSIMALNO_ZVJEZDICA_NASLOVNICA}.
       <a href="/dostignuca">Pogledaj listu dostignuća</a>.
     </p>
     <p>Raspoređena su u pet skupina: napredak, riječi, vještina, kaladont i igra. Na kartici piše što točno broji.</p>

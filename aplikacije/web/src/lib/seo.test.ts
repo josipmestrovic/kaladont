@@ -139,9 +139,12 @@ describe('faqPageJsonLd', () => {
     expect(tajmer?.odgovor).toContain('Javna Brza igra ima 30 sekundi');
     expect(tajmer?.odgovor).toContain('izazovi variraju');
     expect(tajmer?.odgovor).not.toContain('Četveroboj');
-    expect(ljestvica?.odgovor).toContain('5 završenih javnih Brzih igara');
-    expect(ljestvica?.odgovor).toContain('10 prihvaćenih poteza');
-    expect(ljestvica?.odgovor).toContain('inače 20');
+    expect(ljestvica?.odgovor).toContain('Mjesečna ljestvica Brze igre');
+    expect(ljestvica?.odgovor).toContain('ljestvica svih vremena');
+    expect(ljestvica?.odgovor).toContain('10 završenih javnih Brzih igara');
+    expect(ljestvica?.odgovor).toContain('20 prihvaćenih poteza');
+    expect(ljestvica?.odgovor).not.toContain('Dnevna ljestvica');
+    expect(ljestvica?.odgovor).not.toContain('5 završenih');
   });
 
   it('na kraju objašnjava kako je rječnik napravljen', () => {
