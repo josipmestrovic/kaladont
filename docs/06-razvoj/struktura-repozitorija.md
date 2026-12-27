@@ -9,11 +9,11 @@ kaladont/
 ├── aplikacije/
 │   ├── web/                    # SvelteKit klijent
 │   │   └── src/
-│   │       ├── routes/         # ekrani: /, /red, /partija/[id], /profil, /ljestvica, /admin...
+│   │       ├── routes/         # ekrani: /, /red, /partija/[id], /profil, /ljestvice, /misije, /dostignuca, /kolekcija, /admin...
 │   │       └── lib/            # komponente (Stol, Avatar, PrstenTimera...), socket klijent, stanja
 │   └── posluzitelj/            # Fastify + Socket.IO
 │       └── src/
-│           ├── http/           # rute: racuni, profil, ljestvica, povijest, prijave, admin
+│           ├── http/           # rute: racuni, profil, ljestvice, povijest, prijave, admin
 │           ├── igra/           # engine partije, stol, timeri
 │           ├── red/            # red čekanja + strategija uparivanja (sučelje!)
 │           ├── rjecnik/        # učitavanje u memoriju, mrtvi parovi, reload signal
@@ -25,7 +25,7 @@ kaladont/
 │           ├── pravila.ts      # validacija poteza, uvjeti eliminacije
 │           ├── bodovanje.ts    # plasman + eliminacije + bonus
 │           ├── protokol.ts     # tipovi svih Socket.IO poruka
-│           └── poruke.ts       # svi UI/serverski tekstovi na hrvatskom (jedno mjesto)
+│           └── poruke.ts       # serverske i pravila poruke na hrvatskom
 ├── skripte/
 │   ├── izdanja/                # izdanje ili tiho ažuriranje, bilješke GitHub Releasea (ADR-018)
 │   ├── uvoz-rjecnika/          # hrLex → Postgres (podaci/ je u .gitignore)
@@ -58,5 +58,5 @@ flowchart TD
 
 1. `zajednicko` **ne smije** ovisiti ni o čemu iz `aplikacije/` — čista logika, čisti tipovi.
 2. Klijent s poslužiteljem komunicira **isključivo** kroz tipove iz `protokol.ts` — nijedan „ad-hoc" event.
-3. Svi tekstovi vidljivi korisniku žive u `poruke.ts` — nema stringova rasutih po komponentama (i priprema za buduću višejezičnost).
+3. Serverske i pravila poruke žive u `poruke.ts`. UI copy naslovnice i ostalih ekrana živi u komponentama i modulima prikaza.
 4. Strategija uparivanja u `red/` je sučelje s MVP implementacijom „prva četvorica" — buduće rang-uparivanje ne dira ostatak sustava (ADR-008).

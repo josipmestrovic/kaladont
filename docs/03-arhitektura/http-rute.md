@@ -132,7 +132,7 @@ Admin (sesija `vrsta=admin`): `GET /api/admin/prijave?status=nova&tip=…`, `POS
 
 ## Misije
 
-`GET /api/misije` zahtijeva identifikaciju. Gost dobiva stvarne dodjele (napredak 0 na poslužitelju) bez XP-a. `POST /api/misije/pregled`, zamjena i ishod ostaju 403 za gosta. `POST /api/misije/migriraj-gosta` samo za registrirani/admin račun: idempotentni replay serverskih `misije_gost_metrici`, dodjela XP-a, brisanje iskorištenih metrika; receipt ostaje. Klijentski `localStorage` nije autoritet. `Cache-Control: private, no-store`.
+`GET /api/misije` zahtijeva identifikaciju. Gost dobiva stvarne dodjele bez XP-a; serverski napredak dodjele ostaje 0, a klijent prikazuje lokalni napredak iz `kaladont_misije_gost_v1`. `POST /api/misije/pregled`, zamjena i ishod ostaju 403 za gosta. `POST /api/misije/migriraj-gosta` samo za registrirani/admin račun: idempotentni replay serverskih `misije_gost_metrici`, dodjela XP-a, brisanje iskorištenih metrika; receipt ostaje. Klijentski `localStorage` nije autoritet migracije. `Cache-Control: private, no-store`.
 
 ## Kolekcija riječi
 

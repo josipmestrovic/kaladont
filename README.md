@@ -6,12 +6,12 @@ Hrvatska online višeigračka igra riječi: reci riječ koja počinje na posljed
 
 <!-- HINT PR15: prvo pravilnik, zatim format; Troboj + tri pravilnika. -->
 
-- **Pravilnici** — Klasični Kaladont, Dokaži nastavak, KA-zna (biraju se prije formata).
+- **Pravilnici** — Klasični Kaladont, Dokaži nastavak, KA-zna. Javna Brza igra nudi samo Klasični Dvoboj i Klasični Troboj; pravilnik se bira u privatnoj sobi.
 - **Dvoboj** — 2 igrača, 30 s po potezu.
 - **Troboj** — 3 igrača, 30 s po potezu.
 - **Četveroboj** — 4 igrača, 30 s po potezu, ispadanje do posljednjeg.
 - **Privatna soba** — 2 do 8 igrača; domaćin bira pravilnik, tajmer i vrste riječi.
-- **Zagrijavanje** — trening Klasičnog pravilnika protiv Računala (1–3 bota, odabrana težina), bez natjecateljske statistike.
+- **Trening** (`/trening`) — Klasični pravilnik protiv Računala (1–3 bota, odabrana težina), bez natjecateljske statistike. `/zagrijavanje` je stariji ulaz na isti način.
 - U javnom redu prazna mjesta nakon pragova mogu popuniti **botovi**; ljudima vrijedi isti obračun. Čekaonica to jasno kaže, prikazuje countdown do ulaska bota i broj online igrača. Igrač koji je sam u redu može odmah popuniti stol botovima.
 - Jedan zajednički **rang** i jedan **Kaladont DNK** po ponderiranom postotku pobjeda; ljestvice Brze igre su po formatu (Dvoboj / Troboj), mjesečne i svih vremena.
 
@@ -19,7 +19,7 @@ Službena pravila: [docs/02-pravila-igre/pravila-igre.md](docs/02-pravila-igre/p
 
 ## Značajke
 
-- Računi (gost, registracija, potvrda emaila, profil), rangovi, javne ljestvice, XP, dostignuća, dnevne i tjedne misije (gost vidi misije; XP nakon registracije)
+- Računi (gost, registracija, potvrda emaila, profil), rangovi, javne ljestvice, XP, dostignuća (`/dostignuca`), dnevne i tjedne misije (`/misije`; gost vidi misije, napredak se prenosi registracijom, XP nakon registracije)
 - Kolekcija riječi (`/kolekcija`), Kaladont DNK, editor avatara, sandučić/obavijesti
 - Povijest partije, prijave grešaka u rječniku, admin alatke
 - Izazovi (`/izazovi`): mapa po razini, pregled prije starta, milestone nagrade 15/30/45/60, Izazov dana (+200 XP)

@@ -35,6 +35,7 @@ Folderi su numerirani redoslijedom čitanja. Novi suradnik kreće od `01-proizvo
 | [model-podataka.md](03-arhitektura/model-podataka.md)                 | Sve tablice baze s opisima               |
 | [protokol-poruka.md](03-arhitektura/protokol-poruka.md)               | Socket.IO događaji klijent ↔ poslužitelj |
 | [zivotni-ciklus-partije.md](03-arhitektura/zivotni-ciklus-partije.md) | Dijagram stanja partije                  |
+| [http-rute.md](03-arhitektura/http-rute.md)                           | Razdvajanje poslovnog API-ja i URL-ova stranica |
 | [odluke/](03-arhitektura/odluke/README.md)                            | Zapisi arhitektonskih odluka (ADR)       |
 
 ### 04 — Rječnik
@@ -52,6 +53,7 @@ Folderi su numerirani redoslijedom čitanja. Novi suradnik kreće od `01-proizvo
 | [vizualni-identitet.md](05-ux-ui/vizualni-identitet.md) | Retro identitet, paleta, tipografija, ton |
 | [tijek-korisnika.md](05-ux-ui/tijek-korisnika.md)       | Korisnički tokovi kroz aplikaciju         |
 | [ekrani.md](05-ux-ui/ekrani.md)                         | Specifikacija svih ekrana                 |
+| [komponente.md](05-ux-ui/komponente.md)                 | Inventar UI komponenti                    |
 | [inventar-obavijesti.md](05-ux-ui/inventar-obavijesti.md) | Katalog igračkih popupova, toastova i obavijesti (#264) |
 | [zvukovi.md](05-ux-ui/zvukovi.md)                       | UX ugovor za suptilne zvukove bez glazbe  |
 
@@ -83,7 +85,6 @@ Za prvu postavu kreni od **Operacije for dummies**. Ostali dokumenti u ovoj cjel
 | [ci-cd.md](07-operacije/ci-cd.md)                                               | GitHub Actions: CI, smoke test slike, staging, promocija digesta                       |
 | [nadzor-i-dnevnici.md](07-operacije/nadzor-i-dnevnici.md)                       | Logovi, sigurnosne kopije, zdravlje sustava, alarmi                                    |
 | [sigurnost-i-privatnost.md](07-operacije/sigurnost-i-privatnost.md)             | Zaštita, GDPR, rate limiting, izvršitelji obrade                                       |
-| [http-rute.md](03-arhitektura/http-rute.md)                                    | Razdvajanje poslovnog API-ja i URL-ova stranica                                        |
 | [vodic-postava-vps.md](07-operacije/vodic-postava-vps.md)                       | Početnički vodič: od praznog VPS-a do žive igre                                        |
 | [vodic-postava-discourse.md](07-operacije/vodic-postava-discourse.md)           | Postava foruma na zasebnom VPS-u                                                       |
 | [runbook-objava-i-rollback.md](07-operacije/runbook-objava-i-rollback.md)       | Postupak objave, izdanja, tihog ažuriranja i vraćanja unatrag                          |
