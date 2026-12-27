@@ -457,6 +457,8 @@ interface StanjeStola {
   razloziEliminacije: Map<string, RazlogEliminacije>;
   prekidiUTijeku: Map<string, PrekidUTijeku>;
   obradaPrekidaZakazana: boolean;
+  /** Jedan stolni wakeup za preostale grace rokove nakon batch obrade. */
+  obradaPrekidaRetryHandle: SatHandle | null;
   rezultatiKraja: Map<string, KrajPartije>;
   /** Autoritativni rok prikaza rezultata (prije async DB). */
   prikazRezultataOdIso: string | null;
@@ -942,8 +944,7 @@ export function stvoriUpraviteljPartija(
     }
     if (stanje.treningUpozorenjeHandle) sat.otkazi(stanje.treningUpozorenjeHandle);
     if (stanje.treningZatvaranjeHandle) sat.otkazi(stanje.treningZatvaranjeHandle);
-    for (const prekid of stanje.prekidiUTijeku.values()) sat.otkazi(prekid.timerHandle);
-    stanje.prekidiUTijeku.clear();
+    otkaziSveTimerePrekida(stanje);
     objaviPromjenuPoteza(stanje);
     const dovrsi = () => {
       for (const sudionik of stanje.sudionici) {
@@ -1592,7 +1593,7 @@ export function stvoriUpraviteljPartija(
       if (stanje.treningUpozorenjeHandle) sat.otkazi(stanje.treningUpozorenjeHandle);
       if (stanje.treningZatvaranjeHandle) sat.otkazi(stanje.treningZatvaranjeHandle);
       if (stanje.retrySpremanjaHandle) sat.otkazi(stanje.retrySpremanjaHandle);
-      for (const prekid of stanje.prekidiUTijeku.values()) sat.otkazi(prekid.timerHandle);
+      otkaziSveTimerePrekida(stanje);
       objaviPromjenuPoteza(stanje);
       for (const sudionik of stanje.sudionici) {
         aktivneVeze.dohvatiSocket(sudionik.igracId)?.emit('partija:ponistena', {
@@ -2143,6 +2144,7 @@ export function stvoriUpraviteljPartija(
       razloziEliminacije: new Map(),
       prekidiUTijeku: new Map(),
       obradaPrekidaZakazana: false,
+      obradaPrekidaRetryHandle: null,
       rezultatiKraja: new Map(),
       prikazRezultataOdIso: null,
       privremeniPlasmani: null,
@@ -2346,8 +2348,7 @@ export function stvoriUpraviteljPartija(
     stanje.izborUToku = false;
     stanje.istekIzboraIso = null;
     stanje.sljedeciNaPotezuId = null;
-    for (const prekid of stanje.prekidiUTijeku.values()) sat.otkazi(prekid.timerHandle);
-    stanje.prekidiUTijeku.clear();
+    otkaziSveTimerePrekida(stanje);
     objaviPromjenuPoteza(stanje);
 
     // eliminirani[0] je prvi ispao (npr. 4. mjesto), zadnji preostali (aktivni) je pobjednik (1. mjesto)
@@ -4293,8 +4294,7 @@ export function stvoriUpraviteljPartija(
     stanje.timerHandle = null;
     if (stanje.izborHandle) sat.otkazi(stanje.izborHandle);
     stanje.izborHandle = null;
-    for (const prekid of stanje.prekidiUTijeku.values()) sat.otkazi(prekid.timerHandle);
-    stanje.prekidiUTijeku.clear();
+    otkaziSveTimerePrekida(stanje);
 
     const covjekId = stanje.sudionici.find((s) => s.upravljac === 'covjek')?.igracId;
     if (covjekId && stanje.aktivni.has(covjekId)) {
@@ -4363,11 +4363,54 @@ export function stvoriUpraviteljPartija(
       : odustani(stanje, igracId, naredba.turnToken);
   }
 
+  function otkaziRetryObraduPrekida(stanje: StanjeStola): void {
+    if (!stanje.obradaPrekidaRetryHandle) return;
+    sat.otkazi(stanje.obradaPrekidaRetryHandle);
+    stanje.obradaPrekidaRetryHandle = null;
+  }
+
+  function otkaziSveTimerePrekida(stanje: StanjeStola): void {
+    for (const prekid of stanje.prekidiUTijeku.values()) sat.otkazi(prekid.timerHandle);
+    stanje.prekidiUTijeku.clear();
+    otkaziRetryObraduPrekida(stanje);
+  }
+
+  function zakaziRetryPreostalihPrekida(stanje: StanjeStola): void {
+    otkaziRetryObraduPrekida(stanje);
+    if (stanje.zavrsena || stanje.prekidiUTijeku.size === 0) return;
+    const sada = sat.sada();
+    let najranijiIstekMs = Number.POSITIVE_INFINITY;
+    for (const prekid of stanje.prekidiUTijeku.values()) {
+      if (prekid.istekMs < najranijiIstekMs) najranijiIstekMs = prekid.istekMs;
+    }
+    // Minimum 5 ms: isti razlog kao #307 — izbjegni 1 ms prerano okidanje i tight loop na kontroliranom satu.
+    const odmakMs = Math.max(5, najranijiIstekMs - sada);
+    stanje.obradaPrekidaRetryHandle = sat.zakazi(() => {
+      stanje.obradaPrekidaRetryHandle = null;
+      zakaziObraduIsteklihPrekida(stanje);
+    }, odmakMs);
+    stanje.obradaPrekidaRetryHandle.unref();
+  }
+
+  function naGraceTimer(stanje: StanjeStola, igracId: string): void {
+    const prekid = stanje.prekidiUTijeku.get(igracId);
+    if (!prekid || stanje.zavrsena) return;
+    if (sat.sada() < prekid.istekMs) {
+      // Prerano okidanje: samo ovaj igračev handle, bez batch obrade u istom ticku.
+      const retryHandle = sat.zakazi(() => naGraceTimer(stanje, igracId), 5);
+      retryHandle.unref();
+      prekid.timerHandle = retryHandle;
+      return;
+    }
+    zakaziObraduIsteklihPrekida(stanje);
+  }
+
   function ponistiCekanjePovratka(stanje: StanjeStola, igracId: string): void {
     const prekid = stanje.prekidiUTijeku.get(igracId);
     if (!prekid) return;
     sat.otkazi(prekid.timerHandle);
     stanje.prekidiUTijeku.delete(igracId);
+    if (stanje.prekidiUTijeku.size === 0) otkaziRetryObraduPrekida(stanje);
   }
 
   function posaljiStanjeSvima(stanje: StanjeStola): void {
@@ -4412,6 +4455,7 @@ export function stvoriUpraviteljPartija(
 
   function obradiIsteklePrekide(stanje: StanjeStola): void {
     stanje.obradaPrekidaZakazana = false;
+    otkaziRetryObraduPrekida(stanje);
     if (stanje.zavrsena) return;
 
     const sada = sat.sada();
@@ -4450,6 +4494,7 @@ export function stvoriUpraviteljPartija(
         && stanje.runda === 0
       ) {
         prekiniPripremuPocetka(stanje, 'Igra nije započela. Pokušaj ponovno.', 'napustanje');
+        zakaziRetryPreostalihPrekida(stanje);
         return;
       }
       if (stanje.kontekst === 'izazov') {
@@ -4461,6 +4506,8 @@ export function stvoriUpraviteljPartija(
       // PR05: istek tolerancije = konačni odlazak (isti put kao partija:izadji).
       obradiPotvrdeniOdlazak(stanje, igracId, prekid);
     }
+
+    zakaziRetryPreostalihPrekida(stanje);
   }
 
   function zakaziObraduIsteklihPrekida(stanje: StanjeStola): void {
@@ -4492,7 +4539,7 @@ export function stvoriUpraviteljPartija(
         break;
       }
     }
-    const timerHandle = sat.zakazi(() => zakaziObraduIsteklihPrekida(stanje), Math.max(0, istekMs - sada));
+    const timerHandle = sat.zakazi(() => naGraceTimer(stanje, igracId), Math.max(0, istekMs - sada));
     timerHandle.unref();
     stanje.prekidiUTijeku.set(igracId, {
       timerHandle,
@@ -5156,6 +5203,7 @@ export function stvoriUpraviteljPartija(
       razloziEliminacije: new Map(),
       prekidiUTijeku: new Map(),
       obradaPrekidaZakazana: false,
+      obradaPrekidaRetryHandle: null,
       rezultatiKraja: new Map(),
       prikazRezultataOdIso: null,
       privremeniPlasmani: null,
