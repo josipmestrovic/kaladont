@@ -93,7 +93,7 @@ Ne ulazi u javne bodove, rang, Kaladont DNK, formu ni ljestvice Brze igre. Daje 
 - Duga riječ: pobijedi i odigraj onoliko riječi od najmanje 10 slova kolika je razina (1 do 4).
 - Bez pogreške: pobijedi bez pogrešne riječi, 30 s.
 - Završni: brzi rok te razine, bez pogreške i s dugim riječima. Otvara se kad su ostale četiri varijante istog formata završene.
-- Izazov dana: jedan featured izazov po danu (Europe/Zagreb) iz izazova s dodatnim uvjetom. Registrirani dobiva 200 XP jednom dnevno. Start iz slota na `/izazovi` i kartice na naslovnici smije zaobići zaključavanje; kampanjski napredak mape ostaje sekvencijalan.
+- Izazov dana: jedan featured izazov po danu (Europe/Zagreb) iz izazova s dodatnim uvjetom. Registrirani dobiva 200 XP jednom dnevno. Kartica na naslovnici vodi na `/izazovi?dnevni=1`. Start iz slota na `/izazovi` i kartice na naslovnici smije zaobići zaključavanje; kampanjski napredak mape ostaje sekvencijalan.
 
 Prva razina je otvorena. Sljedeća se otvara tek kad je cijela prethodna (15 izazova) završena. Katalogni XP (ukupno 106540, pojedinačno otprilike od 108 do 7018) dodjeljuje se pri prvom uspjehu i ne ponavlja se. Na 15, 30, 45 i 60 jedinstvenih završetaka ide bonus 250, 600, 1200 i 2500 XP. Riječi u pokušaju i dalje daju obični profilni XP. Neuspjeh može biti neispunjen cilj, eliminacija, nevaljana riječ, odustajanje ili prekid veze.
 
@@ -176,7 +176,7 @@ Vremenske ljestvice javne Brze igre, odvojeno za Dvoboj i Troboj, po hrvatskom v
 
 Ljestvice napretka nemaju razdoblje: ukupni XP, veličina kolekcije, broj završenih izazova i broj zvjezdica dostignuća.
 
-Najopasnije riječi: riječ ulazi nakon najmanje 3 potvrđene eliminacije; popis ide do 100. To su riječi nakon kojih su igrači najčešće ostali bez poteza i ispali iz runde. Uz riječ može stajati kratko objašnjenje značenja.
+Najopasnije riječi: riječ ulazi nakon najmanje 3 potvrđene eliminacije; popis ide do 100. To su riječi nakon kojih su igrači najčešće ostali bez poteza i ispali iz runde. Uz riječ može stajati kratko objašnjenje značenja. Administrator uređuje ta objašnjenja na `/admin/najopasnije-rijeci`.
 
 Zvjezdica za Top 10 dodjeljuje se čim se dosegne mjesto 1–10 na dnevnoj, tjednoj ili mjesečnoj ljestvici. Ne treba ostati do kraja razdoblja.
 
@@ -195,7 +195,7 @@ Blog na https://kaladont.hr/blog donosi tekstove o Kaladontu. Svaka objava ima v
 - [Ljestvice](https://kaladont.hr/ljestvice): Poredak igrača po brzoj igri, ukupnom napretku i najopasnijim riječima. Igrač u Top 10 može podijeliti svoje mjesto.
 - [Izazovi](https://kaladont.hr/izazovi): Mapa izazova po razini, pregled prije starta i milestone nagrade. Završeni izazovi i uspješan pokušaj mogu se podijeliti.
 - [Trening](https://kaladont.hr/trening): Samostalna vježba bez vremenskog pritiska.
-- [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci.
+- [Misije](https://kaladont.hr/misije): Dnevni i tjedni zadaci. Gost vidi svoje misije i lokalni napredak; XP stiže nakon registracije.
 - [Dostignuća](https://kaladont.hr/dostignuca): Vlastiti pregled zvjezdica, filtera i napretka.
 - [Kolekcija](https://kaladont.hr/kolekcija): Vlastiti pregled otključanih riječi, filtera i razine.
 - [Nova privatna soba](https://kaladont.hr/soba/kreiraj): Odabir pravilnika, tajmera i vrsta riječi.

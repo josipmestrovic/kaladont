@@ -52,7 +52,9 @@ Ovaj dokument je ulazni brief za Figma agenta u fazi Brandinga i Wireframea — 
 | NapredakTituleZavrsetak | mali blok na završnom ekranu javne partije, odmah iza Kaladont DNK-a, dok je odigrano manje od 10 javnih partija. Ista rečenica kao na vlastitom profilu. |
 | EfemerniToast | jednokratni klijentski mikro-toast; šest poruka, `localStorage`, bez baze. Čeka hint, toast nagrade, 400 ms nakon nagrade, mobilni fokus, grešku i kritičnu vezu. Mrtva blokada `dostignuceVidljivo` je uklonjena. |
 | Stol | ovalni vektorski stol + 4 SjedaloKartica u luku + WordChip u sredini + CountdownRing na aktivnom; klijent vlastito sjedalo prikazuje prvo, a sjedalo igrača na potezu neposredno desno od njega |
-| RedCekanjaPrikaz | Javna čekaonica Brze igre: 3 mjesta, copy o botovima, countdown do ulaska bota, online brojač, gumb popune samo kad je igrač sam |
+| RedCekanjaPrikaz | Javna čekaonica Brze igre: 2 mjesta (Dvoboj) ili 3 mjesta (Troboj), copy o botovima, countdown do ulaska bota, online brojač, gumb popune samo kad je igrač sam |
+| KarticaIzazovDana | kompaktna kartica Izazova dana na naslovnici i slot na `/izazovi`: naziv, uvjet, status, CTA **Igraj**. Registrirani vidi `+200 XP`; gost vidi napomenu da registrirani račun čuva XP i dostignuća. |
+| NaslovnicaVodic | donji vodič naslovnice: pravila, načini igranja, ljestvice, misije, kolekcija, dostignuća, istaknute objave i FAQ. |
 | PovijestLista | redak po potezu: runda, igrač, riječ/razlog, trajanje, gumb Prijavi |
 | AvatarEditor | jedini editor avatara, na `/profil/avatar`. Lijevo lijepljiv stupac: avatar, osam nativnih biračâ boja i akcije (Nasumični avatar, Odustani, Spremi). Desno kategorije dijelova s brojačem i mrežica izbora u kojoj svaka kartica prikazuje cijeli avatar s tim dijelom; kartice nemaju vidljiv tekst, naziv ide u `aria-label` i tooltip. Neobavezne kategorije imaju karticu „Bez dodatka”, a Naušnice nestaju dok su uši „Odvojene”. Uz `?registracija=1` nosi naslov „Stvori avatar” i gumb „Završi registraciju”. |
 

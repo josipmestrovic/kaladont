@@ -4,14 +4,14 @@
 
 ```mermaid
 flowchart TD
-    A[Landing kaladont.hr] -->|klik Brza igra| B{Ima li gost ID?}
+    A[Landing kaladont.hr] --> Z{Tutorial odrađen?}
+    Z -->|ne, prvi put| W[Tutorial gate → /tutorial]
+    W --> A
+    Z -->|da| B{Ima li gost ID?}
     B -->|ne| C[Stvori gosta: UUID + generirano ime]
     B -->|da| D[Učitaj identitet]
-    C --> Z{Prošao onboarding?}
-    D --> Z
-    Z -->|ne, gost prvi put| W[Dobrodošlica: ime → avatar]
-    W --> P[Popup: Dvoboj ili Troboj]
-    Z -->|da / registriran| P
+    C --> P[Popup: Dvoboj ili Troboj]
+    D -->|klik Brza igra| P
     P --> E[Red čekanja]
     E -->|2 ili 3 igrača ili popuna botovima| F[Stol — partija]
     E -->|odustani| A
@@ -26,6 +26,7 @@ flowchart TD
 
 Ključna svojstva:
 
+- Prvi posjet bez odrađenog tutoriala na `/` prikazuje tutorial gate; **Nauči igrati** vodi na `/tutorial`. Nakon tutoriala igrač vidi punu naslovnicu.
 - **Brza igra:** klik otvara popup s dva jednaka gumba (Dvoboj / Troboj), bez predodabira i bez biranja pravilnika. Čekaonica javlja da botovi popunjavaju slobodna mjesta.
 - **Trening:** `/trening` za novog igrača predodabire Početnika i pokazuje hint da nema timera do prvog starta. Nakon kraja treninga primarni korak je još jedan trening; mekani CTA vodi u Brzu igru (Troboj).
 - Nakon 1. i 2. stvarne igre završni ekran nudi **Što dalje**: dnevni hook (Izazov dana / dnevna misija) i poziv prijatelja u privatnu sobu. Pozivnica je `${origin}/soba/{kod}` i dijeli se tek na klik.
