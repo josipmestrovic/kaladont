@@ -412,6 +412,7 @@ Testirati `401` bez prijave, `403` za ne-admin sesiju i uspješan dohvat s admin
 - Dobrovoljni izlazak eliminira odmah, bez tolerancije.
 - Utrka potez vs. istek: potez pristigao „prekasno" se ignorira (RS-14).
 - Utrka isteka poteza i tolerancije prekida daje točno jednu eliminaciju; raniji istek određuje razlog.
+- Grace timer prekida koji okine ~1 ms prije roka ponovno se zakazuje (analogno #307); RS-13 i pojedinačni prekid i dalje eliminiraju / završe partiju. Pokriće: `motor-partije.test.ts` (`okine 1 ms prije roka`).
 
 ## Svojstveni test (property-based, poželjno)
 
