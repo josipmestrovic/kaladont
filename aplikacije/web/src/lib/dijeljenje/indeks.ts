@@ -26,6 +26,12 @@ export {
   sastaviUlazDijeljenjaPartije,
 } from './sastavi-partiju.js';
 export { podijeliTekst } from './izvrsi.js';
+export {
+  istakniPozivnicuIzQueryja,
+  jeKodPrivatneSobe,
+  poveznicaPrivatneSobe,
+  tekstPozivnicePrivatneSobe,
+} from './pozivnica-sobe.js';
 export { payloadUmamiDijeljenja } from './umami-payload.js';
 export type {
   IshodDijeljenja,

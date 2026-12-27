@@ -33,6 +33,7 @@ export type UmamiIzvor =
   | 'zahvala'
   | 'avatar_editor'
   | 'obavijest_misije'
+  | 'privatna_soba'
   | 'ostalo';
 
 export type UmamiMod = 'brza_igra' | 'izazovi' | 'trening' | 'privatna_soba';
@@ -110,7 +111,8 @@ export type UmamiPayloadi = {
       | 'profil'
       | 'dostignuce'
       | 'kolekcija'
-      | 'dnevni_izazov';
+      | 'dnevni_izazov'
+      | 'privatna_soba';
     izvor: UmamiIzvor;
     nacin: 'native' | 'clipboard' | 'legacy';
   };
