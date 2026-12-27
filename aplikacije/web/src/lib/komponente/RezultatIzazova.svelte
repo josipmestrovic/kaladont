@@ -432,6 +432,7 @@
     izvor="zavrsetak_izazova"
     igracId={mojIgracId}
     partijaId={kraj.partijaId}
+    metrikeMisijaGosta={kraj.metrikeMisijaGosta ?? null}
   />
 
   {#if goalProgress}

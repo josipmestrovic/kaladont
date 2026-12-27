@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { MetrikeMisijaIgre } from 'zajednicko';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
   import { tekstPozivnicePrivatneSobe } from '$lib/dijeljenje/pozivnica-sobe.js';
   import { dohvatiKatalogIzazova } from '$lib/izazovi-klijent.js';
@@ -7,6 +8,7 @@
   import { dohvatiStanjeMisija } from '$lib/misije-klijent.js';
   import {
     primijeniGostPohranuNaStanje,
+    primijeniMetrikeNaGostPohranu,
     procitajGostMisijePohranu,
     spremiGostMisijePohranu,
     uskladiGostPohranuSaStanjem,
@@ -31,6 +33,7 @@
     igracId = null,
     partijaId = null,
     odigraneJavne = undefined,
+    metrikeMisijaGosta = null,
     onOdlazak,
   }: {
     kontekst: string;
@@ -39,11 +42,13 @@
     igracId?: string | null;
     partijaId?: string | null;
     odigraneJavne?: number;
+    metrikeMisijaGosta?: MetrikeMisijaIgre | null;
     onOdlazak?: (putanja: string, event: MouseEvent) => void;
   } = $props();
 
   let izazovDanaDovrsen = $state(false);
   let dnevnaMisijaDovrsena = $state(false);
+  let dnevniStatusSpreman = $state(false);
   let origin = $state('');
   let lokalniBroj = $state(0);
 
@@ -82,7 +87,10 @@
       const id = igracId ?? stanjeProfila.profil?.igracId ?? null;
       let stanje = await dohvatiStanjeMisija();
       if (jeGost && id) {
-        const pohrana = uskladiGostPohranuSaStanjem(id, stanje, procitajGostMisijePohranu());
+        let pohrana = uskladiGostPohranuSaStanjem(id, stanje, procitajGostMisijePohranu());
+        if (metrikeMisijaGosta) {
+          pohrana = primijeniMetrikeNaGostPohranu(pohrana, stanje, metrikeMisijaGosta);
+        }
         spremiGostMisijePohranu(pohrana);
         stanje = primijeniGostPohranuNaStanje(stanje, pohrana);
       }
@@ -92,6 +100,8 @@
       });
     } catch {
       dnevnaMisijaDovrsena = false;
+    } finally {
+      dnevniStatusSpreman = true;
     }
   }
 
@@ -126,15 +136,19 @@
   <section class="onboarding-sto-dalje" aria-labelledby="onboarding-sto-dalje-naslov" data-testid="onboarding-sto-dalje">
     <h2 id="onboarding-sto-dalje-naslov">Što dalje</h2>
     <div class="koraci">
-      <a
-        href={koraci.dnevni.href}
-        class="korak"
-        data-testid="onboarding-dnevni-hook"
-        onclick={naDnevniKlik}
-      >
-        <strong>{koraci.dnevni.natpis}</strong>
-        <span>{koraci.dnevni.opis}</span>
-      </a>
+      {#if dnevniStatusSpreman}
+        <a
+          href={koraci.dnevni.href}
+          class="korak"
+          data-testid="onboarding-dnevni-hook"
+          onclick={naDnevniKlik}
+        >
+          <strong>{koraci.dnevni.natpis}</strong>
+          <span>{koraci.dnevni.opis}</span>
+        </a>
+      {:else}
+        <p class="ucitavanje" data-testid="onboarding-dnevni-ucitavanje">Učitavanje dnevnog koraka…</p>
+      {/if}
       {#if koraci.poziv.vrsta === 'podijeli_sobu'}
         <div class="korak korak-poziv" data-testid="onboarding-poziv-prijatelja">
           <strong>{koraci.poziv.natpis}</strong>
@@ -212,6 +226,12 @@
 
   .korak-poziv {
     justify-items: start;
+  }
+
+  .ucitavanje {
+    margin: 0;
+    color: var(--boja-tekst-sekundarni);
+    font-size: var(--tekst-sitni);
   }
 
   @media (max-width: 719px) {

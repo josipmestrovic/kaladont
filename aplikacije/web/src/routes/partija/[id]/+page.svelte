@@ -5965,6 +5965,7 @@
       igracId={stanje.mojIgracId}
       partijaId={stanje.partijaId ?? stanje.kraj.partijaId}
       odigraneJavne={stanjeProfila.profil?.odigraneJavne}
+      metrikeMisijaGosta={stanje.kraj.metrikeMisijaGosta ?? null}
       onOdlazak={(putanja, event) => napustiNakonZavrsetkaNaPutanju(putanja, event)}
     />
   {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
@@ -5992,6 +5993,7 @@
       igracId={stanje.mojIgracId}
       partijaId={stanje.partijaId ?? stanje.kraj.partijaId}
       odigraneJavne={stanjeProfila.profil?.odigraneJavne}
+      metrikeMisijaGosta={stanje.kraj.metrikeMisijaGosta ?? null}
       onOdlazak={(putanja, event) => napustiNakonZavrsetkaNaPutanju(putanja, event)}
     />
   {:else}
@@ -6017,6 +6019,7 @@
       igracId={stanje.mojIgracId}
       partijaId={stanje.partijaId ?? stanje.kraj.partijaId}
       odigraneJavne={stanje.kraj.mojDnk?.odigrano ?? stanjeProfila.profil?.odigraneJavne}
+      metrikeMisijaGosta={stanje.kraj.metrikeMisijaGosta ?? null}
       onOdlazak={(putanja, event) => napustiNakonZavrsetkaNaPutanju(putanja, event)}
     />
   {/if}

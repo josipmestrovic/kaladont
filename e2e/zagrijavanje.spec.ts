@@ -57,7 +57,7 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
   );
   await expect(page.getByTestId('trening-teza-tezina')).toHaveCount(0);
   await expect(page.getByTestId('onboarding-sto-dalje')).toBeVisible();
-  await expect(page.getByTestId('onboarding-dnevni-hook')).toBeVisible();
+  await expect(page.getByTestId('onboarding-dnevni-hook')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('onboarding-poziv-prijatelja')).toHaveAttribute(
     'href',
     '/soba/kreiraj?pozovi=1',
