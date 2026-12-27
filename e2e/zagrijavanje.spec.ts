@@ -56,6 +56,12 @@ test('gost pokreće Zagrijavanje, odustaje i vidi kraj treninga bez napretka', a
     '/red?mod=tri_igraca&pravila=klasicni',
   );
   await expect(page.getByTestId('trening-teza-tezina')).toHaveCount(0);
+  await expect(page.getByTestId('onboarding-sto-dalje')).toBeVisible();
+  await expect(page.getByTestId('onboarding-dnevni-hook')).toBeVisible();
+  await expect(page.getByTestId('onboarding-poziv-prijatelja')).toHaveAttribute(
+    'href',
+    '/soba/kreiraj?pozovi=1',
+  );
 
   const zavrsenaPartijaId = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('link', { name: 'Odigraj još jedan trening' }).click();

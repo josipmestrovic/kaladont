@@ -15,6 +15,7 @@
     tekstZavrsnogSazetka,
   } from 'zajednicko';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import OnboardingSljedeciKoraci from '$lib/komponente/OnboardingSljedeciKoraci.svelte';
   import { tekstDijeljenjaDnevnogIzazova, tekstDijeljenjaIzazovaPojedinacno } from '$lib/dijeljenje/indeks.js';
   import { jeRegistriranKorisnik } from '$lib/identitet.js';
   import {
@@ -425,6 +426,13 @@
       {/if}
     {/if}
   </div>
+
+  <OnboardingSljedeciKoraci
+    kontekst="izazov"
+    izvor="zavrsetak_izazova"
+    igracId={mojIgracId}
+    partijaId={kraj.partijaId}
+  />
 
   {#if goalProgress}
     <div class="uvjeti" data-testid="izazov-uvjeti-prelazak">

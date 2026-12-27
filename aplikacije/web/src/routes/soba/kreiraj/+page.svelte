@@ -22,6 +22,7 @@
   } from 'zajednicko';
   import { dohvatiSocket } from '$lib/socket.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { istakniPozivnicuIzQueryja } from '$lib/dijeljenje/pozivnica-sobe.js';
 
   const TIMEOUT_ODGOVORA_MS = 8000;
 
@@ -61,6 +62,7 @@
   let timeoutOdgovora: ReturnType<typeof setTimeout> | null = null;
   /** Lokalna zaštita od ponovljenog `soba:stvorena` za istu potvrdu. */
   let umamiKreiranaKod: string | null = null;
+  const pozoviNakonStvaranja = $derived(istakniPozivnicuIzQueryja($page.url.searchParams.get('pozovi')));
 
   function ocistiTimeoutOdgovora() {
     if (timeoutOdgovora) {
@@ -126,7 +128,7 @@
         umamiKreiranaKod = payload.kod;
         zabiljeziUmamiDogadjaj('privatna-soba-kreirana');
       }
-      void goto(`/soba/${payload.kod}`);
+      void goto(pozoviNakonStvaranja ? `/soba/${payload.kod}?pozovi=1` : `/soba/${payload.kod}`);
     };
 
     const naGresku = (greska: { kod?: string; poruka: string }) => {
@@ -186,7 +188,9 @@
   <header class="uvod">
     <h1 class="page-title">Nova privatna soba</h1>
     <p class="podnaslov">
-      Odaberi pravila i pozovi do 8 igrača. Poveznicu za pozivanje dobit ćeš nakon stvaranja sobe.
+      {pozoviNakonStvaranja
+        ? 'Odaberi pravila. Nakon stvaranja sobe istaknut ćemo dijeljenje pozivnice — dijeliš je tek kad klikneš.'
+        : 'Odaberi pravila i pozovi do 8 igrača. Poveznicu za pozivanje dobit ćeš nakon stvaranja sobe.'}
     </p>
   </header>
 

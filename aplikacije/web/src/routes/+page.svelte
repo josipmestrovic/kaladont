@@ -25,6 +25,7 @@
   } from '$lib/naslovnica-dostignuca.js';
   import {
     ariaBadgaMisija,
+    izracunajAktivneMisije,
     jedinicaAktivnihMisija,
     natpisBadgaMisija,
     type PrikazAktivnihMisija,
@@ -53,6 +54,19 @@
     osigurajNaslovnicaSazetak,
   } from '$lib/stanje-naslovnica.svelte.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import { dohvatiStanjeMisija } from '$lib/misije-klijent.js';
+  import {
+    primijeniGostPohranuNaStanje,
+    procitajGostMisijePohranu,
+    spremiGostMisijePohranu,
+    uskladiGostPohranuSaStanjem,
+  } from '$lib/misije-gost-pohrana.js';
+  import {
+    gostImaLokalniTragMisija,
+    izracunajAktivneMisijeIzGostPohrane,
+  } from '$lib/naslovnica-gost-misije.js';
+  import { brojIgaraZaOnboarding } from '$lib/onboarding-sljedeci-koraci.js';
+  import { procitajBrojStvarnihIgara } from '$lib/odigrane-stvarne-igre.js';
   import { PORUKE } from 'zajednicko';
   import {
     sinkronizirajTutorialKolacicIzPohrane,
@@ -79,6 +93,7 @@
       ukupnoAktivnih: misije.ukupnoAktivnih,
     };
   });
+  let gostMisijeSazetak = $state<PrikazAktivnihMisija | null>(null);
   const misijeAktivne = $derived(
     naslovnica.misije
       ? {
@@ -87,7 +102,7 @@
           ukupnoAktivnih: naslovnica.misije.ukupnoAktivnih,
         }
       : naslovnica.sazetak?.profil.vrsta === 'gost'
-        ? prazneMisije
+        ? (gostMisijeSazetak ?? prazneMisije)
         : zadnjeMisijeRegistriranog,
   );
   const misijeBadge = $derived(natpisBadgaMisija(misijeAktivne));
@@ -137,7 +152,15 @@
   const jeGost = $derived(
     stanjeProfila.status === 'spreman' && stanjeProfila.profil?.vrsta === 'gost',
   );
-  const teaserMisije = $derived(prikaziTeaserPrecacaGosta(jeGost, misijeBroj === 0));
+  const brojIgaraNaslovnice = $derived(
+    brojIgaraZaOnboarding({
+      lokalniBroj: procitajBrojStvarnihIgara(stanjeProfila.profil?.igracId),
+      odigraneJavne: stanjeProfila.profil?.odigraneJavne,
+    }),
+  );
+  const teaserMisije = $derived(
+    prikaziTeaserPrecacaGosta(jeGost, misijeBroj === 0 && brojIgaraNaslovnice === 0),
+  );
   const teaserKolekcije = $derived(
     prikaziTeaserPrecacaGosta(jeGost, brojRijeciKolekcije === 0),
   );
@@ -228,6 +251,26 @@
     };
     ljestviceTekst = null;
     zadnjeMisijeRegistriranog = prazneMisije;
+    gostMisijeSazetak = null;
+  }
+
+  async function osvjeziGostMisijeNaNaslovnici() {
+    if (!jeGost) return;
+    const igracId = stanjeProfila.profil?.igracId ?? naslovnica.igracId;
+    if (!igracId) return;
+    const lokalno = izracunajAktivneMisijeIzGostPohrane(procitajGostMisijePohranu(), igracId);
+    if (lokalno) gostMisijeSazetak = lokalno;
+    if (brojIgaraNaslovnice < 1 && !gostImaLokalniTragMisija(procitajGostMisijePohranu(), igracId)) {
+      return;
+    }
+    try {
+      const stanje = await dohvatiStanjeMisija();
+      const pohrana = uskladiGostPohranuSaStanjem(igracId, stanje, procitajGostMisijePohranu());
+      spremiGostMisijePohranu(pohrana);
+      gostMisijeSazetak = izracunajAktivneMisije(primijeniGostPohranuNaStanje(stanje, pohrana));
+    } catch {
+      if (lokalno) gostMisijeSazetak = lokalno;
+    }
   }
 
   async function osvjeziNaslovnicu(opcije: { forsaj?: boolean } = {}) {
@@ -235,6 +278,7 @@
     if (naslovnica.status === 'spreman' || naslovnica.status === 'greska') {
       primijeniSazetakNaUi();
     }
+    void osvjeziGostMisijeNaNaslovnici();
   }
 
   let igrajQueryPotrosen = false;
@@ -252,6 +296,7 @@
     // Povratak na `/` iz druge rute — forsaj da badgei nisu zastarjeli (npr. nakon prijave).
     if (from && from.url.pathname !== '/') {
       void osvjeziNaslovnicu({ forsaj: true });
+      void osvjeziGostMisijeNaNaslovnici();
     }
     // ?igraj=1 i nakon klijentske navigacije na naslovnicu.
     pokreniIgrajQueryAkoTreba();
@@ -285,6 +330,7 @@
 
     // Jedan GET /naslovnica/sazetak — dijeli se s Headerom (dedup in-flight).
     void osvjeziNaslovnicu();
+    void osvjeziGostMisijeNaNaslovnici();
 
     return () => {
       window.removeEventListener('kaladont:identitet-promijenjen', naIdentitet);
