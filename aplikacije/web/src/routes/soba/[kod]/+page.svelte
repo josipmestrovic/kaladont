@@ -9,8 +9,18 @@
   import { ZADANI_PRAVILNIK, type PocetakPartije, type StanjePrivatneSobe, type VrstaRijeci } from 'zajednicko';
   import { nazivPravilnika } from '$lib/igraj-rute.js';
   import { zabiljeziUmamiDogadjaj } from '$lib/umami.js';
+  import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
+  import {
+    istakniPozivnicuIzQueryja,
+    tekstPozivnicePrivatneSobe,
+  } from '$lib/dijeljenje/pozivnica-sobe.js';
 
   const kodSobe = $derived($page.params.kod?.toUpperCase() ?? '');
+  const istakniPozivnicu = $derived(istakniPozivnicuIzQueryja($page.url.searchParams.get('pozovi')));
+  let originPozivnice = $state('');
+  const tekstPozivnice = $derived(
+    originPozivnice && kodSobe ? tekstPozivnicePrivatneSobe(originPozivnice, kodSobe) : '',
+  );
 
   const OZNACI_VRSTA: Record<VrstaRijeci, string> = {
     imenica: 'Imenice',
@@ -91,6 +101,7 @@
   }
 
   onMount(() => {
+    originPozivnice = window.location.origin;
     preloadKodaRutePartije();
     zagrijGameplayZvukove();
     const socket = dohvatiSocket();
@@ -209,14 +220,38 @@
   });
 
   async function kopirajLink() {
+    const link = `${window.location.origin}/soba/${kodSobe}`;
     try {
-      const link = `${window.location.origin}/soba/${kodSobe}`;
-      await navigator.clipboard.writeText(link);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        throw new Error('clipboard');
+      }
       kopirano = true;
       zabiljeziUmamiDogadjaj('privatna-soba-link-kopiran');
       setTimeout(() => (kopirano = false), 2500);
     } catch {
-      kopirano = false;
+      try {
+        const polje = document.createElement('textarea');
+        polje.value = link;
+        polje.setAttribute('readonly', '');
+        polje.setAttribute('aria-hidden', 'true');
+        polje.style.position = 'fixed';
+        polje.style.left = '-9999px';
+        document.body.appendChild(polje);
+        polje.select();
+        const uspjelo = document.execCommand('copy');
+        document.body.removeChild(polje);
+        if (!uspjelo) {
+          kopirano = false;
+          return;
+        }
+        kopirano = true;
+        zabiljeziUmamiDogadjaj('privatna-soba-link-kopiran');
+        setTimeout(() => (kopirano = false), 2500);
+      } catch {
+        kopirano = false;
+      }
     }
   }
 
@@ -251,9 +286,32 @@
         <h1 class="page-title">Privatna čekaonica</h1>
       </div>
 
-      <button type="button" class="kopiraj-gumb" onclick={kopirajLink}>
-        {kopirano ? '✓ Link je kopiran!' : '🔗 Kopiraj link za poziv'}
-      </button>
+      <div class="pozivnica-akcije" class:istaknuto={istakniPozivnicu} data-testid="soba-pozivnica">
+        {#if istakniPozivnicu}
+          <p class="pozivnica-hint" data-testid="soba-pozivnica-hint">
+            Podijeli pozivnicu prijatelju. Dijeljenje kreće tek kad klikneš.
+          </p>
+        {/if}
+        <GumbPodijeli
+          tekst={tekstPozivnice}
+          natpis="Podijeli pozivnicu"
+          vrsta="privatna_soba"
+          izvor="privatna_soba"
+          testId="soba-podijeli-pozivnicu"
+        />
+        <button
+          type="button"
+          class="kopiraj-gumb"
+          class:istaknuto={istakniPozivnicu}
+          data-testid="soba-kopiraj-pozivnicu"
+          onclick={kopirajLink}
+        >
+          {kopirano ? '✓ Link je kopiran!' : '🔗 Kopiraj link za poziv'}
+        </button>
+        {#if istakniPozivnicu && originPozivnice}
+          <p class="pozivnica-url" data-testid="soba-pozivnica-url">{originPozivnice}/soba/{kodSobe}</p>
+        {/if}
+      </div>
     </header>
 
     <div class="mrezica-cekaonice">
@@ -444,6 +502,32 @@
     margin-top: 4px;
   }
 
+  .pozivnica-akcije {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+  }
+
+  .pozivnica-akcije.istaknuto {
+    padding: 10px 12px;
+    border: 2px solid var(--boja-cta-pozadina);
+    border-radius: var(--radijus-kontrola);
+    background: var(--boja-povrsina-2);
+  }
+
+  .pozivnica-hint,
+  .pozivnica-url {
+    margin: 0;
+    font-size: var(--tekst-sitni);
+    color: var(--boja-tekst-sekundarni);
+  }
+
+  .pozivnica-url {
+    word-break: break-all;
+    color: var(--boja-tekst-osnovni);
+    font-weight: 700;
+  }
+
   .kopiraj-gumb {
     background: var(--boja-cta-pozadina);
     border: 2px solid var(--boja-cta-pozadina);
@@ -453,6 +537,10 @@
     border-radius: var(--radijus-kontrola);
     cursor: pointer;
     font-size: var(--tekst-sitni);
+  }
+
+  .kopiraj-gumb.istaknuto {
+    box-shadow: 0 0 0 3px var(--boja-fokus);
   }
 
   .mrezica-cekaonice {

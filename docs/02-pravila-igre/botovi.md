@@ -91,7 +91,7 @@ Postavke se učitavaju jednom pri pokretanju procesa. Ako trajni zapis još ne p
 - Registrirani čovjek koji prirodno pobijedi dobiva napredak dostignuća **Zagrijan** (1/5/20/50/100 pobjeda) i **Utrenirani** (jedna zvjezdica po različitoj težini). Ne dodjeljuje se pri izlasku, porazu, tehničkom prekidu ili neaktivnosti. Gosti nemaju ta dostignuća.
 - Neaktivni trening upozorava nakon 4 minute i tehnički se zatvara nakon 5 minuta bez ljudskog prihvaćenog poteza ili izričitog nastavka. Otkucaji veze i potezi Računala ne resetiraju neaktivnost. Zatvaranje nije pobjeda ni poraz.
 - Setup `/trening` opisuje ponašanje bota po težini, novom igraču preporučuje Početnika i pokazuje napredak Zagrijan/Utrenirani. Hint da nema timera vrijedi do prvog starta.
-- Završni ekran jasno navodi da trening nije natjecateljska partija (bez bodova/ranga/forme/DNK), prikazuje ishod i XP obračun kad postoji, nova dostignuća, retry treninga i mekani CTA prema Brzoj igri. XP formula i dijeljenje rezultata ostaju isti.
+- Završni ekran jasno navodi da trening nije natjecateljska partija (bez bodova/ranga/forme/DNK), prikazuje ishod i XP obračun kad postoji, nova dostignuća, retry treninga i mekani CTA prema Brzoj igri. Nakon 1. i 2. stvarne igre ispod tih akcija stoji blok **Što dalje** (dnevni hook i poziv prijatelja). XP formula i dijeljenje rezultata ostaju isti.
 - Poslužitelj ograničava broj aktivnih treninga odvojeno od javnih partija; pri zauzeću prikazuje jasnu poruku.
 
 ## Provjera pod opterećenjem

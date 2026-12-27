@@ -108,7 +108,7 @@ Domaćin pozove 2 do 8 igrača. Kod sobe ima 6 znakova. Domaćin bira:
 
 Čekaonica neaktivne sobe traje 15 minuta. Privremeni prekid veze u čekaonici ima grace od 5 minuta; u samoj partiji i dalje vrijedi 10 sekundi.
 
-Privatna igra daje XP za riječi, eliminacije i kaladont te kolekciju i ona dostignuća koja vrijede izvan javne igre. Ne ulazi u javne bodove, rang, DNK, formu, ocjenu igre ni ljestvice. Javne misije se iz nje ne računaju.
+Privatna igra daje XP za riječi, eliminacije i kaladont te kolekciju i ona dostignuća koja vrijede izvan javne igre. Ne ulazi u javne bodove, rang, DNK, formu, ocjenu igre ni ljestvice. Javne misije se iz nje ne računaju. Pozivnica je `${origin}/soba/{kod}`; query `?pozovi=1` samo ističe dijeljenje, bez automatskog sharea.
 
 ## Bodovi, rang i forma
 
@@ -166,7 +166,9 @@ Pregled vlastitih dostignuća, filteri i napredak do sljedeće zvjezdice: [/dost
 
 Do 3 dnevne i 3 tjedne misije. Dnevna donosi 200 XP, tjedna 2000 XP. Paket miješa različite obitelji zadataka (igre, riječi, nizovi, duge i rijetke riječi, eliminacije, kaladont, Trening, Izazovi). Tjedni paket uključuje barem jednu lakšu tjednu misiju. Predlošci vezani uz Dvoboj, Četveroboj, KA-zna ili Dokaži nastavak označeni su neaktivnima i ne dijele se u nove pakete dok ti javni redovi nisu otvoreni. Misije javne igre ne napreduju iz privatne sobe.
 
-Gost na `/misije` vidi svoje stvarne dnevne i tjedne misije. Napredak se lokalno prikazuje iz serverskih metrika spremljenih nakon igre; XP se dodjeljuje tek nakon registracije, idempotentnom migracijom istih metrika. Prijava u postojeći račun ne prenosi gostujući napredak. Gost ne može mijenjati misije.
+Gost na `/misije` vidi svoje stvarne dnevne i tjedne misije. Napredak se lokalno prikazuje iz serverskih metrika spremljenih nakon igre; XP se dodjeljuje tek nakon registracije, idempotentnom migracijom istih metrika. Prijava u postojeći račun ne prenosi gostujući napredak. Gost ne može mijenjati misije. Nakon prve stvarne igre naslovnica gostu više ne ostavlja prečac Misije na teaseru „Odigraj prvu partiju”, nego čita lokalni napredak.
+
+Nakon 1. i 2. stvarne igre završni ekran nudi **Što dalje**: Izazov dana ili dnevnu misiju te poziv prijatelja u privatnu sobu. Pozivnica je poveznica `/soba/{kod}` i dijeli se tek na klik.
 
 ## Ljestvice
 

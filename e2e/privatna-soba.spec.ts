@@ -24,6 +24,8 @@ test('dva igrača stvaraju privatnu sobu i pokreću partiju', async ({ browser }
     await expect(vlasnik).toHaveURL(/\/soba\/[A-Z0-9]+$/);
 
     const kodSobe = await vlasnik.locator('.oznaka-koda strong').innerText();
+    await expect(vlasnik.getByTestId('soba-podijeli-pozivnicu')).toBeVisible();
+    await expect(vlasnik.getByTestId('soba-kopiraj-pozivnicu')).toHaveText(/Kopiraj link za poziv/);
     await gost.goto(`/soba/${kodSobe}`);
 
     await expect(vlasnik.getByRole('heading', { name: /Privatna čekaonica/ })).toBeVisible();
@@ -44,6 +46,29 @@ test('dva igrača stvaraju privatnu sobu i pokreću partiju', async ({ browser }
         (await sjedala.first().getAttribute('data-igrac-id')) ?? '',
       );
     }
+  } finally {
+    await zatvoriIgrace(igraci);
+  }
+});
+
+test('pozovi=1 ističe pozivnicu i ne dijeli bez klika; prijatelj ulazi linkom', async ({ browser }) => {
+  const igraci = await stvoriIgrace(browser, 2);
+  try {
+    const vlasnik = igraci[0]!.stranica;
+    const gost = igraci[1]!.stranica;
+    await igraci[0]!.kontekst.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await vlasnik.goto('/soba/kreiraj?pozovi=1');
+    await vlasnik.getByRole('button', { name: 'Stvori privatnu sobu' }).click();
+    await expect(vlasnik).toHaveURL(/\/soba\/[A-Z0-9]+\?pozovi=1$/);
+    await expect(vlasnik.getByTestId('soba-pozivnica-hint')).toBeVisible();
+    await expect(vlasnik.getByTestId('soba-kopiraj-pozivnicu')).toHaveText(/Kopiraj link za poziv/);
+    await expect(vlasnik.getByTestId('soba-podijeli-pozivnicu')).toBeVisible();
+    const kodSobe = await vlasnik.locator('.oznaka-koda strong').innerText();
+    await expect(vlasnik.getByTestId('soba-pozivnica-url')).toContainText(`/soba/${kodSobe}`);
+    await vlasnik.getByTestId('soba-kopiraj-pozivnicu').click();
+    await expect(vlasnik.getByTestId('soba-kopiraj-pozivnicu')).toHaveText(/Link je kopiran/);
+    await gost.goto(`/soba/${kodSobe}`);
+    await expect(gost.getByText(/Prijavljeni igrači \(2 \/ 8\)/)).toBeVisible();
   } finally {
     await zatvoriIgrace(igraci);
   }

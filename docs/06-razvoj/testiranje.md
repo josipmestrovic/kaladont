@@ -340,7 +340,11 @@ Obvezni testovi i njihovi rizici:
 | `posluzitelj/test/paginacija-kolekcije.test.ts` | Abecedna stranica Zbirke; stavke `/kolekcija`: spajanje stupnjeva uz najnoviji `otkljucano`, filteri, sortovi, 24 h `novo`, neispravan cursor. |
 | `web/src/lib/kolekcija-prikaz.test.ts` | Progress postotak i `aria-valuetext`, cilj Legenda rječnika, prazna kolekcija, gost registracija, query stavki. |
 | `e2e/kolekcija.spec.ts` | `/kolekcija`: gost prazan ekran, progressbar, hard refresh bez praznog bljeska, 375 px bez overflowa. |
-| `e2e/zagrijavanje.spec.ts` | Novi gost na `/trening` vidi Početnika, hint i preporuku; partija bez timera; kraj s ishodom, Share i CTA Brze igre; retry **Odigraj još jedan trening**. |
+| `e2e/zagrijavanje.spec.ts` | Novi gost na `/trening` vidi Početnika, hint i preporuku; partija bez timera; kraj s ishodom, Share i CTA Brze igre; retry **Odigraj još jedan trening**; nakon prve igre blok **Što dalje**. |
+| `web/src/lib/odigrane-stvarne-igre.test.ts` | Lokalni brojač stvarnih igara: tutorial isključen; isti `partijaId` jednom; predaja/poraz se broje. |
+| `web/src/lib/onboarding-sljedeci-koraci.test.ts` | Blok nakon 1.–2. igre; dnevni hook; privatni završetak dijeli postojeću sobu; gost copy bez XP-a. |
+| `web/src/lib/dijeljenje/pozivnica-sobe.test.ts` | Pozivnica koristi živi origin i `/soba/{kod}`; rezultat partije i dalje ne šalje kod sobe. |
+| `web/src/lib/naslovnica-gost-misije.test.ts` | Gostujući prečac Misije čita lokalnu pohranu istog igrača. |
 
 ### Operativa lokalnog 0080 (read-only, 2026-12-01)
 

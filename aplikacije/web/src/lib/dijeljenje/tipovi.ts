@@ -17,7 +17,8 @@ export type VrstaDijeljenja =
   | 'profil'
   | 'dostignuce'
   | 'kolekcija'
-  | 'dnevni_izazov';
+  | 'dnevni_izazov'
+  | 'privatna_soba';
 
 export type KontekstDijeljenjaPartije = 'javna' | 'privatna' | 'trening';
 

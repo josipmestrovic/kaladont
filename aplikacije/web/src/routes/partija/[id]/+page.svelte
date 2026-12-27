@@ -16,6 +16,8 @@
   import NapredakTituleZavrsetak from '$lib/komponente/NapredakTituleZavrsetak.svelte';
   import GumbPodijeli from '$lib/komponente/GumbPodijeli.svelte';
   import TreningZavrsetakAkcije from '$lib/komponente/TreningZavrsetakAkcije.svelte';
+  import OnboardingSljedeciKoraci from '$lib/komponente/OnboardingSljedeciKoraci.svelte';
+  import { zabiljeziZavrsenuStvarnuIgru } from '$lib/odigrane-stvarne-igre.js';
   import {
     odaberiBrojRijeciZaDijeljenje,
     odaberiPotezeZaBrojanje,
@@ -708,6 +710,14 @@
     }
   });
   const jeTutorial = $derived(stanje.kontekst === 'tutorial' || stanje.kraj?.kontekst === 'tutorial');
+  $effect(() => {
+    if (!stanje.kraj || jeTutorial) return;
+    zabiljeziZavrsenuStvarnuIgru({
+      igracId: stanje.mojIgracId,
+      partijaId: stanje.partijaId ?? stanje.kraj.partijaId,
+      kontekst: stanje.kraj.kontekst ?? stanje.kontekst,
+    });
+  });
   const prikaziGostRegistracijuNaZavrsetku = $derived(
     prikaziRegistracijuNaZavrsetku({
       jeGost: !jeRegistriranKorisnik(),
@@ -5949,6 +5959,15 @@
       onBrzaIgra={napustiTreningNaBrzuIgru}
       onPovratak={napustiNakonZavrsetkaNaNaslovnu}
     />
+    <OnboardingSljedeciKoraci
+      kontekst="trening"
+      izvor="zavrsetak_treninga"
+      igracId={stanje.mojIgracId}
+      partijaId={stanje.partijaId ?? stanje.kraj.partijaId}
+      odigraneJavne={stanjeProfila.profil?.odigraneJavne}
+      metrikeMisijaGosta={stanje.kraj.metrikeMisijaGosta ?? null}
+      onOdlazak={(putanja, event) => napustiNakonZavrsetkaNaPutanju(putanja, event)}
+    />
   {:else if stanje.kraj.jePrivatna || stanje.jePrivatna}
     {@const kodSobe = stanje.kraj.kodSobe ?? stanje.kodSobe}
     {@const putanjaSobe = kodSobe ? `/soba/${kodSobe}` : '/soba/kreiraj'}
@@ -5967,6 +5986,16 @@
         onemogucen={cekaPotezeZaDijeljenje}
       />
     </div>
+    <OnboardingSljedeciKoraci
+      kontekst="privatna"
+      {kodSobe}
+      izvor="zavrsetak_partije"
+      igracId={stanje.mojIgracId}
+      partijaId={stanje.partijaId ?? stanje.kraj.partijaId}
+      odigraneJavne={stanjeProfila.profil?.odigraneJavne}
+      metrikeMisijaGosta={stanje.kraj.metrikeMisijaGosta ?? null}
+      onOdlazak={(putanja, event) => napustiNakonZavrsetkaNaPutanju(putanja, event)}
+    />
   {:else}
     {@const putanjaJavne = putanjaPonovneIgre(stanje.kraj.mod ?? stanje.mod, stanje.kraj.pravila ?? stanje.pravila, 'javna')}
     <div class="kraj-akcije">
@@ -5984,6 +6013,15 @@
         onemogucen={cekaPotezeZaDijeljenje}
       />
     </div>
+    <OnboardingSljedeciKoraci
+      kontekst="javna"
+      izvor="zavrsetak_partije"
+      igracId={stanje.mojIgracId}
+      partijaId={stanje.partijaId ?? stanje.kraj.partijaId}
+      odigraneJavne={stanje.kraj.mojDnk?.odigrano ?? stanjeProfila.profil?.odigraneJavne}
+      metrikeMisijaGosta={stanje.kraj.metrikeMisijaGosta ?? null}
+      onOdlazak={(putanja, event) => napustiNakonZavrsetkaNaPutanju(putanja, event)}
+    />
   {/if}
   {#if !jeTrening && !jeTutorial}
   <section class="ocjena-igre-zavrsna" aria-label="Ocjena igre">
