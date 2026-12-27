@@ -1388,6 +1388,112 @@ describe('motor partije - utrka timera i tolerancije prekida', () => {
       await posebniPosluzitelj.app.close();
     }
   }, 30000);
+
+  function stvoriSatSPreranimGraceom(tolerancijaMs: number): { stvarni: ReturnType<typeof stvoriKontroliraniSat>; sat: Sat } {
+    const stvarni = stvoriKontroliraniSat(Date.now());
+    const sat: Sat = {
+      sada: () => stvarni.sada(),
+      zakazi(fn, odmakMs) {
+        // Samo grace timer: Node smije okinuti ~1 ms prije roka. Retry od 5 ms ide na vrijeme.
+        if (odmakMs === tolerancijaMs) {
+          return stvarni.zakazi(fn, Math.max(0, odmakMs - 1));
+        }
+        return stvarni.zakazi(fn, odmakMs);
+      },
+      otkazi: (handle) => stvarni.otkazi(handle),
+    };
+    return { stvarni, sat };
+  }
+
+  it('RS-13: grace timer koji okine 1 ms prije roka i dalje završi partiju bez prednosti igrača na potezu', async () => {
+    const tolerancijaMs = 1_000;
+    const { stvarni, sat } = stvoriSatSPreranimGraceom(tolerancijaMs);
+    const posebniPosluzitelj = await izgradiPosluzitelj({
+      postavkeMotora: {
+        sat,
+        timerOnemogucen: true,
+        tolerancijaPrekidaMs: tolerancijaMs,
+        odgodaPocetkaPartijeMs: 0,
+      },
+    });
+    const igraciZaCiscenje: Igrac[] = [];
+    try {
+      await posebniPosluzitelj.app.listen({ port: 0, host: '127.0.0.1' });
+      const podaci = posebniPosluzitelj.app.server.address();
+      const port = typeof podaci === 'object' && podaci ? podaci.port : 0;
+      const posebnaAdresa = `http://127.0.0.1:${port}`;
+      const { igraci, pocetak, runda } = await pokreniPartiju(posebnaAdresa);
+      igraciZaCiscenje.push(...igraci);
+      const naPotezu = igraci.find((igrac) => igrac.token === runda.naPotezuId)!;
+
+      for (const igrac of igraci) igrac.socket.disconnect();
+      // Sat je zamrznut: disconnect mora stići na poslužitelj prije pomaka roka.
+      await odgodi(80);
+
+      stvarni.unaprijedi(tolerancijaMs - 1);
+      await odgodi(20);
+      const [prijeRoka] = await baza
+        .select({ status: partije.status })
+        .from(partije)
+        .where(eq(partije.id, pocetak.partijaId));
+      expect(prijeRoka?.status).toBe('u_tijeku');
+
+      // Rok + retry od 5 ms: bez ponovnog zakazivanja partija ostaje u_tijeku.
+      stvarni.unaprijedi(6);
+      await cekajZavrsenuPartiju(pocetak.partijaId, 5_000);
+
+      const rezultat = await spojiIgracaIPricekajStanjeIKraj(igraci[0]!.authToken, posebnaAdresa);
+      igraciZaCiscenje.push(rezultat.igrac);
+      const pobjednik = rezultat.kraj.plasmani.find((plasman) => plasman.plasman === 1)!;
+      expect(pobjednik.igracId).not.toBe(naPotezu.token);
+    } finally {
+      odspojiIgrace(igraciZaCiscenje);
+      await posebniPosluzitelj.app.close();
+    }
+  }, 30_000);
+
+  it('grace timer koji okine 1 ms prije roka i dalje eliminira odspojenog igrača', async () => {
+    const tolerancijaMs = 1_000;
+    const { stvarni, sat } = stvoriSatSPreranimGraceom(tolerancijaMs);
+    const posebniPosluzitelj = await izgradiPosluzitelj({
+      postavkeMotora: {
+        sat,
+        timerOnemogucen: true,
+        tolerancijaPrekidaMs: tolerancijaMs,
+        odgodaPocetkaPartijeMs: 0,
+      },
+    });
+    const igraciZaCiscenje: Igrac[] = [];
+    try {
+      await posebniPosluzitelj.app.listen({ port: 0, host: '127.0.0.1' });
+      const podaci = posebniPosluzitelj.app.server.address();
+      const port = typeof podaci === 'object' && podaci ? podaci.port : 0;
+      const { igraci, runda } = await pokreniPartiju(`http://127.0.0.1:${port}`);
+      igraciZaCiscenje.push(...igraci);
+      const odspojeni = igraci.find((igrac) => igrac.token === runda.naPotezuId)!;
+      const promatrac = igraci.find((igrac) => igrac !== odspojeni)!;
+      let eliminacija: Eliminacija | null = null;
+      promatrac.socket.on('partija:eliminacija', (dogadaj) => {
+        if (dogadaj.igracId === odspojeni.token) eliminacija = dogadaj;
+      });
+
+      odspojeni.socket.disconnect();
+      await odgodi(80);
+
+      stvarni.unaprijedi(tolerancijaMs - 1);
+      await odgodi(20);
+      expect(eliminacija).toBeNull();
+
+      stvarni.unaprijedi(6);
+      const istek = Date.now() + 5_000;
+      while (!eliminacija && Date.now() < istek) await odgodi(20);
+      expect(eliminacija).not.toBeNull();
+      expect(eliminacija!.razlog).toBe('prekid');
+    } finally {
+      odspojiIgrace(igraciZaCiscenje);
+      await posebniPosluzitelj.app.close();
+    }
+  }, 30_000);
 });
 
 describe('motor partije - otvarač runde nakon eliminacije', () => {
